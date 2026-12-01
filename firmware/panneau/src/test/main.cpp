@@ -11,7 +11,11 @@
 //    8. Balayage ligne par ligne puis colonne par colonne
 //
 //  Moniteur série (115200) : tape  n = étape suivante,  p = pause/reprise,
-//                                 + / - = luminosité
+//                                 + / - = luminosité,
+//                                 k = essayer le réglage de dalles suivant
+//                                     (la carte redémarre avec ce réglage),
+//                                 0 = revenir au réglage standard DP5125D
+//  Le réglage choisi reste en mémoire : le programme visage l'utilise aussi.
 // =====================================================================
 #include <Arduino.h>
 #include "config_panneau.h"
@@ -50,6 +54,11 @@ void etapeNumeros() {
     // petit repère en haut à gauche de chaque dalle
     ecran->fillRect(x0 + 1, 1, 4, 4, c565(255, 255, 255));
   }
+  // numéro du réglage de dalles en cours, en bas à gauche (R0, R1...)
+  ecran->setTextSize(1);
+  ecran->setTextColor(c565(255, 255, 255));
+  ecran->setCursor(3, 55);
+  ecran->printf("R%d", reglageMemorise());
 }
 
 void etapePlein(const char* nom, uint8_t r, uint8_t g, uint8_t b) {
@@ -114,6 +123,7 @@ void setup() {
   Serial.begin(115200);
   delay(1500);
   Serial.println("\n=== Claudy : test des dalles 192x64 ===");
+  Serial.println("Touche k = essayer le reglage de dalles suivant, 0 = standard");
   ecran = creerAfficheur();
   afficherEtape();
 }
@@ -125,6 +135,13 @@ void loop() {
   while (Serial.available()) {
     char c = Serial.read();
     if (c == 'n') suivant = true;
+    if (c == 'k' || c == '0') {
+      int n = (c == '0') ? 0 : (reglageMemorise() + 1) % NB_REGLAGES;
+      memoriserReglage(n);
+      Serial.printf("Nouveau reglage : %s -> redemarrage\n", REGLAGES[n].nom);
+      delay(200);
+      ESP.restart();
+    }
     if (c == 'p') { enPause = !enPause; Serial.println(enPause ? "Pause" : "Reprise"); }
     if (c == '+' || c == '-') {
       int v = luminosite + (c == '+' ? 10 : -10);

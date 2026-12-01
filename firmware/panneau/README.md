@@ -68,10 +68,32 @@ Les étapes changent toutes les 4 s (dans le moniteur série : `n` = suivante, `
 | 7. Grille | Carré rouge en haut à gauche, bleu en bas à gauche | Le bas recopie le haut : **ligne E** mauvaise ou non connectée |
 | 8. Balayage | Une ligne qui descend puis une colonne qui traverse | Ligne qui saute : vérifie A, B, C, D, E |
 
-Autres soucis :
-- **Image décalée d'un pixel / traînées** : `CLK_PHASE_INVERSEE true`.
-- **Rien ne s'allume alors que tout semble bon** : `DRIVER_FM6126A 1`.
-- **Visage à l'envers** : `ECRAN_RETOURNE 1`.
+### Tes dalles : DP5125D + 7262
+
+Le dos des dalles (P3-64*64-32S-V1.0, étiquette « 5125/7262 ») montre des drivers de colonnes **DP5125D**.
+C'est un registre à décalage classique, **compatible** avec la librairie (v3.1.3, figée dans `platformio.ini`).
+Son tableau des dalles donne `clkphase = false` pour les 64x64 1/32 à DP5125D : c'est le réglage par défaut (n°0)
+dans `include/config_panneau.h`. Le « 7262 » est le décodeur de lignes (TC7262), câblé comme un 74HC138.
+
+### Si l'image n'est pas bonne : les réglages de secours
+
+Pas besoin de recompiler. Dans la mire de test, tape **`k`** dans le moniteur série : la carte redémarre avec le
+réglage suivant (son numéro `R0`, `R1`... s'affiche en bas à gauche de l'étape 1). Tape **`0`** pour revenir au
+standard. Le réglage qui marche reste en mémoire, et le programme visage le reprend tout seul.
+
+| N° | Réglage | À essayer si… |
+|---|---|---|
+| R0 | standard DP5125D : décodeur 138, phase `false`, 10 MHz | (par défaut) |
+| R1 | horloge plus lente 8 MHz, latch 4 | pixels qui scintillent, traînées, couleurs sales sur la 3ᵉ dalle |
+| R2 | décodeur de lignes `TYPE595` | une seule ligne allumée, ou lignes mélangées alors que A-E sont bien câblés |
+| R3 | phase d'horloge `true` | image décalée d'un pixel, colonnes doublées |
+| R4 | init `FM6126A` | écran noir alors que tout est bien câblé |
+| R5 | init `FM6124` | idem, si R4 ne donne rien |
+
+Avant de changer de réglage, vérifie le câblage :
+- **Le bas de chaque dalle recopie le haut** : la ligne **E** n'arrive pas (broche 8 du connecteur HUB75, et cavalier E de l'adaptateur).
+- **Bandes de 16 lignes mélangées** : ligne **D**. Sur certaines dalles 64x64, la broche 12 du connecteur est marquée `GND` alors que c'est D.
+- **Visage à l'envers** : `ECRAN_RETOURNE 1` dans `config_panneau.h`.
 
 ## 6. Programme visage
 

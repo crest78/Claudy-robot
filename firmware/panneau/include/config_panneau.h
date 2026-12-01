@@ -40,15 +40,66 @@
 #define PIN_OE   47
 #define PIN_CLK  14
 
-// ---------- Réglages si l'image est bizarre ----------
-// Image décalée d'un pixel / pixels "fantômes" : passe à true.
-#define CLK_PHASE_INVERSEE  false
-// Écran noir alors que tout est bien câblé : certaines dalles ont une
-// puce FM6126A qui demande une init spéciale. Mets à 1 pour essayer.
-#define DRIVER_FM6126A      0
+// ---------- Puces des dalles (réglages de base) ----------
+// Tes dalles P3-64*64-32S-V1.0 (étiquette « 5125/7262 ») ont :
+//   - des drivers de colonnes DP5125D : simple registre à décalage,
+//     aucune init spéciale -> SHIFTREG, avec la phase d'horloge à false ;
+//   - un décodeur de lignes 7262 (TC7262), câblé comme un 74HC138 -> TYPE138.
+// Source : tableau des dalles de la librairie (doc/VirtualMatrixPanel_T.md),
+// qui donne clkphase = false pour toutes les dalles DP5125D listées.
+//
+// Si l'image n'est pas bonne, inutile de recompiler : la mire de test sait
+// essayer d'autres réglages (touche « k », voir README). Le réglage choisi est
+// gardé en mémoire et le visage l'utilise automatiquement.
+#define PUCE_COLONNES    HUB75_I2S_CFG::SHIFTREG   // autres : FM6126A, FM6124, ICN2038S, MBI5124, DP3246
+#define DECODEUR_LIGNES  HUB75_I2S_CFG::TYPE138    // autre : TYPE595
+#define PHASE_HORLOGE    false                     // DP5125D : false
+#define VITESSE_HORLOGE  HUB75_I2S_CFG::HZ_10M     // repli : HZ_8M
+#define LATCH_BLANKING   0                         // 0 = auto ; repli : 4
+
 // Dalles montées à l'envers (tête en bas) : mets à 1.
 // (appliqué par le programme visage ; la mire de test reste non retournée)
 #define ECRAN_RETOURNE      0
+
+// ---------- Préréglages de secours ----------
+// Le n°0 correspond aux réglages ci-dessus. Les suivants sont les solutions de
+// repli connues pour des dalles 64x64 1/32 avec DP5125D ou cousines.
+#include <Preferences.h>
+
+struct ReglagePanneau {
+  const char* nom;
+  HUB75_I2S_CFG::shift_driver puce;
+  HUB75_I2S_CFG::line_driver lignes;
+  bool phase;
+  HUB75_I2S_CFG::clk_speed vitesse;
+  uint8_t latch;
+};
+
+const ReglagePanneau REGLAGES[] = {
+  { "0 DP5125D standard (138, phase false, 10 MHz)", PUCE_COLONNES, DECODEUR_LIGNES, PHASE_HORLOGE, VITESSE_HORLOGE, LATCH_BLANKING },
+  { "1 Horloge lente (8 MHz, latch 4)",              HUB75_I2S_CFG::SHIFTREG, HUB75_I2S_CFG::TYPE138, false, HUB75_I2S_CFG::HZ_8M,  4 },
+  { "2 Decodeur de lignes TYPE595",                  HUB75_I2S_CFG::SHIFTREG, HUB75_I2S_CFG::TYPE595, false, HUB75_I2S_CFG::HZ_10M, 0 },
+  { "3 Phase d'horloge true",                        HUB75_I2S_CFG::SHIFTREG, HUB75_I2S_CFG::TYPE138, true,  HUB75_I2S_CFG::HZ_10M, 0 },
+  { "4 Init FM6126A",                                HUB75_I2S_CFG::FM6126A,  HUB75_I2S_CFG::TYPE138, false, HUB75_I2S_CFG::HZ_10M, 0 },
+  { "5 Init FM6124",                                 HUB75_I2S_CFG::FM6124,   HUB75_I2S_CFG::TYPE138, false, HUB75_I2S_CFG::HZ_10M, 0 },
+};
+const int NB_REGLAGES = sizeof(REGLAGES) / sizeof(REGLAGES[0]);
+
+// Numéro du réglage gardé en mémoire (0 si rien n'a été choisi)
+inline int reglageMemorise() {
+  Preferences p;
+  p.begin("panneau", true);
+  int n = p.getUChar("reglage", 0);
+  p.end();
+  return (n < NB_REGLAGES) ? n : 0;
+}
+
+inline void memoriserReglage(int n) {
+  Preferences p;
+  p.begin("panneau", false);
+  p.putUChar("reglage", (uint8_t)n);
+  p.end();
+}
 
 // ---------- Création de l'afficheur ----------
 inline MatrixPanel_I2S_DMA* creerAfficheur() {
@@ -57,11 +108,11 @@ inline MatrixPanel_I2S_DMA* creerAfficheur() {
     PIN_A, PIN_B, PIN_C, PIN_D, PIN_E,
     PIN_LAT, PIN_OE, PIN_CLK
   };
-  HUB75_I2S_CFG cfg(DALLE_LARGEUR, DALLE_HAUTEUR, NB_DALLES, broches);
-  cfg.clkphase = CLK_PHASE_INVERSEE;
-#if DRIVER_FM6126A
-  cfg.driver = HUB75_I2S_CFG::FM6126A;
-#endif
+  const ReglagePanneau& r = REGLAGES[reglageMemorise()];
+  Serial.printf("Reglage des dalles : %s\n", r.nom);
+  HUB75_I2S_CFG cfg(DALLE_LARGEUR, DALLE_HAUTEUR, NB_DALLES, broches,
+                    r.puce, r.lignes, false /* double tampon */, r.vitesse,
+                    r.latch, r.phase);
   auto* d = new MatrixPanel_I2S_DMA(cfg);
   if (!d->begin()) {
     Serial.println("ERREUR : impossible d'initialiser les dalles (mémoire ?)");
