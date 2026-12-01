@@ -12,7 +12,7 @@ Un liseré arrondi de 12 mm entoure l'écran, avec une crête qui ondule douceme
 
 - **3 pièces principales**, une par dalle. Chaque module est **d'une seule pièce** (liseré + dos en vague), sans aucune vis visible.
 - **Au dos, on ne voit aucun joint de pièces.** Les modules se rejoignent pile à la jonction des dalles, dans une fine rainure de 2 mm qui fait le tour de la coque : elle se lit comme une ligne de style. La seule autre chose visible est la plaque connectique, en bas au centre.
-- Les **dalles tiennent par aimants**. Elles se posent et s'enlèvent par l'avant, avec une ventouse.
+- Les **dalles tiennent par aimants** (12 aimants Ø 6 × 3). Elles se posent et s'enlèvent par l'avant, avec une ventouse.
 - Les **modules sont boulonnés par l'intérieur**, sur des bagues de jonction intégrées.
 - Encombrement : **652 × 226 × 93 mm** (L × H × P). Tout tient dans le plateau 256 × 256 de la X1C, **sans support**.
 - Générateur paramétrique : [`cad/support_dalles.py`](../cad/support_dalles.py) (Python + manifold3d, comme le reste du robot). Toutes les cotes sont en haut du fichier.
@@ -34,6 +34,8 @@ Mesurées au réglet par matt le 1ᵉʳ décembre 2026, à environ ±1 mm près 
 | Centre d'un insert → bord de la dalle | ≈ 8,5 mm | `INSERT_Y = 96 − 8,5 = 87.5` |
 | Côté de la dalle | 192 mm | `DALLE`, avec 0,3 mm de jeu (`JEU`) |
 
+**Tenue** : le poids de la dalle repose sur le liseré du bas, les aimants l'empêchent seulement de basculer vers l'avant. Un aimant Ø 6 × 3 tire environ 0,5 kg sur une rondelle acier au contact, donc environ 2 kg par dalle de 4 aimants, pour une dalle d'environ 0,5 kg : c'est largement assez (ordres de grandeur, à vérifier à la main). Si ça te semble mou, mets `AIMANT_H = 6` pour en empiler 2 par point.
+
 Les aimants n'exigent pas de précision : la tête de vis et sa rondelle tombent dans une cuvette Ø 12,5. Ça laisse environ ±1,7 mm de marge sur la position des inserts, et la dalle est de toute façon guidée par le liseré tout autour.
 
 ## Les pièces (`stl/support_dalles/`, déjà orientées)
@@ -42,7 +44,7 @@ Les aimants n'exigent pas de précision : la tête de vis et sa rondelle tombent
 |---|---|---|---|
 | `module_1_gauche` / `module_3_droite` | 1 + 1 | 89 × 226 × 230 | debout sur la face de jonction, bout arrondi en haut |
 | `module_2_milieu` | 1 | 93 × 226 × 192 | debout sur une face de jonction |
-| `plateau_electronique` | 1 | 136 × 206 × 9 | plaque perforée, trous M3 au pas de 10 mm |
+| `plateau_electronique` | 1 | 136 × 180 × 9 | plaque perforée, trous M3 au pas de 10 mm |
 | `plaque_connectique` | 1 | 58 × 40 × 3 | trou Ø 16,2 pour prise GX16 + découpe 12,5 × 7 pour rallonge USB-C femelle |
 | `plaque_connectique_vierge` | 1 | 58 × 40 × 3 | sans trou, à percer pour une autre prise |
 
@@ -52,7 +54,7 @@ Réglages : PLA, 0,16 mm, 3 parois, 15 % gyroïde, **bordure (brim) de 5 mm** po
 
 | Qté | Article | Où |
 |---|---|---|
-| 12 | aimants néodyme **Ø 10 × 3 mm** (N35 ou plus) | collés (colle cyano ou époxy) dans les rails, 4 par dalle |
+| 12 | aimants néodyme **Ø 6 × 3 mm** | collés (colle cyano ou époxy) dans les rails, 4 par dalle, 1 par point |
 | 12 | vis M3 × 6 **en acier** (pas inox, il doit être magnétique) + **rondelle large Ø 9** acier | vissées dans les inserts laiton du haut et du bas des dalles : c'est ce que les aimants attirent |
 | 12 | boulons M3 × 12 + écrous | bagues de jonction (6 par jonction) |
 | 4 | M3 × 12 | plateau électronique → rails, posées par l'avant |
