@@ -21,7 +21,7 @@ Claudy est un petit robot de bureau expressif, entièrement imprimé en 3D sur u
 | `3mf/` | 7 plateaux Bambu Studio prêts à imprimer, couleurs AMS et réglages déjà attribués |
 | `docs/` | Notice détaillée, préréglages Bambu (`reglages_bambu/`), simulation 3D du câblage, visualiseur d'assemblage, concept 3D |
 | `renders/` | Rendus de la v1.3 (`v1_3/`) et rendus du concept (`concept/`) |
-| `firmware/` | Vide pour l'instant : le programme des ESP32 arrivera ici |
+| `firmware/` | Programme du panneau LED 192x64 (`panneau/`) et messages ESP-NOW communs (`commun/`). Bouche et yeux à venir |
 
 ### Pages 3D à ouvrir dans le navigateur
 
