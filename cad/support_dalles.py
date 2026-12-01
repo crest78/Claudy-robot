@@ -17,7 +17,7 @@ Repère (mm) :
 
 Architecture : 3 MODULES (un par dalle), tout d'une pièce chacun (liseré + dos en vague).
     - Les dalles se posent PAR L'AVANT et tiennent par AIMANTS : 4 vis M3 acier + rondelle dans les
-      inserts laiton de chaque dalle, attirées par 4 aimants Ø10×3 collés dans les rails du module.
+      inserts laiton de chaque dalle, attirées par 4 aimants Ø6×3 collés dans les rails du module.
       On les retire avec une ventouse. Aucune vis visible, nulle part.
     - Les modules s'assemblent PAR L'INTÉRIEUR (accès par la fenêtre de la dalle, avant de la poser) :
       une bague de jonction intégrée à chaque bout, boulonnée M3 + écrou. Le joint tombe pile sur la
@@ -46,7 +46,7 @@ RAIL_Y0     = 79.0      # bord intérieur des rails (|y|)
 # 8 inserts en (±INSERT_X, ±INSERT_Y) et (±INSERT_Y, ±INSERT_X). On utilise les 4 du haut et du bas.
 INSERT_X    = 56.0      # |x| des inserts du haut/bas (entraxe mesuré ~111-112 mm)
 INSERT_Y    = 87.5      # |y| des inserts du haut/bas (centre de l'insert à ~8,5 mm du bord)
-AIMANT_D    = 10.2      # logement des aimants néodyme Ø10 × 3 dans les rails (collés)
+AIMANT_D    = 6.2       # logement des aimants néodyme Ø6 × 3 dans les rails (collés), 1 par point
 AIMANT_H    = 3.0
 CUVETTE_D   = 12.5      # lamage devant l'aimant : tête de vis M3 + rondelle Ø9 (jeu ±1,7 mm)
 CUVETTE_H   = 4.0       # profondeur du lamage (rondelle 1,6 + tête 2,4 max)
