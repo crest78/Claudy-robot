@@ -1,0 +1,83 @@
+// =====================================================================
+//  claudy_envoi.h — côté ROBOT (bouche / cerveau) : envoyer l'humeur
+//  de Claudy au panneau LED et aux yeux par ESP-NOW.
+//
+//  Utilisation (Arduino) :
+//    #include "claudy_envoi.h"
+//    void setup() { claudyEnvoiDemarrer(); }
+//    ...
+//    claudyEnvoyerHumeur(EXPR_CONTENT);              // tout le monde est content
+//    claudyEnvoyerAction(ACTION_REPLIQUE, CIBLE_PANNEAU);  // Claudy et Pixel papotent
+//    claudyEnvoyerRegard(-60, 0);                    // regarder vers la gauche
+//
+//  Les messages partent en diffusion (FF:FF:FF:FF:FF:FF) : pas besoin de
+//  connaître l'adresse MAC du panneau. Toutes les cartes doivent être sur
+//  le même canal Wi-Fi (CLAUDY_CANAL_ESPNOW dans claudy_messages.h).
+//  Si la bouche est connectée à une box Wi-Fi, ESP-NOW utilise le canal de
+//  la box : il faut alors mettre ce canal dans CLAUDY_CANAL_ESPNOW.
+// =====================================================================
+#pragma once
+#include <Arduino.h>
+#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+#include "claudy_messages.h"
+
+static const uint8_t CLAUDY_DIFFUSION[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+
+// À appeler une fois dans setup(). Ne coupe pas une connexion Wi-Fi existante.
+inline bool claudyEnvoiDemarrer() {
+  if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
+  if (WiFi.status() != WL_CONNECTED)
+    esp_wifi_set_channel(CLAUDY_CANAL_ESPNOW, WIFI_SECOND_CHAN_NONE);
+  if (esp_now_init() != ESP_OK) return false;
+  esp_now_peer_info_t pair = {};
+  memcpy(pair.peer_addr, CLAUDY_DIFFUSION, 6);
+  pair.channel = 0;        // 0 = canal actuel de la carte
+  pair.encrypt = false;
+  if (!esp_now_is_peer_exist(CLAUDY_DIFFUSION)) esp_now_add_peer(&pair);
+  return true;
+}
+
+inline bool claudyEnvoyer(const ClaudyMessage& m) {
+  return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
+}
+
+inline ClaudyMessage claudyMessageVide(uint8_t cible = CIBLE_TOUS) {
+  ClaudyMessage m = {};
+  m.magic = CLAUDY_MSG_MAGIC;
+  m.version = CLAUDY_MSG_VERSION;
+  m.cible = cible;
+  m.expression = EXPR_INCHANGEE;
+  m.action = ACTION_AUCUNE;
+  return m;
+}
+
+inline bool claudyEnvoyerHumeur(ClaudyExpression e, uint8_t cible = CIBLE_TOUS) {
+  ClaudyMessage m = claudyMessageVide(cible);
+  m.expression = e;
+  return claudyEnvoyer(m);
+}
+
+inline bool claudyEnvoyerAction(ClaudyAction a, uint8_t cible = CIBLE_TOUS) {
+  ClaudyMessage m = claudyMessageVide(cible);
+  m.action = a;
+  return claudyEnvoyer(m);
+}
+
+// x, y entre -100 et 100. Appelle claudyRegardLibre() pour lui rendre sa liberté.
+inline bool claudyEnvoyerRegard(int8_t x, int8_t y, uint8_t cible = CIBLE_TOUS) {
+  ClaudyMessage m = claudyMessageVide(cible);
+  m.regardX = x; m.regardY = y; m.regardImpose = 1;
+  return claudyEnvoyer(m);
+}
+
+inline bool claudyRegardLibre(uint8_t cible = CIBLE_TOUS) {
+  return claudyEnvoyer(claudyMessageVide(cible));
+}
+
+inline bool claudyEnvoyerLuminosite(uint8_t lum, uint8_t cible = CIBLE_PANNEAU) {
+  ClaudyMessage m = claudyMessageVide(cible);
+  m.luminosite = lum;
+  return claudyEnvoyer(m);
+}

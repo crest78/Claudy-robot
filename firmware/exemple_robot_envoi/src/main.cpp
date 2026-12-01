@@ -1,0 +1,54 @@
+// =====================================================================
+//  Exemple côté robot : télécommande ESP-NOW du panneau LED de Claudy
+//
+//  Moniteur série (115200), une lettre :
+//    n c t f s e q  -> neutre, content, triste, fâché, surpris, endormi, curieux
+//    b cligner   r réplique Claudy/Pixel   d démo on   x démo off
+//    g / h       regarder à gauche / à droite   l regard libre
+//  Sans rien taper, change d'humeur toute seule toutes les 8 s.
+// =====================================================================
+#include <Arduino.h>
+#include "claudy_envoi.h"
+
+const ClaudyExpression CYCLE[] = { EXPR_CONTENT, EXPR_NEUTRE, EXPR_CURIEUX, EXPR_SURPRIS,
+                                   EXPR_NEUTRE, EXPR_TRISTE, EXPR_FACHE, EXPR_ENDORMI };
+int etape = 0;
+uint32_t prochain = 0;
+bool automatique = true;
+
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+  Serial.println(claudyEnvoiDemarrer() ? "ESP-NOW pret" : "ESP-NOW : echec");
+}
+
+void loop() {
+  while (Serial.available()) {
+    char c = Serial.read();
+    automatique = false;
+    switch (c) {
+      case 'n': claudyEnvoyerHumeur(EXPR_NEUTRE);  break;
+      case 'c': claudyEnvoyerHumeur(EXPR_CONTENT); break;
+      case 't': claudyEnvoyerHumeur(EXPR_TRISTE);  break;
+      case 'f': claudyEnvoyerHumeur(EXPR_FACHE);   break;
+      case 's': claudyEnvoyerHumeur(EXPR_SURPRIS); break;
+      case 'e': claudyEnvoyerHumeur(EXPR_ENDORMI); break;
+      case 'q': claudyEnvoyerHumeur(EXPR_CURIEUX); break;
+      case 'b': claudyEnvoyerAction(ACTION_CLIGNER); break;
+      case 'r': claudyEnvoyerAction(ACTION_REPLIQUE, CIBLE_PANNEAU); break;
+      case 'd': claudyEnvoyerAction(ACTION_DEMO_ON); break;
+      case 'x': claudyEnvoyerAction(ACTION_DEMO_OFF); break;
+      case 'g': claudyEnvoyerRegard(-100, 0); break;
+      case 'h': claudyEnvoyerRegard(100, 0); break;
+      case 'l': claudyRegardLibre(); break;
+      default: continue;
+    }
+    Serial.printf("Envoye : %c\n", c);
+  }
+  if (automatique && millis() > prochain) {
+    claudyEnvoyerHumeur(CYCLE[etape]);
+    Serial.printf("Humeur automatique %d\n", CYCLE[etape]);
+    etape = (etape + 1) % (int)(sizeof(CYCLE) / sizeof(CYCLE[0]));
+    prochain = millis() + 8000;
+  }
+}

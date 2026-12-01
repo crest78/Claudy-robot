@@ -2,8 +2,9 @@
 
 | Dossier | Carte | État |
 |---|---|---|
-| [`panneau/`](panneau/) | ESP32-S3 DevKitC-1 N16R8 + 3 dalles LED 64x64 HUB75 (192x64) | Mire de test + visage animé, piloté par ESP-NOW |
-| [`commun/`](commun/) | toutes | `claudy_messages.h` : format des messages ESP-NOW entre les cartes |
+| [`panneau/`](panneau/) | ESP32-S3 DevKitC-1 N16R8 dédié + 3 dalles LED 64x64 HUB75 (192x64) | Mire de test + visage animé avec Pixel le chat, répliques et décor, piloté par ESP-NOW |
+| [`commun/`](commun/) | toutes | `claudy_messages.h` (format ESP-NOW) et `claudy_envoi.h` (envoi côté robot) |
+| [`exemple_robot_envoi/`](exemple_robot_envoi/) | n'importe quel ESP32-S3 | télécommande de test du panneau |
 | bouche, yeux | voir ci-dessous | à venir |
 
 Programme prévu pour les autres ESP32-S3 de Claudy :

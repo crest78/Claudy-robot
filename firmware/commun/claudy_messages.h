@@ -37,6 +37,7 @@ enum ClaudyAction : uint8_t {
   ACTION_CLIGNER  = 1,
   ACTION_DEMO_ON  = 2,   // le visage vit sa vie tout seul
   ACTION_DEMO_OFF = 3,
+  ACTION_REPLIQUE = 4,   // panneau : Claudy et Pixel échangent une réplique
 };
 
 struct __attribute__((packed)) ClaudyMessage {

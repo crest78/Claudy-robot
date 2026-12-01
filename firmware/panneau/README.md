@@ -75,6 +75,28 @@ Autres soucis :
 
 ## 6. Programme visage
 
+![Aperçu simulé des expressions](../../renders/panneau/apercu_expressions.png)
+
+*Aperçu calculé sur PC avec le vrai code de dessin (une image par expression, puis un dialogue et l'écran sans acolyte).*
+
+### Pixel, l'acolyte, les répliques et le décor
+
+Trois extras, chacun activable dans `src/visage/main.cpp` (`AVEC_ACOLYTE`, `AVEC_REPLIQUES`, `AVEC_DECOR`)
+ou en direct par le moniteur série (`1`, `2`, `3`) :
+
+- **Pixel**, un chat orange, vit sur la dalle de droite (`acolyte.h`). Quand il est là, le visage de Claudy se
+  resserre sur les deux autres dalles. Pixel suit l'humeur de Claudy : il sautille quand Claudy est content,
+  baisse les oreilles s'il est triste, se hérisse s'il est fâché, fait un bond s'il est surpris, se met en boule
+  quand il dort et penche la tête s'il est curieux.
+- **Répliques** (`repliques.h`) : à un changement d'humeur, Claudy lance parfois une phrase (texte cyan qui défile
+  en haut) et Pixel répond (texte orange). Pendant que Claudy parle, sa bouche bouge ; quand Pixel répond, Claudy
+  le regarde. Les accents français sont gérés. Ajoute tes phrases dans les tableaux `R_NEUTRE`, `R_CONTENT`...
+- **Décor** (`decor.h`) : pluie si triste, flammes si fâché, confettis si content, étoiles et « z » s'il dort,
+  étincelles s'il est surpris, « ? » s'il est curieux. Couleurs sombres pour que les yeux restent lisibles.
+
+Le tout reste léger : moins de 2 Ko de RAM en plus, aucune image stockée.
+
+
 Au démarrage les yeux s'ouvrent, puis Claudy cligne, regarde autour de lui et change d'expression tout seul (mode démo),
 jusqu'à ce que la bouche prenne la main.
 
@@ -84,6 +106,8 @@ Dans le moniteur série :
 |---|---|
 | `n` `c` `t` `f` `s` `e` `q` | neutre, content, triste, fâché, surpris, endormi, curieux |
 | `b` | cligner |
+| `r` | une réplique entre Claudy et Pixel |
+| `1` / `2` / `3` | acolyte / répliques / décor : marche-arrêt |
 | `d` | mode démo marche/arrêt |
 | `+` / `-` | luminosité |
 
@@ -104,6 +128,21 @@ esp_now_send(adresseDuPanneau, (uint8_t*)&m, sizeof(m));
 - `CIBLE_TOUS` : le même message fait réagir les yeux et le panneau en même temps.
 - Toutes les cartes doivent être sur le **même canal Wi-Fi** (`CLAUDY_CANAL_ESPNOW`, 1 par défaut).
   Quand la bouche se connectera à la box Wi-Fi, il faudra mettre ici le canal de la box.
+
+### Côté robot : envoyer l'humeur
+
+`firmware/commun/claudy_envoi.h` contient tout ce qu'il faut côté robot (bouche) :
+
+```cpp
+#include "claudy_envoi.h"
+void setup() { claudyEnvoiDemarrer(); }
+// puis, quand Claudy change d'humeur :
+claudyEnvoyerHumeur(EXPR_CONTENT);
+claudyEnvoyerAction(ACTION_REPLIQUE, CIBLE_PANNEAU);
+```
+
+Pour tester le panneau sans le robot, flashe `firmware/exemple_robot_envoi/` sur n'importe quel autre ESP32-S3 :
+il change l'humeur toutes les 8 s, ou à la demande avec les mêmes lettres que ci-dessous.
 
 ### Réglages du visage
 

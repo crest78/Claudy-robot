@@ -5,10 +5,14 @@
 //  - Expressions : neutre, content, triste, fâché, surpris, endormi, curieux
 //  - Transitions douces entre expressions
 //  - Mode démo : change d'expression toutes les ~6 s
+//  - Pixel, le chat acolyte, sur la dalle de droite (acolyte.h)
+//  - Répliques en texte défilant entre Claudy et Pixel (repliques.h)
+//  - Décor animé selon l'humeur : pluie, flammes, étoiles... (decor.h)
 //
 //  Moniteur série (115200), une lettre suffit :
 //    n neutre  c content  t triste  f fache  s surpris  e endormi  q curieux
 //    b cligner  d mode demo on/off  + / - luminosite
+//    r une replique   1 acolyte on/off   2 repliques on/off   3 decor on/off
 //
 //  Pilotage par la bouche (cerveau) de Claudy : messages ESP-NOW
 //  définis dans firmware/commun/claudy_messages.h. Dès qu'un message
@@ -28,19 +32,30 @@
 #define COULEUR_V 190
 #define COULEUR_B 255
 #define AVEC_BOUCHE 1        // 0 = seulement les yeux
+// Extras, chacun activable / désactivable (aussi en direct par le port série)
+#define AVEC_ACOLYTE   1     // Pixel le chat sur la dalle de droite
+#define AVEC_REPLIQUES 1     // dialogues en texte défilant
+#define AVEC_DECOR     1     // pluie, flammes, étoiles... selon l'humeur
+#define CHANCE_REPLIQUE 50   // % de chances de lancer un dialogue à chaque changement d'humeur
 #define IMAGES_PAR_SECONDE 50
 
-const int OEIL_G_X = 60;     // centre de l'œil gauche
-const int OEIL_D_X = 132;    // centre de l'œil droit (192 - 60)
+// Sans acolyte, le visage occupe les 3 dalles (centre x=96, yeux à ±36).
+// Avec l'acolyte, il se resserre sur les 2 dalles de gauche (centre x=64, yeux à ±30).
 const int OEIL_Y   = 28;     // centre vertical des yeux
-const int BOUCHE_X = ECRAN_LARGEUR / 2;
 const int BOUCHE_Y = 56;
+float centreVisage = ECRAN_LARGEUR / 2, ecartYeux = 36;   // animés en douceur
+
+bool acolyteActif = AVEC_ACOLYTE, repliquesActives = AVEC_REPLIQUES, decorActif = AVEC_DECOR;
 
 MatrixPanel_I2S_DMA* ecran = nullptr;
 // On dessine d'abord dans une image en mémoire, puis on n'envoie
 // aux dalles que les pixels qui ont changé : pas de scintillement.
 GFXcanvas16 image(ECRAN_LARGEUR, ECRAN_HAUTEUR);
 uint16_t* imagePrecedente = nullptr;
+
+inline uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
+  return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+}
 
 uint8_t luminosite = LUMINOSITE_DEFAUT;
 uint16_t couleurOeil, noir;
@@ -69,6 +84,12 @@ struct Visage {
 Visage actuel, cible;
 Expression expression = NEUTRE;
 
+#include "decor.h"
+#include "acolyte.h"
+#include "repliques.h"
+
+int largeurZoneClaudy() { return acolyteActif ? ECRAN_LARGEUR - DALLE_LARGEUR : ECRAN_LARGEUR; }
+
 Visage visagePour(Expression e) {
   Oeil base = { 40, 40, 0, 0, 0 };
   Visage v = { base, base, 0, 0 };
@@ -89,6 +110,9 @@ void changerExpression(Expression e) {
   expression = e;
   cible = visagePour(e);
   Serial.printf("Expression : %s\n", NOMS[e]);
+  decorChangerHumeur(e, largeurZoneClaudy());
+  acolyteChangerHumeur(e, millis());
+  if (repliquesActives && !dialogueEnCours() && random(100) < CHANCE_REPLIQUE) lancerDialogue(e);
 }
 
 // ---------- Regard et clignement ----------
@@ -176,8 +200,14 @@ void dessinerOeil(int cx, int cy, const Oeil& o, float ouverture, int cote) {
   }
 }
 
-void dessinerBouche(const Visage& v) {
+void dessinerBouche(const Visage& v, uint32_t t) {
 #if AVEC_BOUCHE
+  const int BOUCHE_X = (int)centreVisage;
+  if (orateur == ORATEUR_CLAUDY) {            // il parle : la bouche s'ouvre et se ferme
+    int h = 2 + (int)(fabsf(sinf(t / 90.0f)) * 5);
+    image.fillRoundRect(BOUCHE_X - 7, BOUCHE_Y - h / 2, 14, h, 2, couleurOeil);
+    return;
+  }
   if (v.boucheO > 0.5f) {
     int r = (int)v.boucheO;
     image.fillCircle(BOUCHE_X, BOUCHE_Y, r, couleurOeil);
@@ -241,6 +271,7 @@ void appliquerMessage() {
     case ACTION_CLIGNER:  clignement = true; debutClin = millis(); break;
     case ACTION_DEMO_ON:  modeDemo = true;  break;
     case ACTION_DEMO_OFF: modeDemo = false; break;
+    case ACTION_REPLIQUE: if (!dialogueEnCours()) lancerDialogue(expression); break;
     default: break;
   }
   if (m.luminosite > 0) { luminosite = m.luminosite; ecran->setBrightness8(luminosite); }
@@ -263,6 +294,11 @@ void lireSerie() {
       case 'e': changerExpression(ENDORMI); modeDemo = false; break;
       case 'q': changerExpression(CURIEUX); modeDemo = false; break;
       case 'b': clignement = true; debutClin = millis(); break;
+      case 'r': if (!dialogueEnCours()) lancerDialogue(expression); break;
+      case '1': acolyteActif = !acolyteActif; decorChangerHumeur(expression, largeurZoneClaudy());
+                Serial.printf("Acolyte : %s\n", acolyteActif ? "oui" : "non"); break;
+      case '2': repliquesActives = !repliquesActives; Serial.printf("Repliques : %s\n", repliquesActives ? "oui" : "non"); break;
+      case '3': decorActif = !decorActif; Serial.printf("Decor : %s\n", decorActif ? "oui" : "non"); break;
       case 'd': modeDemo = !modeDemo; Serial.printf("Mode demo : %s\n", modeDemo ? "oui" : "non"); break;
       case '+': case '-': {
         int v = luminosite + (c == '+' ? 10 : -10);
@@ -284,7 +320,7 @@ void loop() {
   derniereImage = t;
 
   // Mode démo : une expression au hasard de temps en temps
-  if (modeDemo && t > prochaineDemo) {
+  if (modeDemo && t > prochaineDemo && !dialogueEnCours()) {
     Expression e = (expression == NEUTRE) ? (Expression)random(1, NB_EXPRESSIONS) : NEUTRE;
     changerExpression(e);
     prochaineDemo = t + (e == NEUTRE ? random(4000, 8000) : random(2500, 4000));
@@ -296,7 +332,9 @@ void loop() {
     if (random(5) == 0) prochainClin = t + 300;   // parfois un double clin
   }
   // Regard qui se promène
-  if (!regardImpose && t > prochainRegard) {
+  if (orateur == ORATEUR_PIXEL) {              // Claudy écoute Pixel : il le regarde
+    regardCibleX = 14; regardCibleY = 3;
+  } else if (!regardImpose && t > prochainRegard) {
     bool centre = random(3) == 0 || expression == ENDORMI;
     regardCibleX = centre ? 0 : random(-14, 15);
     regardCibleY = centre ? 0 : random(-5, 6);
@@ -310,15 +348,24 @@ void loop() {
   actuel.boucheO = approche(actuel.boucheO, cible.boucheO, 0.2f);
   regardX = approche(regardX, regardCibleX, 0.25f);
   regardY = approche(regardY, regardCibleY, 0.25f);
+  centreVisage = approche(centreVisage, largeurZoneClaudy() / 2.0f, 0.1f);
+  ecartYeux = approche(ecartYeux, acolyteActif ? 30 : 36, 0.1f);
 
   // Respiration légère quand il dort
   float ouverture = ouvertureClin(t);
   int respir = (expression == ENDORMI) ? (int)(sinf(t / 600.0f) * 2) : 0;
 
   image.fillScreen(noir);
+  if (decorActif) decorMettreAJourEtDessiner(t);          // le décor d'abord, derrière
   int dx = (int)regardX, dy = (int)regardY + respir;
-  dessinerOeil(OEIL_G_X + dx, OEIL_Y + dy, actuel.g, ouverture, -1);
-  dessinerOeil(OEIL_D_X + dx, OEIL_Y + dy, actuel.d, ouverture, +1);
-  dessinerBouche(actuel);
+  int cx = (int)centreVisage, e = (int)ecartYeux;
+  dessinerOeil(cx - e + dx, OEIL_Y + dy, actuel.g, ouverture, -1);
+  dessinerOeil(cx + e + dx, OEIL_Y + dy, actuel.d, ouverture, +1);
+  dessinerBouche(actuel, t);
+  if (acolyteActif) {
+    acolyteParle = (orateur == ORATEUR_PIXEL);
+    acolyteDessiner(t);
+  }
+  repliquesMettreAJourEtDessiner(t, acolyteActif);       // le texte par-dessus tout
   envoyerImage();
 }
