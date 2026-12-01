@@ -1,0 +1,376 @@
+"""Robot de bureau « Claude » v1 — générateur des pièces imprimables (manifold3d + trimesh).
+Repère global : x largeur, y profondeur (+y = AVANT), z hauteur (0 = dessous du socle). Unités : mm.
+Bambu X1C, PLA 4 couleurs (gris, noir, rouge, blanc), aucune pièce ne demande de support.
+Lancer : python3 gen_claude.py   → stl/*.stl (orientés pour l'impression) + assemblage.glb
+"""
+import os, math, json
+import numpy as np
+import trimesh
+from manifold3d import Manifold as M, CrossSection as CS, JoinType, set_circular_segments
+
+set_circular_segments(256)                    # haute résolution : flèche < 0,005 mm
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, '..', 'stl'); os.makedirs(OUT, exist_ok=True)
+
+# ---------------------------------------------------------------- composants réels
+MG = dict(A=32.5, B=22.8, C=28.4, D=12.4, E=32.1, F=18.5, TAB=2.5, SHAFT=5.9)   # servo MG90S
+AMOLED_D, AMOLED_T = 46.0, 10.2           # Waveshare ESP32-S3-Touch-AMOLED-1.43
+MOUTH = dict(w=55.0, h=31.4, t=11.8, gw=52.36, gh=28.8)   # Waveshare ESP32-S3-Touch-LCD-1.9 (tactile)
+MAG_D, MAG_H = 6.2, 3.2                   # aimant néodyme 6×3 + jeu
+INSERT_D = 4.0                            # insert laiton M3 à chaud
+T = 2.4                                   # paroi standard
+THIN = 0.6                                # paroi amincie devant les LED
+
+# ---------------------------------------------------------------- helpers
+def box(x0, x1, y0, y1, z0, z1):
+    return M.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0])
+def cylz(r, z0, z1, x=0, y=0, r2=None):
+    return M.cylinder(z1 - z0, r, r if r2 is None else r2).translate([x, y, z0])
+def cylx(r, x0, x1, y=0, z=0):
+    return M.cylinder(x1 - x0, r).rotate([0, 90, 0]).translate([x0, y, z])
+def cyly(r, y0, y1, x=0, z=0):
+    return M.cylinder(y1 - y0, r).rotate([-90, 0, 0]).translate([x, y0, z])
+def revolve(pts):
+    return CS([pts]).revolve(512)
+def rr(w, h, r):        # rectangle arrondi centré (CrossSection)
+    return CS.square([w - 2 * r, h - 2 * r], True).offset(r, JoinType.Round, circular_segments=256)
+def slab_xz(cs, y0, y1, zc=0.0):   # section dans le plan XZ (centrée en z=zc), extrudée de y0 à y1
+    return cs.translate([0, zc]).extrude(y1 - y0).rotate([90, 0, 0]).translate([0, y1, 0])
+def hull(*ms):
+    return M.batch_hull(list(ms))
+def U(*ms):
+    return M.batch_boolean(list(ms), __import__('manifold3d').OpType.Add)
+
+parts = {}      # nom → (manifold en position d'assemblage, couleur, transformation d'impression)
+
+# =================================================================== SOCLE (gris)
+Z_SOCLE = 40.0
+def r_socle(z): return 88 - 8 * z / Z_SOCLE
+socle = revolve([(0, 0), (88, 0), (80, Z_SOCLE), (0, Z_SOCLE)])
+socle -= revolve([(0, -1), (88 - T, -1), (r_socle(Z_SOCLE - 3) - T, Z_SOCLE - 3), (0, Z_SOCLE - 3)])
+socle -= cylz(25, Z_SOCLE - 4, Z_SOCLE + 1)                                    # passage des câbles
+PIL = [(54 * math.cos(math.radians(45 + 90 * i)), 54 * math.sin(math.radians(45 + 90 * i))) for i in range(4)]
+for x, y in PIL:                                                               # piliers : vis M3×40 par-dessous
+    socle += cylz(4.8, 2.4, Z_SOCLE - 2.9, x, y)                                 # s'arrête au-dessus du fond aimanté
+    socle -= cylz(1.7, -1, Z_SOCLE + 1, x, y) + cylz(3.2, -1, 6, x, y)
+# bande LED avant (36 LED, 250 mm) : paroi amincie à 0.6 mm, chanfreins 45°
+zb0, zb1 = 19, 33
+band = revolve([(r_socle(zb0) - T - 0.05, zb0 - 1.9), (r_socle(zb0) - THIN, zb0), (r_socle(zb1) - THIN, zb1), (r_socle(zb1) - T - 0.05, zb1 + 1.9)])
+socle -= band ^ box(-100, 100, 0, 100, 0, 50)
+# arrière : jack 5 V Ø8 (LED) + USB-C (ESP32)
+socle -= cyly(4.1, -95, -70, x=-22, z=20) + box(14, 30, -95, -70, 15, 24)
+# 4 pattes à aimant pour le couvercle du dessous (biseautées à 45° → sans support à l'envers)
+for i in range(4):
+    a = math.radians(90 * i)
+    pad = hull(box(70, 86.5, -5, 5, 2.4, 5.5), box(86, 86.5, -5, 5, 2.4, 22)).rotate([0, 0, 90 * i])
+    if i == 1: pad -= box(-100, 100, 0, 100, 16.5, 50)                         # v1.3b : sous le chanfrein de la bande LED (îlot flottant)
+    socle += pad ^ revolve([(0, 0), (88 - 0.5, 0), (80, Z_SOCLE), (0, Z_SOCLE)])
+    socle -= cylz(MAG_D / 2, 2.3, 2.4 + MAG_H + 0.7, 76 * math.cos(a), 76 * math.sin(a))   # aimant collé au fond + 0,6 de l'aimant du couvercle
+socle -= band ^ box(-100, 100, 0, 100, 0, 50)                                   # la patte avant ne doit pas boucher la bande LED
+parts['socle_GRIS'] = (socle, 'gris', 'retourner')
+
+lid = cylz(85.1, 0, 2.4, r2=84.65)                                             # suit la conicité intérieure du socle, jeu 0,3
+for i in range(4):
+    a = math.radians(90 * i)
+    lid -= cylz(MAG_D / 2, -0.1, 2.5, 76 * math.cos(a), 76 * math.sin(a))      # traversant : aimant collé affleurant dessous
+    b = math.radians(90 * i + 45)
+    lid -= cylz(5.2, -0.1, 1.0, 66 * math.cos(b), 66 * math.sin(b))          # patins caoutchouc Ø10
+for k in range(-4, 5):                                                         # aération
+    lid -= box(-30, 30, k * 7 - 1.5, k * 7 + 1.5, -1, 3)
+parts['socle_fond_GRIS'] = (lid, 'gris', 'retourner')   # creux des patins vers le haut → pas de pont
+
+# =================================================================== TORSE (blanc, imprimé debout)
+Z0, ZC, ZK, ZT = 40.0, 135.0, 177.0, 187.0     # bas, début du cône 45°, collier, haut
+RK = 28.0                                      # collier du cou (Ø56) : le servo passe par le trou Ø46.4
+# épaule douce : arc tangent à la verticale jusqu'à 45°, puis pente 45° (jamais plus plat → sans support)
+ZC = 118.0; RA = 50.0
+def shoulder_curve(off):
+    pts = [(66 - off - RA + RA * math.cos(math.radians(a)), ZC + RA * math.sin(math.radians(a))) for a in [i * 0.5 for i in range(91)]]
+    r45, z45 = pts[-1]
+    zk = z45 + (r45 - (RK - off))
+    return pts, zk
+_c0, ZK = shoulder_curve(0)
+bulge = [(64, Z0), (66, Z0 + 6)]
+torso_out = revolve([(0, Z0)] + bulge + _c0 + [(RK, ZK), (RK, ZT), (0, ZT)])
+LB0, LB1 = 50.0, 64.0                          # bande LED du torse (56 LED)
+torso_in = revolve([(0, Z0 - 1), (52, Z0 - 1), (52, Z0 + 2.4), (61.6, Z0 + 2.4), (63.6, Z0 + 4.4),
+                    (63.6, LB0), (66 - THIN, LB0), (66 - THIN, LB1), (63.6, LB1 + 1.8),
+                    ] + [(r - 0.0, z) for r, z in shoulder_curve(2.4)[0]] + [(RK - 3, shoulder_curve(2.4)[1] + 0.6), (RK - 3, ZT - 2.6), (RK - 4.8, ZT + 0.01), (0, ZT + 1)])
+torso = torso_out - torso_in
+# bossages d'assemblage au socle (inserts M3)
+for x, y in PIL:
+    torso += cylz(4.5, Z0, Z0 + 8, x, y) ^ torso_out
+    torso -= cylz(INSERT_D / 2, Z0 - 1, Z0 + 6, x, y) + cylz(1.4, Z0, Z0 + 9, x, y)
+# colonne vertébrale : tube du servo de cou (S0), posé sur le plateau, pattes vissées par le haut
+SHAFT_TIP0 = ZT + 2.0
+TAB0 = SHAFT_TIP0 - (MG['E'] - MG['F'])        # dessous des pattes
+SX0 = MG['B'] / 2 - MG['SHAFT']                # le boîtier est décalé : l'axe est à 5.9 mm d'un bout
+tube = box(SX0 - 16.6, SX0 + 16.6, -8.4, 8.4, Z0, TAB0) - box(SX0 - 11.7, SX0 + 11.7, -6.5, 6.5, Z0 - 1, TAB0 + 1)
+tube -= box(SX0 - 11, SX0 + 11, -10, 10, Z0 - 1, Z0 + 30)                     # sortie des câbles en bas
+for sx in (-1, 1):
+    tube -= cylz(0.9, TAB0 - 8, TAB0 + 1, SX0 + sx * 13.75, 0)                 # vis M2 des pattes
+# 4 ailettes à 45° qui relient le tube au cône
+def fin(r0, z0=140.0):
+    return CS([[(r0, z0), (r0 + 30, z0 + 30), (r0 + 30, TAB0), (r0, TAB0)]]).extrude(2.0).rotate([90, 0, 0]).translate([0, 1.0, 0])
+fins = U(fin(SX0 + 16.0), fin(16.6 - SX0 - 0.6).rotate([0, 0, 180]),
+         CS([[(8.0, 140.0), (42.0, 174.0), (42.0, TAB0), (8.0, TAB0)]]).extrude(2.0).rotate([90, 0, 0]).translate([0, 1.0, 0]).rotate([0, 0, 90]),
+         CS([[(8.0, 140.0), (42.0, 174.0), (42.0, TAB0), (8.0, TAB0)]]).extrude(2.0).rotate([90, 0, 0]).translate([0, 1.0, 0]).rotate([0, 0, -90]))
+torso += (tube + fins) ^ torso_out
+# épaules : servos S2/S3 couchés, pattes glissées dans 2 colonnes rainurées (montage par le haut, avant de fermer)
+ZS = 112.0
+HOUSE_TOP = 61.0                               # dessus du boîtier (logé dans une poche plate de la paroi)
+TAB_TOP = HOUSE_TOP - (MG['C'] - MG['F'] - MG['TAB']); TAB_BOT = TAB_TOP - MG['TAB']
+for sx in (-1, 1):
+    cols = U(box(46, 58, -24, -17.3, Z0, ZS - 1.5), box(46, 58, 6.3, 13, Z0, ZS - 1.5))
+    braces = U(hull(box(57.9, 58, -24, -17.3, 80, ZS - 1.5), box(63.5, 64, -24, -17.3, 85.6, ZS - 1.5)),
+               hull(box(57.9, 58, 6.3, 13, 80, ZS - 1.5), box(63.5, 64, 6.3, 13, 85.6, ZS - 1.5)))
+    slots = U(box(TAB_BOT - 0.2, TAB_TOP + 0.3, -22.1, -16.5, ZS - 6.4, ZS + 7), box(TAB_BOT - 0.2, TAB_TOP + 0.3, 5.7, 11.0, ZS - 6.4, ZS + 7))
+    body = box(30, HOUSE_TOP + 0.3, -17.2, 6.2, ZS - 6.6, ZS + 30)             # dégagement du boîtier
+    sh = (cols + braces - slots - body)
+    if sx < 0: sh = sh.mirror([1, 0, 0])
+    torso += sh ^ torso_out
+    torso -= cylx(6.3, sx * 70 if sx < 0 else 60, sx * 60 if sx < 0 else 70, 0, ZS) if False else (cylx(6.3, 60, 70, 0, ZS) if sx > 0 else cylx(6.3, -70, -60, 0, ZS))
+    torso -= cylx(12.2, 62.6, 70, 0, ZS) if sx > 0 else cylx(12.2, -70, -62.6, 0, ZS)   # creux du palonnier
+    pk = U(box(HOUSE_TOP - 0.2, 63.2, -17.4, 6.4, ZS - 6.6, ZS + 6.6),          # poche plate du boîtier
+           box(HOUSE_TOP - 0.2, HOUSE_TOP + 0.6, -17.4, 6.4, ZS, ZS + 11.8),   # chemin de montage (servo levé de 5 mm)
+           hull(cylx(2.8, HOUSE_TOP - 0.2, 63.2, 0, ZS), cylx(2.8, HOUSE_TOP - 0.2, 63.2, 0, ZS + 5.3)))
+    torso -= pk if sx > 0 else pk.mirror([1, 0, 0])
+# façade : bouton d'arcade Ø24 + fenêtre radar LD2450 amincie à 1 mm
+torso -= cyly(12.1, 50, 70, 0, 82)
+torso -= cylz(65.0, 100, 120) ^ box(-24, 24, 0, 70, 100, 120)
+for sx in (-1, 1):                                                             # R6 : aimants nœud papillon / écharpe, normale au cône 45°
+    zc = 165.0; r = _c0[-1][0] - (zc - _c0[-1][1]); y = math.sqrt(r * r - 144.0)
+    a = math.atan2(y, sx * 12.0)
+    pin = lambda d0, d1, rad: M.cylinder(d1 - d0, rad).translate([0, 0, d0]).rotate([0, 45, 0]).rotate([0, 0, math.degrees(a)]).translate([sx * 12.0, y, zc])
+    L = 34.0; dv = [L * math.cos(a) / math.sqrt(2), L * math.sin(a) / math.sqrt(2), -L / math.sqrt(2)]
+    torso += hull(pin(-5.6, -0.3, 5.0), pin(-5.6, -0.3, 5.0).translate(dv)) ^ torso_out   # v1.3b : nervure à 45° qui descend se fondre dans la paroi (sinon îlot flottant)
+    torso -= pin(-7.0, -0.8, MAG_D / 2)
+# R7 : dos du torse, grille Ø40 + 2 bossages M2 (2ᵉ HP + 2ᵉ MAX98357A)
+GZ = 88.0
+for i in range(-3, 4):
+    for j in range(-3, 4):
+        if i * i + j * j <= 10:
+            torso -= cyly(1.6, -70, -58, i * 5.5, GZ + j * 5.5)
+for sx in (-1, 1):
+    bz = hull(cyly(3.2, -61, -51, sx * 27, GZ), box(sx * 27 - 0.05, sx * 27 + 0.05, -61, -51, GZ - 4.6, GZ - 4.5))   # bossage en goutte (sans support)
+    torso += bz ^ torso_out
+    torso -= cyly(0.9, -59, -50, sx * 27, GZ)
+parts['torse_BLANC'] = (torso, 'blanc', 'tel_quel')
+
+# =================================================================== COU (gris) — disque de rotation + poteau d'inclinaison
+DISC_Z = ZT + 1.0
+HEAD_Z = DISC_Z + 5 + 14.0                      # dessous de la tête (jeu pour ±25° d'inclinaison)
+ZP = 22.0; YP = 52.0                            # pivot d'inclinaison dans le repère tête
+PIV_Z = HEAD_Z + ZP
+cou = cylz(23.5, DISC_Z, DISC_Z + 5)
+cou -= box(-16.5, 16.5, -3.3, 3.3, DISC_Z - 1, DISC_Z + 2.0) + cylz(4.1, DISC_Z - 1, DISC_Z + 4)   # palonnier double
+cou -= cylz(1.2, DISC_Z - 1, DISC_Z + 6)
+cou -= cylz(4.6, DISC_Z - 1, DISC_Z + 6, 0, 13.6)                              # R8 : passage Ø9,2 (15 fils 26 AWG + fil de tirage)
+cou += box(-5, 5, -8, 8, DISC_Z + 5, PIV_Z + 7)
+cou -= cylz(2.6, DISC_Z + 2, PIV_Z + 8)                                        # accès tournevis à la vis du palonnier
+cou -= cylx(4.0, 3.0, 6, 0, PIV_Z) + box(3.0, 6, -2.9, 2.9, PIV_Z - 20, PIV_Z)   # palonnier simple (face +x)
+boss = cylx(5.0, -14.5, -5, 0, PIV_Z) + hull(box(-14.5, -5, -0.01, 0.01, PIV_Z - 7.1, PIV_Z - 7.0), cylx(5.0, -14.5, -5, 0, PIV_Z))   # axe en goutte (sans support)
+cou += boss
+cou -= cylx(2.3, -16, 6, 0, PIV_Z)
+parts['cou_GRIS'] = (cou, 'gris', 'tel_quel')
+
+# =================================================================== TÊTE (repère tête : avant y=0 → arrière y=100, z=0 dessous)
+HW, HH, HD, HR = 168.0, 132.0, 100.0, 46.0
+ZCH = HH / 2
+CH = 6.0                                        # biseau 45° de la face avant (imprimée face sur le plateau)
+def head_solid(off):
+    return hull(slab_xz(rr(HW - 2 * CH - 2 * off, HH - 2 * CH - 2 * off, HR - CH - off * 0.5), off, off + 0.01, ZCH),
+                slab_xz(rr(HW - 2 * off, HH - 2 * off, HR - off), CH + off * 0.42, HD + (1 if off else 0), ZCH))
+head = head_solid(0) - head_solid(2.6)
+# face noire (insert) + logements écrans
+VW, VH, VR, VZ = 148.0, 108.0, 34.0, 64.0
+EYE_Z, EYE_X, MOUTH_Z = 80.0, 37.0, 32.0
+head -= slab_xz(rr(VW + 0.3, VH + 0.3, VR), -1, 1.6, VZ)
+for sx in (-1, 1):
+    head += cyly(26.0, 2.0, 2.6 + AMOLED_T + 0.6, sx * EYE_X, EYE_Z)
+    head -= cyly(AMOLED_D / 2 + 0.3, 2.6, 20, sx * EYE_X, EYE_Z) + cyly(21.7, -1, 3, sx * EYE_X, EYE_Z)
+head += slab_xz(rr(MOUTH['w'] + 6, MOUTH['h'] + 6, 4), 2.0, 2.6 + MOUTH['t'] + 0.2, MOUTH_Z)
+head -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 2), 2.6, 20, MOUTH_Z) + slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
+# lumière : auréole sur le dessus (20 LED) = paroi amincie le long de la courbe du crâne
+halo = (slab_xz(rr(HW - 2 * THIN, HH - 2 * THIN, HR - THIN), 63, 77, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), 62, 78, ZCH)) ^ box(-72, 72, 60, 80, 100, 140)
+head -= halo
+for k in range(1, 5):
+    o = THIN + 0.42 * k
+    head -= (slab_xz(rr(HW - 2 * o, HH - 2 * o, HR - o), 77 + 0.4 * (k - 1), 77 + 0.4 * k, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), 62, 80, ZCH)) ^ box(-72, 72, 60, 80, 100, 140)
+for x in (-58, 58):                                                            # R2 : micros (INMP441) sur les côtés, centre libre pour le NFC
+    for dy in (-4, 4):
+        head -= cylz(1.25, HH - 12, HH + 1, x, 40 + dy)
+# fente du cou + colonnes du servo d'inclinaison S1 (glissé par le dos, vissé en x)
+head -= hull(cylz(7.5, -1, 4, 0, YP - 14.5), cylz(7.5, -1, 4, 0, YP + 14.5))
+POST = 5.0
+S1_HOUSE = POST + 2.2; S1_TABTOP = S1_HOUSE + (MG['C'] - MG['F'] - MG['TAB'])
+lowc = hull(box(S1_HOUSE + 2, S1_TABTOP, 15, YP + 6.6, 2.0, 2.1), box(S1_HOUSE + 2, S1_TABTOP, 15 + 13.5, YP + 6.6, ZP - MG['SHAFT'] - 0.01, ZP - MG['SHAFT']))
+upc = hull(box(S1_HOUSE + 2, S1_TABTOP, 14.5, 14.6, MOUTH_Z + 16.5, MOUTH_Z + 18.9), box(S1_HOUSE + 2, S1_TABTOP, 24.5, YP + 6.6, ZP + MG['B'] - MG['SHAFT'], MOUTH_Z + 18.9))
+head += lowc + upc
+IR = [(-50.0, 24.0), (50.0, 24.0)]                                            # R4 : récepteur IR + LED IR 5 mm
+for x, z in IR:
+    head -= cyly(2.6, -1, 3, x, z)
+head -= cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP - MG['SHAFT'] - 2.4) + cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP + MG['B'] - MG['SHAFT'] + 2.4)
+# palier passif côté −x (fente en U ouverte vers le bas)
+brg = hull(box(-15, -5.3, 15, 64, 2.0, 2.1), box(-15, -5.3, 15 + 27.4, 64, 29.9, 30))   # face à 0,3 du poteau : la tête ne peut pas glisser en x
+brg -= cylx(5.3, -16, -4, YP, ZP) + box(-16, -4, YP - 5.3, YP + 5.3, 0, ZP)
+head += brg
+# ---- réservations pour les évolutions (v1.3)
+CAM_Z = 90.0                                                                   # R1 : objectif caméra entre les yeux
+head -= cyly(4.0, -1, 3, 0, CAM_Z)
+rails = U(box(9.6, 12.6, 2.0, 13.0, CAM_Z - 10, CAM_Z + 9), box(-12.6, -9.6, 2.0, 13.0, CAM_Z - 10, CAM_Z + 9),
+          box(-12.6, 12.6, 2.0, 13.0, CAM_Z - 10, CAM_Z - 8.8))                # glissière en U ouverte en haut (XIAO ESP32-S3 Sense 21 × 17,5)
+rails -= box(-10.75, 10.75, 7.0, 11.0, CAM_Z - 8.8, CAM_Z + 10)                # rainure : bords de la carte (pile ≤ 4 mm)
+rails -= box(-9.6, 9.6, 2.5, 13.5, CAM_Z - 8.8, CAM_Z + 10)                    # passage de l'objectif et des composants
+head += rails
+for sx in (-1, 1):                                                             # R3 : 2 aimants sous le dessus du crâne (chapeaux)
+    head += hull(cylz(5.0, HH - 7.0, HH - 1.0, sx * 40, 30), box(sx * 40 - 0.05, sx * 40 + 0.05, 22.9, 23.0, HH - 7.0, HH - 1.0)) ^ head_solid(0.01)   # goutte vers l'avant (sans support)
+    head -= cylz(MAG_D / 2, HH - 0.8 - MAG_H - 3, HH - 0.8, sx * 40, 30)
+# R5 : bande amincie à 1,2 mm derrière l'auréole (feuille de cuivre tactile), plafond en escalier 45°
+TB0, TB1 = 80.0, 91.0
+head -= (slab_xz(rr(HW - 2.4, HH - 2.4, HR - 1.2), TB0, TB1, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), TB0 - 1, TB1 + 3, ZCH)) ^ box(-55, 55, 70, 100, 100, 140)
+for k in range(1, 4):
+    o = 1.2 + 0.42 * k
+    head -= (slab_xz(rr(HW - 2 * o, HH - 2 * o, HR - o), TB1 + 0.4 * (k - 1), TB1 + 0.4 * k, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), TB0 - 1, TB1 + 3, ZCH)) ^ box(-55, 55, 70, 100, 100, 140)
+# colonnes d'angle à aimants pour le dos (collées à la paroi dans les arrondis, imprimées dans l'axe)
+EAR_Y = 50.0                                     # oreilles au milieu des flancs
+MAGS = [(sx * 64, z) for sx in (-1, 1) for z in (20, HH - 20)]
+for x, z in MAGS:
+    head += cyly(7.5, 2.0, HD, x, z) ^ head_solid(0)
+    head -= cyly(MAG_D / 2, HD - MAG_H, HD + 1, x, z)
+# oreilles : trou de câble + 2 aimants de chaque côté
+for sx in (-1, 1):
+    head -= cylx(3.3, HW / 2 - 4, HW / 2 + 1, EAR_Y, ZCH) if sx > 0 else cylx(3.3, -HW / 2 - 1, -HW / 2 + 4, EAR_Y, ZCH)
+HEAD_T = lambda m: m.translate([0, -YP, HEAD_Z])                                # tête → global (pivot au-dessus de l'axe)
+# l'avant de la tête doit regarder +y : le repère tête a l'avant en y=0 → on retourne
+def head_to_global(m): return m.mirror([0, 1, 0]).translate([0, YP, HEAD_Z])
+parts['tete_coque_BLANC'] = (head_to_global(head), 'blanc', 'tete')
+
+visage = slab_xz(rr(VW, VH, VR), 0, 1.6, VZ)
+rings = M()
+for sx in (-1, 1):
+    visage -= cyly(21.7, -1, 3, sx * EYE_X, EYE_Z)
+    rings += cyly(29, 0, 1.6, sx * EYE_X, EYE_Z) - cyly(21.7, -1, 3, sx * EYE_X, EYE_Z)
+visage -= slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
+visage -= rings
+visage -= cyly(4.0, -1, 3, 0, CAM_Z)                                           # R1
+for x, z in IR: visage -= cyly(2.6, -1, 3, x, z)                              # R4
+parts['tete_visage_NOIR'] = (head_to_global(visage), 'noir', 'tete')
+parts['tete_lunettes_GRIS'] = (head_to_global(rings), 'gris', 'tete')
+bouchon = cylz(3.85, 0, 4.2) + cylz(3.95, 0, 0.4)                               # R1 : bouchon noir de l'objectif (à retirer en février)
+parts['bouchon_camera_NOIR'] = (bouchon.rotate([90, 0, 0]).translate([0, YP, HEAD_Z + CAM_Z]), 'noir', 'tete')
+
+dos = slab_xz(rr(HW, HH, HR), HD, HD + 3.8, ZCH)
+dos += slab_xz(rr(HW - 5.6, HH - 5.6, HR - 2.8), HD - 5, HD + 0.1, ZCH) - slab_xz(rr(HW - 9.6, HH - 9.6, HR - 4.8), HD - 6, HD + 1, ZCH)
+for x, z in MAGS:
+    dos -= slab_xz(rr(HW - 5.6, HH - 5.6, HR - 2.8), HD - 5.1, HD + 0.1, ZCH) ^ cyly(9.0, HD - 6, HD + 0.2, x, z)   # dégagement de la lèvre
+    dos -= cyly(MAG_D / 2, HD - 0.1, HD + MAG_H - 0.1, x, z)
+for i in range(-3, 4):                                                         # grille du haut-parleur Ø40
+    for j in range(-3, 4):
+        if i * i + j * j <= 10:
+            dos -= cyly(1.6, HD - 1, HD + 5, i * 5.5, ZCH + j * 5.5)
+dos -= cyly(4, HD - 1, HD + 5, 0, 12)                                          # passe-câble USB-C de maintenance
+parts['tete_dos_BLANC'] = (head_to_global(dos), 'blanc', 'dos')
+
+# oreilles rouges lumineuses (16 LED chacune) + noyau porte-ruban
+ear = cylz(20.5, 0, 17 - 4) + cylz(20.5, 13, 17, r2=16.5)
+ear -= cylz(19.5, -1, 12.6) + cylz(19.5, 12.6, 15.8, r2=16.3)   # creux qui suit le biseau : paroi continue (avant : la paroi flottait)
+for yy in (-9, 9):
+    ear += cylz(4.6, 13, 15.8, yy, 0)
+    ear -= cylz(MAG_D / 2, 12.8, 12.8 + MAG_H, yy, 0)
+core = cylz(17, 0, 13) - cylz(14.5, 1.6, 14) - cylz(3, -1, 2)
+for yy in (-9, 9):
+    core += cylz(4.6, 0, 13, yy, 0)
+    core -= cylz(MAG_D / 2, 13 - MAG_H, 13.1, yy, 0)
+core += cylz(17.6, 0, 0.8)                                                     # rebord bas du ruban
+def ear_to_head(m, sx):
+    m2 = m.rotate([0, 90, 0]) if sx > 0 else m.rotate([0, -90, 0])
+    return m2.translate([sx * HW / 2, EAR_Y, ZCH])
+for sx, nm in ((1, 'droite'), (-1, 'gauche')):
+    parts[f'oreille_{nm}_ROUGE'] = (head_to_global(ear_to_head(ear, sx)), 'rouge', 'oreille')
+    parts[f'oreille_{nm}_noyau_NOIR'] = (head_to_global(ear_to_head(core, sx)), 'noir', 'noyau')
+
+# =================================================================== BRAS (blanc) + MAINS (rouge)
+AX = 67.5
+def arm_shape():
+    s2 = lambda w: hull(cylx(w / 2, 0, 0.01, 0, 0), cylx(w / 2, 0, 0.01, 0, -41))
+    a = hull(s2(22).translate([AX, 0, ZS]), s2(22).translate([AX + 7, 0, ZS]), s2(14).translate([AX + 11, 0, ZS]))
+    a += cylx(10.5, 62.9, AX + 0.1, 0, ZS)                                     # moyeu dans le creux du torse
+    a -= cylx(4.1, 62.7, 67.5, 0, ZS) + box(62.7, 64.9, -3.1, 3.1, ZS - 20, ZS)    # palonnier simple
+    a -= cylx(2.4, 60, 90, 0, ZS)                                              # accès à la vis centrale
+    return a
+hand = M.sphere(1.0, 192).scale([7.5, 12.5, 15.5]).translate([AX, 0, ZS - 54]) ^ box(AX, AX + 20, -20, 20, 0, 200)
+arm = arm_shape() - (M.sphere(1.0, 192).scale([7.8, 12.8, 15.8]).translate([AX, 0, ZS - 54]))
+parts['bras_droit_BLANC'] = (arm, 'blanc', 'bras')
+parts['bras_gauche_BLANC'] = (arm.mirror([1, 0, 0]), 'blanc', 'bras_g')
+parts['main_droite_ROUGE'] = (hand, 'rouge', 'main')
+parts['main_gauche_ROUGE'] = (hand.mirror([1, 0, 0]), 'rouge', 'main_g')
+cap = cylx(4.0, 0, 2.0) + cylx(2.2, -4, 0.01)
+parts['rivets_x2_ROUGE'] = (cap.translate([AX + 12, 0, ZS]), 'rouge', 'rivet')
+
+# =================================================================== export
+def to_tm(m):
+    mesh = m.to_mesh()
+    return trimesh.Trimesh(np.asarray(mesh.vert_properties)[:, :3], np.asarray(mesh.tri_verts), process=False)
+def print_orient(tm, mode):
+    t = tm.copy()
+    R = lambda ax, deg: trimesh.transformations.rotation_matrix(math.radians(deg), ax)
+    if mode == 'retourner': t.apply_transform(R([1, 0, 0], 180))
+    elif mode == 'tete': t.apply_transform(R([1, 0, 0], -90))                  # face avant (+y) vers le bas
+    elif mode == 'dos': t.apply_transform(R([1, 0, 0], 90))                    # face extérieure (−y) vers le bas
+    elif mode == 'oreille':
+        n = 1 if t.bounds[:, 0].mean() > 0 else -1
+        t.apply_transform(R([0, 1, 0], 90 * n))                                # dessus de l'oreille sur le plateau
+    elif mode == 'noyau':
+        n = 1 if t.bounds[:, 0].mean() > 0 else -1
+        t.apply_transform(R([0, 1, 0], -90 * n))                               # base du noyau sur le plateau
+    elif mode == 'main': t.apply_transform(R([0, 1, 0], -90))                  # face plate vers le bas, dôme en haut
+    elif mode == 'main_g': t.apply_transform(R([0, 1, 0], 90))
+    elif mode == 'bras': t.apply_transform(R([0, 1, 0], 90))                   # face intérieure plate vers le bas
+    elif mode == 'bras_g': t.apply_transform(R([0, 1, 0], -90))
+    elif mode == 'rivet': t.apply_transform(R([0, 1, 0], 90))
+    t.apply_translation([-t.bounds[:, 0].mean(), -t.bounds[:, 1].mean(), -t.bounds[0, 2]])
+    return t
+COL = dict(gris=[142, 149, 156, 255], noir=[28, 30, 33, 255], rouge=[197, 50, 45, 255], blanc=[241, 239, 232, 255])
+report, scene = {}, trimesh.Scene()
+for name, (m, col, mode) in parts.items():
+    if m.is_empty(): raise SystemExit(f'pièce vide : {name}')
+    tm = to_tm(m)
+    pt = print_orient(tm, mode)
+    pt.export(os.path.join(OUT, f'{name}.stl'))
+    asm = tm.copy(); asm.visual.face_colors = COL[col]; scene.add_geometry(asm, node_name=name)
+    report[name] = dict(couleur=col, watertight=bool(pt.is_watertight), volume_cm3=round(pt.volume / 1000, 1),
+                        taille_mm=[round(v, 1) for v in (pt.bounds[1] - pt.bounds[0])], genus=m.genus())
+# assemblage en y-up pour le visualiseur (three.js)
+scene.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
+scene.export(os.path.join(HERE, 'assemblage_claude.glb'))
+json.dump(report, open(os.path.join(HERE, 'rapport_pieces.json'), 'w'), indent=1, ensure_ascii=False)
+for k, v in report.items(): print(f"{k:28s} {v}")
+
+# =================================================================== vérifs d'assemblage (collisions)
+def servo_env(shaft_axis, tip, long_dir, long_sign):
+    """Enveloppe simplifiée d'un MG90S (boîtier + pattes), axe de sortie 'shaft_axis' (+x,-x,+z), bout d'axe en 'tip'."""
+    c, f, tab, b, d, sh = MG['C'], MG['F'], MG['TAB'], MG['B'], MG['D'], MG['SHAFT']
+    e = MG['E']
+    # repère local : axe de sortie = +z, axe long = +y (l'axe est à 'sh' du bout y=0)
+    body = box(-d / 2, d / 2, -sh, b - sh, -e, -e + c)
+    tabs = box(-d / 2, d / 2, -sh - (MG['A'] - b) / 2, b - sh + (MG['A'] - b) / 2, -e + f, -e + f + tab)
+    m = body + tabs
+    return m
+envs = {}
+# S0 cou : axe +z, long selon x
+envs['S0'] = servo_env(0, 0, 0, 0).rotate([0, 0, -90]).translate([0, 0, SHAFT_TIP0])
+# S2 épaule droite : axe +x
+envs['S2'] = servo_env(0, 0, 0, 0).rotate([0, 0, 180]).rotate([0, 90, 0]).translate([HOUSE_TOP + (MG['E'] - MG['C']), 0, ZS])
+envs['S3'] = envs['S2'].mirror([1, 0, 0])
+# S1 inclinaison : axe −x, dans la tête
+s1 = servo_env(0, 0, 0, 0).rotate([0, -90, 0]).rotate([90, 0, 0]).translate([S1_HOUSE - (MG['E'] - MG['C']), YP, ZP])
+envs['S1'] = head_to_global(s1)
+print('\nCollisions (mm³, ~0 attendu) :')
+pairs = [('torse_BLANC', 'S0'), ('torse_BLANC', 'S2'), ('torse_BLANC', 'S3'), ('tete_coque_BLANC', 'S1'), ('cou_GRIS', 'S1'),
+         ('torse_BLANC', 'bras_droit_BLANC'), ('torse_BLANC', 'cou_GRIS'), ('tete_coque_BLANC', 'cou_GRIS'),
+         ('socle_GRIS', 'torse_BLANC'), ('tete_coque_BLANC', 'torse_BLANC'), ('tete_coque_BLANC', 'oreille_droite_noyau_NOIR'),
+         ('bras_droit_BLANC', 'main_droite_ROUGE'), ('socle_GRIS', 'socle_fond_GRIS')]
+for a, b in pairs:
+    A = parts[a][0] if a in parts else envs[a]; B = parts[b][0] if b in parts else envs[b]
+    print(f'  {a:28s} × {b:28s} {(A ^ B).volume():8.1f}')

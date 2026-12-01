@@ -1,0 +1,144 @@
+# Claude, version imprimable v1 (socle fixe)
+
+**v1.3 (1ᵉʳ déc. nuit)** : emplacements réservés pour les évolutions futures, à imprimer dès maintenant pour ne rien devoir réimprimer plus tard. Rien à acheter, tout reste vide pour l'instant.
+- R1 caméra : trou d'objectif Ø8 au centre du front (z 90) dans la coque et le visage, berceau en U pour une petite carte caméra, et **bouchon_camera_NOIR** (plateau 07) pour fermer le trou en attendant.
+- R2 micros : 2 trous de micro sur les côtés de la tête (x ±58).
+- R3 : 2 aimants cachés sous le dessus du crâne (x ±40), pour accessoires (chapeau, antenne…).
+- R4 : 2 petits trous Ø5,2 dans le visage (capteur infrarouge / lumière).
+- R5 : paroi intérieure amincie (1,2 mm) en bas de la tête pour faire passer des câbles plus tard.
+- R6 : 2 aimants dans le haut du torse (x ±12), pour un badge ou un écran.
+- R7 : grille Ø40 + 2 fixations M2 au dos du torse (ventilateur ou haut-parleur).
+- R8 : passage de câbles du cou agrandi à Ø9,2 → **réimprime le cou** (plateau 01, ~1 h). Les 3 pièces de test restent valables.
+
+**v1.3b** : les 3MF avaient des sommets non partagés (« soupe de triangles »), ce qui faisait voir à Bambu des régions flottantes : corrigé. 2 vrais petits îlots ajoutés en v1.3 sont supprimés aussi (aimants R6 du torse, patte avant du socle). Contrôle couche par couche à 0,12 mm : aucune région flottante sur les 21 pièces.
+
+**v1.2 (1ᵉʳ déc. soir)** : maillages en haute résolution (facettes < 0,005 mm) et correction des oreilles rouges, dont la paroi flottait au-dessus du disque. Les cotes ne changent pas.
+
+**v1.1** : version revue avant impression. 6 défauts de montage sont corrigés (voir en bas).
+
+Toutes les pièces sortent de `gen_claude.py` (Python + manifold3d). Les STL du dossier `stl/` sont déjà orientés pour l'impression. 18 pièces, toutes étanches, **sans support**.
+Visualiseur 3D avec servos et vue éclatée : `../claude_assemblage_3d.html`.
+
+## Réglages Bambu X1C pour un rendu lisse (PLA)
+- **Couches** : 0,12 mm (profil « 0.12mm Fine ») pour la tête, le dos, les oreilles et les bras. Pour le torse et le socle : 0,16 mm avec **hauteur de couche variable → Adaptatif**, puis **Lisser**, pour affiner automatiquement l'épaule arrondie.
+- **Couture** : « Arrière », avec **couture en biseau (scarf joint)** activée sur les contours.
+- **Ordre des parois** : laisse intérieur → extérieur, car les épaules à 45° sont plus propres comme ça.
+- **Paroi extérieure** : 60 mm/s, accélération 2 000 mm/s². 3 parois.
+- **Remplissage** : 15 % gyroïde (25 % pour le cou et les bras). **Pas d'ironing** : aucune face visible n'est sur le dessus, les belles faces (avant de la tête, dos, dessus des oreilles) sont contre le plateau.
+- **Plateau** : PEI lisse (ou Cool Plate) pour un rendu brillant des faces posées dessus, PEI texturé pour un grain mat.
+- **Ne pas activer** : « une seule paroi sur le dessus », fuzzy skin. Aucun support.
+- Filament mat : il cache encore mieux les lignes de couche si tu en as.
+
+## Fichiers 3MF prêts (dossier `3mf/`, ou `claude_3mf_v1_3.zip`)
+Il y a un fichier par plateau, avec les pièces déjà orientées et placées. Les filaments sont attribués selon tes emplacements AMS : **1 gris, 2 noir, 3 rouge, 4 blanc**. Chaque objet a déjà ses réglages : hauteur de couche, 3 parois, remplissage gyroïde, couture à l'arrière, paroi extérieure à 60 mm/s, sans support.
+
+| Fichier | Contenu | Couche |
+|---|---|---|
+| Claude_01_tests | 3 pièces de test + cou | 0,16 |
+| Claude_02_rouge | 2 oreilles, 2 mains, rivets | 0,12 |
+| Claude_03_tete_3couleurs | tête : coque blanche + visage noir + lunettes grises (un seul objet) | 0,12 |
+| Claude_04_dos_et_bras | dos de la tête + 2 bras | 0,12 |
+| Claude_05_torse | torse (bordure extérieure) | 0,16 |
+| Claude_06_socle | socle | 0,16 |
+| Claude_07_fond_et_noyaux | fond du socle + 2 noyaux d'oreille noirs + bouchon caméra | 0,16 |
+
+À faire toi-même dans Bambu Studio (2 clics) : activer la **couture en biseau (scarf)**, et pour le torse et le socle, **hauteur de couche variable → Adaptatif**. Ensuite, choisis le profil d'imprimante X1C et ton PLA si le logiciel te le demande. Régénère avec `python3 make_3mf.py`.
+
+## Préréglages Bambu Studio à importer (dossier `reglages_bambu/`)
+Trois préréglages « Processus » basés sur les profils X1C officiels : **Claudy 0.12 lisse**, **Claudy 0.12 bras et cou** (remplissage 25 %) et **Claudy 0.16 lisse**. Ils contiennent : 3 parois, gyroïde, couture arrière en biseau (scarf), parois intérieur → extérieur, sans support, sans ironing.
+1. Bambu Studio → **Fichier → Importer → Importer des configurations** → sélectionne les 3 fichiers .json.
+2. Ouvre un 3MF. S'il demande quoi faire des réglages du projet, garde **tes préréglages actuels**.
+3. Dans la liste « Processus » (section Utilisateur), choisis le préréglage du plateau : 0.12 lisse pour 02, 03 et 04 ; 0.16 lisse pour 05, 06 et 07 ; 0.12 bras et cou pour les bras (clic droit sur l'objet) et le cou.
+4. Torse et socle : **hauteur de couche variable → Adaptatif → Lisser**.
+5. Paroi extérieure : mets 60 mm/s dans Vitesse (pas inclus dans le fichier pour rester compatible avec toutes les versions 2.x).
+
+## Pièces et couleurs
+| Pièce | Couleur | Taille (mm) | Note |
+|---|---|---|---|
+| socle_GRIS | gris | 176 × 176 × 40 | imprimé à l'envers |
+| socle_fond_GRIS | gris | Ø170 × 2,4 | imprimé à l'envers (creux des patins vers le haut) |
+| torse_BLANC | blanc | 132 × 132 × 147 | |
+| cou_GRIS | gris | 47 × 47 × 48 | |
+| **tete_coque_BLANC + tete_visage_NOIR + tete_lunettes_GRIS** | multi-couleur | 168 × 132 × 100 | **un seul objet** (voir plus bas) |
+| tete_dos_BLANC | blanc | 168 × 132 × 8,8 | |
+| oreille_gauche/droite_ROUGE | rouge | Ø41 × 17 | |
+| oreille_..._noyau_NOIR | noir | Ø35 × 13 | porte l'anneau de 15 LED |
+| bras_gauche/droit_BLANC | blanc | 62 × 22 × 16 | |
+| main_gauche/droite_ROUGE | rouge | 31 × 25 × 7,5 | |
+| rivets_x2_ROUGE | rouge | Ø8 × 6 | |
+
+Environ 0,45 kg de PLA en tout, dont environ 60 % blanc.
+
+### Tête en multi-matière (AMS)
+Dans Bambu Studio, importe `tete_coque_BLANC.stl`, `tete_visage_NOIR.stl` et `tete_lunettes_GRIS.stl` **en même temps**. Réponds « Oui » à « charger comme un seul objet avec plusieurs pièces ». Ensuite, attribue blanc, noir et gris. Le visage noir remplit le creux de 1,6 mm de la face avant. Sans ça, ce creux serait un surplomb.
+
+## Version simplifiée : rien à acheter en plus
+On garde tout ce que tu as commandé. On a juste retiré tout ce qui était en trop : pas d'ESP en plus, pas de 74AHCT125, pas de résistance, pas de condensateur, pas de bornier, pas de plaque à trous. **Les pièces imprimées ne changent pas.**
+
+## Matériel (déjà commandé)
+| Qté | Article | Rôle |
+|---|---|---|
+| 1 | Écran bouche ESP32-S3-Touch-LCD-1.9 | **cerveau** : pilote tout |
+| 2 | Écrans ronds ESP32-S3 AMOLED 1.43 | yeux, ordres reçus sans fil (ESP-NOW) |
+| 4 | MG90S (+ leurs vis et palonniers) | cou, tête, 2 bras |
+| 1 sur 2 | PCA9685 | les 3 servos du corps s'y branchent ; son bornier vert sert de bornier 5 V |
+| 1 sur 2 | MAX98357A + 1 petit HP | voix |
+| 2 | Micros INMP441 | écoute |
+| 1 | Radar LD2450 (fin décembre) | à brancher plus tard, son câble est fourni |
+| 1 m | Ruban WS2812B 144/m | 142 LED en une seule chaîne |
+| 1 | Bouton d'arcade rouge | |
+| 1 | Embase jack (lot) + ton alim 5 V murale | alimentation |
+| 24 | Aimants 6×3 (12 paires) | marque une face au feutre pour respecter les pôles |
+| 4 + 4 | Inserts M3 + vis M3 | torse ↔ socle (**dis-moi la longueur de tes vis M3** : j'adapte le lamage du socle, qui n'est pas encore imprimé) |
+| — | Kit fil 26 AWG, fils Dupont, colle | |
+
+Patins caoutchouc : facultatifs (les creux du fond peuvent rester vides).
+
+## Électronique et câblage
+À voir en 3D dans `claude_simulation_cablage.html` (couleurs de fil du kit et longueurs).
+
+- **Alim** : prends ton **alim 5 V murale** sur l'embase jack. Elle limite d'elle-même le courant, donc pas besoin de fusible. Si tu testes avec l'alim 40 A, mets un fusible 5 A ou règle-la au plus bas : sans ça, un court-circuit fait fondre les fils.
+- **Bornier** : le bornier vert de la PCA9685 reçoit le 5 V du jack. On en repart vers les rubans LED et vers la tête. Raccords soudés et isolés avec gaine ou scotch.
+- **Fils** : tout en 26 AWG du kit. Pour le 5 V et la masse, **double les fils** (2 en parallèle). LED limitées à 2 A dans le programme (FastLED `setMaxPowerInVoltsAndMilliamps(5, 2000)`), ce qui suffit largement.
+- **Servos** : S0, S2 et S3 se branchent directement sur la PCA9685, sans soudure. S1 (tête) se branche sur la bouche.
+- **LED** : une seule chaîne de 142, sans composant. La bouche envoie la data par un fil court (~10 cm) vers l'auréole. La chaîne passe ensuite par l'oreille droite et l'oreille gauche, descend par le cou vers le torse, puis finit au socle. Chaque LED regénère le signal, donc seul le premier fil compte. WLED n'est pas utile : FastLED tourne dans le programme de la bouche.
+- **Cou** : 9 fils (5 V, masse, 3,3 V, SDA, SCL, data LED, radar ×2, bouton) dans le trou Ø7,2. Laisse une boucle de 6 cm pour la rotation.
+- **PC** : en Wi-Fi, ou avec ton câble USB-C coudé branché sur la bouche par le trou du dos de la tête.
+- **À vérifier à la réception** : le nombre de broches libres sur la bouche. Il en faut environ 13. Si elles manquent, les micros et l'ampli passent sur un œil.
+
+## Ordre de montage
+0. **Centre les 4 servos à 90° avant de monter les palonniers.**
+1. Inserts M3 dans les 4 bossages du bas du torse (fer à souder, 220 °C).
+2. Rubans LED collés à l'intérieur du torse, du socle et de la tête, puis test.
+3. Servo de cou S0 : par le trou du haut du torse, dans le tube, 2 vis M2 sur les pattes. Le palonnier double se loge sous le disque du cou ; sa vis se serre par le canal du poteau.
+4. Épaules S2/S3, par le bas du torse : tiens le servo **5 mm plus haut** que sa place, pousse-le vers la paroi jusqu'à ce que l'axe sorte dans le creux rond, puis laisse-le descendre dans les 2 rainures. Le moyeu du bras, vissé sur le palonnier, l'empêche ensuite de remonter.
+5. Écrans yeux et bouche par l'arrière de la tête, tenus par un point de colle chaude.
+6. Tête sur le cou : pose le palonnier simple de S1 dans sa poche (face droite du poteau), puis descends la tête d'aplomb. L'axe gauche du poteau entre dans le palier en U.
+7. S1 par le dos ouvert : glisse-le à 4 mm à droite de sa place, puis pousse-le vers la gauche pour engager l'axe dans le palonnier. Serre 2 vis M2 dans les colonnes. Ensuite, passe la vis de palonnier d'origine du servo par le trou de l'axe gauche du cou (tournevis fin), et serre-la dans l'axe du servo.
+8. Oreilles : noyau noir collé sur le flanc (câble dans le trou central), anneau LED autour, bouchon rouge tenu par les aimants.
+9. Torse sur le socle (4 × M3×40 par-dessous), puis le fond aimanté.
+
+## Ordre d'impression
+**Soir 1 : les tests (environ 2 h 30 en tout)**, dans `stl_tests/` + le cou :
+1. `test3_aimants_inserts_GRIS` (15 min) : un aimant doit entrer en force légère dans le trou de gauche. Le trou de droite fait +0,2. Teste aussi l'insert M3 et les avant-trous M2.
+2. `cou_GRIS` (1 h, pièce définitive) : le palonnier double doit entrer dessous, et le simple sur la face droite.
+3. `test1_epaule_BLANC` (30 min) : le MG90S doit se poser comme à l'étape 4 du montage, axe dans le creux rond.
+4. `test2_oeil_bouche_BLANC` (45 min) : l'écran rond et l'écran 1,9" doivent entrer par l'arrière, sans forcer.
+
+**Ensuite, si tout va :** socle_fond → socle → torse (le plus long, environ 10 h) → tête 3 couleurs → dos de tête → petites pièces rouges et noires en un seul plateau.
+Si un test est trop serré ou trop lâche, dis-le-moi avec la mesure. Sinon, ajuste les cotes en haut de `gen_claude.py` (par exemple `MAG_D, MAG_H` pour les aimants), puis relance `python3 gen_claude.py`.
+
+## Limites de mouvement (firmware)
+- Cou ±90°, tête ±25° (±20° si le cou dépasse 30°), bras −120°..+10°
+- Environ 240°/s max avec rampe d'accélération. Tous vérifiés sans collision.
+
+## Évolution prévue
+Le socle est un module séparé. Plus tard, il pourra être remplacé par une base mobile (2 roues + jupe) qui reprend les mêmes 4 vis M3 et le même passage de câbles.
+
+## Corrections de la v1.1
+1. Fond du socle : son bord est maintenant conique comme la paroi du socle. L'ancien disque se coinçait 1,9 mm avant sa place.
+2. Fond du socle : les 4 piliers des vis le traversaient. Ils s'arrêtent maintenant au-dessus de lui.
+3. Épaules : on ne pouvait pas y loger le servo, car son axe devait traverser la paroi pendant qu'il glissait dans les rainures. Les colonnes sont raccourcies et un chemin de montage est ajouté (étape 4).
+4. Cou : l'axe passif n'entrait pas dans le palier de la tête, et la tête pouvait glisser de côté et lâcher le palonnier. L'axe est allongé et le palier vient à 0,3 mm du poteau.
+5. Oreilles : elles étaient centrées sur l'arête avant de la tête, à moitié dans le vide. Elles sont maintenant au milieu des flancs, avec leur vrai trou de câble.
+6. Détails d'impression : l'arc LED avant du socle est dégagé, le plafond de l'auréole est fait en escalier à 45°, l'axe du cou a une vraie goutte, et le fond s'imprime à l'envers (plus de pont sous les patins).

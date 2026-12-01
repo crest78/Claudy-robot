@@ -1,0 +1,26 @@
+"""Pièces de test rapides (≈2 h en tout) à imprimer AVANT les grosses pièces.
+Elles sont découpées dans les vraies pièces : si elles vont, les grosses iront aussi.
+Lancer : python3 tests_impression.py  → stl_tests/*.stl"""
+import os, runpy, io, contextlib, math
+with contextlib.redirect_stdout(io.StringIO()):
+    g = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen_claude.py'))
+P, box, cylz, to_tm = g['parts'], g['box'], g['cylz'], g['to_tm']
+OUT = os.path.join(g['HERE'], '..', 'stl', 'tests'); os.makedirs(OUT, exist_ok=True)
+ZS, YP, HEAD_Z = g['ZS'], g['YP'], g['HEAD_Z']
+def save(name, m, rot=None):
+    t = to_tm(m)
+    if rot is not None: t.apply_transform(rot)
+    t.apply_translation([-t.bounds[:, 0].mean(), -t.bounds[:, 1].mean(), -t.bounds[0, 2]])
+    t.export(os.path.join(OUT, name + '.stl')); print(name, 'étanche', t.is_watertight, 'taille', [round(v, 1) for v in t.bounds[1] - t.bounds[0]])
+import trimesh
+# 1. épaule droite : tranche du torse (paroi + colonnes rainurées + creux du palonnier) → le MG90S doit s'y poser
+save('test1_epaule_BLANC', P['torse_BLANC'][0] ^ box(38, 70, -32, 22, ZS - 22, ZS + 16))
+# 2. façade : œil droit + bouche (sans le creux du visage noir) → l'écran rond et l'écran 1,9" doivent s'y loger
+yb = YP - 1.6                                           # global : la face visible commence à 1,6 mm (sous le visage noir)
+save('test2_oeil_bouche_BLANC', P['tete_coque_BLANC'][0] ^ box(-33, 66, YP - 16, yb, HEAD_Z + 10, HEAD_Z + 110),
+     trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+# 3. éprouvette : 2 logements d'aimant 6×3, 1 trou d'insert M3, 2 avant-trous M2 (Ø1,8)
+c = box(0, 40, 0, 14, 0, 6)
+c -= cylz(g['MAG_D'] / 2, 6 - g['MAG_H'], 7, 7, 7) + cylz(g['MAG_D'] / 2 + 0.1, 6 - g['MAG_H'], 7, 16, 7)   # nominal et +0,2
+c -= cylz(g['INSERT_D'] / 2, -1, 7, 25, 7) + cylz(0.9, 1, 7, 32, 4) + cylz(0.9, 1, 7, 32, 10)
+save('test3_aimants_inserts_GRIS', c)

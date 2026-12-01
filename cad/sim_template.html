@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude câblage 3D</title>
+<style>
+:root{--bg:#1d2227;--panel:rgba(14,17,20,.86);--text:#e6ebef;--muted:#9aa7b1;--accent:#e0574d;--line:rgba(255,255,255,.08)}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px system-ui,sans-serif;overflow:hidden}
+canvas{display:block}
+.pan{position:fixed;background:var(--panel);border-radius:12px;padding:10px 12px;backdrop-filter:blur(6px);max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box}
+#ui{left:12px;top:12px;width:min(290px,calc(100vw - 24px))}
+#leg{right:12px;top:12px;width:250px}
+h1{font-size:14px;margin:0 0 6px} h2{font-size:12px;margin:10px 0 4px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+label.r{display:flex;justify-content:space-between;color:var(--muted);margin-top:6px}
+input[type=range]{width:100%;accent-color:var(--accent);margin:2px 0}
+.ck{display:flex;gap:6px;align-items:center;margin:4px 0;cursor:pointer}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+button{background:#2c343b;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font:inherit;cursor:pointer}
+button.on{background:var(--accent);border-color:var(--accent)}
+.sw{display:inline-block;width:22px;height:5px;border-radius:3px;margin-right:6px;vertical-align:middle;border:1px solid rgba(255,255,255,.25)}
+#leg div.w{display:flex;justify-content:space-between;align-items:center;padding:2px 0}
+#leg small,#ui small{color:var(--muted);display:block;line-height:1.35;margin-top:6px}
+.lab{font:11px system-ui,sans-serif;color:#fff;background:rgba(10,12,14,.78);border:1px solid rgba(255,255,255,.18);padding:2px 6px;border-radius:6px;white-space:nowrap;pointer-events:none;transform:translateY(-14px)}
+.lab b{color:#ffb4a8;font-weight:600}
+#tog{position:fixed;right:12px;bottom:12px;display:none}
+@media (max-width:760px){#leg{display:none;top:auto;bottom:56px;right:12px} #tog{display:block} #ui{max-height:45vh}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body>
+<div id="ui" class="pan"><h1>Claude v1.1 · version simplifiée</h1>
+<label class="r">Transparence de la coque <span id="vop"></span></label><input id="op" type="range" min="0" max="100" value="82">
+<label class="ck"><input type="checkbox" id="cut"> Coupe (moitié droite enlevée)</label>
+<label class="ck"><input type="checkbox" id="ce" checked> Électronique</label>
+<label class="ck"><input type="checkbox" id="cw" checked> Câbles</label>
+<label class="ck"><input type="checkbox" id="cl" checked> Étiquettes</label>
+<label class="ck"><input type="checkbox" id="cled" checked> LED allumées</label>
+<h2>Servos (butées réelles)</h2>
+<label class="r">S0 cou <span id="v0">0°</span></label><input id="s0" type="range" min="-90" max="90" value="0">
+<label class="r">S1 tête <span id="v1">0°</span></label><input id="s1" type="range" min="-25" max="25" value="0">
+<label class="r">S2 bras droit <span id="v2">0°</span></label><input id="s2" type="range" min="-120" max="10" value="0">
+<label class="r">S3 bras gauche <span id="v3">0°</span></label><input id="s3" type="range" min="-120" max="10" value="0">
+<label class="r">Vue éclatée <span id="v4">0%</span></label><input id="s4" type="range" min="0" max="100" value="0">
+<div class="row"><button id="demo">▶ Démo</button><button data-v="face">Face</button><button data-v="dos">Dos</button><button data-v="socle">Socle</button><button data-v="tete">Tête</button></div>
+<small>Glisser pour tourner, molette pour zoomer, clic droit pour déplacer. Les positions des cartes sont une proposition : rien n'est collé tant que tu n'as pas testé.</small></div>
+<div id="leg" class="pan"><h1>Câbles</h1><div id="wl"></div>
+<small>Longueurs mesurées sur le tracé, +25 % de marge. Tout en fil 26 AWG de ton kit (6 couleurs, couleur réelle indiquée). Pour le 5 V et la masse, mets 2 fils en parallèle.</small>
+<h2>Dans le robot</h2><div id="bom"></div></div>
+<button id="tog">Légende</button>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+const K = __PIV__;
+const { PIV_Z, ZS, HEAD_Z, YP } = K;
+// ------------------------------------------------------------------ rendu
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.localClippingEnabled = true;
+document.body.appendChild(renderer.domElement);
+const labR = new CSS2DRenderer(); labR.setSize(innerWidth, innerHeight);
+Object.assign(labR.domElement.style, { position: 'fixed', left: 0, top: 0, pointerEvents: 'none' }); document.body.appendChild(labR.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1d2227);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 5, 5000);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(300, 600, 400); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(900, 64), new THREE.MeshStandardMaterial({ color: 0x4d535b, roughness: 0.95 }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = -0.5; scene.add(floor);
+const VIEWS = { face: [260, 330, -560, 190], dos: [-330, 300, 520, 190], socle: [300, 220, -260, 30], tete: [230, 380, -330, 270], trois: [430, 360, -520, 175] };
+const setCam = (x, y, z, ty) => { camera.position.set(x, y, z); controls.target.set(0, ty, 0); controls.update(); };
+setCam(...VIEWS.trois);
+// repère du robot (z haut, +y avant, mm) → three (y haut, avant = −z)
+const G = (x, y, z) => new THREE.Vector3(x, z, -y);
+const hg = (hx, hy, hz) => G(hx, YP - hy, HEAD_Z + hz);   // repère tête → global
+// ------------------------------------------------------------------ fabriques
+const std = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.55, metalness: 0.05 }, o));
+const MAT = { pcbV: std(0x1f6b45), pcbB: std(0x1f3f8a), pcbN: std(0x18191b), servo: std(0x2b6fd6, { roughness: 0.4 }), metal: std(0xc9ccd1, { metalness: 0.85, roughness: 0.3 }),
+  laiton: std(0xc9a14a, { metalness: 0.9, roughness: 0.35 }), aimant: std(0xb8bcc2, { metalness: 0.9, roughness: 0.2 }), noir: std(0x151618), rouge: std(0xc8302a), blanc: std(0xeeeeee), hp: std(0x2a2c30, { roughness: 0.8 }) };
+const elec = []; const labels = [];
+function boxG(x0, x1, y0, y1, z0, z1, mat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, z1 - z0, y1 - y0), mat);
+  m.position.copy(G((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)); return m;
+}
+function cylG(r, a, b, mat, seg = 32) {             // a, b : Vector3 three
+  const d = new THREE.Vector3().subVectors(b, a); const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), seg), mat);
+  m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m;
+}
+function label(obj, text, dy = 0) {
+  const div = document.createElement('div'); div.className = 'lab'; div.innerHTML = text;
+  const o = new CSS2DObject(div); o.position.set(0, dy, 0); obj.add(o); labels.push(o); return o;
+}
+function part(meshes, zone, text, dy = 6) {        // regroupe un composant
+  const g = new THREE.Group(); meshes.forEach(m => g.add(m));
+  const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3());
+  if (text) { const a = new THREE.Object3D(); a.position.set(c.x, b.max.y + dy, c.z); g.add(a); label(a, text); }
+  g.userData.zone = zone; elec.push(g); return g;
+}
+// servo MG90S : bornes en repère robot (boîtier + pattes + palier)
+function servo(body, tabs, shaft, zone, text) {
+  const ms = [boxG(...body, MAT.servo), boxG(...tabs, MAT.servo)];
+  ms.push(cylG(2.4, G(...shaft[0]), G(...shaft[1]), MAT.blanc, 16));
+  return part(ms, zone, text);
+}
+// ------------------------------------------------------------------ électronique
+// SOCLE (fixe) : cartes à plat sur entretoises, z 4–12
+const SOC = 'socle_GRIS';
+
+part([boxG(-31, 31, 30, 55.4, 5, 6.6, MAT.pcbB), boxG(-31, -18, 31, 54, 6.6, 15, MAT.noir), boxG(-8, 8, 38, 48, 6.6, 8.6, MAT.noir)], SOC, '<b>PCA9685</b> : servos branchés + bornier 5 V');
+
+part([cylG(5.5, G(-22, -88, 20), G(-22, -72, 20), MAT.noir), boxG(-27, -17, -72, -62, 15, 25, MAT.noir)], SOC, '<b>Embase jack 5 V</b> (ton lot)');
+
+
+
+// TORSE (fixe)
+const TOR = null;
+servo([-5.9, 16.9, -6.2, 6.2, 156.9, 185.3], [-10.8, 21.8, -6.2, 6.2, 175.4, 177.9], [[0, 0, 185.3], [0, 0, 189]], TOR, '<b>S0</b> MG90S rotation du cou');
+servo([32.6, 61, -16.9, 5.9, 105.8, 118.2], [51.1, 53.6, -21.8, 10.8, 105.8, 118.2], [[61, 0, ZS], [64.7, 0, ZS]], TOR, '<b>S2</b> bras droit');
+servo([-61, -32.6, -16.9, 5.9, 105.8, 118.2], [-53.6, -51.1, -21.8, 10.8, 105.8, 118.2], [[-61, 0, ZS], [-64.7, 0, ZS]], TOR, '<b>S3</b> bras gauche');
+part([boxG(-22, 22, 56.5, 58.5, 103, 117, MAT.pcbN), boxG(-18, 18, 58.5, 60.5, 105, 115, std(0x3a3d42))], TOR, '<b>Radar LD2450</b> (arrive fin décembre)');
+part([cylG(12, G(0, 64, 82), G(0, 71, 82), MAT.rouge), cylG(11.5, G(0, 40, 82), G(0, 64, 82), MAT.noir), boxG(-6, 6, 28, 40, 76, 88, MAT.noir)], TOR, 'Bouton d\'arcade Ø24');
+// inserts + vis M3×40 + aimants
+const PIL = [45, 135, 225, 315].map(a => [54 * Math.cos(a * Math.PI / 180), 54 * Math.sin(a * Math.PI / 180)]);
+PIL.forEach(([x, y], i) => {
+  part([cylG(2.35, G(x, y, 40), G(x, y, 45.7), MAT.laiton, 16)], TOR, i === 0 ? '4 inserts M3' : null);
+  part([cylG(1.5, G(x, y, 6), G(x, y, 46), MAT.metal, 12), cylG(2.75, G(x, y, 3), G(x, y, 6), MAT.metal, 16)], SOC, i === 1 ? '4 vis M3×40' : null);
+});
+[0, 90, 180, 270].forEach((a, i) => { const x = 76 * Math.cos(a * Math.PI / 180), y = 76 * Math.sin(a * Math.PI / 180);
+  part([cylG(3, G(x, y, 3.3), G(x, y, 6.3), MAT.aimant, 20)], SOC, i === 0 ? 'aimants 6×3 (×24 en tout)' : null);
+  part([cylG(3, G(x, y, 0), G(x, y, 3), MAT.aimant, 20)], 'socle_fond_GRIS'); });
+// TÊTE (suit l'inclinaison)
+const HEAD = 'tete_coque_BLANC';
+servo([7.2, 35.6, -6.2, 6.2, 223.1, 245.9], [14.6, 17.1, -6.2, 6.2, 218.2, 250.8], [[7.2, 0, PIV_Z], [3.5, 0, PIV_Z]], HEAD, '<b>S1</b> inclinaison de la tête');
+function eyeTex() { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, 256, 256); const g = x.createRadialGradient(128, 128, 10, 128, 128, 95);
+  g.addColorStop(0, '#fff'); g.addColorStop(0.35, '#ffd9c2'); g.addColorStop(0.6, '#e0574d'); g.addColorStop(1, '#000');
+  x.fillStyle = g; x.beginPath(); x.arc(128, 128, 95, 0, 7); x.fill(); return new THREE.CanvasTexture(c); }
+function mouthTex() { const c = document.createElement('canvas'); c.width = 512; c.height = 280; const x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, 512, 280); x.strokeStyle = '#ffb4a8'; x.lineWidth = 18; x.lineCap = 'round';
+  x.beginPath(); x.moveTo(110, 120); x.quadraticCurveTo(256, 230, 402, 120); x.stroke(); return new THREE.CanvasTexture(c); }
+const eyeMat = new THREE.MeshBasicMaterial({ map: eyeTex(), toneMapped: false });
+[-1, 1].forEach(s => {
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(21.5, 48), eyeMat); disc.position.copy(G(s * 37, 49.3, 287)); disc.rotation.y = Math.PI;
+  part([cylG(23, G(s * 37, 39.2, 287), G(s * 37, 49.4, 287), MAT.pcbN, 48), disc], HEAD, s > 0 ? '<b>Œil AMOLED 1.43"</b> (ESP32-S3)' : 'Œil AMOLED 1.43" (ESP32-S3)');
+});
+const mouthScr = new THREE.Mesh(new THREE.PlaneGeometry(43, 23), new THREE.MeshBasicMaterial({ map: mouthTex(), toneMapped: false }));
+mouthScr.position.copy(G(0, 49.5, 239)); mouthScr.rotation.y = Math.PI;
+part([boxG(-27.5, 27.5, 37.6, 49.4, 223.3, 254.7, MAT.pcbN), mouthScr], HEAD, '<b>Bouche LCD 1.9" tactile</b> = chef d\'orchestre (ESP32-S3)', 4);
+part([boxG(-49, -31, 2, 16, 209.6, 211.2, MAT.pcbB), boxG(-46, -34, 6, 12, 211.2, 214, MAT.noir)], HEAD, 'MAX98357A ampli');
+[-1, 1].forEach(s => part([boxG(s * 30 - 7, s * 30 + 7, 5, 19, 333, 334.6, MAT.pcbB), cylG(2, G(s * 30, 12, 334.6), G(s * 30, 12, 336.3), MAT.metal, 12)], HEAD, s > 0 ? 'Micro INMP441' : 'Micro INMP441'));
+part([boxG(-10, 10, -26, -18, 212, 216, std(0x2a2c30))], HEAD, 'Raccord 5 V / GND soudé + gaine');
+
+[[-64, 20], [-64, 112], [64, 20], [64, 112]].forEach(([x, z], i) => {
+  part([cylG(3, hg(x, 96.8, z), hg(x, 99.8, z), MAT.aimant, 20)], HEAD);
+  part([cylG(3, hg(x, 100.1, z), hg(x, 103.1, z), MAT.aimant, 20)], 'tete_dos_BLANC'); });
+part([cylG(20, G(0, -42.5, 273), G(0, -30, 273), MAT.hp, 48), cylG(8, G(0, -30, 273), G(0, -24, 273), MAT.metal, 24)], 'tete_dos_BLANC', '<b>Haut-parleur</b> Ø40');
+// oreilles : aimants noyau + bouchon
+[-1, 1].forEach(s => { const nm = s > 0 ? 'droite' : 'gauche';
+  [-9, 9].forEach(d => { part([cylG(3, G(s * 94, 2 + d, 273), G(s * 97, 2 + d, 273), MAT.aimant, 20)], `oreille_${nm}_noyau_NOIR`);
+    part([cylG(3, G(s * 97, 2 + d, 273), G(s * 100, 2 + d, 273), MAT.aimant, 20)], `oreille_${nm}_ROUGE`); }); });
+// ------------------------------------------------------------------ rubans LED (WS2812B 144/m, pas 6,94 mm)
+const P = 6.94;
+function chainSocle() { const r = 80.8, n = 36, st = P / r, a0 = Math.PI / 2 - st * (n - 1) / 2; const L = [];
+  for (let i = 0; i < n; i++) { const a = a0 + i * st, c = Math.cos(a), s = Math.sin(a); L.push({ p: [r * c, r * s, 26], n: [c, s, 0], t: [-s, c, 0] }); } return L; }
+function chainTorse() { const r = 64.6, n = 56, st = P / r, a0 = -Math.PI / 2 + 0.13; const L = [];
+  for (let i = 0; i < n; i++) { const a = a0 + i * st, c = Math.cos(a), s = Math.sin(a); L.push({ p: [r * c, r * s, 57], n: [c, s, 0], t: [-s, c, 0] }); } return L; }
+function chainHalo() { const R = 44.4, L = [], yy = YP - 70;
+  for (let i = 0; i < 20; i++) { const sx = -65.9 + i * P, a = Math.abs(sx); let p, n, t;
+    if (a <= 38) { p = [sx, yy, 293 + R]; n = [0, 0, 1]; t = [1, 0, 0]; }
+    else { const f = (a - 38) / R, sg = Math.sign(sx); p = [sg * (38 + R * Math.sin(f)), yy, 293 + R * Math.cos(f)]; n = [sg * Math.sin(f), 0, Math.cos(f)]; t = [Math.cos(f), 0, -sg * Math.sin(f)]; }
+    L.push({ p, n, t }); } return L; }
+function chainOreille(s) { const L = [], r = 18.6;
+  for (let i = 0; i < 15; i++) { const a = i * 2 * Math.PI / 15, c = Math.cos(a), sn = Math.sin(a); L.push({ p: [s * 90.8, 2 + r * c, 273 + r * sn], n: [0, c, sn], t: [0, -sn, c] }); } return L; }
+const ledMatOn = new THREE.MeshBasicMaterial({ toneMapped: false }), ledMatOff = std(0xf4f1ea, { roughness: 0.3 });
+const leds = [];
+function strip(chain, zone, text) {
+  const n = chain.length, ledG = new THREE.BoxGeometry(5, 1.4, 5), pcbG = new THREE.BoxGeometry(P, 0.3, 12);
+  const im = new THREE.InstancedMesh(ledG, ledMatOn, n), pcb = new THREE.InstancedMesh(pcbG, MAT.pcbN, n);
+  const m4 = new THREE.Matrix4();
+  chain.forEach((c, i) => { const t = G(...c.t).normalize(), nn = G(...c.n).normalize(), b = new THREE.Vector3().crossVectors(t, nn);
+    const p = G(...c.p); m4.makeBasis(t, nn, b); m4.setPosition(p.clone().addScaledVector(nn, 0)); im.setMatrixAt(i, m4);
+    m4.setPosition(p.clone().addScaledVector(nn, -0.9)); pcb.setMatrixAt(i, m4); im.setColorAt(i, new THREE.Color(0xffffff)); });
+  leds.push({ im, n, off: leds.reduce((a, l) => a + l.n, 0) });
+  const g = part([im, pcb], zone, null); const mid = chain[Math.floor(n / 2)];
+  const a = new THREE.Object3D(); a.position.copy(G(...mid.p)).addScaledVector(G(...mid.n).normalize(), 8); g.add(a); label(a, text); return g;
+}
+strip(chainSocle(), SOC, 'Ruban 36 LED (arc avant du socle)');
+strip(chainTorse(), TOR, 'Ruban 56 LED (bande du torse)');
+strip(chainHalo(), HEAD, 'Ruban 20 LED (auréole)');
+strip(chainOreille(1), 'oreille_droite_noyau_NOIR', '15 LED');
+strip(chainOreille(-1), 'oreille_gauche_noyau_NOIR', '15 LED');
+// ------------------------------------------------------------------ câbles (une couleur par fonction)
+const WT = {
+  v5: { c: 0xd8322b, n: '5 V (rouge, en double)' }, v33: { c: 0xd8322b, n: '3,3 V logique PCA (rouge + repère)' }, gnd: { c: 0x111111, n: 'GND (noir, en double)' }, pwm: { c: 0xf2c230, n: 'Signal servo (câble du servo)' },
+  led: { c: 0x2fbf5b, n: 'Data LED (vert)' }, i2c: { c: 0x2f7bf2, n: 'I²C SDA/SCL (bleu)' }, uart: { c: 0xf2c230, n: 'Radar TX/RX (jaune)' },
+  aud: { c: 0xf4f4f4, n: 'Audio micros + ampli (blanc)' }, btn: { c: 0xf4f4f4, n: 'Bouton (blanc)' } };
+const wmat = {}; for (const k in WT) wmat[k] = std(WT[k].c, { roughness: 0.6 });
+const wlen = {}; const wires = [];
+function wire(types, pts, zone, r = 0.75) {
+  const center = new THREE.CatmullRomCurve3(pts.map(p => G(...p)), false, 'centripetal');
+  const N = Math.max(24, Math.round(center.getLength() / 3)); const fr = center.computeFrenetFrames(N, false);
+  const pitch = 2 * r + 0.25, cols = types.length <= 4 ? types.length : Math.ceil(Math.sqrt(types.length));
+  const g = new THREE.Group();
+  types.forEach((ty, i) => { const cx = (i % cols) - (cols - 1) / 2, cy = Math.floor(i / cols) - (Math.ceil(types.length / cols) - 1) / 2;
+    const P2 = []; for (let k = 0; k <= N; k++) { const p = center.getPointAt(k / N); P2.push(p.addScaledVector(fr.normals[k], cx * pitch).addScaledVector(fr.binormals[k], cy * pitch)); }
+    const c = new THREE.CatmullRomCurve3(P2); g.add(new THREE.Mesh(new THREE.TubeGeometry(c, N * 2, r, 7), wmat[ty]));
+    wlen[ty] = (wlen[ty] || 0) + c.getLength(); });
+  g.userData.zone = zone; wires.push(g); return g;
+}
+const SERVO = ['gnd', 'v5', 'pwm'];
+// alimentation : jack → bornier ; bornier → PCA (V+), ruban socle, ruban torse, tête
+wire(['v5', 'gnd'], [[-22, -72, 20], [-28, -40, 14], [-30, 10, 14], [-26, 36, 14]], SOC);                       // jack → bornier vert de la PCA
+
+
+
+wire(['led'], [[-17, -14, 42], [-6, -40, 48], [0, -60, 54], [6, -63.5, 57]], TOR);   // chaîne LED (venue de la tête par le cou) → bande du torse
+wire(['v5', 'gnd'], [[-24, 36, 14], [10, 10, 14], [50, -10, 16], [75, -12, 22]], SOC);
+wire(['led'], [[-15.6, -62.7, 57], [-30, -50, 45], [-60, -20, 34], [-80, 6, 26]], TOR);   // fin du torse → arc du socle
+wire(['v5', 'gnd'], [[-24, 36, 14], [-15, 0, 30], [-14, -26, 38], [-4, -44, 48], [3, -60, 54], [7, -63.5, 56]], TOR);
+// logique : le tronc du cou descend vers la PCA ; radar et bouton s'y raccrochent dans le torse
+wire(['i2c', 'i2c', 'v33', 'gnd'], [[-17, -14, 42], [-20, 0, 30], [-20, 20, 18], [-15, 30, 12]], TOR);
+wire(['v5', 'gnd'], [[-24, 36, 14], [-22, 10, 25], [-17, -14, 40]], TOR, 0.9);                   // 5 V de la tête
+
+
+
+wire(['uart', 'uart', 'v5', 'gnd'], [[-17, -14, 100], [-20, 14, 101], [-20, 46, 102], [-14, 56, 104]], TOR);
+wire(['btn', 'gnd'], [[-6, 32, 78], [-12, 10, 79], [-17, -14, 80]], TOR);
+// servos → PCA9685
+wire(SERVO, [[5, 4, 158], [8, 4, 140], [8, 4, 75], [6, 4, 55], [4, 14, 40], [2, 24, 24], [6, 30, 15]], TOR);
+wire(SERVO, [[33, -10, 108], [36, -26, 95], [30, -28, 60], [18, -20, 40], [10, 8, 26], [12, 30, 15]], TOR);
+wire(SERVO, [[-33, -10, 108], [-36, -26, 95], [-30, -28, 60], [-18, -20, 40], [-10, 8, 26], [0, 30, 15]], TOR);
+// tronc du cou (torse → disque → tête) : 9 fils 26 AWG dans le trou Ø7,2 du disque, avec une boucle pour ±90°
+const TRONC = ['gnd', 'v5', 'v33', 'i2c', 'i2c', 'led', 'uart', 'uart', 'btn'];
+wire(TRONC, [[-17, -14, 42], [-17, -14, 120], [-16, -14, 170], [-17, -6, 182], [-12, 8, 185], [-4, 12, 186.5], [0, 12, 187.5]], TOR, 0.6);
+const PAN = 'cou_GRIS';
+wire(TRONC, [[0, 12, 187.5], [0, 12, 196], [0, 12, 206]], PAN, 0.6);
+wire(TRONC, [[0, 12, 206], [0, 10, 212], [-6, -4, 215], [-4, -14, 219]], HEAD, 0.6);
+// distribution dans la tête
+wire(['v5', 'gnd', 'v33', 'i2c', 'i2c', 'uart', 'uart', 'btn'], [[-10, -16, 219], [-22, 0, 222], [-24, 26, 230], [-10, 37, 239]], HEAD, 0.6);   // tronc → bouche
+wire(['led'], [[-10, 37, 250], [-30, 10, 290], [-60, -14, 308], [-72, -18, 312]], HEAD);                           // data directe bouche → 1ʳᵉ LED (fil court)
+wire(['v5', 'gnd'], [[-14, -20, 218], [-40, -6, 240], [-44, 24, 270], [-37, 39, 287]], HEAD);                              // œil gauche
+wire(['v5', 'gnd'], [[-30, 30, 254], [-4, 34, 268], [20, 34, 280], [37, 39, 287]], HEAD);                                  // œil droit
+wire(SERVO, [[35.6, 0, 236], [38, 14, 236], [25, 34, 238], [18, 37, 242]], HEAD);                                    // S1 piloté direct par la bouche
+wire(['v5', 'gnd'], [[0, -22, 219], [-20, -26, 250], [-52, -22, 300], [-72, -18, 312]], HEAD);                      // 5 V auréole
+wire(['led', 'v5', 'gnd'], [[72, -18, 312], [76, -6, 296], [82, 2, 278], [86, 2, 273], [90, 20, 273]], HEAD);             // → oreille droite
+wire(['led', 'v5', 'gnd'], [[86, 2, 270], [60, -18, 258], [0, -24, 255], [-60, -18, 258], [-86, 2, 270], [-90, 20, 273]], HEAD);   // → oreille gauche
+wire(['led'], [[-86, 2, 270], [-60, -10, 240], [-20, -16, 222], [-4, -14, 219]], HEAD);                     // fin oreille gauche → cou → torse
+wire(['aud', 'aud', 'aud', 'v5', 'gnd'], [[6, 37, 250], [4, 26, 290], [0, 22, 322], [-30, 12, 332]], HEAD);               // micros
+wire(['aud', 'aud', 'aud'], [[0, 22, 322], [30, 12, 332]], HEAD);
+wire(['aud', 'aud', 'aud', 'v5', 'gnd'], [[-14, 37, 226], [-30, 24, 216], [-40, 12, 213]], HEAD);                         // I²S → ampli
+wire(['aud', 'aud'], [[-40, 2, 213], [-30, -12, 240], [-10, -26, 262], [-4, -28, 270]], 'tete_dos_BLANC');                 // ampli → HP
+// ------------------------------------------------------------------ légende
+const wl = document.getElementById('wl');
+for (const k in WT) { const L = wlen[k] || 0; if (!L) continue;
+  wl.insertAdjacentHTML('beforeend', `<div class="w"><span><span class="sw" style="background:#${WT[k].c.toString(16).padStart(6, '0')}"></span>${WT[k].n}</span><span>${(L * 1.25 / 10).toFixed(0)} cm</span></div>`); }
+document.getElementById('bom').innerHTML = [
+  ['Cerveau', 'la bouche (ESP32-S3) pilote tout ; les 2 yeux (ESP32-S3) reçoivent par ESP-NOW'], ['Cartes', '1 PCA9685 (servos branchés dessus, sert aussi de bornier)'],
+  ['Servos', '4 × MG90S'], ['Capteurs', 'bouton, 2 micros INMP441 ; radar LD2450 dès qu\'il arrive'], ['Son', 'MAX98357A + petit HP'],
+  ['LED', '142 WS2812B en une seule chaîne : auréole → oreilles → torse → socle'], ['Fixations', '24 aimants 6×3, 4 inserts + 4 vis M3×40'],
+  ['Alim', 'ton alim 5 V murale sur l\'embase jack, masse commune ; PC en Wi-Fi ou câble USB-C par le dos de la tête']]
+  .map(([a, b]) => `<div class="w" style="align-items:flex-start"><span style="color:var(--muted);min-width:64px">${a}</span><span style="text-align:right">${b}</span></div>`).join('');
+document.getElementById('tog').onclick = () => { const l = document.getElementById('leg'); l.style.display = l.style.display === 'block' ? 'none' : 'block'; };
+// ------------------------------------------------------------------ pièces imprimées + pivots
+const bin = Uint8Array.from(atob('__GLB__'), c => c.charCodeAt(0)).buffer;
+const shellMats = [];
+const cutPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+new GLTFLoader().parse(bin, '', gltf => {
+  const root = gltf.scene; scene.add(root);
+  const byName = {}; root.traverse(o => { if (o.isMesh) { const col = /_NOIR/.test(o.name) ? 0x1c1e21 : /_ROUGE/.test(o.name) ? 0xc5322d : /_GRIS/.test(o.name) ? 0x8e959c : 0xf1efe8;
+      o.geometry.deleteAttribute('color'); o.geometry = toCreasedNormals(o.geometry, Math.PI / 6);
+      o.material = new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, metalness: 0.02, transparent: true, side: THREE.DoubleSide }); shellMats.push(o.material); o.renderOrder = 2; }
+    if (o.name) byName[o.name] = o; });
+  const N = n => byName[n] || root.getObjectByName(n);
+  const panG = new THREE.Group(); root.add(panG);
+  const tiltG = new THREE.Group(); tiltG.position.set(0, PIV_Z, 0); panG.add(tiltG);
+  const armR = new THREE.Group(), armL = new THREE.Group(); armR.position.set(0, ZS, 0); armL.position.set(0, ZS, 0); root.add(armR, armL);
+  const attach = (name, g) => { const o = N(name); if (o) g.attach(o); };
+  attach('cou_GRIS', panG);
+  ['tete_coque_BLANC', 'tete_visage_NOIR', 'tete_lunettes_GRIS', 'tete_dos_BLANC', 'oreille_droite_ROUGE', 'oreille_gauche_ROUGE', 'oreille_droite_noyau_NOIR', 'oreille_gauche_noyau_NOIR'].forEach(n => attach(n, tiltG));
+  ['bras_droit_BLANC', 'main_droite_ROUGE', 'rivets_x2_ROUGE'].forEach(n => attach(n, armR));
+  ['bras_gauche_BLANC', 'main_gauche_ROUGE'].forEach(n => attach(n, armL));
+  // électronique et câbles rattachés à leur pièce (suivent servos et vue éclatée)
+  const EG = new THREE.Group(), WG = new THREE.Group(); scene.add(EG, WG);
+  const host = z => (z ? N(z) : null);
+  elec.forEach(g => { scene.add(g); const h = host(g.userData.zone); if (h) h.attach(g); else root.attach(g); g.userData.isE = true; });
+  wires.forEach(g => { scene.add(g); const h = host(g.userData.zone); if (h) h.attach(g); else root.attach(g); g.userData.isW = true; });
+  const base0 = {}; root.traverse(o => { if (o.isMesh && byName[o.name] === o) base0[o.uuid] = o.position.clone(); });
+  const explode = { socle_fond_GRIS: [0, -70, 0], socle_GRIS: [0, -30, 0], tete_dos_BLANC: [0, 0, 80], tete_visage_NOIR: [0, 0, -45], tete_lunettes_GRIS: [0, 0, -60],
+    oreille_droite_ROUGE: [70, 0, 0], oreille_gauche_ROUGE: [-70, 0, 0], oreille_droite_noyau_NOIR: [30, 0, 0], oreille_gauche_noyau_NOIR: [-30, 0, 0],
+    bras_droit_BLANC: [40, 0, 0], bras_gauche_BLANC: [-40, 0, 0], main_droite_ROUGE: [60, -10, 0], main_gauche_ROUGE: [-60, -10, 0], rivets_x2_ROUGE: [70, 0, 0], cou_GRIS: [0, 30, 0] };
+  const ui = id => document.getElementById(id);
+  const sv = i => ui('s' + i);
+  function apply() {
+    const pan = +sv(0).value; let tilt = +sv(1).value; const lim = Math.abs(pan) > 30 ? 20 : 25; tilt = Math.max(-lim, Math.min(lim, tilt));
+    panG.rotation.y = pan * Math.PI / 180; tiltG.rotation.x = -tilt * Math.PI / 180;
+    armR.rotation.x = -(+sv(2).value) * Math.PI / 180; armL.rotation.x = -(+sv(3).value) * Math.PI / 180;
+    const e = +sv(4).value / 100;
+    for (const n in explode) { const o = N(n); if (!o) continue; const d = explode[n], b = base0[o.uuid]; o.position.set(b.x + d[0] * e, b.y + d[1] * e, b.z + d[2] * e); }
+    tiltG.position.y = PIV_Z + 50 * e;
+    ['v0', 'v1', 'v2', 'v3'].forEach((id, i) => ui(id).textContent = (i === 1 ? tilt : sv(i).value) + '°');
+    ui('v4').textContent = Math.round(e * 100) + '%';
+    const op = 1 - +ui('op').value / 100; ui('vop').textContent = Math.round((1 - op) * 100) + '%';
+    shellMats.forEach(m => { m.opacity = op; m.depthWrite = op > 0.95; m.clippingPlanes = ui('cut').checked ? [cutPlane] : []; m.needsUpdate = true; });
+    scene.traverse(o => { if (o.userData.isE) o.visible = ui('ce').checked; if (o.userData.isW) o.visible = ui('cw').checked; });
+    labels.forEach(l => l.visible = ui('cl').checked && ui('ce').checked);
+    leds.forEach(l => l.im.material = ui('cled').checked ? ledMatOn : ledMatOff);
+  }
+  ['s0', 's1', 's2', 's3', 's4', 'op', 'cut', 'ce', 'cw', 'cl', 'cled'].forEach(id => ui(id).addEventListener('input', apply));
+  document.querySelectorAll('button[data-v]').forEach(b => b.onclick = () => setCam(...VIEWS[b.dataset.v]));
+  let demo = false; ui('demo').onclick = () => { demo = !demo; ui('demo').classList.toggle('on', demo); ui('demo').textContent = demo ? '■ Stop' : '▶ Démo'; };
+  window.setPose = (a, b, c, d, e) => { [a, b, c, d, e].forEach((v, i) => sv(i).value = v); apply(); };
+  window.setOpts = o => { for (const k in o) { const el = ui(k); if (el.type === 'checkbox') el.checked = o[k]; else el.value = o[k]; } apply(); };
+  window.setCam = (...a) => setCam(...a);
+  window.hideUI = () => { ui('ui').style.display = 'none'; };
+  const t0 = performance.now();
+  (function loop() { requestAnimationFrame(loop); const t = (performance.now() - t0) / 1000;
+    if (demo) { sv(0).value = Math.round(55 * Math.sin(t * 0.7)); sv(1).value = Math.round(14 * Math.sin(t * 1.3)); sv(2).value = Math.round(-55 + 55 * Math.sin(t * 1.1)); sv(3).value = Math.round(-55 + 55 * Math.sin(t * 1.1 + 2)); apply(); }
+    if (ui('cled').checked) leds.forEach(l => { for (let i = 0; i < l.n; i++) l.im.setColorAt(i, new THREE.Color().setHSL(((l.off + i) / 142 + t * 0.08) % 1, 0.85, 0.55)); l.im.instanceColor.needsUpdate = true; });
+    controls.update(); renderer.render(scene, camera); labR.render(scene, camera); })();
+  window.__ready = true; apply();
+});
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); labR.setSize(innerWidth, innerHeight); });
+</script></body></html>

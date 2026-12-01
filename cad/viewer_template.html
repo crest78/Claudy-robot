@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude imprimable</title>
+<style>
+:root{--bg:#20252a;--panel:rgba(16,19,22,.82);--text:#e6ebef;--muted:#9aa7b1;--accent:#e0574d}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif;overflow:hidden}
+canvas{display:block}
+#ui{position:fixed;left:12px;top:12px;background:var(--panel);padding:12px 14px;border-radius:12px;width:min(300px,calc(100vw - 52px))}
+#ui h1{font-size:15px;margin:0 0 8px} #ui label{display:flex;justify-content:space-between;color:var(--muted);margin-top:8px}
+#ui input{width:100%;accent-color:var(--accent)} #ui small{color:var(--muted);display:block;margin-top:8px;line-height:1.35}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body>
+<div id="ui"><h1>Claude v1 · pièces imprimables</h1>
+<label>S0 cou (rotation) <span id="v0">0°</span></label><input id="s0" type="range" min="-90" max="90" value="0">
+<label>S1 tête (inclinaison) <span id="v1">0°</span></label><input id="s1" type="range" min="-25" max="25" value="0">
+<label>S2 bras droit <span id="v2">0°</span></label><input id="s2" type="range" min="-120" max="10" value="0">
+<label>S3 bras gauche <span id="v3">0°</span></label><input id="s3" type="range" min="-120" max="10" value="0">
+<label>Vue éclatée <span id="v4">0</span></label><input id="s4" type="range" min="0" max="100" value="0">
+<small>Butées réelles des MG90S. Inclinaison limitée à ±20° quand le cou dépasse 30°. Glisser pour tourner, molette pour zoomer.</small></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+const PIV = __PIV__;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x20252a);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 5, 5000);
+camera.position.set(380, 330, -520);
+const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0, 170, 0); controls.enableDamping = true;
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(300, 600, 400); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -300, right: 300, top: 400, bottom: -100 }); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(900, 64), new THREE.MeshStandardMaterial({ color: 0x5a6068, roughness: 0.95 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const bin = Uint8Array.from(atob('__GLB__'), c => c.charCodeAt(0)).buffer;
+new GLTFLoader().parse(bin, '', gltf => {
+  const root = gltf.scene; scene.add(root);
+  const byName = {}; root.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; const col = /_NOIR/.test(o.name) ? 0x1c1e21 : /_ROUGE/.test(o.name) ? 0xc5322d : /_GRIS/.test(o.name) ? 0x8e959c : 0xf1efe8; o.geometry.deleteAttribute('color'); o.geometry = toCreasedNormals(o.geometry, Math.PI / 6); o.material = new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, metalness: 0.02 }); }
+    if (o.name) byName[o.name] = o; });
+  const N = n => byName[n] || root.getObjectByName(n);
+  // groupes de pivots
+  const mk = (p) => { const g = new THREE.Group(); g.position.copy(p); root.add(g); return g; };
+  const panG = mk(new THREE.Vector3(0, 0, 0));
+  const tiltG = new THREE.Group(); tiltG.position.set(0, PIV.PIV_Z, 0); panG.add(tiltG);
+  const armR = mk(new THREE.Vector3(0, PIV.ZS, 0)), armL = mk(new THREE.Vector3(0, PIV.ZS, 0));
+  const attach = (name, g) => { const o = N(name); if (!o) return; g.attach(o); };
+  ['cou_GRIS'].forEach(n => attach(n, panG));
+  ['tete_coque_BLANC','tete_visage_NOIR','tete_lunettes_GRIS','tete_dos_BLANC','oreille_droite_ROUGE','oreille_gauche_ROUGE','oreille_droite_noyau_NOIR','oreille_gauche_noyau_NOIR'].forEach(n => attach(n, tiltG));
+  ['bras_droit_BLANC','main_droite_ROUGE','rivets_x2_ROUGE'].forEach(n => attach(n, armR));
+  ['bras_gauche_BLANC','main_gauche_ROUGE'].forEach(n => attach(n, armL));
+  const base0 = {}; root.traverse(o => { if (o.isMesh) base0[o.uuid] = o.position.clone(); });
+  const explode = { socle_fond_GRIS: [0, -60, 0], socle_GRIS: [0, -25, 0], tete_dos_BLANC: [0, 0, 70], tete_visage_NOIR: [0, 0, -45], tete_lunettes_GRIS: [0, 0, -60],
+    oreille_droite_ROUGE: [60, 0, 0], oreille_gauche_ROUGE: [-60, 0, 0], oreille_droite_noyau_NOIR: [30, 0, 0], oreille_gauche_noyau_NOIR: [-30, 0, 0],
+    bras_droit_BLANC: [40, 0, 0], bras_gauche_BLANC: [-40, 0, 0], main_droite_ROUGE: [60, -10, 0], main_gauche_ROUGE: [-60, -10, 0], rivets_x2_ROUGE: [70, 0, 0], cou_GRIS: [0, 30, 0] };
+  const tiltBase = PIV.PIV_Z;
+  const ui = i => document.getElementById('s' + i);
+  function apply() {
+    const pan = +ui(0).value; let tilt = +ui(1).value; const lim = Math.abs(pan) > 30 ? 20 : 25; tilt = Math.max(-lim, Math.min(lim, tilt));
+    panG.rotation.y = pan * Math.PI / 180; tiltG.rotation.x = -tilt * Math.PI / 180;
+    armR.rotation.x = -(+ui(2).value) * Math.PI / 180; armL.rotation.x = -(+ui(3).value) * Math.PI / 180;
+    const e = +ui(4).value / 100;
+    root.traverse(o => { if (o.isMesh && explode[o.name]) { const d = explode[o.name]; o.position.set(base0[o.uuid].x + d[0] * e, base0[o.uuid].y + d[1] * e, base0[o.uuid].z + d[2] * e); } });
+    tiltG.position.y = tiltBase + 50 * e;
+    ['v0','v1','v2','v3'].forEach((id, i) => document.getElementById(id).textContent = (i === 1 ? tilt : ui(i).value) + '°');
+    document.getElementById('v4').textContent = Math.round(e * 100) + '%';
+  }
+  for (let i = 0; i < 5; i++) ui(i).addEventListener('input', apply);
+  window.setPose = (a, b, c, d, e) => { [a, b, c, d, e].forEach((v, i) => ui(i).value = v); apply(); };
+  window.__ready = true; apply();
+});
+window.setCam = (x, y, z, ty) => { camera.position.set(x, y, z); controls.target.set(0, ty, 0); controls.update(); };
+window.hideUI = () => document.getElementById('ui').style.display = 'none';
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+(function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+</script></body></html>

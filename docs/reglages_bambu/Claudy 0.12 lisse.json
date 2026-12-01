@@ -1,0 +1,21 @@
+{
+    "type": "process",
+    "from": "User",
+    "instantiation": "true",
+    "version": "2.3.0.70",
+    "wall_loops": "3",
+    "sparse_infill_pattern": "gyroid",
+    "seam_position": "back",
+    "seam_slope_type": "all",
+    "wall_sequence": "inner wall/outer wall",
+    "enable_support": "0",
+    "ironing_type": "no ironing",
+    "only_one_wall_top": "0",
+    "fuzzy_skin": "none",
+    "brim_type": "auto_brim",
+    "name": "Claudy 0.12 lisse",
+    "inherits": "0.12mm Fine @BBL X1C",
+    "print_settings_id": "Claudy 0.12 lisse",
+    "layer_height": "0.12",
+    "sparse_infill_density": "15%"
+}

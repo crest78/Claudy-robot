@@ -1,0 +1,200 @@
+{
+ "socle_GRIS": {
+  "couleur": "gris",
+  "watertight": true,
+  "volume_cm3": 108.6,
+  "taille_mm": [
+   176.0,
+   176.0,
+   40.0
+  ],
+  "genus": 7
+ },
+ "socle_fond_GRIS": {
+  "couleur": "gris",
+  "watertight": true,
+  "volume_cm3": 49.8,
+  "taille_mm": [
+   170.2,
+   170.2,
+   2.4
+  ],
+  "genus": 13
+ },
+ "torse_BLANC": {
+  "couleur": "blanc",
+  "watertight": true,
+  "volume_cm3": 180.7,
+  "taille_mm": [
+   132.0,
+   132.0,
+   147.0
+  ],
+  "genus": 54
+ },
+ "cou_GRIS": {
+  "couleur": "gris",
+  "watertight": true,
+  "volume_cm3": 14.0,
+  "taille_mm": [
+   47.0,
+   47.0,
+   48.0
+  ],
+  "genus": 4
+ },
+ "tete_coque_BLANC": {
+  "couleur": "blanc",
+  "watertight": true,
+  "volume_cm3": 238.5,
+  "taille_mm": [
+   168.0,
+   132.0,
+   100.0
+  ],
+  "genus": 18
+ },
+ "tete_visage_NOIR": {
+  "couleur": "noir",
+  "watertight": true,
+  "volume_cm3": 13.3,
+  "taille_mm": [
+   148.0,
+   108.0,
+   1.6
+  ],
+  "genus": 6
+ },
+ "tete_lunettes_GRIS": {
+  "couleur": "gris",
+  "watertight": true,
+  "volume_cm3": 3.7,
+  "taille_mm": [
+   132.0,
+   58.0,
+   1.6
+  ],
+  "genus": 1
+ },
+ "bouchon_camera_NOIR": {
+  "couleur": "noir",
+  "watertight": true,
+  "volume_cm3": 0.2,
+  "taille_mm": [
+   7.9,
+   7.9,
+   4.2
+  ],
+  "genus": 0
+ },
+ "tete_dos_BLANC": {
+  "couleur": "blanc",
+  "watertight": true,
+  "volume_cm3": 79.9,
+  "taille_mm": [
+   168.0,
+   132.0,
+   8.8
+  ],
+  "genus": 38
+ },
+ "oreille_droite_ROUGE": {
+  "couleur": "rouge",
+  "watertight": true,
+  "volume_cm3": 3.4,
+  "taille_mm": [
+   41.0,
+   41.0,
+   17.0
+  ],
+  "genus": 0
+ },
+ "oreille_droite_noyau_NOIR": {
+  "couleur": "noir",
+  "watertight": true,
+  "volume_cm3": 5.6,
+  "taille_mm": [
+   35.2,
+   35.2,
+   13.0
+  ],
+  "genus": 0
+ },
+ "oreille_gauche_ROUGE": {
+  "couleur": "rouge",
+  "watertight": true,
+  "volume_cm3": 3.4,
+  "taille_mm": [
+   41.0,
+   41.0,
+   17.0
+  ],
+  "genus": 0
+ },
+ "oreille_gauche_noyau_NOIR": {
+  "couleur": "noir",
+  "watertight": true,
+  "volume_cm3": 5.6,
+  "taille_mm": [
+   35.2,
+   35.2,
+   13.0
+  ],
+  "genus": 0
+ },
+ "bras_droit_BLANC": {
+  "couleur": "blanc",
+  "watertight": true,
+  "volume_cm3": 13.0,
+  "taille_mm": [
+   62.3,
+   22.0,
+   15.6
+  ],
+  "genus": 1
+ },
+ "bras_gauche_BLANC": {
+  "couleur": "blanc",
+  "watertight": true,
+  "volume_cm3": 13.0,
+  "taille_mm": [
+   62.3,
+   22.0,
+   15.6
+  ],
+  "genus": 1
+ },
+ "main_droite_ROUGE": {
+  "couleur": "rouge",
+  "watertight": true,
+  "volume_cm3": 3.0,
+  "taille_mm": [
+   31.0,
+   25.0,
+   7.5
+  ],
+  "genus": 0
+ },
+ "main_gauche_ROUGE": {
+  "couleur": "rouge",
+  "watertight": true,
+  "volume_cm3": 3.0,
+  "taille_mm": [
+   31.0,
+   25.0,
+   7.5
+  ],
+  "genus": 0
+ },
+ "rivets_x2_ROUGE": {
+  "couleur": "rouge",
+  "watertight": true,
+  "volume_cm3": 0.2,
+  "taille_mm": [
+   8.0,
+   8.0,
+   6.0
+  ],
+  "genus": 0
+ }
+}
