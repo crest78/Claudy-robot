@@ -19,26 +19,27 @@
 #define LUMINOSITE_DEFAUT  40
 
 // ---------- Broches HUB75 -> GPIO de l'ESP32-S3 ----------
-// !!! À ADAPTER au brochage de l'adaptateur HUB75 reçu !!!
-// Valeurs provisoires, choisies pour un N16R8 :
-//   - on évite GPIO 26 à 37 (flash + PSRAM octal, INUTILISABLES sur N16R8),
-//   - on évite 0, 3, 45, 46 (broches de démarrage), 19/20 (USB), 43/44 (UART).
-// La ligne E est OBLIGATOIRE pour des dalles 64x64 en 1/32 scan.
-// Sur certains adaptateurs DevKitC-1 la ligne E est sur GPIO 8 : vérifie.
-#define PIN_R1   4
-#define PIN_G1   5
-#define PIN_B1   6
-#define PIN_R2   7
-#define PIN_G2   15
-#define PIN_B2   16
-#define PIN_A    9
-#define PIN_B    10
-#define PIN_C    11
-#define PIN_D    12
-#define PIN_E    13
+// Adaptateur SEENGREAT « RGB Matrix Adapter Board (E) » pour ESP32-S3-DevKitC-1,
+// VERSION V2.x (numéro imprimé sur la carte).
+// Source : https://seengreat.com/wiki/186/rgb-matrix-adapter-board-e
+//
+// ATTENTION : la version V1.x de cette carte relie R1/B1/R2 aux GPIO 37/36/35,
+// réservés à la PSRAM octale du N16R8 -> V1.x INUTILISABLE avec un N16R8.
+// Brochage V2.x : aucune broche de la PSRAM, ligne E câblée sur GPIO 2.
+#define PIN_R1   18
+#define PIN_G1   8
+#define PIN_B1   17
+#define PIN_R2   16
+#define PIN_G2   1
+#define PIN_B2   15
+#define PIN_A    7
+#define PIN_B    48
+#define PIN_C    6
+#define PIN_D    47
+#define PIN_E    2      // ligne E obligatoire (dalles 1/32 scan)
 #define PIN_LAT  21
-#define PIN_OE   47
-#define PIN_CLK  14
+#define PIN_OE   4
+#define PIN_CLK  5
 
 // ---------- Puces des dalles (réglages de base) ----------
 // Tes dalles P3-64*64-32S-V1.0 (étiquette « 5125/7262 ») ont :

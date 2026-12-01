@@ -27,21 +27,40 @@ firmware/
    (garde le dossier `firmware/commun` à côté, il est utilisé à la compilation).
    La première ouverture télécharge la plateforme ESP32 et les librairies (quelques minutes).
 
-## 2. Adapter les broches (quand l'adaptateur HUB75 arrive)
+## 2. Adaptateur : Seengreat V2.x
 
-Ouvre `include/config_panneau.h` et recopie le brochage de ton adaptateur dans les lignes `#define PIN_...`
-(R1, G1, B1, R2, G2, B2, A, B, C, D, **E**, LAT, OE, CLK).
+Le code est réglé pour l'adaptateur **Seengreat « RGB Matrix Adapter Board (E) »** pour ESP32-S3-DevKitC-1,
+en **version V2.x** ([wiki Seengreat](https://seengreat.com/wiki/186/rgb-matrix-adapter-board-e)).
+L'ESP32 se branche directement dessus, il n'y a aucun fil de données à faire.
 
-- La **ligne E est obligatoire** pour ces dalles 1/32 scan. Si l'adaptateur a un cavalier ou un pont à souder pour E, active-le (souvent sur GPIO 8).
-- Sur un ESP32-S3 **N16R8**, n'utilise **jamais les GPIO 26 à 37** : ils servent à la mémoire flash et à la PSRAM.
-- Les valeurs actuelles sont provisoires : elles évitent ces broches, mais ne correspondent pas forcément à ton adaptateur.
+| HUB75 | R1 | G1 | B1 | R2 | G2 | B2 | A | B | C | D | **E** | LAT | OE | CLK |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| GPIO (V2.x) | 18 | 8 | 17 | 16 | 1 | 15 | 7 | 48 | 6 | 47 | **2** | 21 | 4 | 5 |
+
+- **Vérifie que la carte porte bien « V2.x ».** La V1.x relie R1/B1/R2 aux GPIO 37/36/35, qui sont réservés à la
+  PSRAM du N16R8 : elle ne peut pas marcher avec ce modèle d'ESP32.
+- La ligne **E** (obligatoire pour ces dalles 1/32) est câblée d'origine sur le GPIO 2, il n'y a rien à souder.
+- Le GPIO 48 pilote aussi la petite LED RGB de certaines DevKitC-1 : elle peut clignoter, c'est sans effet.
+- Autre adaptateur : recopie son brochage dans les `#define PIN_...` de `include/config_panneau.h`, sans jamais
+  utiliser les GPIO 26 à 37 sur un N16R8.
 
 ## 3. Câblage
 
-- Câble nappe de l'adaptateur vers l'entrée (**IN**) de la dalle 1, puis **OUT** de la dalle 1 vers **IN** de la dalle 2, puis 2 vers 3.
-- Alim 5 V branchée sur **chaque** dalle (pas en chaîne par une seule dalle). Fils assez gros : compte jusqu'à ~4 A par dalle en blanc plein.
-- **Relie la masse (GND) de l'alim à la masse de l'ESP32.**
-- L'ESP32 est alimenté par l'USB pendant les essais.
+![Plan de câblage](../../docs/panneau/plan_cablage_panneau.png)
+
+(plan aussi en SVG : [`docs/panneau/plan_cablage_panneau.svg`](../../docs/panneau/plan_cablage_panneau.svg))
+
+- **Données** : nappe de la sortie HUB75 de l'adaptateur vers l'entrée **IN** de la dalle 1, puis **OUT** 1 → **IN** 2,
+  puis OUT 2 → IN 3. Au dos, la petite flèche ▷ va de IN vers OUT et la grande flèche ↑ montre le haut.
+  Vue de face, la dalle 1 est à gauche.
+- **Alim des dalles en étoile** : alim 5 V → fusible 10 A → bornier, puis une paire rouge/noire (1,5 mm²) par dalle.
+  Les 2 sorties VH-4P de l'adaptateur sont limitées à 4 A chacune et ne suffisent pas pour 3 dalles : ne t'en sers pas.
+- **Alim de l'ESP32** : une fiche jack (DC-044, 5,5 × 2,1 mm) depuis le même bornier vers l'entrée DC 5 V de l'adaptateur.
+  Ça fait aussi la **masse commune** entre l'ESP32 et les dalles (indispensable).
+- **Condensateur 1000 µF 16 V sur CX11** (conseillé) : la patte **+** (la plus longue) va sur la pastille marquée « + »,
+  la bande blanche (−) de l'autre côté. Un condensateur à l'envers peut éclater.
+- Ne branche ou débranche rien sous tension (consigne Seengreat). Pour flasher par l'USB de l'ESP32, coupe d'abord
+  l'alim 5 V : le wiki ne dit pas si l'adaptateur protège l'USB quand les deux sont branchés.
 
 ## 4. Envoyer un programme
 
@@ -91,7 +110,7 @@ standard. Le réglage qui marche reste en mémoire, et le programme visage le re
 | R5 | init `FM6124` | idem, si R4 ne donne rien |
 
 Avant de changer de réglage, vérifie le câblage :
-- **Le bas de chaque dalle recopie le haut** : la ligne **E** n'arrive pas (broche 8 du connecteur HUB75, et cavalier E de l'adaptateur).
+- **Le bas de chaque dalle recopie le haut** : la ligne **E** n'arrive pas (GPIO 2 sur le Seengreat V2.x, broche 8 du connecteur HUB75).
 - **Bandes de 16 lignes mélangées** : ligne **D**. Sur certaines dalles 64x64, la broche 12 du connecteur est marquée `GND` alors que c'est D.
 - **Visage à l'envers** : `ECRAN_RETOURNE 1` dans `config_panneau.h`.
 
