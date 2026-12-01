@@ -145,8 +145,10 @@ const eyeMat = new THREE.MeshBasicMaterial({ map: eyeTex(), toneMapped: false })
 });
 const mouthScr = new THREE.Mesh(new THREE.PlaneGeometry(43, 23), new THREE.MeshBasicMaterial({ map: mouthTex(), toneMapped: false }));
 mouthScr.position.copy(G(0, 49.5, 239)); mouthScr.rotation.y = Math.PI;
-part([boxG(-27.5, 27.5, 37.6, 49.4, 223.3, 254.7, MAT.pcbN), mouthScr], HEAD, '<b>Bouche LCD 1.9" tactile</b> = chef d\'orchestre (ESP32-S3)', 4);
-part([boxG(-49, -31, 2, 16, 209.6, 211.2, MAT.pcbB), boxG(-46, -34, 6, 12, 211.2, 214, MAT.noir)], HEAD, 'MAX98357A ampli');
+part([boxG(-27.5, 27.5, 37.6, 49.4, 223.3, 254.7, MAT.pcbN), mouthScr], HEAD, '<b>Bouche LCD 1.9" tactile</b> (ESP32-S3, reçoit par ESP-NOW)', 4);
+part([boxG(22, 40, -34, -20, 209.6, 211.2, MAT.pcbB), boxG(25, 37, -30, -24, 211.2, 214, MAT.noir)], HEAD, 'MAX98357A ampli');
+part([boxG(-55.75, -30.25, -47.7, 21, 219, 220.6, MAT.pcbB), boxG(-52, -34, -4, 14, 215.6, 219, MAT.metal), boxG(-51, -35, -47.7, -42, 215.4, 219, MAT.metal),
+      boxG(-55.2, -52.8, -44, 18, 220.6, 229, MAT.noir), boxG(-33.2, -30.8, -44, 18, 220.6, 229, MAT.noir)], HEAD, '<b>Cerveau ESP32-S3-DevKitC-1</b> (USB-C au dos de la tête)', 4);
 [-1, 1].forEach(s => part([boxG(s * 30 - 7, s * 30 + 7, 5, 19, 333, 334.6, MAT.pcbB), cylG(2, G(s * 30, 12, 334.6), G(s * 30, 12, 336.3), MAT.metal, 12)], HEAD, s > 0 ? 'Micro INMP441' : 'Micro INMP441'));
 part([boxG(-10, 10, -26, -18, 212, 216, std(0x2a2c30))], HEAD, 'Raccord 5 V / GND soudé + gaine');
 
@@ -236,25 +238,26 @@ const PAN = 'cou_GRIS';
 wire(TRONC, [[0, 12, 187.5], [0, 12, 196], [0, 12, 206]], PAN, 0.6);
 wire(TRONC, [[0, 12, 206], [0, 10, 212], [-6, -4, 215], [-4, -14, 219]], HEAD, 0.6);
 // distribution dans la tête
-wire(['v5', 'gnd', 'v33', 'i2c', 'i2c', 'uart', 'uart', 'btn'], [[-10, -16, 219], [-22, 0, 222], [-24, 26, 230], [-10, 37, 239]], HEAD, 0.6);   // tronc → bouche
-wire(['led'], [[-10, 37, 250], [-30, 10, 290], [-60, -14, 308], [-72, -18, 312]], HEAD);                           // data directe bouche → 1ʳᵉ LED (fil court)
+wire(['v5', 'gnd', 'v33', 'i2c', 'i2c', 'uart', 'uart', 'btn'], [[-10, -16, 219], [-20, -14, 226], [-31.6, -14, 229]], HEAD, 0.6);   // tronc → cerveau
+wire(['led'], [[-54.4, -30, 229], [-62, -24, 270], [-72, -18, 312]], HEAD);                           // data directe cerveau → 1ʳᵉ LED
+wire(['v5', 'gnd'], [[-31.6, 4, 229], [-24, 26, 236], [-10, 37, 239]], HEAD);                           // 5 V bouche
 wire(['v5', 'gnd'], [[-14, -20, 218], [-40, -6, 240], [-44, 24, 270], [-37, 39, 287]], HEAD);                              // œil gauche
 wire(['v5', 'gnd'], [[-30, 30, 254], [-4, 34, 268], [20, 34, 280], [37, 39, 287]], HEAD);                                  // œil droit
-wire(SERVO, [[35.6, 0, 236], [38, 14, 236], [25, 34, 238], [18, 37, 242]], HEAD);                                    // S1 piloté direct par la bouche
+wire(SERVO, [[35.6, 0, 236], [20, -10, 236], [-31.6, -10, 229]], HEAD);                                    // S1 piloté par le cerveau
 wire(['v5', 'gnd'], [[0, -22, 219], [-20, -26, 250], [-52, -22, 300], [-72, -18, 312]], HEAD);                      // 5 V auréole
 wire(['led', 'v5', 'gnd'], [[72, -18, 312], [76, -6, 296], [82, 2, 278], [86, 2, 273], [90, 20, 273]], HEAD);             // → oreille droite
 wire(['led', 'v5', 'gnd'], [[86, 2, 270], [60, -18, 258], [0, -24, 255], [-60, -18, 258], [-86, 2, 270], [-90, 20, 273]], HEAD);   // → oreille gauche
 wire(['led'], [[-86, 2, 270], [-60, -10, 240], [-20, -16, 222], [-4, -14, 219]], HEAD);                     // fin oreille gauche → cou → torse
-wire(['aud', 'aud', 'aud', 'v5', 'gnd'], [[6, 37, 250], [4, 26, 290], [0, 22, 322], [-30, 12, 332]], HEAD);               // micros
+wire(['aud', 'aud', 'aud', 'v5', 'gnd'], [[-54.4, 10, 229], [-50, 14, 290], [0, 22, 322], [-30, 12, 332]], HEAD);               // micros
 wire(['aud', 'aud', 'aud'], [[0, 22, 322], [30, 12, 332]], HEAD);
-wire(['aud', 'aud', 'aud', 'v5', 'gnd'], [[-14, 37, 226], [-30, 24, 216], [-40, 12, 213]], HEAD);                         // I²S → ampli
-wire(['aud', 'aud'], [[-40, 2, 213], [-30, -12, 240], [-10, -26, 262], [-4, -28, 270]], 'tete_dos_BLANC');                 // ampli → HP
+wire(['aud', 'aud', 'aud', 'v5', 'gnd'], [[-31.6, -30, 229], [0, -30, 222], [30, -27, 214]], HEAD);                         // I²S → ampli
+wire(['aud', 'aud'], [[30, -27, 214], [20, -30, 240], [8, -28, 262], [4, -28, 270]], 'tete_dos_BLANC');                 // ampli → HP
 // ------------------------------------------------------------------ légende
 const wl = document.getElementById('wl');
 for (const k in WT) { const L = wlen[k] || 0; if (!L) continue;
   wl.insertAdjacentHTML('beforeend', `<div class="w"><span><span class="sw" style="background:#${WT[k].c.toString(16).padStart(6, '0')}"></span>${WT[k].n}</span><span>${(L * 1.25 / 10).toFixed(0)} cm</span></div>`); }
 document.getElementById('bom').innerHTML = [
-  ['Cerveau', 'la bouche (ESP32-S3) pilote tout ; les 2 yeux (ESP32-S3) reçoivent par ESP-NOW'], ['Cartes', '1 PCA9685 (servos branchés dessus, sert aussi de bornier)'],
+  ['Cerveau', 'ESP32-S3-DevKitC-1 couché au fond de la tête, USB-C au dos (tête testable seule) ; bouche et yeux = écrans en ESP-NOW'], ['Cartes', '1 PCA9685 (servos branchés dessus, sert aussi de bornier)'],
   ['Servos', '4 × MG90S'], ['Capteurs', 'bouton, 2 micros INMP441 ; radar LD2450 dès qu\'il arrive'], ['Son', 'MAX98357A + petit HP'],
   ['LED', '142 WS2812B en une seule chaîne : auréole → oreilles → torse → socle'], ['Fixations', '24 aimants 6×3, 4 inserts + 4 vis M3×40'],
   ['Alim', 'ton alim 5 V murale sur l\'embase jack, masse commune ; PC en Wi-Fi ou câble USB-C par le dos de la tête']]

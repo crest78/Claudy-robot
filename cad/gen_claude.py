@@ -232,6 +232,16 @@ head -= (slab_xz(rr(HW - 2.4, HH - 2.4, HR - 1.2), TB0, TB1, ZCH) - slab_xz(rr(H
 for k in range(1, 4):
     o = 1.2 + 0.42 * k
     head -= (slab_xz(rr(HW - 2 * o, HH - 2 * o, HR - o), TB1 + 0.4 * (k - 1), TB1 + 0.4 * k, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), TB0 - 1, TB1 + 3, ZCH)) ^ box(-55, 55, 70, 100, 100, 140)
+# v1.4 : cerveau ESP32-S3-DevKitC-1 (69 × 25,5) couché au fond de la tête, à gauche, retourné (broches vers le haut).
+# Glissé par l'arrière dans 2 rails à rainure ; les 2 USB-C sortent par une fenêtre du dos → tête testable seule.
+DK_X, DK_Z, DK_Y0, DK_Y1 = -43.0, 12.0, 24.0, 94.0          # axe, dessous du PCB, rails
+for sx in (-1, 1):
+    f = DK_X + sx * 13.05                                                       # face intérieure du rail (jeu 0,3)
+    x0, x1 = (f, f + sx * 3.0) if sx > 0 else (f + sx * 3.0, f)
+    rail = hull(box(x0, x1, DK_Y0, DK_Y1, 2.0, DK_Z + 3.4), box(x0, x1, DK_Y0 - (DK_Z + 1.4), DK_Y1, 2.0, 2.7))   # départ en biseau 45° (imprimé debout)
+    gx0, gx1 = (f - 0.01, f + 1.5) if sx > 0 else (f - 1.5, f + 0.01)
+    rail -= hull(box(gx0, gx1, DK_Y0 - 1, DK_Y1 + 1, DK_Z - 0.2, DK_Z + 1.8), box(min(f, f + sx * 0.01), max(f, f + sx * 0.01), DK_Y0 - 1, DK_Y1 + 1, DK_Z - 1.7, DK_Z + 3.3))
+    head += rail ^ head_solid(0.01)
 # colonnes d'angle à aimants pour le dos (collées à la paroi dans les arrondis, imprimées dans l'axe)
 EAR_Y = 50.0                                     # oreilles au milieu des flancs
 MAGS = [(sx * 64, z) for sx in (-1, 1) for z in (20, HH - 20)]
@@ -270,6 +280,7 @@ for i in range(-3, 4):                                                         #
         if i * i + j * j <= 10:
             dos -= cyly(1.6, HD - 1, HD + 5, i * 5.5, ZCH + j * 5.5)
 dos -= cyly(4, HD - 1, HD + 5, 0, 12)                                          # passe-câble USB-C de maintenance
+dos -= slab_xz(rr(26.0, 9.0, 3.0).translate([DK_X, 0]), HD - 6, HD + 5, DK_Z - 1.6)            # v1.4 : fenêtre des 2 USB-C de la DevKitC
 parts['tete_dos_BLANC'] = (head_to_global(dos), 'blanc', 'dos')
 
 # oreilles rouges lumineuses (16 LED chacune) + noyau porte-ruban

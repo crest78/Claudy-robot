@@ -68,8 +68,8 @@ def build(fn, title, objects):
         sets = ''.join(f'<metadata key="{k}" value="{v}"/>' for k, v in o['settings'].items())
         cfg_objs.append(f'<object id="{oid}"><metadata key="name" value="{o["name"]}"/><metadata key="extruder" value="{slot_of(o["parts"][0][0])}"/>{sets}{"".join(part_cfg)}</object>')
         oid += 1
-    model = ('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">'
-             f'<metadata name="Application">BambuStudio-{BBS_VER}</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Title">{title}</metadata><resources>' + ''.join(res) +
+    model = ('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+             f'<metadata name="Title">{title}</metadata><resources>' + ''.join(res) +
              '</resources><build>' + ''.join(build_items) + '</build></model>')
     cfg = '<?xml version="1.0" encoding="UTF-8"?>\n<config>' + ''.join(cfg_objs) + '</config>'
     ct = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -80,9 +80,7 @@ def build(fn, title, objects):
             '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
     with zipfile.ZipFile(os.path.join(OUT, fn), 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('[Content_Types].xml', ct); z.writestr('_rels/.rels', rels)
-        z.writestr('3D/3dmodel.model', model); z.writestr('Metadata/model_settings.config', cfg)
-        z.writestr('Metadata/slice_info.config', '<?xml version="1.0" encoding="UTF-8"?>\n<config><header>'
-                   f'<header_item key="X-BBL-Client-Type" value="slicer"/><header_item key="X-BBL-Client-Version" value="{BBS_VER}"/></header></config>')
+        z.writestr('3D/3dmodel.model', model)   # 3MF standard « géométrie seule » : Bambu pose tout sur le plateau ; réglages via reglages_bambu/
     print(f'{fn:34s}', len(objects), 'objets', ' | '.join(f'{o["name"]} @({px:.0f},{py:.0f})' for o, px, py in placed))
 
 def single(name, settings, label=None):
