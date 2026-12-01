@@ -1,5 +1,9 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.4 (1ᵉʳ déc. soir)** : le cerveau devient un **ESP32-S3-DevKitC-1 N16R8** couché au fond de la tête, à gauche, retourné (broches vers le haut). Il glisse par l'arrière dans 2 rails à rainure, et ses 2 USB-C sortent par une fenêtre du dos : la tête se teste seule sur la table, alimentée en USB-C. Le cou garde ses 9 fils. Bouche et yeux deviennent des écrans pilotés par ESP-NOW. Seuls la coque de la tête (plateau 03) et le dos (plateau 04) changent ; les pièces déjà imprimées (tests, cou, rouges) restent bonnes.
+
+**v1.3c** : 3MF standard « géométrie seule » (Bambu Studio 2.9 affichait des couches vides avec les métadonnées Bambu). Tu choisis le filament de chaque objet et le préréglage Claudy. Tête : clic droit sur chaque pièce → Filament : coque 4, visage 2, lunettes 1.
+
 **v1.3 (1ᵉʳ déc. nuit)** : emplacements réservés pour les évolutions futures, à imprimer dès maintenant pour ne rien devoir réimprimer plus tard. Rien à acheter, tout reste vide pour l'instant.
 - R1 caméra : trou d'objectif Ø8 au centre du front (z 90) dans la coque et le visage, berceau en U pour une petite carte caméra, et **bouchon_camera_NOIR** (plateau 07) pour fermer le trou en attendant.
 - R2 micros : 2 trous de micro sur les côtés de la tête (x ±58).
@@ -30,7 +34,7 @@ Visualiseur 3D avec servos et vue éclatée : `../claude_assemblage_3d.html`.
 - Filament mat : il cache encore mieux les lignes de couche si tu en as.
 
 ## Fichiers 3MF prêts (dossier `3mf/`, ou `claude_3mf_v1_3.zip`)
-Il y a un fichier par plateau, avec les pièces déjà orientées et placées. Les filaments sont attribués selon tes emplacements AMS : **1 gris, 2 noir, 3 rouge, 4 blanc**. Chaque objet a déjà ses réglages : hauteur de couche, 3 parois, remplissage gyroïde, couture à l'arrière, paroi extérieure à 60 mm/s, sans support.
+Il y a un fichier par plateau, avec les pièces déjà orientées et placées. Ce sont des 3MF standard « géométrie seule » : Bambu pose tout sur le plateau. Attribue le filament de chaque objet (AMS **1 gris, 2 noir, 3 rouge, 4 blanc**) et le préréglage Claudy (voir plus bas).
 
 | Fichier | Contenu | Couche |
 |---|---|---|
@@ -78,7 +82,8 @@ On garde tout ce que tu as commandé. On a juste retiré tout ce qui était en t
 ## Matériel (déjà commandé)
 | Qté | Article | Rôle |
 |---|---|---|
-| 1 | Écran bouche ESP32-S3-Touch-LCD-1.9 | **cerveau** : pilote tout |
+| 1 | ESP32-S3-DevKitC-1 N16R8 | **cerveau** au fond de la tête : servos (PCA + S1), LED, son, micros, bouton, radar |
+| 1 | Écran bouche ESP32-S3-Touch-LCD-1.9 | bouche, reçoit ses ordres par ESP-NOW |
 | 2 | Écrans ronds ESP32-S3 AMOLED 1.43 | yeux, ordres reçus sans fil (ESP-NOW) |
 | 4 | MG90S (+ leurs vis et palonniers) | cou, tête, 2 bras |
 | 1 sur 2 | PCA9685 | les 3 servos du corps s'y branchent ; son bornier vert sert de bornier 5 V |
@@ -100,11 +105,11 @@ Patins caoutchouc : facultatifs (les creux du fond peuvent rester vides).
 - **Alim** : prends ton **alim 5 V murale** sur l'embase jack. Elle limite d'elle-même le courant, donc pas besoin de fusible. Si tu testes avec l'alim 40 A, mets un fusible 5 A ou règle-la au plus bas : sans ça, un court-circuit fait fondre les fils.
 - **Bornier** : le bornier vert de la PCA9685 reçoit le 5 V du jack. On en repart vers les rubans LED et vers la tête. Raccords soudés et isolés avec gaine ou scotch.
 - **Fils** : tout en 26 AWG du kit. Pour le 5 V et la masse, **double les fils** (2 en parallèle). LED limitées à 2 A dans le programme (FastLED `setMaxPowerInVoltsAndMilliamps(5, 2000)`), ce qui suffit largement.
-- **Servos** : S0, S2 et S3 se branchent directement sur la PCA9685, sans soudure. S1 (tête) se branche sur la bouche.
-- **LED** : une seule chaîne de 142, sans composant. La bouche envoie la data par un fil court (~10 cm) vers l'auréole. La chaîne passe ensuite par l'oreille droite et l'oreille gauche, descend par le cou vers le torse, puis finit au socle. Chaque LED regénère le signal, donc seul le premier fil compte. WLED n'est pas utile : FastLED tourne dans le programme de la bouche.
+- **Servos** : S0, S2 et S3 se branchent directement sur la PCA9685, sans soudure. S1 (tête) se branche sur le cerveau DevKitC.
+- **LED** : une seule chaîne de 142, sans composant. Le cerveau envoie la data par un fil court vers l'auréole. La chaîne passe ensuite par l'oreille droite et l'oreille gauche, descend par le cou vers le torse, puis finit au socle. Chaque LED regénère le signal, donc seul le premier fil compte. WLED n'est pas utile : FastLED tourne dans le programme du cerveau.
 - **Cou** : 9 fils (5 V, masse, 3,3 V, SDA, SCL, data LED, radar ×2, bouton) dans le trou Ø7,2. Laisse une boucle de 6 cm pour la rotation.
-- **PC** : en Wi-Fi, ou avec ton câble USB-C coudé branché sur la bouche par le trou du dos de la tête.
-- **À vérifier à la réception** : le nombre de broches libres sur la bouche. Il en faut environ 13. Si elles manquent, les micros et l'ampli passent sur un œil.
+- **PC** : en Wi-Fi, ou avec ton câble USB-C coudé branché sur le cerveau DevKitC par la fenêtre USB du dos de la tête.
+- **Cerveau** : la DevKitC a largement assez de broches (micros et ampli en I²S, I²C, LED, radar, bouton, S1). Elle glisse par l'arrière de la tête dans ses rails, composants vers le bas, avant de fermer le dos.
 
 ## Ordre de montage
 0. **Centre les 4 servos à 90° avant de monter les palonniers.**
