@@ -7,6 +7,7 @@ Claudy est un petit robot de bureau expressif, entièrement imprimé en 3D sur u
 - **Version actuelle des pièces : v1.3** (1ᵉʳ décembre 2026), socle fixe.
 - **Feuille de route sur 12 mois** (une évolution par mois, de décembre 2026 à novembre 2027) : <https://claude.ai/artifact/WJkJNurwRy4Et1kgkzJYDJ>
 - Notice d'impression et de montage complète : [docs/LISEZMOI_impression.md](docs/LISEZMOI_impression.md)
+- Support imprimé « creux de vague » de l'écran LED 192x64 (3 dalles) : [docs/support_dalles.md](docs/support_dalles.md)
 
 | Face | Dos | Vue éclatée |
 |---|---|---|
