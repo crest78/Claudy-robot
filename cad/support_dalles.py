@@ -1,0 +1,501 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Support « creux de vague » pour l'écran de Claudy
+=================================================
+3 dalles LED P3 64x64 (192 x 192 mm) côte à côte = 576 x 192 mm.
+
+Modèle paramétrique en Python (moteur géométrique : manifold3d).
+    pip install manifold3d numpy
+    python3 cad/support_dalles.py            -> écrit les STL dans stl/support_dalles/
+    python3 cad/support_dalles.py --apercu   -> écrit aussi les pièces montées (avec dalles) dans cad/_apercu_support/
+
+Repère (mm) :
+    X = longueur (gauche -> droite), 0 au centre de l'écran
+    Y = hauteur (bas -> haut), 0 au centre de l'écran
+    Z = profondeur VERS L'ARRIÈRE, 0 = face avant des dalles
+
+Architecture :
+    - CADRE avant (3 segments)  : liseré arrondi autour des dalles, butée, 2 rails haut/bas.
+    - BARRES verticales (6)     : vissées au dos de chaque dalle (2 par dalle), puis aux rails.
+    - ÉCLISSES (4)              : relient les segments du cadre au dos des rails.
+    - PLATEAU électronique (1)  : plaque perforée (trous M3 pas de 10 mm) pour ESP32 + adaptateur,
+                                  fusible, Wago. Vissé aux rails derrière la dalle du milieu.
+    - CAPOT arrière (3 segments): la « vague » qui cache tout, avec aérations, passage du câble
+                                  d'alim et accès USB par-dessous. Vissé aux rails.
+Les coupes du capot (±104) sont décalées de celles du cadre (±96) pour rigidifier l'ensemble.
+"""
+import math, os, sys
+import numpy as np
+from manifold3d import Manifold, CrossSection, Mesh, JoinType, triangulate
+
+# ============================================================================
+# PARAMÈTRES  (tout est en mm)
+# ============================================================================
+NB_DALLES   = 3
+DALLE       = 192.0     # côté d'une dalle P3 64x64
+EP_DALLE    = 14.7      # épaisseur dalle, face LED -> sommet des plots M3 (14.66 mm d'après fiches P3 ; SUPPOSÉ, à mesurer !)
+JEU         = 0.3       # jeu autour des dalles
+BORD        = 12.0      # largeur du liseré visible autour de l'écran
+PAROI       = 2.4       # épaisseur des parois (6 périmètres de 0.4)
+GUIDE       = 2.4       # épaisseur de la paroi qui guide les dalles
+BUTEE       = 3.0       # débord de la butée arrière sur le bord des dalles
+EP_BARRE    = 6.0       # épaisseur des barres de fixation
+EP_RAIL     = 7.0       # épaisseur des rails haut/bas
+RAIL_Y0     = 79.0      # bord intérieur des rails (|y|)
+VOIE_A      = 86.0      # |y| des fentes rail <-> barres
+VOIE_B      = 98.0      # |y| des trous capot / plateau / éclisses
+R_FACE      = 6.0       # arrondi des arêtes avant
+R_BOUT      = 22.0      # arrondi des extrémités gauche/droite
+CRETE       = 4.0       # hauteur moyenne de la crête au-dessus du liseré
+CRETE_ONDE  = 5.0       # amplitude de l'ondulation de la crête le long de l'écran
+ONDE_LONG   = 300.0     # longueur d'onde de l'ondulation
+CREUX       = 1.0       # profondeur du creux de vague (1 = normal, 0 = dos droit, 1.5 = très creusé)
+PROF_MILIEU = 1.0       # facteur de profondeur au centre (électronique)
+PROF_BOUTS  = 0.6       # facteur de profondeur aux extrémités
+PERCAGE_VIS = 2.7       # avant-trou pour vis M3 auto-taraudeuse (ou 4.2 pour insert laiton)
+PASSAGE_VIS = 3.4       # trou de passage M3
+INSERT      = 4.2       # trous des inserts M3 de fixation sous le cadre
+TETE_VIS    = 6.5       # lamage tête M3
+TIGE_FIL    = 1.9       # trous pour pions en filament 1.75 (alignement des segments)
+
+# Plateau d'impression (Bambu Lab X1C)
+PLATEAU     = (256.0, 256.0, 256.0)
+
+# Découpes
+COUPES_CADRE = [-96.0, 96.0]      # aux jonctions des dalles
+COUPES_CAPOT = [-104.0, 104.0]    # décalées pour croiser les joints
+
+# Ouvertures du capot (segment du milieu, face inférieure)
+USB_X       = (-32.0, -6.0)       # plage X de la fenêtre USB (sous le plateau électronique)
+USB_Z       = (38.0, 64.0)        # plage Z (profondeur)
+ALIM_X      = 18.0                # passe-câble alim (trou rond)
+ALIM_Z      = 50.0
+ALIM_D      = 12.0
+VIS_CAPOT_X = [-270.0, -135.0, -40.0, 40.0, 135.0, 270.0]   # vis capot -> rails (haut et bas)
+VIS_PLATEAU_X = [-60.0, 60.0]
+ECLISSE_DX  = 12.0                # vis des éclisses à ±12 mm de chaque coupe du cadre
+INSERTS_PIED = 50.0               # inserts de fixation sous chaque segment de cadre : centre ±50
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+DOSSIER_STL    = os.path.join(ICI, "..", "stl", "support_dalles")   # pièces orientées pour l'impression
+DOSSIER_APERCU = os.path.join(ICI, "_apercu_support")                # pièces montées, pour les rendus (non versionné)
+
+RESOLUTION  = 1.0                 # 1 = normal ; 0.5 = brouillon rapide ; 2 = très lisse
+
+# ============================================================================
+# Grandeurs dérivées
+# ============================================================================
+L     = NB_DALLES * DALLE
+XP    = L / 2 + JEU              # demi-longueur de la poche des dalles
+YP    = DALLE / 2 + JEU          # demi-hauteur de la poche
+ZP    = EP_DALLE + JEU           # dos des dalles
+ZR0   = ZP + EP_BARRE            # face avant des rails
+ZC    = ZR0 + EP_RAIL            # plan de séparation cadre / capot
+HT    = YP + BORD                # demi-hauteur du liseré
+XR0   = XP + GUIDE               # début de l'arrondi des extrémités
+XEND  = XR0 + R_BOUT
+CENTRES = [(-L / 2 + DALLE * (i + 0.5)) for i in range(NB_DALLES)]
+
+N_PROF = int(220 * RESOLUTION)   # points par profil
+
+
+# ============================================================================
+# Outils géométriques
+# ============================================================================
+def box(x0, x1, y0, y1, z0, z1):
+    return Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0])
+
+
+def cyl_z(x, y, z0, z1, d, n=None):
+    n = n or max(16, int(24 * RESOLUTION))
+    return Manifold.cylinder(z1 - z0, d / 2, d / 2, n).translate([x, y, z0])
+
+
+def goutte_z(x, y, z0, z1, d):
+    """Cylindre le long de Z en « double goutte » (pointes à 45° vers ±X) :
+    s'imprime sans support quand X est la verticale (capot imprimé debout)."""
+    r = d / 2
+    cs = CrossSection.circle(r, max(16, int(24 * RESOLUTION))) + CrossSection(
+        [[(-r * 1.414, 0), (0, -r * 0.7071), (r * 1.414, 0), (0, r * 0.7071)]])
+    cs = CrossSection.hull(cs)
+    return Manifold.extrude(cs, z1 - z0).translate([x, y, z0])
+
+
+def cyl_y(x, z, y0, y1, d):
+    c = Manifold.cylinder(y1 - y0, d / 2, d / 2, max(16, int(24 * RESOLUTION)))
+    # cylindre le long de Z -> le long de Y : rotation -90 autour de X  (z -> y)
+    return c.rotate([-90, 0, 0]).translate([x, y0, z])
+
+
+def cyl_x(y, z, x0, x1, d):
+    c = Manifold.cylinder(x1 - x0, d / 2, d / 2, 16)
+    return c.rotate([0, 90, 0]).translate([x0, y, z])
+
+
+def catmull(pts, n_per=12):
+    """Spline de Catmull-Rom (centripète simple) ouverte passant par pts."""
+    p = np.asarray(pts, float)
+    p = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]])
+    out = []
+    for i in range(1, len(p) - 2):
+        p0, p1, p2, p3 = p[i - 1], p[i], p[i + 1], p[i + 2]
+        for t in np.linspace(0, 1, n_per, endpoint=False):
+            t2, t3 = t * t, t * t * t
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
+                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
+    out.append(p[-2])
+    return np.array(out)
+
+
+def facteur_prof(x):
+    """Profondeur : maximale au centre, réduite aux extrémités (courbe en cloche douce)."""
+    u = min(1.0, abs(x) / XEND)
+    return PROF_BOUTS + (PROF_MILIEU - PROF_BOUTS) * 0.5 * (1 + math.cos(math.pi * u))
+
+
+def profil_base(x):
+    """Profil (y, z) de la coque extérieure à l'abscisse x, polygone fermé CCW."""
+    c = CRETE + CRETE_ONDE * math.sin(2 * math.pi * x / ONDE_LONG + 0.6)
+    k = facteur_prof(x)
+    tr = 3.0 * math.sin(2 * math.pi * x / (ONDE_LONG * 0.8) + 1.9)   # ondulation du creux
+    cr = CREUX
+
+    def zz(z):  # mise à l'échelle de la profondeur au-delà du plan cadre/capot
+        return z if z <= ZC else ZC + (z - ZC) * k
+
+    # dos : de la crête (haut-avant) vers le pied (bas-arrière) en « creux de vague »
+    dos = [
+        (HT, 0.0),
+        (HT + 0.55 * c + 0.8, 6.0),
+        (HT + c, 17.0),                       # sommet de la crête
+        (HT + 0.85 * c, 30.0),
+        (HT - 3 + 0.3 * c, 46.0),
+        (88.0, 54.0 - 2 * cr + tr * 0.3),
+        (45.0, 58.0 - 6 * cr + tr * 0.6),     # fond du creux
+        (0.0, 64.0 - 7 * cr + tr),
+        (-40.0, 72.0 - 5 * cr + tr),
+        (-75.0, 84.0 - 2 * cr + tr * 0.6),
+        (-97.0, 94.0),                        # lèvre de la vague, au-dessus du pied
+        (-HT + 1.0, 92.0),
+        (-HT, 80.0),
+        (-HT, 40.0),
+        (-HT, 0.0),
+    ]
+    dos = [(y, zz(z)) for (y, z) in dos]
+    pts = catmull(dos, n_per=14)
+    # le bas doit rester plat : on force y = -HT pour les derniers points
+    pts[pts[:, 1] < 0, 1] = 0.0
+    # polygone (y,z) — le segment avant (z = 0) ferme le contour
+    poly = pts[:, [0, 1]]
+    if signed_area(poly) < 0:
+        poly = poly[::-1]
+    cs = CrossSection([poly.tolist()])
+    cs = cs.offset(-R_FACE, JoinType.Round).offset(R_FACE, JoinType.Round)   # arrondit les angles vifs
+    return cs
+
+
+def signed_area(p):
+    x, y = p[:, 0], p[:, 1]
+    return 0.5 * np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)
+
+
+def resample(cs, n):
+    polys = cs.to_polygons()
+    poly = max(polys, key=lambda q: abs(signed_area(np.asarray(q))))
+    p = np.asarray(poly, float)
+    if signed_area(p) < 0:
+        p = p[::-1]
+    i0 = int(np.argmin(p[:, 0] + p[:, 1]))          # coin avant-bas = départ stable
+    p = np.roll(p, -i0, axis=0)
+    seg = np.linalg.norm(np.diff(np.vstack([p, p[:1]]), axis=0), axis=1)
+    s = np.concatenate([[0], np.cumsum(seg)])
+    t = np.linspace(0, s[-1], n, endpoint=False)
+    pc = np.vstack([p, p[:1]])
+    return np.column_stack([np.interp(t, s, pc[:, 0]), np.interp(t, s, pc[:, 1])])
+
+
+def loft(retrait, rayon_bout, chanfrein=False):
+    """Balaye le profil le long de X, décalé vers l'intérieur de `retrait`.
+    Extrémités : quart de cercle de rayon `rayon_bout` démarrant à XR0 (coque extérieure),
+    ou cône à 45° (`chanfrein`, volume intérieur) pour que le dedans des bouts arrondis
+    s'imprime sans support quand le capot est imprimé debout."""
+    xs_mid = np.linspace(-XR0, XR0, int(90 * RESOLUTION) + 1)
+    m = int(14 * RESOLUTION) + 4
+    if chanfrein:
+        xs_end = XR0 + np.linspace(0, 0.85 * R_BOUT, m)[1:]
+    else:
+        ang = np.linspace(0, math.pi / 2 * 0.985, m)[1:]
+        xs_end = XR0 + rayon_bout * np.sin(ang)
+    xs = np.concatenate([-xs_end[::-1], xs_mid, xs_end])
+    slices = []
+    for x in xs:
+        ax = abs(x)
+        if ax <= XR0:
+            s = 0.0
+        elif chanfrein:
+            s = 0.8 * (ax - XR0)      # pente 39° : imprimable sans support
+        else:
+            s = rayon_bout - math.sqrt(max(0.0, rayon_bout ** 2 - (ax - XR0) ** 2))
+        cs = profil_base(x)
+        d = retrait + s
+        if d > 0:
+            cs = cs.offset(-d, JoinType.Round)
+        slices.append((x, resample(cs, N_PROF)))
+    return mesh_from_slices(slices)
+
+
+def mesh_from_slices(slices):
+    n = N_PROF
+    verts, tris = [], []
+    for i, (x, p) in enumerate(slices):
+        for (y, z) in p:
+            verts.append((x, y, z))
+    S = len(slices)
+    for i in range(S - 1):
+        a0, b0 = i * n, (i + 1) * n
+        for j in range(n):
+            j1 = (j + 1) % n
+            tris.append((a0 + j, b0 + j, b0 + j1))
+            tris.append((a0 + j, b0 + j1, a0 + j1))
+    # bouchons
+    for idx, flip in ((0, False), (S - 1, True)):
+        p = slices[idx][1]
+        t = np.asarray(triangulate([p.astype(np.float32)]))
+        t = t + idx * n
+        for tri in t:
+            tris.append(tuple(tri[::-1]) if flip else tuple(tri))
+    V = np.asarray(verts, np.float32)
+    T = np.asarray(tris, np.uint32)
+    if signed_volume(V, T) < 0:
+        T = T[:, ::-1].copy()
+    man = Manifold(Mesh(vert_properties=V, tri_verts=T))
+    if man.status().name != "NoError":
+        raise RuntimeError("maillage invalide : %s" % man.status())
+    return man
+
+
+def signed_volume(V, T):
+    a, b, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+    return float(np.sum(np.einsum("ij,ij->i", a, np.cross(b, c))) / 6.0)
+
+
+def union(parts):
+    parts = [p for p in parts if p is not None]
+    return Manifold.batch_boolean(parts, __import__("manifold3d").OpType.Add) if parts else None
+
+
+# ============================================================================
+# Construction
+# ============================================================================
+def construire():
+    print("· coque extérieure…")
+    ext = loft(0.0, R_BOUT)
+    print("· volume intérieur…")
+    inte = loft(PAROI, R_BOUT - PAROI, chanfrein=True)
+    BIG = 1000.0
+
+    # ---------------- CADRE (z <= ZC) ----------------
+    print("· cadre…")
+    cadre = ext ^ box(-BIG, BIG, -BIG, BIG, -1, ZC)
+    poche = box(-XP, XP, -YP, YP, -10, ZP)
+    fenetre = box(-(XP - BUTEE), XP - BUTEE, -(YP - BUTEE), YP - BUTEE, ZP - 0.01, ZR0 + 0.01)
+    entre_rails = box(-(XP - BUTEE), XP - BUTEE, -RAIL_Y0, RAIL_Y0, ZR0 - 0.02, ZC + 1)
+    cadre = cadre - poche - fenetre - entre_rails
+
+    trous = []
+    for xc in CENTRES:   # fentes voie A (vis rail -> barres), une par dalle
+        for sy in (-1, 1):
+            y = sy * VOIE_A
+            trous.append(box(xc - 75, xc + 75, y - PASSAGE_VIS / 2, y + PASSAGE_VIS / 2, ZR0 - 1, ZC + 1))
+            for xe in (xc - 75, xc + 75):
+                trous.append(cyl_z(xe, y, ZR0 - 1, ZC + 1, PASSAGE_VIS))
+    xs_b = VIS_CAPOT_X + VIS_PLATEAU_X + [c + s * ECLISSE_DX for c in COUPES_CADRE for s in (-1, 1)]
+    for x in xs_b:       # avant-trous voie B
+        for sy in (-1, 1):
+            trous.append(cyl_z(x, sy * VOIE_B, ZR0 - 1, ZC + 1, PERCAGE_VIS))
+    # inserts de fixation sous le cadre (pied / robot)
+    bornes = [-XEND - 1] + COUPES_CADRE + [XEND + 1]
+    for a, b in zip(bornes[:-1], bornes[1:]):
+        xm = 0.5 * (max(a, -XR0) + min(b, XR0))
+        for dx in (-INSERTS_PIED, INSERTS_PIED):
+            trous.append(cyl_y(xm + dx, (ZR0 + ZC) / 2, -HT - 5, -HT + 9, INSERT))
+    # pions d'alignement (filament 1.75) dans les faces de coupe
+    for xcut in COUPES_CADRE:
+        for (y, z) in ((YP + GUIDE + 2.5, 9.0), (-(YP + GUIDE + 2.5), 9.0), (RAIL_Y0 + 6, (ZR0 + ZC) / 2),
+                       (-(RAIL_Y0 + 6), (ZR0 + ZC) / 2)):
+            trous.append(cyl_x(y, z, xcut - 8, xcut + 8, TIGE_FIL))
+    cadre = cadre - union(trous)
+
+    # ---------------- CAPOT (z >= ZC) ----------------
+    print("· capot…")
+    zone = box(-BIG, BIG, -BIG, BIG, ZC, BIG)
+    capot = (ext - inte) ^ zone
+    plots, percages = [], []
+    for x in VIS_CAPOT_X:
+        for sy in (-1, 1):
+            y = sy * VOIE_B
+            # plot = tube + voile en éventail à 45° jusqu'à la paroi (imprimable debout, sans support)
+            plots.append(goutte_z(x, y, ZC, 400, 9.0))
+            d = 40.0
+            eventail = CrossSection([[(x - 4.5, y), (x + 4.5, y), (x + 4.5 + d, y + sy * d), (x - 4.5 - d, y + sy * d)]
+                                     if sy > 0 else
+                                     [(x - 4.5, y), (x - 4.5 - d, y - d), (x + 4.5 + d, y - d), (x + 4.5, y)]])
+            plots.append(Manifold.extrude(eventail, 400 - ZC).translate([0, 0, ZC]))
+            percages.append(goutte_z(x, y, ZC - 1, 400, PASSAGE_VIS))
+            percages.append(goutte_z(x, y, ZC + 8, 400, TETE_VIS))
+    capot = capot + (union(plots) ^ ext ^ zone)
+
+    # aérations : fentes sur le dessus (sortie d'air chaud) et dessous (entrée)
+    evite = VIS_CAPOT_X + COUPES_CAPOT
+    fentes = []
+    x = -XR0 + 14
+    while x < XR0 - 14:
+        if all(abs(x - e) > 9 for e in evite):
+            k = facteur_prof(x)
+            fentes.append(box(x - 1.6, x + 1.6, HT - 12, HT + 40, ZC + 5, ZC + 5 + 10 * k))
+            if not (USB_X[0] - 6 < x < USB_X[1] + 6 or abs(x - ALIM_X) < ALIM_D):
+                fentes.append(box(x - 1.6, x + 1.6, -HT - 40, -HT + PAROI + 0.5, ZC + 8, ZC + 8 + 40 * k))
+        x += 9.0
+    percages += fentes
+    # accès USB + passe-câble alim (dessous, invisibles de face)
+    percages.append(box(USB_X[0], USB_X[1], -HT - 40, -HT + 6, USB_Z[0], USB_Z[1]))
+    percages.append(Manifold.extrude(CrossSection.hull(CrossSection.circle(ALIM_D / 2, 32) + CrossSection(
+        [[(-ALIM_D * 0.707, 0), (0, -1), (ALIM_D * 0.707, 0), (0, 1)]])), 46)
+        .rotate([-90, 0, 0]).translate([ALIM_X, -HT - 40, ALIM_Z]))
+    capot = capot - union(percages)
+
+    return ext, cadre, capot
+
+
+def barre():
+    h = 2 * (YP - BUTEE) - 2.0
+    b = box(-8, 8, -h / 2, h / 2, 0, EP_BARRE)
+    b = b - box(-PASSAGE_VIS / 2, PASSAGE_VIS / 2, -70, 70, -1, EP_BARRE + 1)
+    b = b - cyl_z(0, -70, -1, EP_BARRE + 1, PASSAGE_VIS) - cyl_z(0, 70, -1, EP_BARRE + 1, PASSAGE_VIS)
+    for sy in (-1, 1):
+        b = b - cyl_z(0, sy * VOIE_A, -1, EP_BARRE + 1, PERCAGE_VIS)
+    return b
+
+
+def eclisse():
+    e = box(-ECLISSE_DX - 8, ECLISSE_DX + 8, -6, 6, 0, 4)
+    for sx in (-1, 1):
+        e = e - cyl_z(sx * ECLISSE_DX, 0, -1, 5, PASSAGE_VIS)
+    return e
+
+
+def plateau():
+    """Plaque perforée posée sur 4 entretoises (6 mm) : vissée aux rails, voie B."""
+    ep, h_ent = 3.0, 6.0
+    p = box(-68, 68, -88, 70, h_ent, h_ent + ep)
+    bras = []
+    for x in VIS_PLATEAU_X:
+        for sy in (-1, 1):
+            y = sy * VOIE_B
+            bras.append(box(x - 6, x + 6, min(y, 0), max(y, 0), h_ent, h_ent + ep))
+            bras.append(cyl_z(x, y, 0, h_ent + ep, 10.0))
+    p = p + union(bras)
+    grille = []
+    for gx in np.arange(-60, 61, 10):
+        for gy in np.arange(-80, 61, 10):
+            grille.append(cyl_z(gx, gy, -1, 20, 3.3, 12))
+    # grandes lumières pour l'air derrière la dalle du milieu
+    for gx in (-35, 35):
+        grille.append(box(gx - 8, gx + 8, 15, 55, -1, 20))
+    for x in VIS_PLATEAU_X:
+        for sy in (-1, 1):
+            grille.append(cyl_z(x, sy * VOIE_B, -1, 20, PASSAGE_VIS))
+    return p - union(grille)
+
+
+def couper(piece, coupes):
+    bornes = [-1e4] + list(coupes) + [1e4]
+    out = []
+    for a, b in zip(bornes[:-1], bornes[1:]):
+        out.append(piece ^ box(a, b, -1e4, 1e4, -1e4, 1e4))
+    return out
+
+
+def ecrire_stl(man, chemin):
+    m = man.to_mesh()
+    V = np.asarray(m.vert_properties)[:, :3]
+    T = np.asarray(m.tri_verts)
+    a, b, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+    nrm = np.cross(b - a, c - a)
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
+    rec = np.zeros(len(T), dtype=[("n", "<f4", 3), ("a", "<f4", 3), ("b", "<f4", 3), ("c", "<f4", 3), ("x", "<u2")])
+    rec["n"], rec["a"], rec["b"], rec["c"] = nrm, a, b, c
+    with open(chemin, "wb") as f:
+        f.write(b"Claudy - support dalles".ljust(80, b" "))
+        f.write(np.uint32(len(T)).tobytes())
+        f.write(rec.tobytes())
+
+
+def poser(man, rot=None):
+    """Oriente pour l'impression : rot = liste de rotations [rx, ry, rz] puis pose à z=0, centré."""
+    if rot:
+        man = man.rotate(rot)
+    (x0, y0, z0, x1, y1, z1) = man.bounding_box()
+    return man.translate([-(x0 + x1) / 2, -(y0 + y1) / 2, -z0])
+
+
+def verifier_plateau(nom, man):
+    x0, y0, z0, x1, y1, z1 = man.bounding_box()
+    d = (x1 - x0, y1 - y0, z1 - z0)
+    ok = d[0] <= PLATEAU[0] and d[1] <= PLATEAU[1] and d[2] <= PLATEAU[2]
+    print("  %-26s %6.1f x %6.1f x %6.1f mm  %5.0f cm3  %s" % (
+        nom, d[0], d[1], d[2], man.volume() / 1000, "OK" if ok else "!! TROP GRAND pour le plateau"))
+    return ok
+
+
+def main():
+    out = DOSSIER_STL
+    os.makedirs(out, exist_ok=True)
+    ext, cadre, capot = construire()
+    noms_seg = ["gauche", "milieu", "droite"] if NB_DALLES == 3 else None
+    pieces = {}
+    for i, s in enumerate(couper(cadre, COUPES_CADRE)):
+        n = noms_seg[i] if noms_seg else str(i + 1)
+        # cadre : imprimé face arrière (rails) sur le plateau, sans support
+        pieces["cadre_%d_%s" % (i + 1, n)] = (s, poser(s, [180, 0, 0]))
+    for i, s in enumerate(couper(capot, COUPES_CAPOT)):
+        n = noms_seg[i] if noms_seg else str(i + 1)
+        # capot : imprimé debout sur une face de coupe (bout arrondi en haut pour le milieu : sans support)
+        rot = [0, 90, 0] if i == 0 else [0, -90, 0]
+        pieces["capot_%d_%s" % (i + 1, n)] = (s, poser(s, rot))
+    pieces["barre_x%d" % (2 * NB_DALLES)] = (None, poser(barre()))
+    pieces["eclisse_x4"] = (None, poser(eclisse()))
+    pieces["plateau_electronique"] = (None, poser(plateau(), [180, 0, 0]))
+    print("Pièces (orientées pour l'impression) :")
+    ok = True
+    for nom, (_, m) in pieces.items():
+        ok &= verifier_plateau(nom, m)
+        ecrire_stl(m, os.path.join(out, nom + ".stl"))
+    if "--apercu" in sys.argv:
+        assemblage(ext, cadre, capot, out)
+    print("STL écrits dans", out, "" if ok else "(ATTENTION : pièce(s) trop grande(s))")
+
+
+def assemblage(ext, cadre, capot, out):
+    """Exporte les éléments montés (repère du modèle) pour les rendus."""
+    b = barre()
+    barres = []
+    for xc in CENTRES:
+        for dx in (-45, 45):
+            barres.append(b.translate([xc + dx, 0, ZP]))
+    ecl = []
+    for xcut in COUPES_CADRE:
+        for sy in (-1, 1):
+            ecl.append(eclisse().translate([xcut, sy * VOIE_B, ZC]))
+    pl = plateau().translate([0, 0, ZC])
+    dalles = union([box(xc - DALLE / 2 + 0.15, xc + DALLE / 2 - 0.15, -DALLE / 2, DALLE / 2, 0.0, EP_DALLE)
+                    for xc in CENTRES])
+    for nom, m in (("vue_cadre", cadre), ("vue_capot", capot), ("vue_barres", union(barres)),
+                   ("vue_eclisses", union(ecl)), ("vue_plateau", pl), ("vue_dalles", dalles)):
+        ecrire_stl(m, os.path.join(DOSSIER_APERCU, nom + ".stl"))
+
+
+if __name__ == "__main__":
+    os.makedirs(DOSSIER_APERCU, exist_ok=True)
+    main()
