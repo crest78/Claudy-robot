@@ -15,16 +15,15 @@ Repère (mm) :
     Y = hauteur (bas -> haut), 0 au centre de l'écran
     Z = profondeur VERS L'ARRIÈRE, 0 = face avant des dalles
 
-Architecture :
-    - CADRE avant (3 segments)  : liseré arrondi autour des dalles + 2 rails haut/bas.
-                                  Les dalles sont vissées par l'arrière, à travers les rails,
-                                  directement dans leurs inserts laiton du haut et du bas (4 vis par dalle).
-    - ÉCLISSES (4)              : relient les segments du cadre au dos des rails.
-    - PLATEAU électronique (1)  : plaque perforée (trous M3 pas de 10 mm) pour ESP32 + adaptateur,
-                                  fusible, Wago. Vissé aux rails derrière la dalle du milieu.
-    - CAPOT arrière (3 segments): la « vague » qui cache tout, avec aérations, passage du câble
-                                  d'alim et accès USB par-dessous. Vissé aux rails.
-Les coupes du capot (±104) sont décalées de celles du cadre (±96) pour rigidifier l'ensemble.
+Architecture : 3 MODULES (un par dalle), tout d'une pièce chacun (liseré + dos en vague).
+    - Les dalles se posent PAR L'AVANT et tiennent par AIMANTS : 4 vis M3 acier + rondelle dans les
+      inserts laiton de chaque dalle, attirées par 4 aimants Ø6×3 collés dans les rails du module.
+      On les retire avec une ventouse. Aucune vis visible, nulle part.
+    - Les modules s'assemblent PAR L'INTÉRIEUR (accès par la fenêtre de la dalle, avant de la poser) :
+      une bague de jonction intégrée à chaque bout, boulonnée M3 + écrou. Le joint tombe pile sur la
+      jonction des dalles et se loge dans une fine rainure de style : il se lit comme une ligne voulue.
+    - Pièces annexes : plateau électronique (vissé aux rails depuis l'avant), plaque connectique amovible
+      (niche au dos, en bas au centre).
 """
 import math, os, sys
 import numpy as np
@@ -47,9 +46,16 @@ RAIL_Y0     = 79.0      # bord intérieur des rails (|y|)
 # 8 inserts en (±INSERT_X, ±INSERT_Y) et (±INSERT_Y, ±INSERT_X). On utilise les 4 du haut et du bas.
 INSERT_X    = 56.0      # |x| des inserts du haut/bas (entraxe mesuré ~111-112 mm)
 INSERT_Y    = 87.5      # |y| des inserts du haut/bas (centre de l'insert à ~8,5 mm du bord)
-OBLONG_L    = 14.0      # trous oblongs de réglage dans les rails : longueur (en X)…
-OBLONG_H    = 7.0       # … et largeur (en Y). Vis M3 + rondelle large Ø9 : ±5 mm en X, ±1,8 mm en Y
-VOIE_B      = 98.0      # |y| des trous capot / plateau / éclisses
+AIMANT_D    = 6.2       # logement des aimants néodyme Ø6 × 3 dans les rails (collés), 1 par point
+AIMANT_H    = 3.0
+CUVETTE_D   = 12.5      # lamage devant l'aimant : tête de vis M3 + rondelle Ø9 (jeu ±1,7 mm)
+CUVETTE_H   = 4.0       # profondeur du lamage (rondelle 1,6 + tête 2,4 max)
+Y_PLATEAU   = 85.0      # |y| des vis du plateau électronique (dans les rails, vissées par l'avant)
+BAGUE_L     = 8.0       # largeur de la bague de jonction (vers l'intérieur de la coque)
+BAGUE_EP    = 4.0       # épaisseur de chaque moitié de bague (en X)
+NB_BOULONS  = 6         # boulons M3 par jonction
+RAINURE_L   = 2.0       # rainure de style qui cache le joint entre modules
+RAINURE_P   = 1.0
 R_FACE      = 6.0       # arrondi des arêtes avant
 R_BOUT      = 22.0      # arrondi des extrémités gauche/droite
 CRETE       = 4.0       # hauteur moyenne de la crête au-dessus du liseré
@@ -67,9 +73,8 @@ TIGE_FIL    = 1.9       # trous pour pions en filament 1.75 (alignement des segm
 # Plateau d'impression (Bambu Lab X1C)
 PLATEAU     = (256.0, 256.0, 256.0)
 
-# Découpes
-COUPES_CADRE = [-96.0, 96.0]      # aux jonctions des dalles
-COUPES_CAPOT = [-104.0, 104.0]    # décalées pour croiser les joints
+# Découpes : aux jonctions des dalles
+COUPES = [-96.0, 96.0]
 
 # Ouvertures du capot (segment du milieu, face inférieure)
 # Niche connectique : au dos, en bas, AU CENTRE (le câble tire au ras du pied, dans l'axe : pas de
@@ -88,10 +93,8 @@ PRISES = [
     ("rond", -11.0, 0.0, 16.2),          # GX16 (ou presse-étoupe PG9 : 15.2) : alim 5 V
     ("usbc", 12.0, 0.0, (12.5, 7.0)),    # rallonge USB-C femelle en traversée (ajuster à la tienne)
 ]
-VIS_CAPOT_X = [-285.0, -165.0, -70.0, 70.0, 165.0, 285.0]   # vis capot -> rails (haut et bas)
 VIS_PLATEAU_X = [-28.0, 28.0]
-ECLISSE_DX  = 12.0                # vis des éclisses à ±12 mm de chaque coupe du cadre
-INSERTS_PIED = 50.0               # inserts de fixation sous chaque segment de cadre : centre ±50
+INSERTS_PIED = 50.0               # inserts de fixation sous chaque module : centre ±50
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 DOSSIER_STL    = os.path.join(ICI, "..", "stl", "support_dalles")   # pièces orientées pour l'impression
@@ -110,7 +113,11 @@ ZR0   = ZP                       # face avant des rails = dos des dalles (contre
 ZC    = ZR0 + EP_RAIL            # plan de séparation cadre / capot
 HT    = YP + BORD                # demi-hauteur du liseré
 XR0   = XP + GUIDE               # début de l'arrondi des extrémités
-XEND  = XR0 + R_BOUT
+PENTE_BOUT = 0.8                   # chanfrein final des bouts : 0.8 = 39° de surplomb (module posé sur son bout)
+_TH = math.atan(PENTE_BOUT)
+U_RACC = R_BOUT * math.sin(_TH)    # raccord arrondi -> chanfrein
+S_RACC = R_BOUT * (1 - math.cos(_TH))
+XEND  = XR0 + U_RACC + (R_BOUT - S_RACC) / PENTE_BOUT
 CENTRES = [(-L / 2 + DALLE * (i + 0.5)) for i in range(NB_DALLES)]
 
 N_PROF = int(220 * RESOLUTION)   # points par profil
@@ -279,8 +286,7 @@ def loft(retrait, rayon_bout, chanfrein=False):
     if chanfrein:
         xs_end = XR0 + np.linspace(0, 0.85 * R_BOUT, m)[1:]
     else:
-        ang = np.linspace(0, math.pi / 2 * 0.985, m)[1:]
-        xs_end = XR0 + rayon_bout * np.sin(ang)
+        xs_end = XR0 + np.linspace(0, XEND - XR0, m + 6)[1:]
     xs = np.concatenate([-xs_end[::-1], xs_mid, xs_end])
     slices = []
     for x in xs:
@@ -290,7 +296,10 @@ def loft(retrait, rayon_bout, chanfrein=False):
         elif chanfrein:
             s = 0.8 * (ax - XR0)      # pente 39° : imprimable sans support
         else:
-            s = rayon_bout - math.sqrt(max(0.0, rayon_bout ** 2 - (ax - XR0) ** 2))
+            # quart de cercle jusqu'à 45°, puis chanfrein à 45° jusqu'au bout plat :
+            # le module d'extrémité s'imprime posé sur son bout, sans support
+            u, r = ax - XR0, rayon_bout
+            s = r - math.sqrt(max(0.0, r * r - u * u)) if u <= U_RACC else S_RACC + PENTE_BOUT * (u - U_RACC)
         cs = profil_base(x)
         d = retrait + s
         if d > 0:
@@ -342,6 +351,31 @@ def union(parts):
 # ============================================================================
 # Construction
 # ============================================================================
+def bague(c, ext):
+    """Bague de jonction à l'abscisse c : bande collée à la paroi intérieure, BAGUE_EP de chaque côté
+    du joint, puis chanfrein à 45° (imprimable quand le joint est en haut). Percée de NB_BOULONS trous."""
+    BIG = 1000.0
+    morceaux = []
+    for k in range(int(BAGUE_L) + 1):
+        larg = BAGUE_L - k                       # bande de plus en plus étroite en s'éloignant du joint
+        if larg <= 0:
+            break
+        demi = BAGUE_EP + k + 1
+        interieur = loft(PAROI - 0.01, R_BOUT - PAROI, chanfrein=True)
+        coeur = loft(PAROI + larg, R_BOUT - PAROI, chanfrein=True)
+        morceaux.append((interieur - coeur) ^ box(c - demi, c + demi, -BIG, BIG, ZC, BIG))
+    b = union(morceaux)
+    # trous de boulons répartis sur la ligne médiane de la bande, partie arrière seulement
+    mid = resample(profil_base(c).offset(-(PAROI + BAGUE_L / 2), JoinType.Round), 600)
+    mid = mid[mid[:, 1] > ZC + 6]
+    mid = mid[np.argsort(np.arctan2(mid[:, 1] - 40, mid[:, 0]))]
+    trous = []
+    for i in range(NB_BOULONS):
+        y, z = mid[int((i + 0.5) * len(mid) / NB_BOULONS)]
+        trous.append(cyl_x(y, z, c - 30, c + 30, PASSAGE_VIS))
+    return b - union(trous)
+
+
 def construire():
     print("· coque extérieure…")
     ext = loft(0.0, R_BOUT)
@@ -349,86 +383,64 @@ def construire():
     inte = loft(PAROI, R_BOUT - PAROI, chanfrein=True)
     BIG = 1000.0
 
-    # ---------------- CADRE (z <= ZC) ----------------
-    print("· cadre…")
-    cadre = ext ^ box(-BIG, BIG, -BIG, BIG, -1, ZC)
+    # ---- coque d'une pièce : liseré + rails (plein à l'avant) et dos en vague (paroi mince)
+    print("· coque…")
+    avant = ext ^ box(-BIG, BIG, -BIG, BIG, -1, ZC)
     poche = box(-XP, XP, -YP, YP, -10, ZP)
-    entre_rails = box(-(XP - BUTEE), XP - BUTEE, -RAIL_Y0, RAIL_Y0, ZR0 - 0.02, ZC + 1)
-    cadre = cadre - poche - entre_rails
+    entre_rails = box(-(XP - BUTEE), XP - BUTEE, -RAIL_Y0, RAIL_Y0, ZR0 - 0.02, ZC + 0.01)
+    zone = box(-BIG, BIG, -BIG, BIG, ZC, BIG)
+    corps = (avant - poche - entre_rails) + ((ext - inte) ^ zone)
 
     trous = []
-    for xc in CENTRES:   # trous de réglage : vis M3 par l'arrière, directement dans les inserts des dalles
+    for xc in CENTRES:   # aimants : lamage (tête de vis + rondelle de la dalle) puis logement de l'aimant
         for sx in (-1, 1):
             for sy in (-1, 1):
-                trous.append(oblong_z(xc + sx * INSERT_X, sy * INSERT_Y, ZR0 - 1, ZC + 1, OBLONG_L, OBLONG_H))
-    xs_b = VIS_CAPOT_X + VIS_PLATEAU_X + [c + s * ECLISSE_DX for c in COUPES_CADRE for s in (-1, 1)]
-    for x in xs_b:       # avant-trous voie B
+                x, y = xc + sx * INSERT_X, sy * INSERT_Y
+                trous.append(goutte_z(x, y, ZR0 - 1, ZR0 + CUVETTE_H, CUVETTE_D))
+                trous.append(goutte_z(x, y, ZR0 + CUVETTE_H - 0.01, ZR0 + CUVETTE_H + AIMANT_H, AIMANT_D))
+    for x in VIS_PLATEAU_X:   # vis du plateau électronique, posées par l'avant (fenêtre de la dalle du milieu)
         for sy in (-1, 1):
-            trous.append(cyl_z(x, sy * VOIE_B, ZR0 - 1, ZC + 1, PERCAGE_VIS))
-    # inserts de fixation sous le cadre (pied / robot)
-    bornes = [-XEND - 1] + COUPES_CADRE + [XEND + 1]
-    for a, b in zip(bornes[:-1], bornes[1:]):
+            trous.append(goutte_z(x, sy * Y_PLATEAU, ZR0 - 1, ZC + 1, PASSAGE_VIS))
+            trous.append(goutte_z(x, sy * Y_PLATEAU, ZR0 - 1, ZR0 + 3, TETE_VIS))
+    bornes = [-XEND - 1] + COUPES + [XEND + 1]
+    for a, b in zip(bornes[:-1], bornes[1:]):   # inserts de fixation sous chaque module (pied / robot)
         xm = 0.5 * (max(a, -XR0) + min(b, XR0))
         for dx in (-INSERTS_PIED, INSERTS_PIED):
             trous.append(cyl_y(xm + dx, (ZR0 + ZC) / 2, -HT - 5, -HT + 9, INSERT))
-    # pions d'alignement (filament 1.75) dans les faces de coupe
-    for xcut in COUPES_CADRE:
-        for (y, z) in ((YP + GUIDE + 2.5, 9.0), (-(YP + GUIDE + 2.5), 9.0), (RAIL_Y0 + 6, (ZR0 + ZC) / 2),
-                       (-(RAIL_Y0 + 6), (ZR0 + ZC) / 2)):
+    for xcut in COUPES:   # pions d'alignement (filament 1.75) dans le liseré : joint avant bien affleurant
+        for (y, z) in ((YP + GUIDE + 2.5, 9.0), (-(YP + GUIDE + 2.5), 9.0)):
             trous.append(cyl_x(y, z, xcut - 8, xcut + 8, TIGE_FIL))
-    cadre = cadre - union(trous)
+    corps = corps - union(trous)
 
-    # ---------------- CAPOT (z >= ZC) ----------------
-    print("· capot…")
-    zone = box(-BIG, BIG, -BIG, BIG, ZC, BIG)
-    capot = (ext - inte) ^ zone
-    plots, percages = [], []
-    for x in VIS_CAPOT_X:
-        for sy in (-1, 1):
-            y = sy * VOIE_B
-            # plot = tube + voile en éventail à 45° jusqu'à la paroi (imprimable debout, sans support)
-            plots.append(goutte_z(x, y, ZC, 400, 9.0))
-            d = 40.0
-            eventail = CrossSection([[(x - 4.5, y), (x + 4.5, y), (x + 4.5 + d, y + sy * d), (x - 4.5 - d, y + sy * d)]
-                                     if sy > 0 else
-                                     [(x - 4.5, y), (x - 4.5 - d, y - d), (x + 4.5 + d, y - d), (x + 4.5, y)]])
-            plots.append(Manifold.extrude(eventail, 400 - ZC).translate([0, 0, ZC]))
-            percages.append(goutte_z(x, y, ZC - 1, 400, PASSAGE_VIS))
-            percages.append(goutte_z(x, y, ZC + 8, 400, TETE_VIS))
-    capot = capot + (union(plots) ^ ext ^ zone)
-
-    # aérations : fentes sur le dessus (sortie d'air chaud) et dessous (entrée)
-    evite = VIS_CAPOT_X + COUPES_CAPOT
+    # ---- aérations : fentes dessus (sortie d'air chaud) et dessous (entrée)
     fentes = []
     x = -XR0 + 14
     while x < XR0 - 14:
-        if all(abs(x - e) > 9 for e in evite):
+        if all(abs(x - c) > 14 for c in COUPES):
             k = facteur_prof(x)
             fentes.append(box(x - 1.6, x + 1.6, HT - 12, HT + 40, ZC + 5, ZC + 5 + 10 * k))
             if abs(x) > NICHE_L / 2 + 8:
                 fentes.append(box(x - 1.6, x + 1.6, -HT - 40, -HT + PAROI + 0.5, ZC + 8, ZC + 8 + 40 * k))
         x += 9.0
-    percages += fentes
-    capot = capot - union(percages)
+    corps = corps - union(fentes)
 
-    # niche connectique : parois (dans le capot) puis creux
+    # ---- niche connectique (au dos, en bas, au centre)
     creux = niche(0.0)
     parois = (niche(PAROI) + box(-NICHE_L / 2 - PAROI, NICHE_L / 2 + PAROI, -HT - 5, NICHE_Y + PAROI,
                                   NICHE_Z - EP_FOND, NICHE_Z + 0.01)) ^ ext ^ zone
-    capot = capot + parois - creux
+    corps = corps + parois - creux
     fx, fy = FENETRE
-    capot = capot - box(-fx / 2, fx / 2, PLAQUE_Y - fy / 2, PLAQUE_Y + fy / 2, NICHE_Z - EP_FOND - 1, NICHE_Z + 1)
+    corps = corps - box(-fx / 2, fx / 2, PLAQUE_Y - fy / 2, PLAQUE_Y + fy / 2, NICHE_Z - EP_FOND - 1, NICHE_Z + 1)
     for (x, y) in vis_plaque():
-        capot = capot - goutte_z(x, y, NICHE_Z - EP_FOND - 1, NICHE_Z + 1, PERCAGE_VIS)
+        corps = corps - goutte_z(x, y, NICHE_Z - EP_FOND - 1, NICHE_Z + 1, PERCAGE_VIS)
 
-    return ext, cadre, capot
-
-
-def eclisse():
-    e = box(-ECLISSE_DX - 8, ECLISSE_DX + 8, -6, 6, 0, 4)
-    for sx in (-1, 1):
-        e = e - cyl_z(sx * ECLISSE_DX, 0, -1, 5, PASSAGE_VIS)
-    return e
+    # ---- jonctions : bagues intérieures boulonnées + rainure de style sur le joint
+    print("· jonctions…")
+    for c in COUPES:
+        corps = corps + bague(c, ext)
+        rainure = (ext - loft(RAINURE_P, R_BOUT)) ^ box(c - RAINURE_L / 2, c + RAINURE_L / 2, -BIG, BIG, -BIG, BIG)
+        corps = corps - rainure
+    return ext, corps
 
 
 def plateau():
@@ -438,7 +450,7 @@ def plateau():
     bras = []
     for x in VIS_PLATEAU_X:
         for sy in (-1, 1):
-            y = sy * VOIE_B
+            y = sy * Y_PLATEAU
             bras.append(box(x - 6, x + 6, min(y, 0), max(y, 0), h_ent, h_ent + ep))
             bras.append(cyl_z(x, y, 0, h_ent + ep, 10.0))
     p = p + union(bras)
@@ -451,7 +463,7 @@ def plateau():
         grille.append(box(gx - 8, gx + 8, 15, 55, -1, 20))
     for x in VIS_PLATEAU_X:
         for sy in (-1, 1):
-            grille.append(cyl_z(x, sy * VOIE_B, -1, 20, PASSAGE_VIS))
+            grille.append(cyl_z(x, sy * Y_PLATEAU, -1, 20, PERCAGE_VIS))
     return p - union(grille)
 
 
@@ -464,22 +476,20 @@ def couper(piece, coupes):
 
 
 def ecrire_stl(man, chemin):
-    morceaux = [p for p in man.decompose() if p.volume() > 1.0]   # retire les éclats dégénérés des booléens
-    man = (Manifold.compose(morceaux) if len(morceaux) > 1 else morceaux[0]).simplify(1e-3)
+    """Écrit un STL binaire propre : sans triangles dégénérés ni éclats laissés par les booléens."""
+    import trimesh
+    morceaux = [p for p in man.decompose() if p.volume() > 1.0]
+    man = Manifold.compose(morceaux) if len(morceaux) > 1 else morceaux[0]
     m = man.to_mesh()
-    V = np.asarray(m.vert_properties)[:, :3]
-    T = np.asarray(m.tri_verts)
-    a, b, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
-    nrm = np.cross(b - a, c - a)
-    garde = np.linalg.norm(nrm, axis=1) > 2e-6            # retire les triangles d'aire nulle
-    a, b, c, nrm, T = a[garde], b[garde], c[garde], nrm[garde], T[garde]
-    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
-    rec = np.zeros(len(T), dtype=[("n", "<f4", 3), ("a", "<f4", 3), ("b", "<f4", 3), ("c", "<f4", 3), ("x", "<u2")])
-    rec["n"], rec["a"], rec["b"], rec["c"] = nrm, a, b, c
-    with open(chemin, "wb") as f:
-        f.write(b"Claudy - support dalles".ljust(80, b" "))
-        f.write(np.uint32(len(T)).tobytes())
-        f.write(rec.tobytes())
+    tm = trimesh.Trimesh(np.asarray(m.vert_properties)[:, :3], np.asarray(m.tri_verts), process=True)
+    tm.update_faces(tm.nondegenerate_faces(height=1e-5))
+    tm.update_faces(tm.unique_faces())
+    tm.remove_unreferenced_vertices()
+    corps = [c for c in tm.split(only_watertight=False) if c.area > 50.0]
+    tm = trimesh.util.concatenate(corps) if len(corps) > 1 else corps[0]
+    if not tm.is_watertight:
+        trimesh.repair.fill_holes(tm)
+    tm.export(chemin)
 
 
 def poser(man, rot=None):
@@ -502,43 +512,48 @@ def verifier_plateau(nom, man):
 def main():
     out = DOSSIER_STL
     os.makedirs(out, exist_ok=True)
-    ext, cadre, capot = construire()
+    for f in os.listdir(out):            # repart d'un dossier propre (les anciennes pièces disparaissent)
+        if f.endswith(".stl"):
+            os.remove(os.path.join(out, f))
+    ext, corps = construire()
     noms_seg = ["gauche", "milieu", "droite"] if NB_DALLES == 3 else None
+    modules = couper(corps, COUPES)
     pieces = {}
-    for i, s in enumerate(couper(cadre, COUPES_CADRE)):
+    for i, s in enumerate(modules):
         n = noms_seg[i] if noms_seg else str(i + 1)
-        # cadre : imprimé face arrière (rails) sur le plateau, sans support
-        pieces["cadre_%d_%s" % (i + 1, n)] = (s, poser(s, [180, 0, 0]))
-    for i, s in enumerate(couper(capot, COUPES_CAPOT)):
-        n = noms_seg[i] if noms_seg else str(i + 1)
-        # capot : imprimé debout sur une face de coupe (bout arrondi en haut pour le milieu : sans support)
-        rot = [0, 90, 0] if i == 0 else [0, -90, 0]
-        pieces["capot_%d_%s" % (i + 1, n)] = (s, poser(s, rot))
-    pieces["eclisse_x4"] = (None, poser(eclisse()))
+        # module d'extrémité : posé sur son bout (chanfrein 45°), joint en haut ;
+        # module du milieu : debout sur une face de joint. Aucun support.
+        if i == 0:
+            rot = [0, -90, 0]
+        elif i == len(modules) - 1:
+            rot = [0, 90, 0]
+        else:
+            rot = [0, -90, 0]
+        pieces["module_%d_%s" % (i + 1, n)] = (s, poser(s, rot))
+    pieces["plateau_electronique"] = (None, poser(plateau(), [180, 0, 0]))
     pieces["plaque_connectique"] = (None, poser(plaque_connectique()))
     pieces["plaque_connectique_vierge"] = (None, poser(plaque_connectique(vierge=True)))
-    pieces["plateau_electronique"] = (None, poser(plateau(), [180, 0, 0]))
     print("Pièces (orientées pour l'impression) :")
     ok = True
     for nom, (_, m) in pieces.items():
         ok &= verifier_plateau(nom, m)
         ecrire_stl(m, os.path.join(out, nom + ".stl"))
     if "--apercu" in sys.argv:
-        assemblage(ext, cadre, capot, out)
+        assemblage(modules)
     print("STL écrits dans", out, "" if ok else "(ATTENTION : pièce(s) trop grande(s))")
 
 
-def assemblage(ext, cadre, capot, out):
+def assemblage(modules):
     """Exporte les éléments montés (repère du modèle) pour les rendus."""
-    ecl = []
-    for xcut in COUPES_CADRE:
-        for sy in (-1, 1):
-            ecl.append(eclisse().translate([xcut, sy * VOIE_B, ZC]))
     pl = plateau().translate([0, 0, ZC]) + plaque_connectique().translate([0, PLAQUE_Y, NICHE_Z])
     dalles = union([box(xc - DALLE / 2 + 0.15, xc + DALLE / 2 - 0.15, -DALLE / 2, DALLE / 2, 0.0, EP_DALLE)
                     for xc in CENTRES])
-    for nom, m in (("vue_cadre", cadre), ("vue_capot", capot), ("vue_eclisses", union(ecl)), ("vue_plateau", pl), ("vue_dalles", dalles)):
-        ecrire_stl(m, os.path.join(DOSSIER_APERCU, nom + ".stl"))
+    for f in os.listdir(DOSSIER_APERCU):
+        os.remove(os.path.join(DOSSIER_APERCU, f))
+    for i, m in enumerate(modules):
+        ecrire_stl(m, os.path.join(DOSSIER_APERCU, "vue_module%d.stl" % (i + 1)))
+    ecrire_stl(pl, os.path.join(DOSSIER_APERCU, "vue_plateau.stl"))
+    ecrire_stl(dalles, os.path.join(DOSSIER_APERCU, "vue_dalles.stl"))
 
 
 if __name__ == "__main__":
