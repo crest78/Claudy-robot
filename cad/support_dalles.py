@@ -47,7 +47,8 @@ RAIL_Y0     = 79.0      # bord intérieur des rails (|y|)
 # 8 inserts en (±INSERT_X, ±INSERT_Y) et (±INSERT_Y, ±INSERT_X). On utilise les 4 du haut et du bas.
 INSERT_X    = 57.0      # |x| des inserts du haut/bas par rapport au centre de la dalle
 INSERT_Y    = 86.0      # |y| des inserts du haut/bas
-TROU_REGLAGE = 7.0      # trou carré de réglage dans les rails (vis M3 + rondelle large) : ±1,8 mm de jeu
+OBLONG_L    = 14.0      # trous oblongs de réglage dans les rails : longueur (en X)…
+OBLONG_H    = 6.0       # … et largeur (en Y). Vis M3 + rondelle large Ø9 : ±5 mm en X, ±1,3 mm en Y
 VOIE_B      = 98.0      # |y| des trous capot / plateau / éclisses
 R_FACE      = 6.0       # arrondi des arêtes avant
 R_BOUT      = 22.0      # arrondi des extrémités gauche/droite
@@ -71,13 +72,24 @@ COUPES_CADRE = [-96.0, 96.0]      # aux jonctions des dalles
 COUPES_CAPOT = [-104.0, 104.0]    # décalées pour croiser les joints
 
 # Ouvertures du capot (segment du milieu, face inférieure)
-USB_X       = (-32.0, -6.0)       # plage X de la fenêtre USB (sous le plateau électronique)
-USB_Z       = (38.0, 64.0)        # plage Z (profondeur)
-ALIM_X      = 18.0                # passe-câble alim (trou rond)
-ALIM_Z      = 50.0
-ALIM_D      = 12.0
-VIS_CAPOT_X = [-285.0, -165.0, -40.0, 40.0, 165.0, 285.0]   # vis capot -> rails (haut et bas)
-VIS_PLATEAU_X = [-60.0, 60.0]
+# Niche connectique : au dos, en bas, AU CENTRE (le câble tire au ras du pied, dans l'axe : pas de
+# déséquilibre). Ouverte vers l'arrière et vers le bas, elle cache les prises. Une plaque amovible
+# (pièce séparée, réimprimable) porte les prises.
+NICHE_L     = 60.0                # largeur (X) au fond de la niche
+NICHE_Y     = -62.0               # haut de la niche (Y) ; elle descend jusqu'au dessous
+NICHE_Z     = 70.0                # profondeur du fond de la niche (plan de la plaque)
+NICHE_PENTE = 1.0                 # évasement des flancs (1.0 = 45°, imprimable sans support)
+EP_FOND     = 5.0                 # épaisseur du fond de la niche (vis de la plaque)
+PLAQUE      = (58.0, 40.0, 3.0)   # plaque connectique L x H x ép.
+PLAQUE_Y    = -84.0               # centre de la plaque (Y)
+FENETRE     = (42.0, 24.0)        # fenêtre dans le fond de la niche, derrière la plaque
+# Prises sur la plaque : (type, x, y relatifs au centre de la plaque, dimensions)
+PRISES = [
+    ("rond", -11.0, 0.0, 16.2),          # GX16 (ou presse-étoupe PG9 : 15.2) : alim 5 V
+    ("usbc", 12.0, 0.0, (12.5, 7.0)),    # rallonge USB-C femelle en traversée (ajuster à la tienne)
+]
+VIS_CAPOT_X = [-285.0, -165.0, -70.0, 70.0, 165.0, 285.0]   # vis capot -> rails (haut et bas)
+VIS_PLATEAU_X = [-28.0, 28.0]
 ECLISSE_DX  = 12.0                # vis des éclisses à ±12 mm de chaque coupe du cadre
 INSERTS_PIED = 50.0               # inserts de fixation sous chaque segment de cadre : centre ±50
 
@@ -124,6 +136,44 @@ def goutte_z(x, y, z0, z1, d):
         [[(-r * 1.414, 0), (0, -r * 0.7071), (r * 1.414, 0), (0, r * 0.7071)]])
     cs = CrossSection.hull(cs)
     return Manifold.extrude(cs, z1 - z0).translate([x, y, z0])
+
+
+def oblong_z(x, y, z0, z1, l, h):
+    """Trou oblong (stadium) le long de Z, allongé en X."""
+    cs = CrossSection.hull(CrossSection.circle(h / 2, 24).translate([-(l - h) / 2, 0])
+                           + CrossSection.circle(h / 2, 24).translate([(l - h) / 2, 0]))
+    return Manifold.extrude(cs, z1 - z0).translate([x, y, z0])
+
+
+def niche(marge):
+    """Volume de la niche (agrandi de `marge`) : fond plat à NICHE_Z, flancs évasés vers l'arrière."""
+    h = 200.0
+    a = NICHE_L / 2 + marge
+    cs = CrossSection([[(-a, 0), (a, 0), (a + h * NICHE_PENTE, h), (-a - h * NICHE_PENTE, h)]])
+    # profil en X-Z (profondeur vers +Z), extrudé vers le bas depuis le haut de la niche
+    vol = Manifold.extrude(cs, NICHE_Y + marge + HT + 40).rotate([90, 0, 0])
+    return vol.translate([0, NICHE_Y + marge, NICHE_Z - marge])
+
+
+def vis_plaque():
+    l, h, _ = PLAQUE
+    return [(sx * (l / 2 - 5), PLAQUE_Y + sy * (h / 2 - 5)) for sx in (-1, 1) for sy in (-1, 1)]
+
+
+def plaque_connectique(vierge=False):
+    l, h, e = PLAQUE
+    p = Manifold.extrude(CrossSection.square([l, h], center=True).offset(-3, JoinType.Round)
+                         .offset(3, JoinType.Round), e)
+    for (x, y) in vis_plaque():
+        p = p - cyl_z(x, y - PLAQUE_Y, -1, e + 1, PASSAGE_VIS)
+    if not vierge:
+        for (typ, x, y, d) in PRISES:
+            if typ == "rond":
+                p = p - cyl_z(x, y, -1, e + 1, d, 48)
+            else:
+                w, hh = d
+                p = p - oblong_z(x, y, -1, e + 1, w, hh)
+    return p
 
 
 def cyl_y(x, z, y0, y1, d):
@@ -310,8 +360,7 @@ def construire():
     for xc in CENTRES:   # trous de réglage : vis M3 par l'arrière, directement dans les inserts des dalles
         for sx in (-1, 1):
             for sy in (-1, 1):
-                x, y, t = xc + sx * INSERT_X, sy * INSERT_Y, TROU_REGLAGE / 2
-                trous.append(box(x - t, x + t, y - t, y + t, ZR0 - 1, ZC + 1))
+                trous.append(oblong_z(xc + sx * INSERT_X, sy * INSERT_Y, ZR0 - 1, ZC + 1, OBLONG_L, OBLONG_H))
     xs_b = VIS_CAPOT_X + VIS_PLATEAU_X + [c + s * ECLISSE_DX for c in COUPES_CADRE for s in (-1, 1)]
     for x in xs_b:       # avant-trous voie B
         for sy in (-1, 1):
@@ -356,16 +405,21 @@ def construire():
         if all(abs(x - e) > 9 for e in evite):
             k = facteur_prof(x)
             fentes.append(box(x - 1.6, x + 1.6, HT - 12, HT + 40, ZC + 5, ZC + 5 + 10 * k))
-            if not (USB_X[0] - 6 < x < USB_X[1] + 6 or abs(x - ALIM_X) < ALIM_D):
+            if abs(x) > NICHE_L / 2 + 8:
                 fentes.append(box(x - 1.6, x + 1.6, -HT - 40, -HT + PAROI + 0.5, ZC + 8, ZC + 8 + 40 * k))
         x += 9.0
     percages += fentes
-    # accès USB + passe-câble alim (dessous, invisibles de face)
-    percages.append(box(USB_X[0], USB_X[1], -HT - 40, -HT + 6, USB_Z[0], USB_Z[1]))
-    percages.append(Manifold.extrude(CrossSection.hull(CrossSection.circle(ALIM_D / 2, 32) + CrossSection(
-        [[(-ALIM_D * 0.707, 0), (0, -1), (ALIM_D * 0.707, 0), (0, 1)]])), 46)
-        .rotate([-90, 0, 0]).translate([ALIM_X, -HT - 40, ALIM_Z]))
     capot = capot - union(percages)
+
+    # niche connectique : parois (dans le capot) puis creux
+    creux = niche(0.0)
+    parois = (niche(PAROI) + box(-NICHE_L / 2 - PAROI, NICHE_L / 2 + PAROI, -HT - 5, NICHE_Y + PAROI,
+                                  NICHE_Z - EP_FOND, NICHE_Z + 0.01)) ^ ext ^ zone
+    capot = capot + parois - creux
+    fx, fy = FENETRE
+    capot = capot - box(-fx / 2, fx / 2, PLAQUE_Y - fy / 2, PLAQUE_Y + fy / 2, NICHE_Z - EP_FOND - 1, NICHE_Z + 1)
+    for (x, y) in vis_plaque():
+        capot = capot - goutte_z(x, y, NICHE_Z - EP_FOND - 1, NICHE_Z + 1, PERCAGE_VIS)
 
     return ext, cadre, capot
 
@@ -410,11 +464,15 @@ def couper(piece, coupes):
 
 
 def ecrire_stl(man, chemin):
+    morceaux = [p for p in man.decompose() if p.volume() > 1.0]   # retire les éclats dégénérés des booléens
+    man = (Manifold.compose(morceaux) if len(morceaux) > 1 else morceaux[0]).simplify(1e-3)
     m = man.to_mesh()
     V = np.asarray(m.vert_properties)[:, :3]
     T = np.asarray(m.tri_verts)
     a, b, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
     nrm = np.cross(b - a, c - a)
+    garde = np.linalg.norm(nrm, axis=1) > 2e-6            # retire les triangles d'aire nulle
+    a, b, c, nrm, T = a[garde], b[garde], c[garde], nrm[garde], T[garde]
     nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
     rec = np.zeros(len(T), dtype=[("n", "<f4", 3), ("a", "<f4", 3), ("b", "<f4", 3), ("c", "<f4", 3), ("x", "<u2")])
     rec["n"], rec["a"], rec["b"], rec["c"] = nrm, a, b, c
@@ -457,6 +515,8 @@ def main():
         rot = [0, 90, 0] if i == 0 else [0, -90, 0]
         pieces["capot_%d_%s" % (i + 1, n)] = (s, poser(s, rot))
     pieces["eclisse_x4"] = (None, poser(eclisse()))
+    pieces["plaque_connectique"] = (None, poser(plaque_connectique()))
+    pieces["plaque_connectique_vierge"] = (None, poser(plaque_connectique(vierge=True)))
     pieces["plateau_electronique"] = (None, poser(plateau(), [180, 0, 0]))
     print("Pièces (orientées pour l'impression) :")
     ok = True
@@ -474,7 +534,7 @@ def assemblage(ext, cadre, capot, out):
     for xcut in COUPES_CADRE:
         for sy in (-1, 1):
             ecl.append(eclisse().translate([xcut, sy * VOIE_B, ZC]))
-    pl = plateau().translate([0, 0, ZC])
+    pl = plateau().translate([0, 0, ZC]) + plaque_connectique().translate([0, PLAQUE_Y, NICHE_Z])
     dalles = union([box(xc - DALLE / 2 + 0.15, xc + DALLE / 2 - 0.15, -DALLE / 2, DALLE / 2, 0.0, EP_DALLE)
                     for xc in CENTRES])
     for nom, m in (("vue_cadre", cadre), ("vue_capot", capot), ("vue_eclisses", union(ecl)), ("vue_plateau", pl), ("vue_dalles", dalles)):
