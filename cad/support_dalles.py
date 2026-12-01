@@ -35,7 +35,7 @@ from manifold3d import Manifold, CrossSection, Mesh, JoinType, triangulate
 # ============================================================================
 NB_DALLES   = 3
 DALLE       = 192.0     # côté d'une dalle P3 64x64
-EP_DALLE    = 14.7      # épaisseur dalle, face LED -> sommet des plots M3 (14.66 mm d'après fiches P3 ; SUPPOSÉ, à mesurer !)
+EP_DALLE    = 14.2      # épaisseur dalle, face LED -> dos du cadre plastique (mesuré par matt sur réglet : ~14,1 mm)
 JEU         = 0.3       # jeu autour des dalles
 BORD        = 12.0      # largeur du liseré visible autour de l'écran
 PAROI       = 2.4       # épaisseur des parois (6 périmètres de 0.4)
@@ -43,12 +43,12 @@ GUIDE       = 2.4       # épaisseur de la paroi qui guide les dalles
 BUTEE       = 3.0       # débord de la butée arrière sur le bord des dalles
 EP_RAIL     = 7.0       # épaisseur des rails haut/bas
 RAIL_Y0     = 79.0      # bord intérieur des rails (|y|)
-# Inserts laiton M3 au dos des dalles (relevés sur photo de la P3-64x64-32S-V1.0, précision ~±2 mm) :
+# Inserts laiton M3 au dos des dalles (mesurés au réglet par matt, précision ~±1 mm) :
 # 8 inserts en (±INSERT_X, ±INSERT_Y) et (±INSERT_Y, ±INSERT_X). On utilise les 4 du haut et du bas.
-INSERT_X    = 57.0      # |x| des inserts du haut/bas par rapport au centre de la dalle
-INSERT_Y    = 86.0      # |y| des inserts du haut/bas
+INSERT_X    = 56.0      # |x| des inserts du haut/bas (entraxe mesuré ~111-112 mm)
+INSERT_Y    = 87.5      # |y| des inserts du haut/bas (centre de l'insert à ~8,5 mm du bord)
 OBLONG_L    = 14.0      # trous oblongs de réglage dans les rails : longueur (en X)…
-OBLONG_H    = 6.0       # … et largeur (en Y). Vis M3 + rondelle large Ø9 : ±5 mm en X, ±1,3 mm en Y
+OBLONG_H    = 7.0       # … et largeur (en Y). Vis M3 + rondelle large Ø9 : ±5 mm en X, ±1,8 mm en Y
 VOIE_B      = 98.0      # |y| des trous capot / plateau / éclisses
 R_FACE      = 6.0       # arrondi des arêtes avant
 R_BOUT      = 22.0      # arrondi des extrémités gauche/droite

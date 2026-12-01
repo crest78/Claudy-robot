@@ -21,14 +21,20 @@ python3 cad/support_dalles.py            # régénère stl/support_dalles/
 python3 cad/support_dalles.py --apercu   # + pièces montées pour les rendus
 ```
 
-## À vérifier avant d'imprimer
+## Cotes de la dalle (P3-64x64-32S-V1.0)
 
-Le dos de la P3-64x64-32S-V1.0 porte **8 inserts laiton M3** en carré : 2 en haut, 2 en bas, 2 à gauche et 2 à droite. J'ai relevé leur position sur la photo de matt, à environ ±2 mm près : **x = ±57 mm, y = ±86 mm** depuis le centre de la dalle, pour ceux du haut et du bas. Ce sont eux qu'on utilise.
+Mesurées au réglet par matt le 1ᵉʳ décembre 2026, à environ ±1 mm près :
 
-1. **`EP_DALLE = 14.7`** : épaisseur de la dalle, de la face des LED jusqu'au **dessus des inserts laiton** au dos. C'est une valeur supposée, d'après des fiches de dalles P3 similaires. Mesure-la au pied à coulisse.
-2. **`INSERT_X = 57` et `INSERT_Y = 86`** : position des inserts du haut et du bas. Mesure l'entraxe des 2 inserts du haut (≈ 114 mm, à diviser par 2) et la distance entre le centre d'un insert et le bord du haut de la dalle (≈ 10 mm, alors `INSERT_Y = 96 − 10`). Les trous des rails sont **oblongs (14 × 6 mm)**. Avec une rondelle large Ø 9, ils rattrapent ±5 mm en largeur et ±1,3 mm en hauteur.
-3. **192,0 mm** de côté par dalle, avec 0,3 mm de jeu autour (`JEU`).
-4. Connecteurs au dos (HUB75, VH4) : ils sont au milieu de la dalle et restent libres. Les rails ne couvrent que les 17 mm du haut et du bas de la dalle.
+| Cote | Valeur | Paramètre |
+|---|---|---|
+| Épaisseur, face des LED → dos du cadre plastique | ≈ 14,1 mm | `EP_DALLE = 14.2` |
+| Entraxe des 2 inserts laiton du haut (idem en bas) | ≈ 111-112 mm | `INSERT_X = 56` |
+| Centre d'un insert → bord de la dalle | ≈ 8,5 mm | `INSERT_Y = 96 − 8,5 = 87.5` |
+| Côté de la dalle | 192 mm | `DALLE`, avec 0,3 mm de jeu (`JEU`) |
+
+Le dos de la dalle porte 8 inserts laiton M3 en carré : 2 en haut, 2 en bas, 2 à gauche et 2 à droite. On utilise ceux du haut et du bas, qui tombent dans les rails du cadre. Les trous des rails sont **oblongs (14 × 7 mm)**. Avec une rondelle large Ø 9, ils rattrapent ±5 mm en largeur et ±1,8 mm en hauteur, largement assez pour la précision des mesures.
+
+Les connecteurs au dos (HUB75, VH4) sont au milieu de la dalle et restent libres. Les rails ne couvrent que les 17 mm du haut et du bas.
 
 ## Les pièces (`stl/support_dalles/`, déjà orientées)
 
@@ -89,7 +95,7 @@ Attention au courant : une GX16 2 broches supporte en général 5 à 7 A selon l
 | `PLATEAU` | 256³ | le script signale toute pièce trop grande |
 | `COUPES_CADRE`, `COUPES_CAPOT` | ±96 / ±104 | positions des découpes |
 | `NICHE_*`, `PLAQUE`, `PRISES` | | niche connectique et découpes de la plaque |
-| `OBLONG_L`, `OBLONG_H` | 14 / 6 | trous oblongs de réglage des dalles |
+| `OBLONG_L`, `OBLONG_H` | 14 / 7 | trous oblongs de réglage des dalles |
 | `RESOLUTION` | 1.0 | 0,5 = brouillon rapide, 2 = très lisse |
 
 Le script affiche les dimensions de chaque pièce et vérifie qu'elle tient sur le plateau.
