@@ -16,8 +16,9 @@ Repère (mm) :
     Z = profondeur VERS L'ARRIÈRE, 0 = face avant des dalles
 
 Architecture :
-    - CADRE avant (3 segments)  : liseré arrondi autour des dalles, butée, 2 rails haut/bas.
-    - BARRES verticales (6)     : vissées au dos de chaque dalle (2 par dalle), puis aux rails.
+    - CADRE avant (3 segments)  : liseré arrondi autour des dalles + 2 rails haut/bas.
+                                  Les dalles sont vissées par l'arrière, à travers les rails,
+                                  directement dans leurs inserts laiton du haut et du bas (4 vis par dalle).
     - ÉCLISSES (4)              : relient les segments du cadre au dos des rails.
     - PLATEAU électronique (1)  : plaque perforée (trous M3 pas de 10 mm) pour ESP32 + adaptateur,
                                   fusible, Wago. Vissé aux rails derrière la dalle du milieu.
@@ -40,10 +41,13 @@ BORD        = 12.0      # largeur du liseré visible autour de l'écran
 PAROI       = 2.4       # épaisseur des parois (6 périmètres de 0.4)
 GUIDE       = 2.4       # épaisseur de la paroi qui guide les dalles
 BUTEE       = 3.0       # débord de la butée arrière sur le bord des dalles
-EP_BARRE    = 6.0       # épaisseur des barres de fixation
 EP_RAIL     = 7.0       # épaisseur des rails haut/bas
 RAIL_Y0     = 79.0      # bord intérieur des rails (|y|)
-VOIE_A      = 86.0      # |y| des fentes rail <-> barres
+# Inserts laiton M3 au dos des dalles (relevés sur photo de la P3-64x64-32S-V1.0, précision ~±2 mm) :
+# 8 inserts en (±INSERT_X, ±INSERT_Y) et (±INSERT_Y, ±INSERT_X). On utilise les 4 du haut et du bas.
+INSERT_X    = 57.0      # |x| des inserts du haut/bas par rapport au centre de la dalle
+INSERT_Y    = 86.0      # |y| des inserts du haut/bas
+TROU_REGLAGE = 7.0      # trou carré de réglage dans les rails (vis M3 + rondelle large) : ±1,8 mm de jeu
 VOIE_B      = 98.0      # |y| des trous capot / plateau / éclisses
 R_FACE      = 6.0       # arrondi des arêtes avant
 R_BOUT      = 22.0      # arrondi des extrémités gauche/droite
@@ -72,7 +76,7 @@ USB_Z       = (38.0, 64.0)        # plage Z (profondeur)
 ALIM_X      = 18.0                # passe-câble alim (trou rond)
 ALIM_Z      = 50.0
 ALIM_D      = 12.0
-VIS_CAPOT_X = [-270.0, -135.0, -40.0, 40.0, 135.0, 270.0]   # vis capot -> rails (haut et bas)
+VIS_CAPOT_X = [-285.0, -165.0, -40.0, 40.0, 165.0, 285.0]   # vis capot -> rails (haut et bas)
 VIS_PLATEAU_X = [-60.0, 60.0]
 ECLISSE_DX  = 12.0                # vis des éclisses à ±12 mm de chaque coupe du cadre
 INSERTS_PIED = 50.0               # inserts de fixation sous chaque segment de cadre : centre ±50
@@ -90,7 +94,7 @@ L     = NB_DALLES * DALLE
 XP    = L / 2 + JEU              # demi-longueur de la poche des dalles
 YP    = DALLE / 2 + JEU          # demi-hauteur de la poche
 ZP    = EP_DALLE + JEU           # dos des dalles
-ZR0   = ZP + EP_BARRE            # face avant des rails
+ZR0   = ZP                       # face avant des rails = dos des dalles (contre les inserts)
 ZC    = ZR0 + EP_RAIL            # plan de séparation cadre / capot
 HT    = YP + BORD                # demi-hauteur du liseré
 XR0   = XP + GUIDE               # début de l'arrondi des extrémités
@@ -299,17 +303,15 @@ def construire():
     print("· cadre…")
     cadre = ext ^ box(-BIG, BIG, -BIG, BIG, -1, ZC)
     poche = box(-XP, XP, -YP, YP, -10, ZP)
-    fenetre = box(-(XP - BUTEE), XP - BUTEE, -(YP - BUTEE), YP - BUTEE, ZP - 0.01, ZR0 + 0.01)
     entre_rails = box(-(XP - BUTEE), XP - BUTEE, -RAIL_Y0, RAIL_Y0, ZR0 - 0.02, ZC + 1)
-    cadre = cadre - poche - fenetre - entre_rails
+    cadre = cadre - poche - entre_rails
 
     trous = []
-    for xc in CENTRES:   # fentes voie A (vis rail -> barres), une par dalle
-        for sy in (-1, 1):
-            y = sy * VOIE_A
-            trous.append(box(xc - 75, xc + 75, y - PASSAGE_VIS / 2, y + PASSAGE_VIS / 2, ZR0 - 1, ZC + 1))
-            for xe in (xc - 75, xc + 75):
-                trous.append(cyl_z(xe, y, ZR0 - 1, ZC + 1, PASSAGE_VIS))
+    for xc in CENTRES:   # trous de réglage : vis M3 par l'arrière, directement dans les inserts des dalles
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                x, y, t = xc + sx * INSERT_X, sy * INSERT_Y, TROU_REGLAGE / 2
+                trous.append(box(x - t, x + t, y - t, y + t, ZR0 - 1, ZC + 1))
     xs_b = VIS_CAPOT_X + VIS_PLATEAU_X + [c + s * ECLISSE_DX for c in COUPES_CADRE for s in (-1, 1)]
     for x in xs_b:       # avant-trous voie B
         for sy in (-1, 1):
@@ -366,16 +368,6 @@ def construire():
     capot = capot - union(percages)
 
     return ext, cadre, capot
-
-
-def barre():
-    h = 2 * (YP - BUTEE) - 2.0
-    b = box(-8, 8, -h / 2, h / 2, 0, EP_BARRE)
-    b = b - box(-PASSAGE_VIS / 2, PASSAGE_VIS / 2, -70, 70, -1, EP_BARRE + 1)
-    b = b - cyl_z(0, -70, -1, EP_BARRE + 1, PASSAGE_VIS) - cyl_z(0, 70, -1, EP_BARRE + 1, PASSAGE_VIS)
-    for sy in (-1, 1):
-        b = b - cyl_z(0, sy * VOIE_A, -1, EP_BARRE + 1, PERCAGE_VIS)
-    return b
 
 
 def eclisse():
@@ -464,7 +456,6 @@ def main():
         # capot : imprimé debout sur une face de coupe (bout arrondi en haut pour le milieu : sans support)
         rot = [0, 90, 0] if i == 0 else [0, -90, 0]
         pieces["capot_%d_%s" % (i + 1, n)] = (s, poser(s, rot))
-    pieces["barre_x%d" % (2 * NB_DALLES)] = (None, poser(barre()))
     pieces["eclisse_x4"] = (None, poser(eclisse()))
     pieces["plateau_electronique"] = (None, poser(plateau(), [180, 0, 0]))
     print("Pièces (orientées pour l'impression) :")
@@ -479,11 +470,6 @@ def main():
 
 def assemblage(ext, cadre, capot, out):
     """Exporte les éléments montés (repère du modèle) pour les rendus."""
-    b = barre()
-    barres = []
-    for xc in CENTRES:
-        for dx in (-45, 45):
-            barres.append(b.translate([xc + dx, 0, ZP]))
     ecl = []
     for xcut in COUPES_CADRE:
         for sy in (-1, 1):
@@ -491,8 +477,7 @@ def assemblage(ext, cadre, capot, out):
     pl = plateau().translate([0, 0, ZC])
     dalles = union([box(xc - DALLE / 2 + 0.15, xc + DALLE / 2 - 0.15, -DALLE / 2, DALLE / 2, 0.0, EP_DALLE)
                     for xc in CENTRES])
-    for nom, m in (("vue_cadre", cadre), ("vue_capot", capot), ("vue_barres", union(barres)),
-                   ("vue_eclisses", union(ecl)), ("vue_plateau", pl), ("vue_dalles", dalles)):
+    for nom, m in (("vue_cadre", cadre), ("vue_capot", capot), ("vue_eclisses", union(ecl)), ("vue_plateau", pl), ("vue_dalles", dalles)):
         ecrire_stl(m, os.path.join(DOSSIER_APERCU, nom + ".stl"))
 
 
