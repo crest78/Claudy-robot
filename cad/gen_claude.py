@@ -200,7 +200,8 @@ def clip(r_in, t_half, y_catch, y_base=3.9):
     """Doigt + crochet en repère local (radial = +x, tangentiel = z, axe = y) ; renvoie (à retirer, à ajouter)."""
     cut = box(r_in - 0.3, r_in + 3.0, y_base, y_catch + 8, -t_half - 0.8, t_half + 0.8)
     finger = box(r_in, r_in + 1.4, y_base - 0.1, y_catch + 1.65, -t_half, t_half)
-    hook = hull(box(r_in - 0.7, r_in + 1.4, y_catch, y_catch + 0.95, -t_half, t_half), box(r_in, r_in + 1.4, y_catch, y_catch + 1.65, -t_half, t_half))
+    # appui à 45° (v1.6 : plus de dessous plat, Bambu le voyait comme une zone flottante) ; le bord du PCB (jeu 0,3) touche à y_catch + 0,3
+    hook = hull(box(r_in - 0.7, r_in + 1.4, y_catch + 0.7, y_catch + 0.71, -t_half, t_half), box(r_in, r_in + 1.4, y_catch, y_catch + 1.65, -t_half, t_half))
     return cut, finger + hook
 def place(m, ang, cx, cz):
     return m.rotate([0, -ang, 0]).translate([cx, 0, cz])
@@ -208,13 +209,13 @@ EYE_BACK = 2.6 + AMOLED_T                       # dos du PCB de l'œil
 EYE_CLIPS = (24.0, 210.0, 316.0)                # angles (repère tête, 0 = +x, 90 = haut) : sur les trous de fixation du PCB, loin des connecteurs
 for sx in (-1, 1):
     for ang in EYE_CLIPS:
-        cut, add = clip(AMOLED_D / 2 + 0.3, 3.5, EYE_BACK + 0.15)
+        cut, add = clip(AMOLED_D / 2 + 0.3, 3.5, EYE_BACK - 0.45)       # 0,15 de précharge
         head -= place(cut, ang, sx * EYE_X, EYE_Z); head += place(add, ang, sx * EYE_X, EYE_Z)
     head -= box(sx * EYE_X - 7, sx * EYE_X + 7, 6.5, 20, EYE_Z - 27.5, EYE_Z - 20)   # encoche : USB-C de l'œil (en bas) accessible
 MOUTH_BACK = 2.6 + MOUTH['t']
-for dx in (-14.0, 14.0):
+for dx in (-20.0, 20.0):                                                      # loin des colonnes du servo S1 (x 9..15) et du palier (x −15..−5)
     for ang in (90.0, 270.0):
-        cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, MOUTH_BACK + 0.15)
+        cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, MOUTH_BACK - 0.45)
         head -= place(cut, ang, dx, MOUTH_Z); head += place(add, ang, dx, MOUTH_Z)
 # lumière : auréole sur le dessus (20 LED) = paroi amincie le long de la courbe du crâne
 halo = (slab_xz(rr(HW - 2 * THIN, HH - 2 * THIN, HR - THIN), 63, 77, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), 62, 78, ZCH)) ^ box(-72, 72, 60, 80, 100, 140)
@@ -245,7 +246,7 @@ CAM_Z = 90.0                                                                   #
 head -= cyly(4.0, -1, 3, 0, CAM_Z)
 rails = U(box(9.6, 12.6, 2.0, 13.0, CAM_Z - 10, CAM_Z + 9), box(-12.6, -9.6, 2.0, 13.0, CAM_Z - 10, CAM_Z + 9),
           box(-12.6, 12.6, 2.0, 13.0, CAM_Z - 10, CAM_Z - 8.8))                # glissière en U ouverte en haut (XIAO ESP32-S3 Sense 21 × 17,5)
-rails -= box(-10.75, 10.75, 7.0, 11.0, CAM_Z - 8.8, CAM_Z + 10)                # rainure : bords de la carte (pile ≤ 4 mm)
+rails -= hull(box(-10.75, 10.75, 7.0, 11.0, CAM_Z - 8.8, CAM_Z + 10), box(-9.6, 9.6, 7.0, 12.15, CAM_Z - 8.8, CAM_Z + 10))   # rainure, plafond à 45° (v1.6)
 rails -= box(-9.6, 9.6, 2.5, 13.5, CAM_Z - 8.8, CAM_Z + 10)                    # passage de l'objectif et des composants
 head += rails
 for sx in (-1, 1):                                                             # R3 : 2 aimants sous le dessus du crâne (chapeaux)
