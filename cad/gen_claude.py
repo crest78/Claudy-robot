@@ -14,7 +14,7 @@ OUT = os.path.join(HERE, '..', 'stl'); os.makedirs(OUT, exist_ok=True)
 
 # ---------------------------------------------------------------- composants réels
 MG = dict(A=32.5, B=22.8, C=28.4, D=12.4, E=32.1, F=18.5, TAB=2.5, SHAFT=5.9)   # servo MG90S
-AMOLED_D, AMOLED_T = 46.0, 10.2           # Waveshare ESP32-S3-Touch-AMOLED-1.43
+AMOLED_D, AMOLED_T = 46.0, 11.2           # Waveshare ESP32-S3-Touch-AMOLED-1.43 (v1.7b : 11,2 mesuré par matt au bord, vitre + boîtier)
 MOUTH = dict(w=55.0, h=31.4, t=11.8, gw=52.36, gh=28.8)   # Waveshare ESP32-S3-Touch-LCD-1.9 (tactile)
 MAG_D, MAG_H = 6.2, 3.2                   # aimant néodyme 6×3 + jeu
 INSERT_D = 4.0                            # insert laiton M3 à chaud
