@@ -234,12 +234,13 @@ head += slab_xz(rr(MOUTH['w'] + 6, MOUTH['h'] + 6, 4), 2.0, 2.6 + MOUTH['t'] + 0
 head -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 2), 2.6, 20, MOUTH_Z) + slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
 # v1.5 : clips souples à la place de la colle. Chaque doigt (1,4 mm, libre sur 9 mm) plie de 0,7 mm et
 # son crochet passe derrière le PCB. Démontage : écarter le doigt avec un tournevis plat.
-def clip(r_in, t_half, y_catch, y_base=3.9):
+def clip(r_in, t_half, y_catch, y_base=3.9, t=1.4, ramp=0.95):
     """Doigt + crochet en repère local (radial = +x, tangentiel = z, axe = y) ; renvoie (à retirer, à ajouter)."""
     cut = box(r_in - 0.3, r_in + 3.0, y_base, y_catch + 8, -t_half - 0.8, t_half + 0.8)
-    finger = box(r_in, r_in + 1.4, y_base - 0.1, y_catch + 1.65, -t_half, t_half)
+    finger = box(r_in, r_in + t, y_base - 0.1, y_catch + 0.7 + ramp, -t_half, t_half)
     # appui à 45° (v1.6 : plus de dessous plat, Bambu le voyait comme une zone flottante) ; le bord du PCB (jeu 0,3) touche à y_catch + 0,3
-    hook = hull(box(r_in - 0.7, r_in + 1.4, y_catch + 0.7, y_catch + 0.71, -t_half, t_half), box(r_in, r_in + 1.4, y_catch, y_catch + 1.65, -t_half, t_half))
+    # rampe d'entrée : 0,7 de saillie sur 'ramp' de hauteur (v1.7b : plus haute pour les yeux → insertion plus douce)
+    hook = hull(box(r_in - 0.7, r_in + t, y_catch + 0.7, y_catch + 0.71, -t_half, t_half), box(r_in, r_in + t, y_catch, y_catch + 0.7 + ramp, -t_half, t_half))
     return cut, finger + hook
 def place(m, ang, cx, cz):
     return m.rotate([0, -ang, 0]).translate([cx, 0, cz])
@@ -247,7 +248,7 @@ EYE_BACK = 2.6 + AMOLED_T                       # dos du PCB de l'œil
 EYE_CLIPS = (24.0, 210.0, 316.0)                # angles (repère tête, 0 = +x, 90 = haut) : sur les trous de fixation du PCB, loin des connecteurs
 for sx in (-1, 1):
     for ang in EYE_CLIPS:
-        cut, add = clip(AMOLED_D / 2 + 0.3, 3.5, EYE_BACK - 0.45)       # 0,15 de précharge
+        cut, add = clip(AMOLED_D / 2 + 0.3, 3.5, EYE_BACK - 0.45, t=1.2, ramp=1.6)   # 0,15 de précharge ; v1.7b : doigt 1,2 et rampe douce
         head -= place(cut, ang, sx * EYE_X, EYE_Z); head += place(add, ang, sx * EYE_X, EYE_Z)
     head -= box(sx * EYE_X - 7, sx * EYE_X + 7, 6.5, 20, EYE_Z - 27.5, EYE_Z - 20)   # encoche : USB-C de l'œil (en bas) accessible
 MOUTH_BACK = 2.6 + MOUTH['t']
