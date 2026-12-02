@@ -59,7 +59,9 @@ Colle une étiquette « G » et « D » au dos des cartes pour ne pas les mélan
    (« USB JTAG/serial debug unit » ou « COM… »), puis **Connexion**.
    - Si rien n'apparaît ou si la connexion échoue : débranche l'œil, **maintiens le bouton BOOT**, rebranche-le,
      relâche BOOT, puis recommence l'étape 3.
-4. Dans le tableau, mets **Flash Address = `0x0`** et choisis le fichier `.bin` de cet œil.
+4. Dans le tableau, la case **Flash Address** contient `0x1000` par défaut : **remplace-la par `0x0`**
+   (sinon l'écran reste noir : il suffit alors de reflasher à `0x0`). Choisis ensuite le fichier `.bin` de cet œil.
+   Dans le journal, tu dois lire « Wrote … at **0x0** ».
 5. Clique sur **Program** et attends « Leaving… » (environ 30 s).
 6. Débranche puis rebranche l'œil (ou appuie sur RESET). Les paupières s'ouvrent doucement, puis l'œil vit sa vie.
 
