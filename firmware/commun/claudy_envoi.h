@@ -98,3 +98,10 @@ inline bool claudyEnvoyerHeure(uint16_t annee, uint8_t mois, uint8_t jour,
   ClaudyHeureMsg m = { CLAUDY_HEURE_MAGIC, CLAUDY_HEURE_VERSION, annee, mois, jour, heure, minute, seconde };
   return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
 }
+
+// La bouche qui parle : à appeler ~25 fois par seconde pendant que Claudy
+// parle, avec le volume du son (0..255). Puis claudyEnvoyerParole(0, VOY_M, false).
+inline bool claudyEnvoyerParole(uint8_t ouverture, uint8_t voyelle = VOY_AUTO, bool parle = true) {
+  ClaudyParoleMsg m = { CLAUDY_PAROLE_MAGIC, CLAUDY_PAROLE_VERSION, ouverture, voyelle, (uint8_t)(parle ? 1 : 0) };
+  return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
+}

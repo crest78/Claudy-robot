@@ -355,6 +355,15 @@ void appliquerSynchro(const ClaudyYeuxSync& s) {
       doigtDistantX = versPixelsX(s.doigtX);
       doigtDistantY = versPixelsY(s.doigtY);
       doigtDistantVu = millis();
+    } else if (s.source == 2) {
+      // La bouche : on la chatouille, tout le visage réagit
+      static uint8_t dernierTapBouche = 0, dernierGesteBouche = 0;
+      static bool premierBouche = true;
+      if (!premierBouche && s.tapotements != dernierTapBouche) tapotement();
+      if (!premierBouche && s.gesteSeq != dernierGesteBouche) geste(s.geste);
+      dernierTapBouche = s.tapotements;
+      dernierGesteBouche = s.gesteSeq;
+      premierBouche = false;
     }
     return;
   }

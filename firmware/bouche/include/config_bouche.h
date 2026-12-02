@@ -1,0 +1,46 @@
+// =====================================================================
+//  config_bouche.h — réglages de la bouche de Claudy
+//  Carte : Waveshare ESP32-S3-Touch-LCD-1.9 (écran ST7789 170 x 320)
+// =====================================================================
+#pragma once
+
+// ---- Écran (ne pas toucher) ----
+#define PIN_LCD_DC    11
+#define PIN_LCD_CS    12
+#define PIN_LCD_SCK   10
+#define PIN_LCD_MOSI  13
+#define PIN_LCD_RST   9
+#define PIN_LCD_BL    14      // rétroéclairage
+#define VITESSE_SPI   80000000
+
+// Le rétroéclairage de cette carte s'allume quand la broche est à 0.
+// Si l'écran reste noir alors que la carte tourne, mettre 0 ici.
+#define RETRO_ACTIF_BAS 1
+
+// ---- Sens de l'écran ----
+// 1 = bouche à l'horizontale, câble USB-C à droite quand on regarde Claudy
+// 3 = pareil, câble USB-C à gauche (image tournée de 180°)
+// (se change aussi au clavier : touche r, mémorisé)
+#define ROTATION_ECRAN 1
+
+#define LUMINOSITE_DEPART 200   // 1..255
+
+// ---- Tactile CST816S (même bus I2C que les yeux : SDA 47, SCL 48) ----
+#define TACTILE_ACTIF 1
+#define PIN_TOUCH_SDA 47
+#define PIN_TOUCH_SCL 48
+#define PIN_TOUCH_RST 17
+#define APPUI_LONG_MS 1500
+
+// ---- Comportement ----
+// La bouche suit l'œil gauche (humeur, animations, regard). Sans nouvelles
+// des yeux pendant ce temps, elle vit sa vie toute seule (démo).
+#define SANS_YEUX_MS          2500
+#define DUREE_HUMEUR_DEMO     6000
+// La bouche suit un peu le regard (pixels pour un regard tout au bord)
+#define SUIT_REGARD_X 16
+#define SUIT_REGARD_Y 6
+// De temps en temps, Claudy marmonne quelque chose en démo (0 = jamais)
+#define BLABLA_DEMO 1
+#define BLABLA_MIN_S 12
+#define BLABLA_MAX_S 35
