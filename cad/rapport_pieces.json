@@ -2,7 +2,7 @@
  "socle_GRIS": {
   "couleur": "gris",
   "watertight": true,
-  "volume_cm3": 108.6,
+  "volume_cm3": 109.0,
   "taille_mm": [
    176.0,
    176.0,
@@ -90,11 +90,11 @@
  "tete_dos_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 79.0,
+  "volume_cm3": 79.3,
   "taille_mm": [
    168.0,
    132.0,
-   8.8
+   10.0
   ],
   "genus": 39
  },

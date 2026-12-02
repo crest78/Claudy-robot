@@ -29,3 +29,13 @@ save('test3_aimants_inserts_GRIS', c)
 # 5. haut-parleur : centre du dos de la tête (grille + 3 clips) → le HP doit se clipser contre la grille
 save('test5_clips_hp_BLANC', P['tete_dos_BLANC'][0] ^ box(-30, 30, YP - 120, YP - 80, HEAD_Z + 66 - 30, HEAD_Z + 66 + 30),
      trimesh.transformations.rotation_matrix(math.radians(90), [1, 0, 0]))
+
+# 6. v1.7 ampli MAX98357A : coin du dos de la tête (2 becs + 2 doigts) → la carte doit basculer puis claquer
+save('test6_clip_ampli_BLANC', P['tete_dos_BLANC'][0] ^ box(25, 54, YP - 120, YP - 80, HEAD_Z + 66 - 13, HEAD_Z + 66 + 13),
+     trimesh.transformations.rotation_matrix(math.radians(90), [1, 0, 0]))
+# 7. v1.7 PCA9685 : bande du plafond du socle (becs à gauche, doigts à droite) ; 2 barrettes remplacent le plafond
+#    absent au-dessus du trou central, pour garder le bon écartement
+Zs = g['Z_SOCLE']
+t7 = P['socle_GRIS'][0] ^ box(-36, 36, -18, 18, Zs - 12, Zs)
+t7 += (box(-36, 36, 15.8, 18, Zs - 3, Zs) + box(-36, 36, -18, -15.8, Zs - 3, Zs)) ^ P['socle_GRIS'][0].hull()
+save('test7_berceau_pca_GRIS', t7, trimesh.transformations.rotation_matrix(math.radians(180), [1, 0, 0]))

@@ -41,6 +41,32 @@ def hull(*ms):
 def U(*ms):
     return M.batch_boolean(list(ms), __import__('manifold3d').OpType.Add)
 
+# v1.7 : berceau « bascule + clip » pour une petite carte (sans colle, sans vis).
+# Repère local : u le long de la carte (u=0 = bout glissé sous les 2 becs), v en travers (centré),
+# h = hauteur au-dessus de la face de montage (= vers le haut à l'impression). La carte (L × W × PT) repose
+# à h = S sur des patins ; composants vers +h. Montage : incliner la carte, glisser le bout u=0 sous les becs
+# d'angle, rabattre : les 2 doigts latéraux s'écartent et claquent sur le bord. Démontage : écarter un doigt.
+def berceau(L, W, S, PT, lip_v0, clip_u, fence_u, pocket, pads, lip_ov=1.2, g=0.15, t=1.0, hook=0.55):
+    top = S + PT; Ht = top + lip_ov + 0.4; add = []; cut = []
+    B = lambda u0, u1, v0, v1, h0, h1: box(u0, u1, h0, h1, v0, v1)
+    for sv in (-1, 1):
+        va, vb = sorted((sv * lip_v0, sv * (W / 2 + 1.2)))
+        add.append(B(-1.8, -g, va, vb, 0, Ht))                                          # butée d'angle
+        add.append(hull(B(-1.8, -g, va, vb, top, Ht), B(-1.8, lip_ov, va, vb, top + lip_ov + g, Ht)))   # bec, dessous à 45°
+        add.append(B(-g, 2.0, *sorted((sv * lip_v0, sv * (W / 2 - 0.3))), 0, S))          # patin sous l'angle
+        fa, fb = sorted((sv * lip_v0, sv * (W / 2 + 1.2)))
+        add.append(B(fence_u + g, fence_u + 1.8 + g, fa, fb, 0, top + 0.6))           # butée du bout opposé
+        r0 = W / 2 + g; c0 = top - 0.1                                                  # doigt souple (dans une poche)
+        f0, f1 = (r0, r0 + t) if sv > 0 else (-r0 - t, -r0)
+        p0, p1 = (r0 - 0.2, r0 + t + 1.4) if sv > 0 else (-r0 - t - 1.4, -r0 + 0.2)
+        cut.append(B(clip_u[0] - 0.8, clip_u[1] + 0.8, p0, p1, -pocket, 0.01))
+        add.append(B(clip_u[0], clip_u[1], f0, f1, -pocket - 0.1, c0 + 1.6))
+        h0, h1 = (r0 - hook, r0 + t) if sv > 0 else (-r0 - t, -r0 + hook)
+        add.append(hull(B(clip_u[0], clip_u[1], h0, h1, c0 + hook, c0 + hook + 0.01), B(clip_u[0], clip_u[1], f0, f1, c0, c0 + 1.6)))
+    for u0, u1, v0, v1 in pads:
+        add.append(B(u0, u1, v0, v1, 0, S))
+    return U(*add), U(*cut)
+
 parts = {}      # nom → (manifold en position d'assemblage, couleur, transformation d'impression)
 
 # =================================================================== SOCLE (gris)
@@ -67,6 +93,14 @@ for i in range(4):
     socle += pad ^ revolve([(0, 0), (88 - 0.5, 0), (80, Z_SOCLE), (0, Z_SOCLE)])
     socle -= cylz(MAG_D / 2, 2.3, 2.4 + MAG_H + 0.7, 76 * math.cos(a), 76 * math.sin(a))   # aimant collé au fond + 0,6 de l'aimant du couvercle
 socle -= band ^ box(-100, 100, 0, 100, 0, 50)                                   # la patte avant ne doit pas boucher la bande LED
+# v1.7 : PCA9685 (62,5 × 25,4) suspendue sous le plafond du socle, composants vers le bas (on la voit en ôtant le fond).
+# Bout gauche (connecteur coudé GND…V+) glissé sous 2 becs d'angle, bout droit tenu par 2 doigts entre le servo 15
+# et les trous d'angle. Bornier vert vers l'arrière (jack 5 V), servos vers l'avant. Passage des câbles de part et d'autre.
+PCA_L, PCA_W, PCA_S, PCA_X0 = 62.5, 25.4, 3.5, -31.25
+def pca_to_socle(m): return m.rotate([-90, 0, 0]).mirror([0, 1, 0]).translate([PCA_X0, 0, Z_SOCLE - 3])
+pca_add, pca_cut = berceau(PCA_L, PCA_W, PCA_S, 1.6, 8.4, (59.6, 62.0), 63.6, 2.0, lip_ov=1.4,
+                           pads=[(59.6, 62.0, -12.4, -9.6), (59.6, 62.0, 9.6, 12.4)])   # pas de patin au milieu : trou des câbles Ø50
+socle = socle - pca_to_socle(pca_cut) + pca_to_socle(pca_add)
 parts['socle_GRIS'] = (socle, 'gris', 'retourner')
 
 lid = cylz(85.1, 0, 2.4, r2=84.65)                                             # suit la conicité intérieure du socle, jeu 0,3
@@ -324,6 +358,13 @@ for ang in (90.0, 210.0, 330.0):
     cut, add = hp_clip(ang)
     dos = dos - cut + add
 dos -= slab_xz(rr(26.0, 9.0, 3.0).translate([DK_X, 0]), HD - 6, HD + 5, DK_Z - 1.6)            # v1.4 : fenêtre des 2 USB-C de la DevKitC
+# v1.7 : un seul ampli MAX98357A (HW-792, 19,2 × 17,8) clipsé sur le dos, à droite du HP : 2 fils courts vers le HP.
+# Bornier vers le HP (sous les becs), connecteur 7 broches vers l'extérieur (broches soudées vers le haut).
+MX_L, MX_W, MX_S, MX_X0 = 19.2, 17.8, 3.0, 30.0
+def max_to_dos(m): return m.mirror([0, 1, 0]).translate([MX_X0, HD, ZCH])
+mx_add, mx_cut = berceau(MX_L, MX_W, MX_S, 1.6, 5.8, (10.0, 13.5), 19.6, 2.5,
+                         pads=[(10.0, 13.5, -8.6, -6.4), (10.0, 13.5, 6.4, 8.6)])
+dos = dos - max_to_dos(mx_cut) + max_to_dos(mx_add)
 parts['tete_dos_BLANC'] = (head_to_global(dos), 'blanc', 'dos')
 
 # oreilles rouges lumineuses (16 LED chacune) + noyau porte-ruban
@@ -420,11 +461,18 @@ envs['S3'] = envs['S2'].mirror([1, 0, 0])
 # S1 inclinaison : axe −x, dans la tête
 s1 = servo_env(0, 0, 0, 0).rotate([0, -90, 0]).rotate([90, 0, 0]).translate([S1_HOUSE - (MG['E'] - MG['C']), YP, ZP])
 envs['S1'] = head_to_global(s1)
+tp = PCA_S + 1.6                                                               # PCA : carte + prises servo (16 mm) + Dupont du connecteur coudé
+envs['PCA'] = pca_to_socle(U(box(0, PCA_L, PCA_S, tp, -PCA_W / 2, PCA_W / 2), box(1.5, PCA_L - 1, tp, tp + 16, -PCA_W / 2 + 1, PCA_W / 2 - 1),
+                             box(-22, 0, tp, tp + 2.6, -7.7, 7.7)))
+tm_ = MX_S + 1.6                                                                # MAX : carte + bornier + Dupont debout
+envs['MAX'] = max_to_dos(U(box(0, MX_L, MX_S, tm_, -MX_W / 2, MX_W / 2), box(15.4, 18.8, tm_, tm_ + 17, -8.0, 8.0), box(-0.6, 6.6, tm_, tm_ + 10, -5, 5)))
+envs['MAX'] = head_to_global(envs['MAX'])
 print('\nCollisions (mm³, ~0 attendu) :')
 pairs = [('torse_BLANC', 'S0'), ('torse_BLANC', 'S2'), ('torse_BLANC', 'S3'), ('tete_coque_BLANC', 'S1'), ('cou_GRIS', 'S1'),
          ('torse_BLANC', 'bras_droit_BLANC'), ('torse_BLANC', 'cou_GRIS'), ('tete_coque_BLANC', 'cou_GRIS'),
          ('socle_GRIS', 'torse_BLANC'), ('tete_coque_BLANC', 'torse_BLANC'), ('tete_coque_BLANC', 'oreille_droite_noyau_NOIR'),
-         ('bras_droit_BLANC', 'main_droite_ROUGE'), ('socle_GRIS', 'socle_fond_GRIS')]
+         ('bras_droit_BLANC', 'main_droite_ROUGE'), ('socle_GRIS', 'socle_fond_GRIS'),
+         ('socle_GRIS', 'PCA'), ('socle_fond_GRIS', 'PCA'), ('torse_BLANC', 'PCA'), ('tete_dos_BLANC', 'MAX'), ('tete_coque_BLANC', 'MAX')]
 for a, b in pairs:
     A = parts[a][0] if a in parts else envs[a]; B = parts[b][0] if b in parts else envs[b]
     print(f'  {a:28s} × {b:28s} {(A ^ B).volume():8.1f}')
