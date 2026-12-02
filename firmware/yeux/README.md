@@ -37,6 +37,11 @@ et que l'œil gauche guide l'œil droit.
   Les deux yeux réagissent ensemble.
 - **Il sent qu'on le penche** (accéléromètre/gyroscope QMI8658 de la carte) : la pupille roule vers le bas
   comme une bille, avec un peu d'élan, puis revient doucement au centre si on garde la position.
+  Ça marche quelle que soit la position de l'œil (vertical dans la tête ou à plat sur la table) :
+  seul l'écart à la **position zéro** compte. Tête penchée sur le côté = la pupille roule vers le côté bas ;
+  tête qui bascule vers l'avant = la pupille descend.
+  **Zéro** : une fois l'œil monté dans la tête et Claudy bien droit, tape `C` dans le moniteur série
+  (sur chaque œil). C'est gardé en mémoire. Sans ça, le zéro est la position de l'œil à l'allumage.
   Une bonne secousse lui donne le tournis. Posé écran contre la table, il s'endort ; retourné, il se réveille en sursaut.
 - **Le doigt sur l'écran** : le regard suit le doigt. Glisser vers le bas = dodo, vers le haut = il lève les yeux
   au ciel (ou se réveille), sur le côté = il louche ou suit du regard, appui long (1,5 s) = yeux en cœur,
@@ -154,6 +159,7 @@ cd chemin\vers\Claudy-robot\firmware\yeux\binaires
   | `g` `h` `i` `k` | regarder à gauche, à droite, en haut, en bas |
   | `l` | regard libre |
   | `+` `-` | luminosité |
+  | `C` | la position actuelle devient le zéro (pupille au centre), à faire une fois les yeux montés |
   | `m` | afficher les mesures de l'accéléromètre et du gyroscope (pour vérifier le sens) |
   | `X` `Y` `S` `Z` | inverser l'axe X, Y, échanger X/Y, inverser Z de l'accéléromètre (gardé en mémoire) |
   | `U` `V` | inverser le tactile en X ou en Y (gardé en mémoire) |

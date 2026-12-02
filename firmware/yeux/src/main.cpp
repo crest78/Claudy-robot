@@ -19,6 +19,7 @@
 //    x arrêter l'animation   b cligner   d démo on/off
 //    g/h/i/k regarder gauche/droite/haut/bas   l regard libre
 //    + / - luminosité   ? état et liste des animations
+//    C l'œil est dans sa position normale (ex. monté dans la tête) : c'est le zéro
 //    m mesures accéléro/gyro   X Y Z S inverser/échanger les axes de l'accéléro
 //    U V inverser le tactile   T2026-12-24 18:30 mettre l'horloge à l'heure
 // =====================================================================
@@ -37,11 +38,35 @@ Preferences memoire;
 bool invImuX = IMU_INVERSER_X, invImuY = IMU_INVERSER_Y, invImuZ = IMU_INVERSER_Z, echImu = IMU_ECHANGER_XY;
 bool invTactX = TACTILE_INVERSER_X, invTactY = TACTILE_INVERSER_Y;
 
+// Gravité vue par l'écran : x vers la droite, y vers le bas, z vers celui qui regarde.
+// Œil monté verticalement dans la tête : la gravité de repos est (0, 1, 0) ; posé à plat
+// écran en l'air : (0, 0, -1). Le "zéro" est la gravité de repos ; on ne mesure que
+// l'écart à ce zéro, quelle que soit la façon dont l'œil est monté.
+float zeroG[3] = { 0, 1, 0 };               // zéro enregistré (commande C), sinon 1re mesure
+bool zeroEnregistre = false;
+float refG[3] = { 0, 1, 0 };                // repos qui suit lentement le zéro réel
+bool refInit = false;
+float derniereG[3] = { 0, 1, 0 };
+
 void chargerReglages() {
   memoire.begin("claudy", false);
   invImuX = memoire.getBool("imuX", invImuX);  invImuY = memoire.getBool("imuY", invImuY);
   invImuZ = memoire.getBool("imuZ", invImuZ);  echImu = memoire.getBool("imuXY", echImu);
   invTactX = memoire.getBool("tactX", invTactX); invTactY = memoire.getBool("tactY", invTactY);
+  if (memoire.getBytesLength("zero") == sizeof(zeroG)) {
+    memoire.getBytes("zero", zeroG, sizeof(zeroG));
+    zeroEnregistre = true;
+  }
+}
+
+// Commande C : la position actuelle devient la position "pupille au centre"
+void calibrerZero() {
+  memcpy(zeroG, derniereG, sizeof(zeroG));
+  memcpy(refG, derniereG, sizeof(refG));
+  zeroEnregistre = refInit = true;
+  memoire.putBytes("zero", zeroG, sizeof(zeroG));
+  Serial.printf("Zero enregistre : gravite x %+.2f y %+.2f z %+.2f (%s)\n", zeroG[0], zeroG[1], zeroG[2],
+                fabsf(zeroG[1]) > 0.7f ? "oeil vertical" : (fabsf(zeroG[2]) > 0.7f ? "oeil a plat" : "oeil penche"));
 }
 
 void sauverReglages() {
@@ -122,8 +147,6 @@ Heure maintenant = {0, 0, 0, 0, 0, 0, false};
 // Inclinaison : la pupille roule comme une bille (ressort un peu mou)
 float inclCibleX = 0, inclCibleY = 0;       // décalage voulu (pixels)
 float inclX = 0, inclY = 0, inclVX = 0, inclVY = 0;
-float refX = 0, refY = 0, refZ = 1;          // position "de repos" (suit lentement)
-bool refInit = false;
 float energieSecousse = 0;
 uint32_t finPauseSecousse = 0;
 uint32_t debutFaceCachee = 0;
@@ -482,15 +505,41 @@ void gererImu(uint32_t t, float dt) {
                     sx, sy, sz, imu.gx, imu.gy, imu.gz, inclCibleX, inclCibleY);
     }
   }
-  if (!refInit) { refX = sx; refY = sy; refZ = sz; refInit = true; }
+  // Vecteur gravité dans le repère de l'écran (z vers celui qui regarde)
+  float G[3] = { sx, sy, -sz };
+  float n = sqrtf(G[0] * G[0] + G[1] * G[1] + G[2] * G[2]);
+  if (n < 0.3f) return;                       // en chute libre ou mesure folle
+  for (int i = 0; i < 3; i++) G[i] /= n;
+  memcpy(derniereG, G, sizeof(G));
+  if (!refInit) {
+    // Au démarrage : le zéro enregistré, sinon la position du moment
+    memcpy(refG, zeroEnregistre ? zeroG : G, sizeof(refG));
+    refInit = true;
+  }
   if (suitLeMeneur()) return;                 // l'œil gauche décide pour les deux
 
-  // Position de repos qui suit lentement : en gardant l'œil penché, la pupille revient au centre
+  // Le repos suit lentement : en gardant la tête penchée, la pupille revient au centre
   float k = dt / IMU_RETOUR_S;
-  refX += (sx - refX) * k; refY += (sy - refY) * k; refZ += (sz - refZ) * k;
-  float cx = (sx - refX) * IMU_SENSIBILITE, cy = (sy - refY) * IMU_SENSIBILITE;
-  float d = hypotf(cx, cy);
-  if (d > 85) { cx *= 85 / d; cy *= 85 / d; }
+  float nr = 0;
+  for (int i = 0; i < 3; i++) { refG[i] += (G[i] - refG[i]) * k; nr += refG[i] * refG[i]; }
+  nr = sqrtf(nr);
+  for (int i = 0; i < 3; i++) refG[i] /= nr;
+
+  // Deux directions dans le plan perpendiculaire à la gravité de repos :
+  //  ex = "vers la droite de l'écran", et = "vers le bas" (à plat) ou "vers l'avant" (vertical)
+  float ex[3] = { 1 - refG[0] * refG[0], -refG[0] * refG[1], -refG[0] * refG[2] };
+  float ne = sqrtf(ex[0] * ex[0] + ex[1] * ex[1] + ex[2] * ex[2]);
+  if (ne < 0.2f) return;                      // écran posé sur la tranche : cas tordu, on ne bouge pas
+  for (int i = 0; i < 3; i++) ex[i] /= ne;
+  float et[3] = { ex[1] * refG[2] - ex[2] * refG[1], ex[2] * refG[0] - ex[0] * refG[2],
+                  ex[0] * refG[1] - ex[1] * refG[0] };
+  float d[3] = { G[0] - refG[0], G[1] - refG[1], G[2] - refG[2] };
+  // Tête penchée sur le côté -> la pupille roule vers le côté bas ;
+  // tête qui bascule vers l'avant -> la pupille descend
+  float cx = (d[0] * ex[0] + d[1] * ex[1] + d[2] * ex[2]) * IMU_SENSIBILITE;
+  float cy = (d[0] * et[0] + d[1] * et[1] + d[2] * et[2]) * IMU_SENSIBILITE;
+  float dist = hypotf(cx, cy);
+  if (dist > 85) { cx *= 85 / dist; cy *= 85 / dist; }
   inclCibleX = cx; inclCibleY = cy;
 
   // Secousse : grosse rotation pendant un moment -> tournis
@@ -586,6 +635,7 @@ void lireClavier() {
       case 'x': animateur.arreter(millis()); if (MENEUR) { animDemandee = ANIM_AUCUNE; animSeq++; animDureeDs = 0; envoyerSynchro(); } break;
       case 'b': cligner(); break;
       case 'm': afficherImu = !afficherImu; break;
+      case 'C': calibrerZero(); break;
       case 'X': invImuX = !invImuX; refInit = false; sauverReglages(); break;
       case 'Y': invImuY = !invImuY; refInit = false; sauverReglages(); break;
       case 'Z': invImuZ = !invImuZ; sauverReglages(); break;
