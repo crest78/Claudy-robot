@@ -1,0 +1,43 @@
+# Claudy-robot et dalle-led- : comment les deux dépôts restent d'accord
+
+**Claudy-robot est le projet principal.** Le panneau LED a son propre dépôt,
+[crest78/dalle-led-](https://github.com/crest78/dalle-led-), mais Claudy-robot sait toujours **quelle version
+exacte** du panneau va avec le robot.
+
+## Le panneau est un sous-module
+
+Le dossier `panneau/` de Claudy-robot est un *sous-module* git : c'est dalle-led-, figé sur une version précise.
+
+- Pour tout récupérer d'un coup : `git clone --recurse-submodules https://github.com/crest78/Claudy-robot`
+  (déjà cloné : `git submodule update --init`). GitHub Desktop le fait tout seul.
+- Quand le panneau change dans dalle-led-, Claudy-robot ne bouge pas tant qu'on n'a pas **avancé le pointeur** :
+  ```
+  cd panneau && git pull origin main && cd ..
+  git add panneau && git commit -m "Panneau : version du JJ/MM"
+  ```
+  Ce commit dans Claudy-robot dit « le robot utilise maintenant cette version du panneau ».
+
+## Les messages ESP-NOW communs
+
+`firmware/commun/claudy_messages.h` et `claudy_envoi.h` : **la référence est ici**, dalle-led- en a une copie identique.
+
+1. On les modifie ici et on augmente `CLAUDY_MESSAGES_REVISION`.
+2. `outils/verifier_commun.sh --copier` recopie dans `panneau/` ; on commite ça dans dalle-led-, puis on avance
+   le pointeur du sous-module ici.
+3. Chaque carte affiche `messages rev N` au démarrage : si deux cartes n'ont pas le même N, il faut les reflasher.
+
+`outils/verifier_commun.sh` (sans argument) dit juste si les deux copies sont identiques.
+
+## Revenir en arrière si erreur
+
+Tout passe par des PR, donc tout se défait :
+
+- **Une PR qui casse quelque chose** : bouton *Revert* sur la PR fusionnée dans GitHub (crée une PR qui l'annule).
+- **Le panneau d'hier marchait mieux** : remettre le sous-module sur l'ancienne version, sans toucher à dalle-led- :
+  ```
+  cd panneau && git log --oneline        # choisir la bonne version
+  git checkout <version> && cd ..
+  git add panneau && git commit -m "Panneau : retour à <version>"
+  ```
+- **Versions sûres** : quand une combinaison robot + panneau marche bien sur la table, on pose une étiquette
+  (tag) des deux côtés, par exemple `ok-2026-12-05`. On peut toujours y revenir.

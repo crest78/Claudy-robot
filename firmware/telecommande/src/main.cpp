@@ -13,12 +13,17 @@
 //  Modes :
 //    HUMEURS   A : humeur suivante (envoyée tout de suite)   A long : démo
 //    ANIMS     A : animation suivante, jouée tout de suite   A long : stop
+//    PANNEAU   A : scène suivante du panneau LED (auto, visage, horloge,
+//              aquarium, Pong, message, fête)   A long : voir l'écran
+//              En Pong : pencher la télécommande = raquette de Claudy
 //    REGARD    incliner la télécommande = les yeux suivent
 //              A : recentrer   A long : inverser le sens
 //    PARLER    garder A enfoncé et parler : Claudy écoute, puis réfléchit
 //              (le son part vers le cerveau quand il existera)
 //    TELE      A : allumer/éteindre la télé (infrarouge)   A long : marque
 //  Partout : secouer = Claudy a le tournis !
+//  L'heure (horloge RTC du Stick) part toutes les minutes vers le panneau
+//  et les yeux. Mise à l'heure : moniteur série, T2026-12-24 18:30
 // =====================================================================
 #include <M5Unified.h>
 #include <WiFi.h>
@@ -30,7 +35,7 @@
 #include "sons.h"
 #include "tele_ir.h"
 
-#define VERSION_TELECO "1.1"
+#define VERSION_TELECO "1.2"
 
 // Mettre à 1 quand le cerveau saura recevoir la voix (ClaudyAudioPaquet)
 #ifndef ENVOYER_AUDIO
@@ -51,9 +56,37 @@ static const uint32_t DUREE_MAX_PAROLE_S = 8;
 // ---------------------------------------------------------------------
 //  Modes et listes
 // ---------------------------------------------------------------------
-enum Mode : uint8_t { MODE_HUMEURS, MODE_ANIMS, MODE_REGARD, MODE_PARLER, MODE_TELE, MODE_NB };
-static const char* NOMS_MODES[MODE_NB] = { "HUMEURS", "ANIMATIONS", "REGARD", "PARLER", "TELE" };
-static const uint16_t COUL_MODES[MODE_NB] = { 0xFD20, 0xA81F, 0x07FF, 0x07E0, 0xF81F };
+enum Mode : uint8_t { MODE_HUMEURS, MODE_ANIMS, MODE_PANNEAU, MODE_REGARD, MODE_PARLER, MODE_TELE, MODE_NB };
+static const char* NOMS_MODES[MODE_NB] = { "HUMEURS", "ANIMATIONS", "PANNEAU", "REGARD", "PARLER", "TELE" };
+static const uint16_t COUL_MODES[MODE_NB] = { 0xFD20, 0xA81F, 0xFFE0, 0x07FF, 0x07E0, 0xF81F };
+
+// ---- Mode PANNEAU : scènes du panneau LED ----
+struct InfoScene { const char* nom; uint8_t scene; const char* aideLong; };
+static const InfoScene SCENES[] = {
+  { "Auto",     SCENE_AUTO,     "A long : luminosite" },   // il vit sa vie (veille, nuit, fêtes)
+  { "Visage",   SCENE_VISAGE,   "A long : luminosite" },
+  { "Horloge",  SCENE_HORLOGE,  "A long : envoyer l'heure" },
+  { "Aquarium", SCENE_AQUARIUM, "A long : luminosite" },
+  { "Pong",     SCENE_PONG,     "A long : nouvelle partie" },
+  { "Message",  SCENE_MESSAGE,  "A long : message suivant" },
+  { "Fete",     SCENE_FETE,     "A long : fete suivante" },
+};
+static const uint8_t NB_SCENES = sizeof(SCENES) / sizeof(SCENES[0]);
+// Messages perso : ajoute les tiens (64 caractères max, les accents passent sur le panneau)
+static const char* MESSAGES[] = {
+  "Bonjour tout le monde !",
+  "Bienvenue a la maison !",
+  "Bon appetit !",
+  "A table !",
+  "Bonne nuit, a demain !",
+  "Joyeux anniversaire !",
+  "Je t'aime !",
+  "Une fois !",
+  "Vive Claudy le robot !",
+};
+static const uint8_t NB_MESSAGES = sizeof(MESSAGES) / sizeof(MESSAGES[0]);
+static const char* NOMS_FETES_T[FETE_NB] = { "du calendrier", "Noel", "Saint-Nicolas", "Nouvel An", "Saint-Valentin", "Halloween", "Anniversaire" };
+static const uint8_t LUMINOSITES[] = { 15, 40, 80, 140 };
 
 static const char* NOMS_HUMEURS[EXPR_NB] = { "Neutre", "Content", "Triste", "Fache", "Surpris", "Endormi", "Curieux" };
 
@@ -100,6 +133,9 @@ static uint32_t finAnimAffichee = 0;         // le petit visage imite l'animatio
 static uint8_t marqueTele = 0;
 static uint8_t sensRegard = 0;               // bit0 = X inversé, bit1 = Y inversé
 static bool demo = false;
+static uint8_t choixScene = 0, choixMessage = 0, choixFete = 0, choixLum = 1;
+static int8_t manetteEnvoyee = 0;
+static uint32_t dernierEnvoiManette = 0, dernierEnvoiHeure = 0;
 
 static EtatVisage visage;
 static float zeroX = 0, zeroY = 0;           // accélération de repos (mode regard)
@@ -155,6 +191,88 @@ static void afficherBandeau(const char* txt, uint32_t ms = 1500) {
 static void imiterAnimation(uint8_t a, uint32_t ms) {
   animation = a;
   finAnimAffichee = millis() + ms;
+}
+
+// ---------------------------------------------------------------------
+//  Heure : horloge RTC du Stick (BM8563, elle tourne même Stick éteint)
+// ---------------------------------------------------------------------
+static bool heureStick(m5::rtc_datetime_t& dt) {
+  if (!M5.Rtc.isEnabled() || !M5.Rtc.getDateTime(&dt)) return false;
+  return dt.date.year >= 2025 && dt.date.month >= 1 && dt.date.month <= 12;
+}
+
+static void reglerHeureStick(int annee, int mois, int jour, int h, int mi, int s) {
+  m5::rtc_datetime_t dt;
+  dt.date.year = annee; dt.date.month = mois; dt.date.date = jour; dt.date.weekDay = 0;
+  dt.time.hours = h; dt.time.minutes = mi; dt.time.seconds = s;
+  M5.Rtc.setDateTime(dt);
+}
+
+// Au premier flash (ou si la pile du RTC a lâché), l'heure de la compilation
+// fait une très bonne heure de départ.
+static void heureDepuisCompilation() {
+  static const char* M = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  char mois[4] = { __DATE__[0], __DATE__[1], __DATE__[2], 0 };
+  int m = (strstr(M, mois) - M) / 3 + 1, j = atoi(__DATE__ + 4), a = atoi(__DATE__ + 7);
+  int h = atoi(__TIME__), mi = atoi(__TIME__ + 3), s = atoi(__TIME__ + 6);
+  m5::rtc_datetime_t dt;
+  bool ok = heureStick(dt);
+  long rtc = ok ? ((((long)dt.date.year * 12 + dt.date.month) * 31 + dt.date.date) * 24 + dt.time.hours) * 60 + dt.time.minutes : 0;
+  long compil = ((((long)a * 12 + m) * 31 + j) * 24 + h) * 60 + mi;
+  if (!ok || rtc < compil) {
+    reglerHeureStick(a, m, j, h, mi, s);
+    Serial.printf("Heure reglee sur la compilation : %02d/%02d/%04d %02d:%02d\n", j, m, a, h, mi);
+  }
+}
+
+static bool envoyerHeure() {
+  dernierEnvoiHeure = millis();
+  m5::rtc_datetime_t dt;
+  if (!espnowOk || !heureStick(dt)) return false;
+  claudyEnvoyerHeure(dt.date.year, dt.date.month, dt.date.date, dt.time.hours, dt.time.minutes, dt.time.seconds);
+  messagesEnvoyes++;
+  return true;
+}
+
+static void lireSerie() {
+  if (!Serial.available()) return;
+  String l = Serial.readStringUntil('\n');
+  int a, mo, j, h, mi;
+  if (l.length() > 1 && l[0] == 'T' && sscanf(l.c_str() + 1, "%d-%d-%d %d:%d", &a, &mo, &j, &h, &mi) == 5) {
+    reglerHeureStick(a, mo, j, h, mi, 0);
+    envoyerHeure();
+    Serial.println("Heure reglee et envoyee");
+    afficherBandeau("Heure reglee");
+  } else {
+    Serial.println("Pour regler l'heure : T2026-12-24 18:30");
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Mode PANNEAU : scènes, messages, fêtes, Pong
+// ---------------------------------------------------------------------
+static void envoyerSceneChoisie() {
+  if (!espnowOk) return;
+  const InfoScene& s = SCENES[choixScene];
+  if (s.scene == SCENE_MESSAGE) claudyEnvoyerTexte(MESSAGES[choixMessage]);
+  else if (s.scene == SCENE_FETE) claudyEnvoyerScene(SCENE_FETE, choixFete);
+  else claudyEnvoyerScene(s.scene);
+  messagesEnvoyes++;
+}
+
+static void manetteBoucle() {
+  if (SCENES[choixScene].scene != SCENE_PONG) return;
+  float dy = (lisseY - zeroY) / INCLINAISON_MAX_G;
+  if (sensRegard & 2) dy = -dy;
+  int8_t y = (int8_t)(constrain(dy, -1.0f, 1.0f) * 100);
+  uint32_t t = millis();
+  if ((abs(y - manetteEnvoyee) > 3 && t - dernierEnvoiManette > 50) || t - dernierEnvoiManette > 1000) {
+    if (espnowOk) { claudyEnvoyerManette(y); messagesEnvoyes++; }
+    if (abs(y - manetteEnvoyee) > 3) derniereActivite = t;
+    manetteEnvoyee = y;
+    dernierEnvoiManette = t;
+  }
+  visage.regardX = 0; visage.regardY = dy;
 }
 
 // ---------------------------------------------------------------------
@@ -304,7 +422,7 @@ static void changerMode(Mode m) {
     visage.regardX = visage.regardY = 0;
   }
   mode = m;
-  if (mode == MODE_REGARD) { recentrer(); dernierEnvoiRegard = 0; }
+  if (mode == MODE_REGARD || mode == MODE_PANNEAU) { recentrer(); dernierEnvoiRegard = 0; }
   reglages.putUChar("mode", mode);
   sonMode();
 }
@@ -323,6 +441,12 @@ static void boutonA_court() {
       envoyerAnimation(animation);
       imiterAnimation(animation, 4000);
       sonAnimation(animation);
+      break;
+    case MODE_PANNEAU:
+      choixScene = (choixScene + 1) % NB_SCENES;
+      if (SCENES[choixScene].scene == SCENE_PONG) recentrer();
+      envoyerSceneChoisie();
+      sonTic();
       break;
     case MODE_REGARD:
       recentrer();
@@ -350,6 +474,35 @@ static void boutonA_long() {
       envoyerAnimation(ANIM_AUCUNE);
       finAnimAffichee = 0;
       afficherBandeau("Animation stop");
+      sonTic();
+      break;
+    case MODE_PANNEAU:
+      switch (SCENES[choixScene].scene) {
+        case SCENE_MESSAGE:
+          choixMessage = (choixMessage + 1) % NB_MESSAGES;
+          envoyerSceneChoisie();
+          afficherBandeau(MESSAGES[choixMessage], 2500);
+          break;
+        case SCENE_FETE:
+          choixFete = (choixFete + 1) % FETE_NB;
+          envoyerSceneChoisie();
+          break;
+        case SCENE_PONG:
+          recentrer();
+          if (espnowOk) { claudyEnvoyerScene(SCENE_PONG, 1); messagesEnvoyes++; }
+          afficherBandeau("Nouvelle partie !");
+          break;
+        case SCENE_HORLOGE:
+          afficherBandeau(envoyerHeure() ? "Heure envoyee" : "Pas d'heure (T...)");
+          break;
+        default: {
+          choixLum = (choixLum + 1) % sizeof(LUMINOSITES);
+          if (espnowOk) { claudyEnvoyerLuminosite(LUMINOSITES[choixLum]); messagesEnvoyes++; }
+          char b[32]; snprintf(b, sizeof(b), "Luminosite %d/255", LUMINOSITES[choixLum]);
+          afficherBandeau(b);
+          break;
+        }
+      }
       sonTic();
       break;
     case MODE_REGARD: {
@@ -464,6 +617,26 @@ static void dessiner() {
       aide1 = tmp;
       aide2 = "A long : stop";
       break;
+    case MODE_PANNEAU: {
+      const InfoScene& sc = SCENES[choixScene];
+      titre = sc.nom;
+      aide1 = "A : scene suivante";
+      aide2 = sc.aideLong;
+      if (sc.scene == SCENE_MESSAGE) { aide1 = MESSAGES[choixMessage]; }
+      if (sc.scene == SCENE_FETE) { snprintf(tmp, sizeof(tmp), "Fete : %s", NOMS_FETES_T[choixFete]); aide1 = tmp; }
+      if (sc.scene == SCENE_HORLOGE) {
+        m5::rtc_datetime_t dt;
+        if (heureStick(dt)) snprintf(tmp, sizeof(tmp), "%02d:%02d  %02d/%02d", dt.time.hours, dt.time.minutes, dt.date.date, dt.date.month);
+        else snprintf(tmp, sizeof(tmp), "heure inconnue");
+        aide1 = tmp;
+      }
+      if (sc.scene == SCENE_PONG) {
+        aide1 = "Penche = raquette";
+        ecran.drawRect(60, 166, 15, 22, 0x7BEF);
+        ecran.fillRect(62, 175 + (int)(visage.regardY * 9) - 2, 11, 5, cm);
+      }
+      break;
+    }
     case MODE_REGARD:
       titre = "Penche-moi";
       aide1 = "A : recentrer";
@@ -499,7 +672,9 @@ static void dessiner() {
     ecran.setTextColor(0x0000);
     ecran.drawString(bandeau, 67, 201);
   } else {
+    if (ecran.textWidth(aide1) > 131) ecran.setFont(&fonts::Font0);   // texte long (messages perso)
     ecran.drawString(aide1, 67, 196);
+    ecran.setFont(&fonts::Font2);
     ecran.drawString(aide2, 67, 212);
   }
   // Pied : état radio
@@ -547,10 +722,12 @@ void setup() {
   if (!voix) { voixMax = CLAUDY_AUDIO_FREQ * 2; voix = (int16_t*)malloc(voixMax * sizeof(int16_t)); }
   if (!voix) voixMax = 0;
 
+  heureDepuisCompilation();
   espnowOk = claudyEnvoiDemarrer();
-  Serial.printf("Telecommande Claudy %s, ESP-NOW %s, canal %d, MAC %s\n", VERSION_TELECO,
+  Serial.printf("Telecommande Claudy %s (messages rev %d), ESP-NOW %s, canal %d, MAC %s\n", VERSION_TELECO, CLAUDY_MESSAGES_REVISION,
                 espnowOk ? "ok" : "ECHEC", CLAUDY_CANAL_ESPNOW, WiFi.macAddress().c_str());
   envoyerTeleco(TELECO_BONJOUR);
+  envoyerHeure();
 
   irPreparer();
   digitalWrite(BROCHE_IR, LOW);
@@ -574,6 +751,9 @@ void loop() {
 
   boutonsBoucle();
   if (mode == MODE_REGARD) regardBoucle();
+  if (mode == MODE_PANNEAU) manetteBoucle();
+  lireSerie();
+  if (millis() - dernierEnvoiHeure > 60000) envoyerHeure();   // l'heure part toutes les minutes
   ecouteBoucle();
   sonsBoucle();
 

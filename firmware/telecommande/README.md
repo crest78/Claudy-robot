@@ -4,6 +4,9 @@ Le M5StickC Plus2 pilote les yeux de Claudy par ESP-NOW, sans fil et sans box. I
 
 ## Flasher (sans rien installer)
 
+> Le `.bin` de `binaires/` est encore la **version 1.1** (sans le mode PANNEAU ni l'envoi de l'heure).
+> Pour la version 1.2, compile avec PlatformIO (voir « Compiler soi-même » en bas) : ça met aussi le Stick à l'heure.
+
 1. Branche le M5StickC Plus2 en USB-C sur le PC.
 2. Ouvre https://espressif.github.io/esptool-js/ dans Chrome ou Edge, puis clique **Connect** et choisis le port COM du Stick.
    Si aucun port n'apparaît, installe le pilote USB **CH9102** (on le trouve sur le site de M5Stack).
@@ -23,12 +26,25 @@ Ce flash remplace le programme d'usine du Stick. On peut le remettre quand on ve
 | Mode | A (appui court) | A (appui long) |
 |---|---|---|
 | **HUMEURS** | humeur suivante (neutre, content, triste, fâché, surpris, endormi, curieux), envoyée tout de suite | démo : Claudy vit sa vie tout seul |
-| **ANIMATIONS** | animation suivante, jouée tout de suite (25 animations : pompette, amoureux, hoquet, atchoum…) | arrêter l'animation |
+| **ANIMATIONS** | animation suivante, jouée tout de suite (25 animations : pompette, amoureux, hoquet, atchoum…). Le panneau LED la joue aussi, en grand | arrêter l'animation |
+| **PANNEAU** | scène suivante du panneau LED : Auto, Visage, Horloge, Aquarium, Pong, Message, Fête (envoyée tout de suite) | dépend de la scène : luminosité (Auto, Visage, Aquarium), renvoyer l'heure (Horloge), nouvelle partie (Pong), message suivant (Message), fête suivante (Fête) |
 | **REGARD** | recentrer (la position actuelle devient « tout droit ») | inverser le sens si les yeux partent à l'envers |
 | **PARLER** | garder A enfoncé et parler : les yeux écoutent, puis réfléchissent | |
 | **TÉLÉ** | marche/arrêt de la télé par infrarouge | changer de marque (Toutes, Samsung, LG, Philips, Sony, Panasonic) |
 
 **Dans tous les modes, si tu secoues la télécommande, Claudy a le tournis.**
+
+**Pong** (mode PANNEAU, scène Pong) : penche la télécommande vers l'avant ou vers l'arrière pour monter ou descendre la raquette de Claudy. Pixel joue la raquette d'en face. Si la raquette part à l'envers, utilise « A long » en mode REGARD (Haut/bas inversé), ça vaut aussi pour le Pong.
+
+**Messages perso** : la liste est en haut de `src/main.cpp` (tableau `MESSAGES`), ajoute les tiens (64 caractères max).
+
+## L'heure
+
+Le Stick a une horloge (RTC) qui continue de tourner quand il est éteint. Il envoie l'heure au panneau LED et aux yeux à l'allumage puis toutes les minutes : c'est ce qui permet au panneau d'afficher l'horloge, de dormir la nuit et de fêter Noël, Halloween ou l'anniversaire de Claudy.
+
+- Quand tu compiles et flashes avec PlatformIO, le Stick se met tout seul à l'heure de la compilation (à une minute près).
+- Pour la corriger : moniteur série (115200), tape `T2026-12-24 18:30` puis Entrée.
+- Le panneau garde l'heure tout seul une fois reçue, même si le Stick s'éteint ensuite.
 
 L'écran montre un petit Claudy qui imite ce que font les yeux. En mode REGARD, ses yeux suivent l'inclinaison. Le buzzer fait un bip différent pour chaque humeur.
 

@@ -98,3 +98,39 @@ inline bool claudyEnvoyerHeure(uint16_t annee, uint8_t mois, uint8_t jour,
   ClaudyHeureMsg m = { CLAUDY_HEURE_MAGIC, CLAUDY_HEURE_VERSION, annee, mois, jour, heure, minute, seconde };
   return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
 }
+
+// ---------- Panneau LED : scènes, fêtes, mini-jeu, messages ----------
+//   claudyEnvoyerScene(SCENE_HORLOGE);
+//   claudyEnvoyerScene(SCENE_FETE, FETE_NOEL);
+//   claudyEnvoyerTexte("Bon anniversaire Lucie !");
+//   claudyEnvoyerManette(-40);              // raquette de Claudy (Pong)
+inline bool claudyEnvoyerPanneau(const ClaudyPanneauMsg& m) {
+  return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
+}
+
+inline ClaudyPanneauMsg claudyPanneauVide() {
+  ClaudyPanneauMsg m = {};
+  m.magic = CLAUDY_PANNEAU_MAGIC;
+  m.version = CLAUDY_PANNEAU_VERSION;
+  m.scene = SCENE_INCHANGEE;
+  return m;
+}
+
+inline bool claudyEnvoyerScene(uint8_t scene, uint8_t param = 0) {
+  ClaudyPanneauMsg m = claudyPanneauVide();
+  m.scene = scene; m.param = param;
+  return claudyEnvoyerPanneau(m);
+}
+
+inline bool claudyEnvoyerTexte(const char* texte) {
+  ClaudyPanneauMsg m = claudyPanneauVide();
+  m.scene = SCENE_MESSAGE;
+  strncpy(m.texte, texte, CLAUDY_PANNEAU_TEXTE - 1);
+  return claudyEnvoyerPanneau(m);
+}
+
+inline bool claudyEnvoyerManette(int8_t y) {
+  ClaudyPanneauMsg m = claudyPanneauVide();
+  m.manette = 1; m.manetteY = y;
+  return claudyEnvoyerPanneau(m);
+}
