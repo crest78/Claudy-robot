@@ -46,13 +46,13 @@
  "tete_coque_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 240.7,
+  "volume_cm3": 240.8,
   "taille_mm": [
    168.0,
    132.0,
    100.0
   ],
-  "genus": 19
+  "genus": 20
  },
  "tete_visage_NOIR": {
   "couleur": "noir",
