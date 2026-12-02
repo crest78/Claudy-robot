@@ -1,5 +1,5 @@
 // =====================================================================
-//  Exemple côté robot : télécommande ESP-NOW du panneau LED de Claudy
+//  Exemple côté robot : télécommande ESP-NOW du panneau LED et des yeux de Claudy
 //
 //  Moniteur série (115200), une lettre :
 //    n c t f s e q  -> neutre, content, triste, fâché, surpris, endormi, curieux
