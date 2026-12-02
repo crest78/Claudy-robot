@@ -1,6 +1,6 @@
 # Claude, version imprimable v1 (socle fixe)
 
-**v1.5 (2 déc.)** : plus de colle pour les écrans. Chaque œil est tenu par 3 clips souples (doigts de 1,4 mm, crochet de 0,7 mm derrière le PCB, placés sur les trous de fixation du PCB), avec une encoche en bas pour brancher l'USB-C. La bouche a 4 clips sur ses grands côtés. Seule la coque de la tête change (plateau 03). Pièce test : `test4_clips_oeil_bouche_BLANC` (remplace test2, plateau 01).
+**v1.5 (2 déc.)** : plus de colle pour les écrans. Chaque œil est tenu par 3 clips souples (doigts de 1,4 mm, crochet de 0,7 mm derrière le PCB, placés sur les trous de fixation du PCB), avec une encoche en bas pour brancher l'USB-C. La bouche a 4 clips sur ses grands côtés. Le haut-parleur Ø40 du dos de la tête est tenu par 3 clips contre la grille (appui à 45°, collerette de 2 mm prévue ; réglages `HP_D`, `HP_RIM`). Pièce test : `test5_clips_hp_BLANC` (15 min). La coque de la tête (plateau 03) et le dos (plateau 04) changent. Pièce test : `test4_clips_oeil_bouche_BLANC` (remplace test2, plateau 01).
 
 **v1.4 (1ᵉʳ déc. soir)** : le cerveau devient un **ESP32-S3-DevKitC-1 N16R8** couché au fond de la tête, à gauche, retourné (broches vers le haut). Il glisse par l'arrière dans 2 rails à rainure, et ses 2 USB-C sortent par une fenêtre du dos : la tête se teste seule sur la table, alimentée en USB-C. Le cou garde ses 9 fils. Bouche et yeux deviennent des écrans pilotés par ESP-NOW. Seuls la coque de la tête (plateau 03) et le dos (plateau 04) changent ; les pièces déjà imprimées (tests, cou, rouges) restent bonnes.
 

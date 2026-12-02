@@ -302,6 +302,19 @@ for i in range(-3, 4):                                                         #
         if i * i + j * j <= 10:
             dos -= cyly(1.6, HD - 1, HD + 5, i * 5.5, ZCH + j * 5.5)
 dos -= cyly(4, HD - 1, HD + 5, 0, 12)                                          # passe-câble USB-C de maintenance
+# v1.5 : haut-parleur Ø40 (Tyenaza 4 Ω 3 W) tenu sans colle par 3 clips contre la grille.
+# Le crochet a un appui à 45° : il plaque la collerette quelle que soit son épaisseur autour de HP_RIM.
+HP_D, HP_RIM = 40.0, 2.0                        # Ø extérieur et épaisseur de la collerette du HP (à mesurer)
+def hp_clip(ang):
+    r0 = HP_D / 2 + 0.2; c0 = HP_RIM - 0.5; th = 3.5            # repère local : radial +x, y' = hauteur au-dessus de la face intérieure
+    cut = box(r0 - 0.2, r0 + 2.6, -3.0, 0.01, -th - 0.8, th + 0.8)                   # poche dans la plaque : doigt plus long, donc souple
+    finger = box(r0, r0 + 1.2, -3.1, c0 + 1.8, -th, th)
+    hook = hull(box(r0 - 0.8, r0 + 1.2, c0 + 0.8, c0 + 0.81, -th, th), box(r0, r0 + 1.2, c0, c0 + 1.8, -th, th))   # appui 45° + rampe d'entrée 45°
+    f = lambda m: m.rotate([0, -ang, 0]).translate([0, 0, ZCH]).mirror([0, 1, 0]).translate([0, HD, 0])
+    return f(cut), f(finger + hook)
+for ang in (90.0, 210.0, 330.0):
+    cut, add = hp_clip(ang)
+    dos = dos - cut + add
 dos -= slab_xz(rr(26.0, 9.0, 3.0).translate([DK_X, 0]), HD - 6, HD + 5, DK_Z - 1.6)            # v1.4 : fenêtre des 2 USB-C de la DevKitC
 parts['tete_dos_BLANC'] = (head_to_global(dos), 'blanc', 'dos')
 
