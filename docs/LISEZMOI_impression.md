@@ -1,6 +1,12 @@
 # Claude, version imprimable v1 (socle fixe)
 
-**v1.6 (2 déc.)** : épaules, encoche en haut des 2 colonnes de chaque servo pour la sortie du câble du MG90S (le câble se replie vers l'intérieur du torse). Haut-parleur passé à Ø43, cosse à souder entre 2 clips. Le torse (plateau 05) et le dos (plateau 04) changent.
+**v1.6 (2 déc.)** : crochets des clips d'yeux et de bouche à appui 45° (plus de dessous plat, que Bambu voyait comme une zone flottante), clips de bouche décalés à x ±20 (loin des colonnes du servo S1), plafond de la glissière caméra à 45°.
+
+**v1.6c** : rainures des oreilles des servos d'épaule resserrées (jeu 0,15) avec 2 nervures écrasables par rainure (contact voulu de 0,2 mm³ dans le contrôle de collisions). Repère de montage : **l'axe du servo doit être au centre du trou rond** ; s'il est décalé, retourne le servo bout pour bout, sinon une oreille tombe à côté de sa colonne.
+
+**Montage d'un servo d'épaule** (voir `renders/v1_6/montage_epaule.png`) : 1. palonnier simple enfoncé dans la fente du moyeu du bras. 2. Dans le torse, tiens le servo axe vers l'extérieur, 5 mm plus haut que sa place. 3. Pousse-le vers la paroi : l'axe entre dans la fente au-dessus du trou. 4. Laisse-le descendre de 5 mm : ses 2 oreilles tombent dans les rainures des 2 colonnes. 5. Dehors, emboîte le bras sur l'axe et serre la vis centrale par le trou du bras. Le bras empêche le servo de remonter : aucune vis sur les oreilles.
+
+Aussi : épaules, encoche en haut des 2 colonnes de chaque servo pour la sortie du câble du MG90S (le câble se replie vers l'intérieur du torse). Haut-parleur passé à Ø43, cosse à souder entre 2 clips. Le torse (plateau 05) et le dos (plateau 04) changent.
 
 **v1.5 (2 déc.)** : plus de colle pour les écrans. Chaque œil est tenu par 3 clips souples (doigts de 1,4 mm, crochet de 0,7 mm derrière le PCB, placés sur les trous de fixation du PCB), avec une encoche en bas pour brancher l'USB-C. La bouche a 4 clips sur ses grands côtés. Le haut-parleur Ø43 (« XLY 4Ω 3W D43 ») du dos de la tête est tenu par 3 clips contre la grille (appui à 45°, collerette de 2 mm prévue ; réglages `HP_D`, `HP_RIM`). Pièce test : `test5_clips_hp_BLANC` (15 min). La coque de la tête (plateau 03) et le dos (plateau 04) changent. Pièce test : `test4_clips_oeil_bouche_BLANC` (remplace test2, plateau 01).
 
