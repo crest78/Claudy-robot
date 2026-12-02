@@ -1,5 +1,38 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.8 (2 déc.) : version validée par les tests.** Bague d'œil de **2,4 mm** (celle à 2 encoches), clips du HP, support de l'ampli et berceau de la PCA validés par matt. Pièces qui changent depuis la v1.6 :
+- `tete_coque_BLANC` : clips des yeux recalés (plateau 03) ;
+- `tete_dos_BLANC` : clips du HP Ø39,9 + support clipsé de l'ampli (plateau 04) ;
+- `socle_GRIS` : berceau de la PCA9685 sous le plafond (plateau 06) ;
+- `bague_oeil_droite_NOIR` et `bague_oeil_gauche_NOIR` : nouvelles (plateau 07).
+
+**v1.7d** : HP validé par matt (clips parfaits, déjà dans le dos de la tête). Ampli validé (test6). PCA : le connecteur coudé est décalé vers un coin et son plastique arrive au ras du bord, la carte restait posée sur un bec → **becs déplacés côté droit (trous vides), doigts côté connecteur** (`test7_berceau_pca_GRIS` à réimprimer). Œil : la bague de 1,6 laisse du jeu → `test4c_bagues_x3_NOIR` (bagues 2,0 / 2,4 / 2,8 mm, 1 / 2 / 3 encoches) pour choisir l'épaisseur qui plaque l'œil.
+
+**v1.7c** : pièces test réduites au strict nécessaire (anneau autour des clips, bouts du berceau PCA) : test5 3,4 cm³, test4b 5,4 cm³, test6 2,3 cm³, test7 2,9 cm³.
+
+**v1.7b (2 déc.)** : l'œil et le HP tombaient des pièces test, les clips ne touchaient rien. Recalé sur les mesures de matt :
+- **Œil** : la vitre fait Ø46 mais le boîtier derrière ne fait que Ø≈43,5 (PCB Ø41,4), et l'épaisseur au bord est de 11,2 mm. Les crochets passaient donc dans le vide. Une **bague noire** (Ø46,4 × Ø42 × 1,6, plateau 07, une par œil) se pose derrière l'œil, et ce sont les 3 clips qui la retiennent. Les crochets sont reculés de 1 mm, avec une rampe d'entrée plus douce. Pièces test : `test4b_clip_oeil_BLANC` + `test4b_bague_oeil_NOIR`.
+- **HP** : il fait Ø39,9 et non 43, et sa lèvre (joint noir + bord roulé) fait ≈ 2,5 mm de haut. Les clips sont rapprochés (r 20,15), plus hauts (doigt de 9 mm) et leur crochet avance de 1,2 mm au-dessus de la lèvre. Pièce test : `test5_clips_hp_BLANC`.
+- Coupe des 2 clips : `renders/v1_7/coupes_oeil_hp.png`.
+
+**v1.7 (2 déc.)** : supports sans colle ni vis pour les 2 vraies cartes, sur le principe « bascule + clip » : on glisse un bout de la carte sous 2 becs d'angle, on rabat l'autre bout, 2 doigts souples claquent sur les bords. Démontage : écarter un doigt avec un petit tournevis.
+- **Ampli MAX98357A (HW-792, 19,2 × 17,8)** : un seul ampli, désormais **clipsé sur le dos de la tête, à droite du HP** (2 fils de 3 cm vers le HP, et le dos se retire avec la carte). Bornier vert côté HP (sous les becs, l'entrée des fils reste libre), connecteur 7 broches vers l'extérieur. **Soude le connecteur avec le plastique côté composants et les grandes broches vers le haut** (pour les câbles Dupont) : dessous, il ne reste que 1,5 mm de picots, la carte est posée à 3 mm. Pièce test : `test6_clip_ampli_BLANC` (10 min).
+- **PCA9685 (62,5 × 25,4)** : **suspendue sous le plafond du socle, composants vers le bas**, au-dessus du trou des câbles : en ôtant le fond aimanté, on voit et on branche les 16 sorties servo. Connecteur coudé (GND…V+) à gauche, sous les becs ; bornier vert vers l'arrière (jack 5 V) ; servos vers l'avant. Prévu pour une carte de 62,5 à 63,5 mm. Pièce test : `test7_berceau_pca_GRIS` (20 min). Le socle (plateau 06) et le dos de la tête (plateau 04) changent.
+
+**v1.6 (2 déc.)** : crochets des clips d'yeux et de bouche à appui 45° (plus de dessous plat, que Bambu voyait comme une zone flottante), clips de bouche décalés à x ±20 (loin des colonnes du servo S1), plafond de la glissière caméra à 45°.
+
+**v1.6c** : rainures des oreilles des servos d'épaule resserrées (jeu 0,15) avec 2 nervures écrasables par rainure (contact voulu de 0,2 mm³ dans le contrôle de collisions). Repère de montage : **l'axe du servo doit être au centre du trou rond** ; s'il est décalé, retourne le servo bout pour bout, sinon une oreille tombe à côté de sa colonne.
+
+**Montage d'un servo d'épaule** (voir `renders/v1_6/montage_epaule.png`) : 1. palonnier simple enfoncé dans la fente du moyeu du bras. 2. Dans le torse, tiens le servo axe vers l'extérieur, 5 mm plus haut que sa place. 3. Pousse-le vers la paroi : l'axe entre dans la fente au-dessus du trou. 4. Laisse-le descendre de 5 mm : ses 2 oreilles tombent dans les rainures des 2 colonnes. 5. Dehors, emboîte le bras sur l'axe et serre la vis centrale par le trou du bras. Le bras empêche le servo de remonter : aucune vis sur les oreilles.
+
+Aussi : épaules, encoche en haut des 2 colonnes de chaque servo pour la sortie du câble du MG90S (le câble se replie vers l'intérieur du torse). Haut-parleur passé à Ø43, cosse à souder entre 2 clips. Le torse (plateau 05) et le dos (plateau 04) changent.
+
+**v1.5 (2 déc.)** : plus de colle pour les écrans. Chaque œil est tenu par 3 clips souples (doigts de 1,4 mm, crochet de 0,7 mm derrière le PCB, placés sur les trous de fixation du PCB), avec une encoche en bas pour brancher l'USB-C. La bouche a 4 clips sur ses grands côtés. Le haut-parleur Ø43 (« XLY 4Ω 3W D43 ») du dos de la tête est tenu par 3 clips contre la grille (appui à 45°, collerette de 2 mm prévue ; réglages `HP_D`, `HP_RIM`). Pièce test : `test5_clips_hp_BLANC` (15 min). La coque de la tête (plateau 03) et le dos (plateau 04) changent. Pièce test : `test4_clips_oeil_bouche_BLANC` (remplace test2, plateau 01).
+
+**v1.4 (1ᵉʳ déc. soir)** : le cerveau devient un **ESP32-S3-DevKitC-1 N16R8** couché au fond de la tête, à gauche, retourné (broches vers le haut). Il glisse par l'arrière dans 2 rails à rainure, et ses 2 USB-C sortent par une fenêtre du dos : la tête se teste seule sur la table, alimentée en USB-C. Le cou garde ses 9 fils. Bouche et yeux deviennent des écrans pilotés par ESP-NOW. Seuls la coque de la tête (plateau 03) et le dos (plateau 04) changent ; les pièces déjà imprimées (tests, cou, rouges) restent bonnes.
+
+**v1.3c** : 3MF standard « géométrie seule » (Bambu Studio 2.9 affichait des couches vides avec les métadonnées Bambu). Tu choisis le filament de chaque objet et le préréglage Claudy. Tête : clic droit sur chaque pièce → Filament : coque 4, visage 2, lunettes 1.
+
 **v1.3 (1ᵉʳ déc. nuit)** : emplacements réservés pour les évolutions futures, à imprimer dès maintenant pour ne rien devoir réimprimer plus tard. Rien à acheter, tout reste vide pour l'instant.
 - R1 caméra : trou d'objectif Ø8 au centre du front (z 90) dans la coque et le visage, berceau en U pour une petite carte caméra, et **bouchon_camera_NOIR** (plateau 07) pour fermer le trou en attendant.
 - R2 micros : 2 trous de micro sur les côtés de la tête (x ±58).
@@ -30,7 +63,7 @@ Visualiseur 3D avec servos et vue éclatée : `../claude_assemblage_3d.html`.
 - Filament mat : il cache encore mieux les lignes de couche si tu en as.
 
 ## Fichiers 3MF prêts (dossier `3mf/`, ou `claude_3mf_v1_3.zip`)
-Il y a un fichier par plateau, avec les pièces déjà orientées et placées. Les filaments sont attribués selon tes emplacements AMS : **1 gris, 2 noir, 3 rouge, 4 blanc**. Chaque objet a déjà ses réglages : hauteur de couche, 3 parois, remplissage gyroïde, couture à l'arrière, paroi extérieure à 60 mm/s, sans support.
+Il y a un fichier par plateau, avec les pièces déjà orientées et placées. Ce sont des 3MF standard « géométrie seule » : Bambu pose tout sur le plateau. Attribue le filament de chaque objet (AMS **1 gris, 2 noir, 3 rouge, 4 blanc**) et le préréglage Claudy (voir plus bas).
 
 | Fichier | Contenu | Couche |
 |---|---|---|
@@ -78,7 +111,8 @@ On garde tout ce que tu as commandé. On a juste retiré tout ce qui était en t
 ## Matériel (déjà commandé)
 | Qté | Article | Rôle |
 |---|---|---|
-| 1 | Écran bouche ESP32-S3-Touch-LCD-1.9 | **cerveau** : pilote tout |
+| 1 | ESP32-S3-DevKitC-1 N16R8 | **cerveau** au fond de la tête : servos (PCA + S1), LED, son, micros, bouton, radar |
+| 1 | Écran bouche ESP32-S3-Touch-LCD-1.9 | bouche, reçoit ses ordres par ESP-NOW |
 | 2 | Écrans ronds ESP32-S3 AMOLED 1.43 | yeux, ordres reçus sans fil (ESP-NOW) |
 | 4 | MG90S (+ leurs vis et palonniers) | cou, tête, 2 bras |
 | 1 sur 2 | PCA9685 | les 3 servos du corps s'y branchent ; son bornier vert sert de bornier 5 V |
@@ -100,11 +134,11 @@ Patins caoutchouc : facultatifs (les creux du fond peuvent rester vides).
 - **Alim** : prends ton **alim 5 V murale** sur l'embase jack. Elle limite d'elle-même le courant, donc pas besoin de fusible. Si tu testes avec l'alim 40 A, mets un fusible 5 A ou règle-la au plus bas : sans ça, un court-circuit fait fondre les fils.
 - **Bornier** : le bornier vert de la PCA9685 reçoit le 5 V du jack. On en repart vers les rubans LED et vers la tête. Raccords soudés et isolés avec gaine ou scotch.
 - **Fils** : tout en 26 AWG du kit. Pour le 5 V et la masse, **double les fils** (2 en parallèle). LED limitées à 2 A dans le programme (FastLED `setMaxPowerInVoltsAndMilliamps(5, 2000)`), ce qui suffit largement.
-- **Servos** : S0, S2 et S3 se branchent directement sur la PCA9685, sans soudure. S1 (tête) se branche sur la bouche.
-- **LED** : une seule chaîne de 142, sans composant. La bouche envoie la data par un fil court (~10 cm) vers l'auréole. La chaîne passe ensuite par l'oreille droite et l'oreille gauche, descend par le cou vers le torse, puis finit au socle. Chaque LED regénère le signal, donc seul le premier fil compte. WLED n'est pas utile : FastLED tourne dans le programme de la bouche.
+- **Servos** : S0, S2 et S3 se branchent directement sur la PCA9685, sans soudure. S1 (tête) se branche sur le cerveau DevKitC.
+- **LED** : une seule chaîne de 142, sans composant. Le cerveau envoie la data par un fil court vers l'auréole. La chaîne passe ensuite par l'oreille droite et l'oreille gauche, descend par le cou vers le torse, puis finit au socle. Chaque LED regénère le signal, donc seul le premier fil compte. WLED n'est pas utile : FastLED tourne dans le programme du cerveau.
 - **Cou** : 9 fils (5 V, masse, 3,3 V, SDA, SCL, data LED, radar ×2, bouton) dans le trou Ø7,2. Laisse une boucle de 6 cm pour la rotation.
-- **PC** : en Wi-Fi, ou avec ton câble USB-C coudé branché sur la bouche par le trou du dos de la tête.
-- **À vérifier à la réception** : le nombre de broches libres sur la bouche. Il en faut environ 13. Si elles manquent, les micros et l'ampli passent sur un œil.
+- **PC** : en Wi-Fi, ou avec ton câble USB-C coudé branché sur le cerveau DevKitC par la fenêtre USB du dos de la tête.
+- **Cerveau** : la DevKitC a largement assez de broches (micros et ampli en I²S, I²C, LED, radar, bouton, S1). Elle glisse par l'arrière de la tête dans ses rails, composants vers le bas, avant de fermer le dos.
 
 ## Ordre de montage
 0. **Centre les 4 servos à 90° avant de monter les palonniers.**
@@ -112,7 +146,7 @@ Patins caoutchouc : facultatifs (les creux du fond peuvent rester vides).
 2. Rubans LED collés à l'intérieur du torse, du socle et de la tête, puis test.
 3. Servo de cou S0 : par le trou du haut du torse, dans le tube, 2 vis M2 sur les pattes. Le palonnier double se loge sous le disque du cou ; sa vis se serre par le canal du poteau.
 4. Épaules S2/S3, par le bas du torse : tiens le servo **5 mm plus haut** que sa place, pousse-le vers la paroi jusqu'à ce que l'axe sorte dans le creux rond, puis laisse-le descendre dans les 2 rainures. Le moyeu du bras, vissé sur le palonnier, l'empêche ensuite de remonter.
-5. Écrans yeux et bouche par l'arrière de la tête, tenus par un point de colle chaude.
+5. Écrans yeux et bouche par l'arrière de la tête : enfonce jusqu'au clic des clips (œil : USB-C en bas, face à l'encoche). Pour démonter, écarte un clip avec un petit tournevis plat.
 6. Tête sur le cou : pose le palonnier simple de S1 dans sa poche (face droite du poteau), puis descends la tête d'aplomb. L'axe gauche du poteau entre dans le palier en U.
 7. S1 par le dos ouvert : glisse-le à 4 mm à droite de sa place, puis pousse-le vers la gauche pour engager l'axe dans le palonnier. Serre 2 vis M2 dans les colonnes. Ensuite, passe la vis de palonnier d'origine du servo par le trou de l'axe gauche du cou (tournevis fin), et serre-la dans l'axe du servo.
 8. Oreilles : noyau noir collé sur le flanc (câble dans le trou central), anneau LED autour, bouchon rouge tenu par les aimants.
@@ -123,7 +157,7 @@ Patins caoutchouc : facultatifs (les creux du fond peuvent rester vides).
 1. `test3_aimants_inserts_GRIS` (15 min) : un aimant doit entrer en force légère dans le trou de gauche. Le trou de droite fait +0,2. Teste aussi l'insert M3 et les avant-trous M2.
 2. `cou_GRIS` (1 h, pièce définitive) : le palonnier double doit entrer dessous, et le simple sur la face droite.
 3. `test1_epaule_BLANC` (30 min) : le MG90S doit se poser comme à l'étape 4 du montage, axe dans le creux rond.
-4. `test2_oeil_bouche_BLANC` (45 min) : l'écran rond et l'écran 1,9" doivent entrer par l'arrière, sans forcer.
+4. `test4_clips_oeil_bouche_BLANC` (45 min) : l'œil et la bouche s'enfoncent par l'arrière jusqu'au clic des clips ; l'USB-C de l'œil (en bas) reste accessible par l'encoche.
 
 **Ensuite, si tout va :** socle_fond → socle → torse (le plus long, environ 10 h) → tête 3 couleurs → dos de tête → petites pièces rouges et noires en un seul plateau.
 Si un test est trop serré ou trop lâche, dis-le-moi avec la mesure. Sinon, ajuste les cotes en haut de `gen_claude.py` (par exemple `MAG_D, MAG_H` pour les aimants), puis relance `python3 gen_claude.py`.

@@ -1,0 +1,391 @@
+// =====================================================================
+//  animations_bouche.h — ce que fait la bouche pendant chaque animation
+//  des yeux (mêmes numéros, mêmes durées : tout le visage joue ensemble)
+//
+//  Pour ajouter une animation : un "case" dans AnimateurBouche::appliquer().
+//  Les durées viennent des yeux (DUREES_ANIM) ; le cerveau peut les changer.
+// =====================================================================
+#pragma once
+#include "dessin_bouche.h"
+
+// Mêmes durées que firmware/yeux/src/animations.h
+static const uint16_t DUREES_ANIM[ANIM_NB] = {
+  0, 1300, 2600, 1900, 9000, 3200, 5500, 4500, 7000, 5500, 9000, 4500, 3500,
+  12000, 12000, 2800, 6000, 7000, 7000, 7000, 6000, 4500, 4200, 2600, 2600, 1600
+};
+
+static const char* const NOMS_ANIMS[ANIM_NB] = {
+  "aucune", "clin d'oeil", "louche", "roule les yeux", "pompette", "tournis",
+  "amoureux", "ebloui", "larmes", "colere", "dodo", "regard qui suit", "sursaut",
+  "neige", "noel", "hoquet", "arc-en-ciel", "feu d'artifice", "reflechit", "ecoute",
+  "halloween", "boude", "baille", "rire", "eternue", "glitch"
+};
+
+class AnimateurBouche {
+public:
+  static const int NB_PARTICULES = 48;
+  ParticuleB parts[NB_PARTICULES];
+
+  AnimateurBouche() { memset(parts, 0, sizeof(parts)); }
+
+  uint8_t courante() const { return anim; }
+  bool active() const { return anim != ANIM_AUCUNE; }
+
+  // dureeMs = 0 : durée normale ; 0xFFFFFFFF : en boucle jusqu'à arreter()
+  void lancer(uint8_t a, uint32_t maintenant, uint32_t dureeMs = 0) {
+    if (a >= ANIM_NB) return;
+    if (a == ANIM_AUCUNE) { arreter(maintenant); return; }
+    anim = a; debut = maintenant;
+    duree = dureeMs ? dureeMs : DUREES_ANIM[a];
+    prochain = 0; etape = 0;
+  }
+
+  void arreter(uint32_t maintenant) {
+    if (anim == ANIM_AUCUNE) return;
+    uint32_t ta = maintenant - debut;
+    if (duree > ta + 350) duree = ta + 350;
+  }
+
+  // Pendant ces animations la bouche ne parle pas (elle est occupée)
+  bool bloqueParole() const {
+    return anim == ANIM_BAILLE || anim == ANIM_ETERNUE || anim == ANIM_AMOUREUX || anim == ANIM_LOUCHE;
+  }
+
+  // Modifie l'image (déjà remplie avec l'humeur, le regard...). dt en secondes.
+  void appliquer(uint32_t t, float dt, ImageBouche& im) {
+    majParticules(dt);
+    im.particules = parts;
+    im.nbParticules = NB_PARTICULES;
+    if (anim == ANIM_AUCUNE) return;
+
+    float ta = (float)(t - debut), D = (float)duree;
+    if (ta >= D) { anim = ANIM_AUCUNE; return; }
+    float e = lisse(ta / 250.0f) * lisse((D - ta) / 300.0f);
+    FormeBouche c = im.forme;
+    float dx = 0, dy = 0, ang = 0, vag = 0, freq = im.freqVague, phV = im.phaseVague;
+    float boude = 0, bisou = 0, langue = 0;
+    const float X = im.x, Y = im.y;
+
+    switch (anim) {
+      case ANIM_CLIN_OEIL:         // sourire en coin complice, petit « tss »
+        c = formeBouche(EXPR_CONTENT);
+        c.ouvHaut = 0; c.ouvBas = 8; c.largeur = 82; c.penche = -16; c.sourire = 16; c.dents = 0; c.langue = 0;
+        if (ta > 550 && etape == 0) { etape = 1; lacher(PB_ETINCELLE, X + 92, Y - 26, 30, -40, 9, 600, 255, 255, 255); }
+        break;
+
+      case ANIM_LOUCHE:            // la langue tirée : blblbl
+        c.sourire = 6; c.ouvHaut = 0; c.ouvBas = 0; c.largeur = 64;
+        vag = 2.5f; freq = 3; phV = ta * 0.03f;
+        langue = lisse((ta - 200) / 400.0f);
+        break;
+
+      case ANIM_ROULE_YEUX:        // « pfff » : bouche tirée sur le côté
+        c.sourire = -4; c.ouvHaut = 0; c.ouvBas = 0; c.largeur = 50; c.penche = 10; c.fossettes = 0.8f;
+        dx = 26;
+        if (ta > 900 && ta < 1500 && ta > prochain) {
+          prochain = ta + 150;
+          lacher(PB_ROND, X + 26 + 56, Y + 4, hasard(40, 90), hasard(-25, 10), hasard(3, 5), 600, 200, 220, 255);
+        }
+        break;
+
+      case ANIM_POMPETTE: {        // un verre de trop : sourire de travers qui ondule, hic !
+        c = formeBouche(EXPR_CONTENT);
+        c.ouvHaut = 0; c.ouvBas = 34; c.penche = 12 * sinf(ta * 0.0011f); c.dents = 0.4f;
+        vag = 5; freq = 2; phV = ta * 0.004f;
+        ang = 0.12f * sinf(ta * 0.0013f);
+        dx = 10 * sinf(ta * 0.0009f);
+        static const float HICS[] = { 2200, 5200, 7400 };
+        for (float h : HICS) if (ta > h && ta < h + 450) {
+          float s = expf(-(ta - h) / 110.0f);
+          dy -= 16 * s; c.ouvBas *= 1 - 0.7f * s; c.ouvHaut += 6 * s;
+          if (etape < 3 && ta > h + 20) { etape++; lacher(PB_ROND, X + hasard(-30, 30), Y - 10, hasard(-20, 20), -60, hasard(5, 9), 3200, 190, 235, 255); }
+        }
+        if (ta > prochain && ta < D - 1500) {   // petites bulles
+          prochain = ta + hasard(500, 900);
+          lacher(PB_ANNEAU, X + hasard(-60, 60), Y - 20, hasard(-12, 12), hasard(-45, -25), hasard(3, 6), 3000, 190, 235, 255);
+        }
+        break;
+      }
+
+      case ANIM_TOURNIS:           // bouche en zigzag qui tourne
+        c.ouvHaut = 0; c.ouvBas = 0; c.sourire = 0; c.largeur = 80; c.fossettes = 0;
+        vag = 11; freq = 3.5f; phV = ta * 0.014f;
+        ang = 0.08f * sinf(ta * 0.009f);
+        break;
+
+      case ANIM_AMOUREUX: {        // bisou ! cœurs qui s'envolent
+        c.largeur = 20; c.ouvHaut = 8; c.ouvBas = 9; c.rondeur = 0.5f; c.sourire = 0; c.penche = 0;
+        c.dents = 0; c.langue = 0; c.fossettes = 0;
+        c.r = 255; c.v = 90; c.b = 160;
+        float cyc = fmodf(ta, 1100);
+        bisou = 1;
+        float smack = bosse(cyc, 650, 900);
+        c.largeur *= 1 - 0.3f * smack; c.ouvHaut *= 1 - 0.6f * smack; c.ouvBas *= 1 - 0.6f * smack;
+        if (cyc > 760 && etape != (int)(ta / 1100) + 1 && ta < D - 1200) {
+          etape = (int)(ta / 1100) + 1;
+          lacher(PB_COEUR, X + 6, Y - 12, hasard(30, 70), hasard(-70, -45), hasard(10, 15), 2200, 255, 80, 150);
+        }
+        break;
+      }
+
+      case ANIM_EBLOUI:            // « waouh ! » grand sourire et étincelles
+        c = formeBouche(EXPR_CONTENT);
+        c.ouvBas = 60; c.largeur = 100; c.rondeur = 0.75f;
+        if (ta > prochain && ta < D - 800) {
+          prochain = ta + hasard(140, 260);
+          lacher(PB_ETINCELLE, X + hasard(-150, 150), Y + hasard(-75, 75), 0, 0, hasard(6, 12), 700, 255, 245, 180);
+        }
+        break;
+
+      case ANIM_LARMES:            // lèvre qui tremble et qui avance
+        c = formeBouche(EXPR_TRISTE);
+        vag = 2.2f; freq = 3; phV = ta * 0.05f;
+        boude = 0.7f;
+        dy = 10;
+        break;
+
+      case ANIM_COLERE:            // dents serrées, ça tremble, ça fume
+        c = formeBouche(EXPR_FACHE);
+        c.r = 255; c.v = 40; c.b = 20;
+        im.modeDents = DENTS_SEPAREES;
+        dx = hasard(-3, 3); dy = hasard(-2, 2);
+        if (ta > 600 && ta > prochain && ta < D - 900) {
+          prochain = ta + 130;
+          float cote = hasard(0, 1) < 0.5f ? -1 : 1;
+          lacher(PB_ROND, X + cote * 112, Y - 6, cote * hasard(20, 50), hasard(-70, -40), hasard(4, 7), 1500, 140, 140, 150);
+        }
+        break;
+
+      case ANIM_DODO: {            // petit « o » qui respire, Zzz
+        c = formeBouche(EXPR_ENDORMI);
+        float resp = 0.5f + 0.5f * sinf(ta * 0.0024f);
+        c.ouvHaut = 4 + 5 * resp; c.ouvBas = 7 + 7 * resp; c.largeur = 18 + 6 * resp;
+        dx = 6;
+        if (ta > 1200 && ta > prochain && ta < D - 1500) {
+          prochain = ta + 1300;
+          lacher(PB_Z, X + 40, Y - 16, 28, -26, 7, 2800, 200, 220, 255);
+        }
+        break;
+      }
+
+      case ANIM_REGARD_SUIT:       // « ooh... » (la bouche suit déjà le regard)
+        c = formeBouche(EXPR_SURPRIS);
+        c.largeur = 18; c.ouvHaut = 10; c.ouvBas = 13;
+        break;
+
+      case ANIM_SURSAUT:
+        if (ta < 800) { c = formeBouche(EXPR_SURPRIS); c.largeur = 36; c.ouvHaut = 36; c.ouvBas = 42; dy = -10 * expf(-ta / 150.0f); }
+        else c = formeBouche(EXPR_CONTENT);
+        break;
+
+      case ANIM_NEIGE:             // claque des dents, brrr
+        c.ouvHaut = 14; c.ouvBas = 14; c.rondeur = 0.3f; c.largeur = 74; c.sourire = 2; c.dents = 1;
+        c.ouvHaut += 4 * sinf(ta * 0.09f); c.ouvBas = c.ouvHaut;
+        c.r = 170; c.v = 225; c.b = 255;
+        im.modeDents = DENTS_CLAQUENT;
+        dx = hasard(-1.5f, 1.5f);
+        neige(ta, D, 160);
+        break;
+
+      case ANIM_NOEL: {            // grand sourire rouge et vert
+        c = formeBouche(EXPR_CONTENT);
+        bool rouge = ((int)(ta / 2000)) % 2 == 0;
+        if (rouge) { c.r = 255; c.v = 50; c.b = 50; } else { c.r = 40; c.v = 230; c.b = 90; }
+        neige(ta, D, 220);
+        if (ta > prochain && ta < D - 1000 && hasard(0, 1) < 0.25f)
+          lacher(PB_ETINCELLE, X + hasard(-150, 150), Y + hasard(-70, 70), 0, 0, hasard(5, 9), 600, 255, 215, 80);
+        break;
+      }
+
+      case ANIM_HOQUET: {          // hic ! hic ! hic !
+        c = formeBouche(EXPR_CONTENT);
+        c.ouvHaut = 0; c.ouvBas = 0; c.sourire = 14; c.largeur = 60; c.dents = 0;
+        static const float HICS[] = { 300, 1150, 2000 };
+        for (int i = 0; i < 3; i++) {
+          float h = HICS[i];
+          if (ta > h && ta < h + 500) {
+            float s = expf(-(ta - h) / 120.0f);
+            dy -= 18 * s;
+            c.largeur -= 38 * s; c.ouvHaut += 9 * s; c.ouvBas += 11 * s; c.rondeur = 1 - 0.5f * s; c.sourire *= 1 - s;
+            if (etape <= i && ta > h + 30) { etape = i + 1; lacher(PB_ROND, X + hasard(-10, 10), Y - 30, hasard(-15, 15), -70, 6, 3100, 190, 235, 255); }
+          }
+        }
+        break;
+      }
+
+      case ANIM_ARC_EN_CIEL:
+        c = formeBouche(EXPR_CONTENT);
+        im.arcEnCiel = true; im.phase = ta * 0.0005f;
+        break;
+
+      case ANIM_FEU_ARTIFICE:      // « ooooh ! » puis « aaaah ! »
+        if (fmodf(ta, 2400) < 1200) { c = formeBouche(EXPR_SURPRIS); c.largeur = 26; }
+        else { c = formeBouche(EXPR_CONTENT); c.ouvBas = 48; }
+        if (ta > prochain && ta < D - 1500) {
+          prochain = ta + 900;
+          float bx = X + hasard(-120, 120), by = Y + hasard(-60, 0);
+          float r, v, b; teinteB(hasard(0, 1), r, v, b);
+          for (int i = 0; i < 9; i++) {
+            float a = i * 0.698f + hasard(0, 0.3f);
+            lacher(PB_ROND, bx, by, cosf(a) * 110, sinf(a) * 110, 2.6f, 1100, 80 + r * 175, 80 + v * 175, 80 + b * 175);
+          }
+        }
+        break;
+
+      case ANIM_REFLECHIT:         // « hmmm... » bouche pincée qui va et vient
+        c.largeur = 34; c.ouvHaut = 0; c.ouvBas = 0; c.sourire = -3; c.fossettes = 0.5f;
+        c.penche = 8 * sinf(ta * 0.002f);
+        dx = 34 * sinf(ta * 0.0011f);
+        vag = 1.2f; freq = 2; phV = ta * 0.006f;
+        break;
+
+      case ANIM_ECOUTE:            // petit sourire, hoche la tête : mm-hmm
+        c = formeBouche(EXPR_NEUTRE);
+        c.largeur = 60; c.sourire = 12; c.fossettes = 0.7f;
+        dy = 6 * fabsf(sinf(ta * 0.0035f));
+        break;
+
+      case ANIM_HALLOWEEN:         // bouche de citrouille
+        c.largeur = 110; c.sourire = 22; c.ouvHaut = 6; c.ouvBas = 40; c.rondeur = 0.7f; c.penche = 0;
+        c.dents = 0.9f; c.langue = 0; c.fossettes = 0;
+        c.r = 255; c.v = 130; c.b = 20;
+        im.modeDents = DENTS_CITROUILLE;
+        dx = hasard(-1, 1);
+        break;
+
+      case ANIM_BOUDE:             // lèvre qui avance, bouche sur le côté
+        c = formeBouche(EXPR_TRISTE);
+        c.largeur = 50; c.penche = -6; c.sourire = -12;
+        boude = 1; dx = -24; dy = 6;
+        break;
+
+      case ANIM_BAILLE:            // grand bâillement
+        if (ta < 2600) {
+          float k = lisse(ta / 1600.0f);
+          c.largeur = 30 + 12 * k; c.ouvHaut = 6 + 34 * k; c.ouvBas = 8 + 40 * k; c.rondeur = 0.5f;
+          c.sourire = 0; c.penche = 0; c.dents = 0; c.langue = 0.4f * k; c.fossettes = 0;
+          vag = 1.5f * k; freq = 1; phV = ta * 0.01f;
+        } else {
+          float k = lisse((ta - 2600) / 400.0f);
+          FormeBouche o = c; o.largeur = 42; o.ouvHaut = 40; o.ouvBas = 48; o.rondeur = 0.5f; o.sourire = 0; o.dents = 0; o.langue = 0.4f; o.fossettes = 0;
+          melangerForme(o, formeBouche(EXPR_ENDORMI), k);
+          c = o;
+        }
+        break;
+
+      case ANIM_RIRE: {            // ha ! ha ! ha !
+        c = formeBouche(EXPR_CONTENT);
+        float s = fabsf(sinf(ta * 0.016f));
+        c.ouvBas = 26 + 34 * s; c.ouvHaut = 3; c.largeur = 108 + 6 * s;
+        dy = -5 * s;
+        if (ta > prochain && ta < D - 500) {
+          prochain = ta + 196;
+          lacher(PB_NOTE, X + hasard(-120, 120), Y - 30, hasard(-20, 20), -60, 9, 900, c.r, c.v, c.b);
+        }
+        break;
+      }
+
+      case ANIM_ETERNUE:
+        if (ta < 1500) {           // a... a... a...
+          float k = ta / 1500.0f;
+          float marche = floorf(k * 3) / 3 + 0.33f * lisse(fmodf(k * 3, 1) * 3);
+          c = formeBouche(EXPR_SURPRIS);
+          c.largeur = 22 + 14 * marche; c.ouvHaut = 8 + 26 * marche; c.ouvBas = 10 + 30 * marche;
+          dy = -8 * k;
+        } else if (ta < 1750) {    // TCHOUM !
+          c.largeur = 70; c.ouvHaut = 0; c.ouvBas = 0; c.sourire = -2; c.fossettes = 0; c.dents = 0;
+          vag = 2; freq = 3; dy = 8;
+          if (etape == 0) {
+            etape = 1;
+            for (int i = 0; i < 14; i++)
+              lacher(PB_ROND, X + hasard(-40, 40), Y, hasard(-220, 220), hasard(-120, 60), hasard(2, 5), 700, 170, 220, 255);
+          }
+        } else {                   // pardon...
+          c = formeBouche(EXPR_CURIEUX);
+          c.r = im.forme.r; c.v = im.forme.v; c.b = im.forme.b;
+        }
+        break;
+
+      case ANIM_GLITCH:
+        im.glitch = 0.35f + 0.6f * hasard(0, 1) * e;
+        im.graine = (uint32_t)(ta / 60) * 2654435761u;
+        if (((int)(ta / 180)) % 3 == 0) { c.r = 60; c.v = 255; c.b = 120; }
+        dx = hasard(-4, 4);
+        break;
+
+      default: break;
+    }
+
+    melangerForme(im.forme, c, e);
+    im.x += dx * e; im.y += dy * e;
+    im.angle += ang * e;
+    if (vag > 0) { im.vague += vag * e; im.freqVague = freq; im.phaseVague = phV; }
+    im.boude = fmaxf(im.boude, boude * e);
+    im.bisou = fmaxf(im.bisou, bisou * e);
+    im.langueSortie = fmaxf(im.langueSortie, langue * e);
+  }
+
+private:
+  uint8_t anim = ANIM_AUCUNE;
+  uint32_t debut = 0, duree = 0;
+  float prochain = 0;
+  int etape = 0;
+  uint32_t alea = 0x9E3779B9;
+
+  static float lisse(float x) { if (x <= 0) return 0; if (x >= 1) return 1; return x * x * (3 - 2 * x); }
+  static float bosse(float t, float a, float b) {
+    if (t <= a || t >= b) return 0;
+    float x = (t - a) / (b - a);
+    return lisse(x < 0.5f ? x * 2.5f : (1 - x) * 2.5f);
+  }
+  float hasard(float a, float b) {
+    alea ^= alea << 13; alea ^= alea >> 17; alea ^= alea << 5;
+    return a + (b - a) * ((alea & 0xFFFFFF) / 16777216.0f);
+  }
+
+public:
+  void lacher(uint8_t type, float x, float y, float vx, float vy, float taille, float vie, float r, float v, float b) {
+    for (int i = 0; i < NB_PARTICULES; i++) {
+      ParticuleB& p = parts[i];
+      if (p.actif) continue;
+      p.actif = true; p.type = type; p.x = x; p.y = y; p.vx = vx; p.vy = vy;
+      p.taille = taille; p.vie = p.vieMax = vie;
+      p.r = (uint8_t)r; p.v = (uint8_t)v; p.b = (uint8_t)b; p.eclat = 0;
+      return;
+    }
+  }
+
+private:
+  void neige(float ta, float D, float intervalle) {
+    if (ta > prochain && ta < D - 2500) {
+      prochain = ta + intervalle;
+      lacher(PB_ROND, hasard(0, BOUCHE_L), -6, hasard(-10, 10), hasard(30, 60), hasard(2, 5), 6000, 240, 245, 255);
+    }
+  }
+
+  void majParticules(float dt) {
+    for (int i = 0; i < NB_PARTICULES; i++) {
+      ParticuleB& p = parts[i];
+      if (!p.actif) continue;
+      p.vie -= dt * 1000;
+      if (p.vie <= 0 || p.y > BOUCHE_H + 30 || p.y < -40) { p.actif = false; continue; }
+      switch (p.type) {
+        case PB_GOUTTE: p.vy += 260 * dt; break;
+        case PB_Z:      p.taille += dt * 4; break;
+        case PB_COEUR:  p.vx *= 1 - dt * 0.8f; break;
+        case PB_NOTE:   p.vx = sinf(p.vie * 0.01f) * 30; break;
+        case PB_ROND:
+          if (p.vieMax == 1100) { p.vy += 60 * dt; p.vx *= 1 - dt * 1.5f; p.vy *= 1 - dt * 1.5f; }
+          else if (p.vieMax == 1500) p.taille += dt * 10;
+          else if (p.vieMax == 700) { p.vy += 200 * dt; }
+          else if (p.vieMax >= 3000) p.vx = sinf(p.vie * 0.002f + p.taille) * 12;
+          break;
+        default: break;
+      }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      float age = p.vieMax - p.vie;
+      float k = fminf(1, fminf(p.vie / 400.0f, age / 150.0f));
+      p.eclat = k < 0 ? 0 : k;
+    }
+  }
+};

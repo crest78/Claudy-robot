@@ -14,7 +14,7 @@ OUT = os.path.join(HERE, '..', 'stl'); os.makedirs(OUT, exist_ok=True)
 
 # ---------------------------------------------------------------- composants réels
 MG = dict(A=32.5, B=22.8, C=28.4, D=12.4, E=32.1, F=18.5, TAB=2.5, SHAFT=5.9)   # servo MG90S
-AMOLED_D, AMOLED_T = 46.0, 10.2           # Waveshare ESP32-S3-Touch-AMOLED-1.43
+AMOLED_D, AMOLED_T = 46.0, 11.2           # Waveshare ESP32-S3-Touch-AMOLED-1.43 (v1.7b : 11,2 mesuré par matt au bord, vitre + boîtier)
 MOUTH = dict(w=55.0, h=31.4, t=11.8, gw=52.36, gh=28.8)   # Waveshare ESP32-S3-Touch-LCD-1.9 (tactile)
 MAG_D, MAG_H = 6.2, 3.2                   # aimant néodyme 6×3 + jeu
 INSERT_D = 4.0                            # insert laiton M3 à chaud
@@ -40,6 +40,32 @@ def hull(*ms):
     return M.batch_hull(list(ms))
 def U(*ms):
     return M.batch_boolean(list(ms), __import__('manifold3d').OpType.Add)
+
+# v1.7 : berceau « bascule + clip » pour une petite carte (sans colle, sans vis).
+# Repère local : u le long de la carte (u=0 = bout glissé sous les 2 becs), v en travers (centré),
+# h = hauteur au-dessus de la face de montage (= vers le haut à l'impression). La carte (L × W × PT) repose
+# à h = S sur des patins ; composants vers +h. Montage : incliner la carte, glisser le bout u=0 sous les becs
+# d'angle, rabattre : les 2 doigts latéraux s'écartent et claquent sur le bord. Démontage : écarter un doigt.
+def berceau(L, W, S, PT, lip_v0, clip_u, fence_u, pocket, pads, lip_ov=1.2, g=0.15, t=1.0, hook=0.55, fence_v0=None):
+    top = S + PT; Ht = top + lip_ov + 0.4; add = []; cut = []
+    B = lambda u0, u1, v0, v1, h0, h1: box(u0, u1, h0, h1, v0, v1)
+    for sv in (-1, 1):
+        va, vb = sorted((sv * lip_v0, sv * (W / 2 + 1.2)))
+        add.append(B(-1.8, -g, va, vb, 0, Ht))                                          # butée d'angle
+        add.append(hull(B(-1.8, -g, va, vb, top, Ht), B(-1.8, lip_ov, va, vb, top + lip_ov + g, Ht)))   # bec, dessous à 45°
+        add.append(B(-g, 2.0, *sorted((sv * lip_v0, sv * (W / 2 - 0.3))), 0, S))          # patin sous l'angle
+        fa, fb = sorted((sv * (fence_v0 or lip_v0), sv * (W / 2 + 1.2)))
+        add.append(B(fence_u + g, fence_u + 1.8 + g, fa, fb, 0, top + 0.6))           # butée du bout opposé
+        r0 = W / 2 + g; c0 = top - 0.1                                                  # doigt souple (dans une poche)
+        f0, f1 = (r0, r0 + t) if sv > 0 else (-r0 - t, -r0)
+        p0, p1 = (r0 - 0.2, r0 + t + 1.4) if sv > 0 else (-r0 - t - 1.4, -r0 + 0.2)
+        cut.append(B(clip_u[0] - 0.8, clip_u[1] + 0.8, p0, p1, -pocket, 0.01))
+        add.append(B(clip_u[0], clip_u[1], f0, f1, -pocket - 0.1, c0 + 1.6))
+        h0, h1 = (r0 - hook, r0 + t) if sv > 0 else (-r0 - t, -r0 + hook)
+        add.append(hull(B(clip_u[0], clip_u[1], h0, h1, c0 + hook, c0 + hook + 0.01), B(clip_u[0], clip_u[1], f0, f1, c0, c0 + 1.6)))
+    for u0, u1, v0, v1 in pads:
+        add.append(B(u0, u1, v0, v1, 0, S))
+    return U(*add), U(*cut)
 
 parts = {}      # nom → (manifold en position d'assemblage, couleur, transformation d'impression)
 
@@ -67,6 +93,16 @@ for i in range(4):
     socle += pad ^ revolve([(0, 0), (88 - 0.5, 0), (80, Z_SOCLE), (0, Z_SOCLE)])
     socle -= cylz(MAG_D / 2, 2.3, 2.4 + MAG_H + 0.7, 76 * math.cos(a), 76 * math.sin(a))   # aimant collé au fond + 0,6 de l'aimant du couvercle
 socle -= band ^ box(-100, 100, 0, 100, 0, 50)                                   # la patte avant ne doit pas boucher la bande LED
+# v1.7 : PCA9685 (62,5 × 25,4) suspendue sous le plafond du socle, composants vers le bas (on la voit en ôtant le fond).
+# Bout gauche (connecteur coudé GND…V+) glissé sous 2 becs d'angle, bout droit tenu par 2 doigts entre le servo 15
+# et les trous d'angle. Bornier vert vers l'arrière (jack 5 V), servos vers l'avant. Passage des câbles de part et d'autre.
+PCA_L, PCA_W, PCA_S, PCA_X0 = 62.5, 25.4, 3.5, -31.25
+# v1.7d : le connecteur coudé est décalé vers un coin et son plastique est au ras du bord → les becs ne peuvent pas aller de
+# ce côté (la carte restait posée dessus). Becs côté droit (trous vides), doigts côté connecteur (entre coin et 1er servo).
+def pca_to_socle(m): return m.mirror([1, 0, 0]).translate([PCA_L, 0, 0]).rotate([-90, 0, 0]).mirror([0, 1, 0]).translate([PCA_X0, 0, Z_SOCLE - 3])
+pca_add, pca_cut = berceau(PCA_L, PCA_W, PCA_S, 1.6, 8.4, (59.6, 62.0), 63.6, 2.0, lip_ov=1.4, fence_v0=11.0,
+                           pads=[(59.6, 62.0, -12.4, -10.8), (59.6, 62.0, 10.8, 12.4)])   # pas de patin au milieu : trou des câbles Ø50
+socle = socle - pca_to_socle(pca_cut) + pca_to_socle(pca_add)
 parts['socle_GRIS'] = (socle, 'gris', 'retourner')
 
 lid = cylz(85.1, 0, 2.4, r2=84.65)                                             # suit la conicité intérieure du socle, jeu 0,3
@@ -124,8 +160,15 @@ for sx in (-1, 1):
     cols = U(box(46, 58, -24, -17.3, Z0, ZS - 1.5), box(46, 58, 6.3, 13, Z0, ZS - 1.5))
     braces = U(hull(box(57.9, 58, -24, -17.3, 80, ZS - 1.5), box(63.5, 64, -24, -17.3, 85.6, ZS - 1.5)),
                hull(box(57.9, 58, 6.3, 13, 80, ZS - 1.5), box(63.5, 64, 6.3, 13, 85.6, ZS - 1.5)))
-    slots = U(box(TAB_BOT - 0.2, TAB_TOP + 0.3, -22.1, -16.5, ZS - 6.4, ZS + 7), box(TAB_BOT - 0.2, TAB_TOP + 0.3, 5.7, 11.0, ZS - 6.4, ZS + 7))
+    # v1.6c : rainures resserrées (matt : le servo bougeait). Jeu 0,15 en épaisseur + 2 nervures écrasables de 0,3 par rainure,
+    # 0,15 par bout en longueur.
+    slots = U(box(TAB_BOT - 0.1, TAB_TOP + 0.15, -21.95, -16.5, ZS - 6.4, ZS + 7), box(TAB_BOT - 0.1, TAB_TOP + 0.15, 5.7, 10.85, ZS - 6.4, ZS + 7))
+    for yr in (-20.4, -18.0, 7.2, 9.6):
+        slots -= hull(cylz(0.5, ZS - 6.4, ZS - 3.0, TAB_TOP + 0.45, yr), cylz(0.5, ZS - 6.4, ZS - 2.4, TAB_TOP + 0.65, yr))   # nervure (dépasse de 0,3), entrée en pente
     body = box(30, HOUSE_TOP + 0.3, -17.2, 6.2, ZS - 6.6, ZS + 30)             # dégagement du boîtier
+    # v1.6 : sortie du câble du MG90S (bout du boîtier, sous la patte) : encoche en haut des 2 colonnes,
+    # le câble se replie vers l'intérieur du torse. Les 2 bouts sont dégagés : le servo se pose dans un sens ou l'autre.
+    slots += U(box(44.0, 50.0, -24.5, -17.0, ZS - 4.5, ZS + 1), box(44.0, 50.0, 6.0, 13.5, ZS - 4.5, ZS + 1))
     sh = (cols + braces - slots - body)
     if sx < 0: sh = sh.mirror([1, 0, 0])
     torso += sh ^ torso_out
@@ -191,6 +234,30 @@ for sx in (-1, 1):
     head -= cyly(AMOLED_D / 2 + 0.3, 2.6, 20, sx * EYE_X, EYE_Z) + cyly(21.7, -1, 3, sx * EYE_X, EYE_Z)
 head += slab_xz(rr(MOUTH['w'] + 6, MOUTH['h'] + 6, 4), 2.0, 2.6 + MOUTH['t'] + 0.2, MOUTH_Z)
 head -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 2), 2.6, 20, MOUTH_Z) + slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
+# v1.5 : clips souples à la place de la colle. Chaque doigt (1,4 mm, libre sur 9 mm) plie de 0,7 mm et
+# son crochet passe derrière le PCB. Démontage : écarter le doigt avec un tournevis plat.
+def clip(r_in, t_half, y_catch, y_base=3.9, t=1.4, ramp=0.95):
+    """Doigt + crochet en repère local (radial = +x, tangentiel = z, axe = y) ; renvoie (à retirer, à ajouter)."""
+    cut = box(r_in - 0.3, r_in + 3.0, y_base, y_catch + 8, -t_half - 0.8, t_half + 0.8)
+    finger = box(r_in, r_in + t, y_base - 0.1, y_catch + 0.7 + ramp, -t_half, t_half)
+    # appui à 45° (v1.6 : plus de dessous plat, Bambu le voyait comme une zone flottante) ; le bord du PCB (jeu 0,3) touche à y_catch + 0,3
+    # rampe d'entrée : 0,7 de saillie sur 'ramp' de hauteur (v1.7b : plus haute pour les yeux → insertion plus douce)
+    hook = hull(box(r_in - 0.7, r_in + t, y_catch + 0.7, y_catch + 0.71, -t_half, t_half), box(r_in, r_in + t, y_catch, y_catch + 0.7 + ramp, -t_half, t_half))
+    return cut, finger + hook
+def place(m, ang, cx, cz):
+    return m.rotate([0, -ang, 0]).translate([cx, 0, cz])
+EYE_BACK = 2.6 + AMOLED_T                       # dos du PCB de l'œil
+EYE_CLIPS = (24.0, 210.0, 316.0)                # angles (repère tête, 0 = +x, 90 = haut) : sur les trous de fixation du PCB, loin des connecteurs
+for sx in (-1, 1):
+    for ang in EYE_CLIPS:
+        cut, add = clip(AMOLED_D / 2 + 0.3, 3.5, EYE_BACK - 0.45, ramp=1.6)   # 0,15 de précharge ; v1.7b : rampe d'entrée plus douce
+        head -= place(cut, ang, sx * EYE_X, EYE_Z); head += place(add, ang, sx * EYE_X, EYE_Z)
+    head -= box(sx * EYE_X - 7, sx * EYE_X + 7, 6.5, 20, EYE_Z - 27.5, EYE_Z - 20)   # encoche : USB-C de l'œil (en bas) accessible
+MOUTH_BACK = 2.6 + MOUTH['t']
+for dx in (-20.0, 20.0):                                                      # loin des colonnes du servo S1 (x 9..15) et du palier (x −15..−5)
+    for ang in (90.0, 270.0):
+        cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, MOUTH_BACK - 0.45)
+        head -= place(cut, ang, dx, MOUTH_Z); head += place(add, ang, dx, MOUTH_Z)
 # lumière : auréole sur le dessus (20 LED) = paroi amincie le long de la courbe du crâne
 halo = (slab_xz(rr(HW - 2 * THIN, HH - 2 * THIN, HR - THIN), 63, 77, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), 62, 78, ZCH)) ^ box(-72, 72, 60, 80, 100, 140)
 head -= halo
@@ -220,7 +287,7 @@ CAM_Z = 90.0                                                                   #
 head -= cyly(4.0, -1, 3, 0, CAM_Z)
 rails = U(box(9.6, 12.6, 2.0, 13.0, CAM_Z - 10, CAM_Z + 9), box(-12.6, -9.6, 2.0, 13.0, CAM_Z - 10, CAM_Z + 9),
           box(-12.6, 12.6, 2.0, 13.0, CAM_Z - 10, CAM_Z - 8.8))                # glissière en U ouverte en haut (XIAO ESP32-S3 Sense 21 × 17,5)
-rails -= box(-10.75, 10.75, 7.0, 11.0, CAM_Z - 8.8, CAM_Z + 10)                # rainure : bords de la carte (pile ≤ 4 mm)
+rails -= hull(box(-10.75, 10.75, 7.0, 11.0, CAM_Z - 8.8, CAM_Z + 10), box(-9.6, 9.6, 7.0, 12.15, CAM_Z - 8.8, CAM_Z + 10))   # rainure, plafond à 45° (v1.6)
 rails -= box(-9.6, 9.6, 2.5, 13.5, CAM_Z - 8.8, CAM_Z + 10)                    # passage de l'objectif et des composants
 head += rails
 for sx in (-1, 1):                                                             # R3 : 2 aimants sous le dessus du crâne (chapeaux)
@@ -232,6 +299,16 @@ head -= (slab_xz(rr(HW - 2.4, HH - 2.4, HR - 1.2), TB0, TB1, ZCH) - slab_xz(rr(H
 for k in range(1, 4):
     o = 1.2 + 0.42 * k
     head -= (slab_xz(rr(HW - 2 * o, HH - 2 * o, HR - o), TB1 + 0.4 * (k - 1), TB1 + 0.4 * k, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), TB0 - 1, TB1 + 3, ZCH)) ^ box(-55, 55, 70, 100, 100, 140)
+# v1.4 : cerveau ESP32-S3-DevKitC-1 (69 × 25,5) couché au fond de la tête, à gauche, retourné (broches vers le haut).
+# Glissé par l'arrière dans 2 rails à rainure ; les 2 USB-C sortent par une fenêtre du dos → tête testable seule.
+DK_X, DK_Z, DK_Y0, DK_Y1 = -43.0, 12.0, 24.0, 94.0          # axe, dessous du PCB, rails
+for sx in (-1, 1):
+    f = DK_X + sx * 13.05                                                       # face intérieure du rail (jeu 0,3)
+    x0, x1 = (f, f + sx * 3.0) if sx > 0 else (f + sx * 3.0, f)
+    rail = hull(box(x0, x1, DK_Y0, DK_Y1, 2.0, DK_Z + 3.4), box(x0, x1, DK_Y0 - (DK_Z + 1.4), DK_Y1, 2.0, 2.7))   # départ en biseau 45° (imprimé debout)
+    gx0, gx1 = (f - 0.01, f + 1.5) if sx > 0 else (f - 1.5, f + 0.01)
+    rail -= hull(box(gx0, gx1, DK_Y0 - 1, DK_Y1 + 1, DK_Z - 0.2, DK_Z + 1.8), box(min(f, f + sx * 0.01), max(f, f + sx * 0.01), DK_Y0 - 1, DK_Y1 + 1, DK_Z - 1.7, DK_Z + 3.3))
+    head += rail ^ head_solid(0.01)
 # colonnes d'angle à aimants pour le dos (collées à la paroi dans les arrondis, imprimées dans l'axe)
 EAR_Y = 50.0                                     # oreilles au milieu des flancs
 MAGS = [(sx * 64, z) for sx in (-1, 1) for z in (20, HH - 20)]
@@ -258,6 +335,11 @@ for x, z in IR: visage -= cyly(2.6, -1, 3, x, z)                              # 
 parts['tete_visage_NOIR'] = (head_to_global(visage), 'noir', 'tete')
 parts['tete_lunettes_GRIS'] = (head_to_global(rings), 'gris', 'tete')
 bouchon = cylz(3.85, 0, 4.2) + cylz(3.95, 0, 0.4)                               # R1 : bouchon noir de l'objectif (à retirer en février)
+# v1.7b : l'œil réel = vitre Ø46 devant, boîtier Ø≈43,5 derrière, PCB Ø41,4 : les crochets (r ≥ 22,6) ne touchaient rien.
+# Une bague noire Ø46,4 × Ø42 × 1,6 se pose derrière l'œil (sur le bord du boîtier) et ce sont les clips qui la retiennent.
+for sx, nm in ((1, 'droite'), (-1, 'gauche')):
+    bague = cyly(AMOLED_D / 2 + 0.2, EYE_BACK - 1.6, EYE_BACK + 0.8, sx * EYE_X, EYE_Z) - cyly(21.0, EYE_BACK - 2, EYE_BACK + 1.8, sx * EYE_X, EYE_Z)   # v1.8 : 2,4 mm validé par matt (bague à 2 encoches)
+    parts[f'bague_oeil_{nm}_NOIR'] = (head_to_global(bague), 'noir', 'tete')
 parts['bouchon_camera_NOIR'] = (bouchon.rotate([90, 0, 0]).translate([0, YP, HEAD_Z + CAM_Z]), 'noir', 'tete')
 
 dos = slab_xz(rr(HW, HH, HR), HD, HD + 3.8, ZCH)
@@ -270,6 +352,28 @@ for i in range(-3, 4):                                                         #
         if i * i + j * j <= 10:
             dos -= cyly(1.6, HD - 1, HD + 5, i * 5.5, ZCH + j * 5.5)
 dos -= cyly(4, HD - 1, HD + 5, 0, 12)                                          # passe-câble USB-C de maintenance
+# v1.5 : haut-parleur Ø43 (Tyenaza 4 Ω 3 W) tenu sans colle par 3 clips contre la grille.
+# Le crochet a un appui à 45° : il plaque la collerette quelle que soit son épaisseur autour de HP_RIM.
+HP_D, HP_RIM = 40.0, 2.5                        # HP de matt « XLY 4Ω 3W D43 » : Ø39,9 mesuré (v1.7b) ; joint noir + lèvre roulée ≈ 2,5 mm de haut ; cosse entre 2 clips
+def hp_clip(ang):
+    r0 = HP_D / 2 + 0.15; c0 = HP_RIM - 0.2; th = 3.5            # repère local : radial +x, y' = hauteur au-dessus de la face intérieure
+    cut = box(r0 - 0.2, r0 + 2.6, -3.0, 0.01, -th - 0.8, th + 0.8)                   # poche dans la plaque : doigt plus long, donc souple
+    top = c0 + 1.2 + 2.6
+    finger = box(r0, r0 + 1.2, -3.1, top, -th, th)                                 # v1.7b : doigt haut (≈ 9 mm libres)
+    hook = hull(box(r0 - 1.2, r0 + 1.2, c0 + 1.2, c0 + 1.21, -th, th), box(r0, r0 + 1.2, c0, top, -th, th))   # crochet 1,2 mm vers l'intérieur, appui 45° sur la lèvre, rampe d'entrée
+    f = lambda m: m.rotate([0, -ang, 0]).translate([0, 0, ZCH]).mirror([0, 1, 0]).translate([0, HD, 0])
+    return f(cut), f(finger + hook)
+for ang in (90.0, 210.0, 330.0):
+    cut, add = hp_clip(ang)
+    dos = dos - cut + add
+dos -= slab_xz(rr(26.0, 9.0, 3.0).translate([DK_X, 0]), HD - 6, HD + 5, DK_Z - 1.6)            # v1.4 : fenêtre des 2 USB-C de la DevKitC
+# v1.7 : un seul ampli MAX98357A (HW-792, 19,2 × 17,8) clipsé sur le dos, à droite du HP : 2 fils courts vers le HP.
+# Bornier vers le HP (sous les becs), connecteur 7 broches vers l'extérieur (broches soudées vers le haut).
+MX_L, MX_W, MX_S, MX_X0 = 19.2, 17.8, 3.0, 30.0
+def max_to_dos(m): return m.mirror([0, 1, 0]).translate([MX_X0, HD, ZCH])
+mx_add, mx_cut = berceau(MX_L, MX_W, MX_S, 1.6, 5.8, (10.0, 13.5), 19.6, 2.5,
+                         pads=[(10.0, 13.5, -8.6, -6.4), (10.0, 13.5, 6.4, 8.6)])
+dos = dos - max_to_dos(mx_cut) + max_to_dos(mx_add)
 parts['tete_dos_BLANC'] = (head_to_global(dos), 'blanc', 'dos')
 
 # oreilles rouges lumineuses (16 LED chacune) + noyau porte-ruban
@@ -366,11 +470,18 @@ envs['S3'] = envs['S2'].mirror([1, 0, 0])
 # S1 inclinaison : axe −x, dans la tête
 s1 = servo_env(0, 0, 0, 0).rotate([0, -90, 0]).rotate([90, 0, 0]).translate([S1_HOUSE - (MG['E'] - MG['C']), YP, ZP])
 envs['S1'] = head_to_global(s1)
+tp = PCA_S + 1.6                                                               # PCA : carte + prises servo (16 mm) + Dupont du connecteur coudé
+envs['PCA'] = pca_to_socle(U(box(0, PCA_L, PCA_S, tp, -PCA_W / 2, PCA_W / 2), box(1.5, PCA_L - 1, tp, tp + 16, -PCA_W / 2 + 1, PCA_W / 2 - 1),
+                             box(PCA_L, PCA_L + 22, tp, tp + 2.6, -10.2, 5.1)))   # v1.7d : connecteur coudé côté u = L, décalé
+tm_ = MX_S + 1.6                                                                # MAX : carte + bornier + Dupont debout
+envs['MAX'] = max_to_dos(U(box(0, MX_L, MX_S, tm_, -MX_W / 2, MX_W / 2), box(15.4, 18.8, tm_, tm_ + 17, -8.0, 8.0), box(-0.6, 6.6, tm_, tm_ + 10, -5, 5)))
+envs['MAX'] = head_to_global(envs['MAX'])
 print('\nCollisions (mm³, ~0 attendu) :')
 pairs = [('torse_BLANC', 'S0'), ('torse_BLANC', 'S2'), ('torse_BLANC', 'S3'), ('tete_coque_BLANC', 'S1'), ('cou_GRIS', 'S1'),
          ('torse_BLANC', 'bras_droit_BLANC'), ('torse_BLANC', 'cou_GRIS'), ('tete_coque_BLANC', 'cou_GRIS'),
          ('socle_GRIS', 'torse_BLANC'), ('tete_coque_BLANC', 'torse_BLANC'), ('tete_coque_BLANC', 'oreille_droite_noyau_NOIR'),
-         ('bras_droit_BLANC', 'main_droite_ROUGE'), ('socle_GRIS', 'socle_fond_GRIS')]
+         ('bras_droit_BLANC', 'main_droite_ROUGE'), ('socle_GRIS', 'socle_fond_GRIS'),
+         ('socle_GRIS', 'PCA'), ('socle_fond_GRIS', 'PCA'), ('torse_BLANC', 'PCA'), ('tete_dos_BLANC', 'MAX'), ('tete_coque_BLANC', 'MAX')]
 for a, b in pairs:
     A = parts[a][0] if a in parts else envs[a]; B = parts[b][0] if b in parts else envs[b]
     print(f'  {a:28s} × {b:28s} {(A ^ B).volume():8.1f}')

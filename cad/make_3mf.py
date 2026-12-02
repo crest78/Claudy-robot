@@ -68,8 +68,8 @@ def build(fn, title, objects):
         sets = ''.join(f'<metadata key="{k}" value="{v}"/>' for k, v in o['settings'].items())
         cfg_objs.append(f'<object id="{oid}"><metadata key="name" value="{o["name"]}"/><metadata key="extruder" value="{slot_of(o["parts"][0][0])}"/>{sets}{"".join(part_cfg)}</object>')
         oid += 1
-    model = ('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">'
-             f'<metadata name="Application">BambuStudio-{BBS_VER}</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Title">{title}</metadata><resources>' + ''.join(res) +
+    model = ('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+             f'<metadata name="Title">{title}</metadata><resources>' + ''.join(res) +
              '</resources><build>' + ''.join(build_items) + '</build></model>')
     cfg = '<?xml version="1.0" encoding="UTF-8"?>\n<config>' + ''.join(cfg_objs) + '</config>'
     ct = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -80,9 +80,7 @@ def build(fn, title, objects):
             '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
     with zipfile.ZipFile(os.path.join(OUT, fn), 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('[Content_Types].xml', ct); z.writestr('_rels/.rels', rels)
-        z.writestr('3D/3dmodel.model', model); z.writestr('Metadata/model_settings.config', cfg)
-        z.writestr('Metadata/slice_info.config', '<?xml version="1.0" encoding="UTF-8"?>\n<config><header>'
-                   f'<header_item key="X-BBL-Client-Type" value="slicer"/><header_item key="X-BBL-Client-Version" value="{BBS_VER}"/></header></config>')
+        z.writestr('3D/3dmodel.model', model)   # 3MF standard « géométrie seule » : Bambu pose tout sur le plateau ; réglages via reglages_bambu/
     print(f'{fn:34s}', len(objects), 'objets', ' | '.join(f'{o["name"]} @({px:.0f},{py:.0f})' for o, px, py in placed))
 
 def single(name, settings, label=None):
@@ -91,7 +89,7 @@ def single(name, settings, label=None):
 
 Q12, Q16 = quality('0.12'), quality('0.16')
 build('Claude_01_tests.3mf', 'Claude - pieces de test', [
-    single('test3_aimants_inserts_GRIS', Q16), single('test1_epaule_BLANC', Q16), single('test2_oeil_bouche_BLANC', Q16),
+    single('test3_aimants_inserts_GRIS', Q16), single('test1_epaule_BLANC', Q16), single('test4_clips_oeil_bouche_BLANC', Q16), single('test5_clips_hp_BLANC', Q16), single('test6_clip_ampli_BLANC', Q16), single('test7_berceau_pca_GRIS', Q16),
     single('cou_GRIS', quality('0.16', infill='25%'))])
 build('Claude_02_rouge.3mf', 'Claude - pieces rouges', [
     single('oreille_droite_ROUGE', Q12), single('oreille_gauche_ROUGE', Q12), single('main_droite_ROUGE', Q12),
@@ -103,4 +101,4 @@ build('Claude_04_dos_et_bras.3mf', 'Claude - dos de tete et bras', [
 build('Claude_05_torse.3mf', 'Claude - torse', [single('torse_BLANC', quality('0.16', brim='outer_only'))])
 build('Claude_06_socle.3mf', 'Claude - socle', [single('socle_GRIS', Q16)])
 build('Claude_07_fond_et_noyaux.3mf', 'Claude - fond et noyaux d oreille', [
-    single('socle_fond_GRIS', Q16), single('oreille_droite_noyau_NOIR', Q16), single('oreille_gauche_noyau_NOIR', Q16), single('bouchon_camera_NOIR', Q16)])
+    single('socle_fond_GRIS', Q16), single('oreille_droite_noyau_NOIR', Q16), single('oreille_gauche_noyau_NOIR', Q16), single('bouchon_camera_NOIR', Q16), single('bague_oeil_droite_NOIR', Q16), single('bague_oeil_gauche_NOIR', Q16)])
