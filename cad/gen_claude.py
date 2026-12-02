@@ -46,7 +46,7 @@ def U(*ms):
 # h = hauteur au-dessus de la face de montage (= vers le haut à l'impression). La carte (L × W × PT) repose
 # à h = S sur des patins ; composants vers +h. Montage : incliner la carte, glisser le bout u=0 sous les becs
 # d'angle, rabattre : les 2 doigts latéraux s'écartent et claquent sur le bord. Démontage : écarter un doigt.
-def berceau(L, W, S, PT, lip_v0, clip_u, fence_u, pocket, pads, lip_ov=1.2, g=0.15, t=1.0, hook=0.55):
+def berceau(L, W, S, PT, lip_v0, clip_u, fence_u, pocket, pads, lip_ov=1.2, g=0.15, t=1.0, hook=0.55, fence_v0=None):
     top = S + PT; Ht = top + lip_ov + 0.4; add = []; cut = []
     B = lambda u0, u1, v0, v1, h0, h1: box(u0, u1, h0, h1, v0, v1)
     for sv in (-1, 1):
@@ -54,7 +54,7 @@ def berceau(L, W, S, PT, lip_v0, clip_u, fence_u, pocket, pads, lip_ov=1.2, g=0.
         add.append(B(-1.8, -g, va, vb, 0, Ht))                                          # butée d'angle
         add.append(hull(B(-1.8, -g, va, vb, top, Ht), B(-1.8, lip_ov, va, vb, top + lip_ov + g, Ht)))   # bec, dessous à 45°
         add.append(B(-g, 2.0, *sorted((sv * lip_v0, sv * (W / 2 - 0.3))), 0, S))          # patin sous l'angle
-        fa, fb = sorted((sv * lip_v0, sv * (W / 2 + 1.2)))
+        fa, fb = sorted((sv * (fence_v0 or lip_v0), sv * (W / 2 + 1.2)))
         add.append(B(fence_u + g, fence_u + 1.8 + g, fa, fb, 0, top + 0.6))           # butée du bout opposé
         r0 = W / 2 + g; c0 = top - 0.1                                                  # doigt souple (dans une poche)
         f0, f1 = (r0, r0 + t) if sv > 0 else (-r0 - t, -r0)
@@ -97,9 +97,11 @@ socle -= band ^ box(-100, 100, 0, 100, 0, 50)                                   
 # Bout gauche (connecteur coudé GND…V+) glissé sous 2 becs d'angle, bout droit tenu par 2 doigts entre le servo 15
 # et les trous d'angle. Bornier vert vers l'arrière (jack 5 V), servos vers l'avant. Passage des câbles de part et d'autre.
 PCA_L, PCA_W, PCA_S, PCA_X0 = 62.5, 25.4, 3.5, -31.25
-def pca_to_socle(m): return m.rotate([-90, 0, 0]).mirror([0, 1, 0]).translate([PCA_X0, 0, Z_SOCLE - 3])
-pca_add, pca_cut = berceau(PCA_L, PCA_W, PCA_S, 1.6, 8.4, (59.6, 62.0), 63.6, 2.0, lip_ov=1.4,
-                           pads=[(59.6, 62.0, -12.4, -9.6), (59.6, 62.0, 9.6, 12.4)])   # pas de patin au milieu : trou des câbles Ø50
+# v1.7d : le connecteur coudé est décalé vers un coin et son plastique est au ras du bord → les becs ne peuvent pas aller de
+# ce côté (la carte restait posée dessus). Becs côté droit (trous vides), doigts côté connecteur (entre coin et 1er servo).
+def pca_to_socle(m): return m.mirror([1, 0, 0]).translate([PCA_L, 0, 0]).rotate([-90, 0, 0]).mirror([0, 1, 0]).translate([PCA_X0, 0, Z_SOCLE - 3])
+pca_add, pca_cut = berceau(PCA_L, PCA_W, PCA_S, 1.6, 8.4, (59.6, 62.0), 63.6, 2.0, lip_ov=1.4, fence_v0=11.0,
+                           pads=[(59.6, 62.0, -12.4, -10.8), (59.6, 62.0, 10.8, 12.4)])   # pas de patin au milieu : trou des câbles Ø50
 socle = socle - pca_to_socle(pca_cut) + pca_to_socle(pca_add)
 parts['socle_GRIS'] = (socle, 'gris', 'retourner')
 
@@ -470,7 +472,7 @@ s1 = servo_env(0, 0, 0, 0).rotate([0, -90, 0]).rotate([90, 0, 0]).translate([S1_
 envs['S1'] = head_to_global(s1)
 tp = PCA_S + 1.6                                                               # PCA : carte + prises servo (16 mm) + Dupont du connecteur coudé
 envs['PCA'] = pca_to_socle(U(box(0, PCA_L, PCA_S, tp, -PCA_W / 2, PCA_W / 2), box(1.5, PCA_L - 1, tp, tp + 16, -PCA_W / 2 + 1, PCA_W / 2 - 1),
-                             box(-22, 0, tp, tp + 2.6, -7.7, 7.7)))
+                             box(PCA_L, PCA_L + 22, tp, tp + 2.6, -10.2, 5.1)))   # v1.7d : connecteur coudé côté u = L, décalé
 tm_ = MX_S + 1.6                                                                # MAX : carte + bornier + Dupont debout
 envs['MAX'] = max_to_dos(U(box(0, MX_L, MX_S, tm_, -MX_W / 2, MX_W / 2), box(15.4, 18.8, tm_, tm_ + 17, -8.0, 8.0), box(-0.6, 6.6, tm_, tm_ + 10, -5, 5)))
 envs['MAX'] = head_to_global(envs['MAX'])

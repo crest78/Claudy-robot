@@ -27,22 +27,34 @@ c -= cylz(g['INSERT_D'] / 2, -1, 7, 25, 7) + cylz(0.9, 1, 7, 32, 4) + cylz(0.9, 
 save('test3_aimants_inserts_GRIS', c)
 
 # 5. haut-parleur : centre du dos de la tête (grille + 3 clips) → le HP doit se clipser contre la grille
-save('test5_clips_hp_BLANC', P['tete_dos_BLANC'][0] ^ box(-30, 27, YP - 120, YP - 80, HEAD_Z + 66 - 30, HEAD_Z + 66 + 30),
+# v1.7c : pièces test réduites au strict nécessaire (anneau autour des clips) → moins de filament et de temps
+cyly = g['cyly']
+save('test5_clips_hp_BLANC', P['tete_dos_BLANC'][0] ^ (cyly(24.5, YP - 120, YP - 80, 0, HEAD_Z + 66) - cyly(17.5, YP - 121, YP - 79, 0, HEAD_Z + 66)),
      trimesh.transformations.rotation_matrix(math.radians(90), [1, 0, 0]))
 
 # 6. v1.7 ampli MAX98357A : coin du dos de la tête (2 becs + 2 doigts) → la carte doit basculer puis claquer
-save('test6_clip_ampli_BLANC', P['tete_dos_BLANC'][0] ^ box(25, 54, YP - 120, YP - 80, HEAD_Z + 66 - 13, HEAD_Z + 66 + 13),
+save('test6_clip_ampli_BLANC', P['tete_dos_BLANC'][0] ^ box(27.5, 52, YP - 120, YP - 80, HEAD_Z + 66 - 11, HEAD_Z + 66 + 11),
      trimesh.transformations.rotation_matrix(math.radians(90), [1, 0, 0]))
 # 7. v1.7 PCA9685 : bande du plafond du socle (becs à gauche, doigts à droite) ; 2 barrettes remplacent le plafond
 #    absent au-dessus du trou central, pour garder le bon écartement
 Zs = g['Z_SOCLE']
-t7 = P['socle_GRIS'][0] ^ box(-36, 36, -18, 18, Zs - 12, Zs)
-t7 += (box(-36, 36, 15.8, 18, Zs - 3, Zs) + box(-36, 36, -18, -15.8, Zs - 3, Zs)) ^ P['socle_GRIS'][0].hull()
+t7 = P['socle_GRIS'][0] ^ (box(-36, -26, -16, 16, Zs - 12, Zs) + box(25, 36, -16, 16, Zs - 12, Zs))   # v1.7c : seulement les 2 bouts
+t7 += box(-36, 36, 15.8, 17.8, Zs - 2, Zs) + box(-36, 36, -17.8, -15.8, Zs - 2, Zs)                                 # 2 barrettes fines pour l'écartement
 save('test7_berceau_pca_GRIS', t7, trimesh.transformations.rotation_matrix(math.radians(180), [1, 0, 0]))
 
 # 4b. v1.7b : un seul œil (doigts 1,2 mm, rampe d'entrée plus douce) → réimpression rapide de l'essai d'œil
 ex, ez = g['EYE_X'], g['EYE_Z']
-save('test4b_clip_oeil_BLANC', P['tete_coque_BLANC'][0] ^ box(ex - 31, ex + 31, YP - 17, yb, HEAD_Z + ez - 31, HEAD_Z + ez + 31),
+save('test4b_clip_oeil_BLANC', P['tete_coque_BLANC'][0] ^ (cyly(28, YP - 17, yb, ex, HEAD_Z + ez) - cyly(20, YP - 18, yb + 1, ex, HEAD_Z + ez)),
      trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
 #    + sa bague noire (posée derrière l'œil, retenue par les 3 clips)
 save('test4b_bague_oeil_NOIR', P['bague_oeil_droite_NOIR'][0], trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+# 4c. v1.7d : la bague 1,6 laissait du jeu → 3 bagues plus épaisses à essayer (2,0 / 2,4 / 2,8 mm, repérées par 1, 2, 3 encoches).
+#     Garder la plus épaisse qui se clipse encore : ses crochets la plaquent sans jeu.
+B = []
+for k, e in enumerate((2.0, 2.4, 2.8)):
+    r = cylz(23.2, 0, e) - cylz(21.0, -1, e + 1)
+    for j in range(k + 1):                                                  # encoches de repérage sur le bord intérieur
+        a = math.radians(180 + j * 8)
+        r -= cylz(0.6, -1, e + 1, 21.0 * math.cos(a), 21.0 * math.sin(a))
+    B.append(r.translate([k * 48.0, 0, 0]))
+save('test4c_bagues_x3_NOIR', B[0] + B[1] + B[2])
