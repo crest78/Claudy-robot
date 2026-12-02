@@ -48,3 +48,13 @@ save('test4b_clip_oeil_BLANC', P['tete_coque_BLANC'][0] ^ (cyly(28, YP - 17, yb,
      trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
 #    + sa bague noire (posée derrière l'œil, retenue par les 3 clips)
 save('test4b_bague_oeil_NOIR', P['bague_oeil_droite_NOIR'][0], trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+# 4c. v1.7d : la bague 1,6 laissait du jeu → 3 bagues plus épaisses à essayer (2,0 / 2,4 / 2,8 mm, repérées par 1, 2, 3 encoches).
+#     Garder la plus épaisse qui se clipse encore : ses crochets la plaquent sans jeu.
+B = []
+for k, e in enumerate((2.0, 2.4, 2.8)):
+    r = cylz(23.2, 0, e) - cylz(21.0, -1, e + 1)
+    for j in range(k + 1):                                                  # encoches de repérage sur le bord intérieur
+        a = math.radians(180 + j * 8)
+        r -= cylz(0.6, -1, e + 1, 21.0 * math.cos(a), 21.0 * math.sin(a))
+    B.append(r.translate([k * 48.0, 0, 0]))
+save('test4c_bagues_x3_NOIR', B[0] + B[1] + B[2])

@@ -1,5 +1,7 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.7d** : HP validé par matt (clips parfaits, déjà dans le dos de la tête). Œil : la bague de 1,6 laisse du jeu → `test4c_bagues_x3_NOIR` (bagues 2,0 / 2,4 / 2,8 mm, 1 / 2 / 3 encoches) pour choisir l'épaisseur qui plaque l'œil.
+
 **v1.7c** : pièces test réduites au strict nécessaire (anneau autour des clips, bouts du berceau PCA) : test5 3,4 cm³, test4b 5,4 cm³, test6 2,3 cm³, test7 2,9 cm³.
 
 **v1.7b (2 déc.)** : l'œil et le HP tombaient des pièces test, les clips ne touchaient rien. Recalé sur les mesures de matt :
