@@ -81,3 +81,20 @@ inline bool claudyEnvoyerLuminosite(uint8_t lum, uint8_t cible = CIBLE_PANNEAU) 
   m.luminosite = lum;
   return claudyEnvoyer(m);
 }
+
+// Animation des yeux (ClaudyAnimation). dureeDs : 0 = durée normale,
+// sinon en dixièmes de seconde, CLAUDY_ANIM_EN_BOUCLE = jusqu'à ANIM_AUCUNE.
+//   claudyEnvoyerAnimation(ANIM_REFLECHIT, CLAUDY_ANIM_EN_BOUCLE);  // pendant que Claude répond
+//   claudyEnvoyerAnimation(ANIM_AUCUNE);                              // fini
+inline bool claudyEnvoyerAnimation(uint8_t anim, uint16_t dureeDs = 0) {
+  ClaudyAnimationMsg m = { CLAUDY_ANIM_MAGIC, CLAUDY_ANIM_VERSION, CIBLE_YEUX, anim, dureeDs };
+  return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
+}
+
+// Met les yeux à l'heure (heure locale). À envoyer au démarrage du cerveau, une
+// fois l'heure obtenue par Internet, puis par exemple une fois par jour.
+inline bool claudyEnvoyerHeure(uint16_t annee, uint8_t mois, uint8_t jour,
+                               uint8_t heure, uint8_t minute, uint8_t seconde) {
+  ClaudyHeureMsg m = { CLAUDY_HEURE_MAGIC, CLAUDY_HEURE_VERSION, annee, mois, jour, heure, minute, seconde };
+  return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
+}

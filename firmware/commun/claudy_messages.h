@@ -54,13 +54,61 @@ struct __attribute__((packed)) ClaudyMessage {
 };
 
 // ---------------------------------------------------------------------
+// Animations des yeux (le cerveau les déclenche avec claudyEnvoyerAnimation)
+// Format à part (magic 0xC3) : le panneau l'ignore.
+// ---------------------------------------------------------------------
+enum ClaudyAnimation : uint8_t {
+  ANIM_AUCUNE = 0,     // arrête l'animation en cours
+  ANIM_CLIN_OEIL,      // clin d'œil complice
+  ANIM_LOUCHE,         // les deux yeux louchent vers le nez
+  ANIM_ROULE_YEUX,     // lève les yeux au ciel... pfff
+  ANIM_POMPETTE,       // un verre de trop : spirales, regard qui tangue, hoquet, bulles
+  ANIM_TOURNIS,        // la tête qui tourne : spirales rapides
+  ANIM_AMOUREUX,       // iris en cœur qui bat, petits cœurs qui montent
+  ANIM_EBLOUI,         // iris en étoile, étincelles
+  ANIM_LARMES,         // triste, larmes qui coulent
+  ANIM_COLERE,         // fâché tout rouge, l'iris tremble, ça fume
+  ANIM_DODO,           // s'endort, Zzz
+  ANIM_REGARD_SUIT,    // suit lentement quelque chose qui passe
+  ANIM_SURSAUT,        // sursaute puis sourit
+  ANIM_NEIGE,          // flocons qui tombent, iris glacé
+  ANIM_NOEL,           // iris flocon rouge et vert, neige et étoiles
+  ANIM_HOQUET,         // hic ! hic ! hic !
+  ANIM_ARC_EN_CIEL,    // iris aux couleurs qui tournent (fête)
+  ANIM_FEU_ARTIFICE,   // nouvel an : bouquets de couleurs
+  ANIM_REFLECHIT,      // réfléchit (pendant que Claude répond) : points qui tournent
+  ANIM_ECOUTE,         // écoute : ondes qui partent de l'iris
+  ANIM_HALLOWEEN,      // iris orange, pupille fendue
+  ANIM_BOUDE,          // regarde par terre en boudant
+  ANIM_BAILLE,         // bâillement
+  ANIM_RIRE,           // rit aux éclats (les yeux sautillent)
+  ANIM_ETERNUE,        // a... a... atchoum !
+  ANIM_GLITCH,         // écran qui bugue (rare)
+  ANIM_NB
+};
+
+#define CLAUDY_ANIM_MAGIC    0xC3
+#define CLAUDY_ANIM_VERSION  1
+#define CLAUDY_ANIM_EN_BOUCLE 0xFFFF   // dureeDs : jusqu'à ANIM_AUCUNE
+
+struct __attribute__((packed)) ClaudyAnimationMsg {
+  uint8_t magic;        // CLAUDY_ANIM_MAGIC
+  uint8_t version;      // CLAUDY_ANIM_VERSION
+  uint8_t cible;        // ClaudyCible (CIBLE_TOUS ou CIBLE_YEUX)
+  uint8_t animation;    // ClaudyAnimation
+  uint16_t dureeDs;     // 0 = durée normale, sinon dixièmes de seconde (0xFFFF = en boucle)
+};
+
+// ---------------------------------------------------------------------
 // Synchro entre les deux yeux (format à part, magic différent : la bouche
 // et le panneau l'ignorent). Quand le cerveau ne leur impose rien, l'œil
 // gauche envoie ~10 fois par seconde où il regarde et quand il cligne ;
 // l'œil droit suit, pour que les deux yeux bougent ensemble.
+// Quand on tapote l'œil droit, il envoie aussi un message (source = 1)
+// pour que l'œil gauche réagisse en même temps.
 // ---------------------------------------------------------------------
 #define CLAUDY_SYNC_MAGIC    0xC2
-#define CLAUDY_SYNC_VERSION  1
+#define CLAUDY_SYNC_VERSION  4
 
 struct __attribute__((packed)) ClaudyYeuxSync {
   uint8_t magic;        // CLAUDY_SYNC_MAGIC
@@ -69,7 +117,42 @@ struct __attribute__((packed)) ClaudyYeuxSync {
   int8_t  regardX;      // -100..100, même repère que ClaudyMessage
   int8_t  regardY;      // -100..100
   uint8_t clignements;  // compteur : +1 à chaque clignement du meneur
-  uint8_t fermeture;    // 0..255 : paupières du meneur (0 = ouvert)
+  uint8_t source;       // 0 = envoyé par l'œil gauche (meneur), 1 = par l'œil droit
+  uint8_t tapotements;  // compteur : +1 à chaque tapotement sur l'écran de l'œil source
+  uint8_t animation;    // ClaudyAnimation jouée par le meneur
+  uint8_t animSeq;      // +1 à chaque nouvelle animation lancée par le meneur
+  uint16_t animDureeDs; // durée de cette animation (dixièmes de seconde)
+  int8_t  inclX;        // décalage dû à l'inclinaison de la tête (pixels, accéléromètre du meneur)
+  int8_t  inclY;
+  uint8_t doigt;        // 1 = un doigt est posé sur l'écran de l'œil source
+  int8_t  doigtX;       // position du doigt (-100..100, même repère que le regard)
+  int8_t  doigtY;
+  uint8_t gesteSeq;     // +1 à chaque geste (glissé, appui long) sur l'œil source
+  uint8_t geste;        // ClaudyGeste
+};
+
+enum ClaudyGeste : uint8_t {
+  GESTE_AUCUN = 0,
+  GESTE_GLISSE_HAUT,    // fait rouler les yeux vers le haut / réveille
+  GESTE_GLISSE_BAS,     // baisse les paupières : dodo
+  GESTE_GLISSE_GAUCHE,  // les yeux suivent le doigt
+  GESTE_GLISSE_DROITE,
+  GESTE_APPUI_LONG,     // un câlin : yeux en cœur
+  GESTE_CERCLE,         // tourner le doigt en rond : tournis
+};
+
+// ---------------------------------------------------------------------
+// Mise à l'heure de l'horloge des yeux (le cerveau l'aura par Internet).
+// Sert aux saisons (neige, Halloween, nouvel an) et au mode nuit.
+// ---------------------------------------------------------------------
+#define CLAUDY_HEURE_MAGIC   0xC4
+#define CLAUDY_HEURE_VERSION 1
+
+struct __attribute__((packed)) ClaudyHeureMsg {
+  uint8_t magic;        // CLAUDY_HEURE_MAGIC
+  uint8_t version;      // CLAUDY_HEURE_VERSION
+  uint16_t annee;
+  uint8_t mois, jour, heure, minute, seconde;
 };
 
 // Canal Wi-Fi utilisé par ESP-NOW. Tous les ESP32 doivent être sur le même.
