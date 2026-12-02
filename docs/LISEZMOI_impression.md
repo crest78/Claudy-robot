@@ -1,5 +1,7 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.7c** : pièces test réduites au strict nécessaire (anneau autour des clips, bouts du berceau PCA) : test5 3,4 cm³, test4b 5,4 cm³, test6 2,3 cm³, test7 2,9 cm³.
+
 **v1.7b (2 déc.)** : l'œil et le HP tombaient des pièces test, les clips ne touchaient rien. Recalé sur les mesures de matt :
 - **Œil** : la vitre fait Ø46 mais le boîtier derrière ne fait que Ø≈43,5 (PCB Ø41,4), et l'épaisseur au bord est de 11,2 mm. Les crochets passaient donc dans le vide. Une **bague noire** (Ø46,4 × Ø42 × 1,6, plateau 07, une par œil) se pose derrière l'œil, et ce sont les 3 clips qui la retiennent. Les crochets sont reculés de 1 mm, avec une rampe d'entrée plus douce. Pièces test : `test4b_clip_oeil_BLANC` + `test4b_bague_oeil_NOIR`.
 - **HP** : il fait Ø39,9 et non 43, et sa lèvre (joint noir + bord roulé) fait ≈ 2,5 mm de haut. Les clips sont rapprochés (r 20,15), plus hauts (doigt de 9 mm) et leur crochet avance de 1,2 mm au-dessus de la lèvre. Pièce test : `test5_clips_hp_BLANC`.
