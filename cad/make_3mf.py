@@ -89,7 +89,7 @@ def single(name, settings, label=None):
 
 Q12, Q16 = quality('0.12'), quality('0.16')
 build('Claude_01_tests.3mf', 'Claude - pieces de test', [
-    single('test3_aimants_inserts_GRIS', Q16), single('test1_epaule_BLANC', Q16), single('test2_oeil_bouche_BLANC', Q16),
+    single('test3_aimants_inserts_GRIS', Q16), single('test1_epaule_BLANC', Q16), single('test4_clips_oeil_bouche_BLANC', Q16),
     single('cou_GRIS', quality('0.16', infill='25%'))])
 build('Claude_02_rouge.3mf', 'Claude - pieces rouges', [
     single('oreille_droite_ROUGE', Q12), single('oreille_gauche_ROUGE', Q12), single('main_droite_ROUGE', Q12),

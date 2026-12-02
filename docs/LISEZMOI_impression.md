@@ -1,5 +1,7 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.5 (2 déc.)** : plus de colle pour les écrans. Chaque œil est tenu par 3 clips souples (doigts de 1,4 mm, crochet de 0,7 mm derrière le PCB, placés sur les trous de fixation du PCB), avec une encoche en bas pour brancher l'USB-C. La bouche a 4 clips sur ses grands côtés. Seule la coque de la tête change (plateau 03). Pièce test : `test4_clips_oeil_bouche_BLANC` (remplace test2, plateau 01).
+
 **v1.4 (1ᵉʳ déc. soir)** : le cerveau devient un **ESP32-S3-DevKitC-1 N16R8** couché au fond de la tête, à gauche, retourné (broches vers le haut). Il glisse par l'arrière dans 2 rails à rainure, et ses 2 USB-C sortent par une fenêtre du dos : la tête se teste seule sur la table, alimentée en USB-C. Le cou garde ses 9 fils. Bouche et yeux deviennent des écrans pilotés par ESP-NOW. Seuls la coque de la tête (plateau 03) et le dos (plateau 04) changent ; les pièces déjà imprimées (tests, cou, rouges) restent bonnes.
 
 **v1.3c** : 3MF standard « géométrie seule » (Bambu Studio 2.9 affichait des couches vides avec les métadonnées Bambu). Tu choisis le filament de chaque objet et le préréglage Claudy. Tête : clic droit sur chaque pièce → Filament : coque 4, visage 2, lunettes 1.
@@ -117,7 +119,7 @@ Patins caoutchouc : facultatifs (les creux du fond peuvent rester vides).
 2. Rubans LED collés à l'intérieur du torse, du socle et de la tête, puis test.
 3. Servo de cou S0 : par le trou du haut du torse, dans le tube, 2 vis M2 sur les pattes. Le palonnier double se loge sous le disque du cou ; sa vis se serre par le canal du poteau.
 4. Épaules S2/S3, par le bas du torse : tiens le servo **5 mm plus haut** que sa place, pousse-le vers la paroi jusqu'à ce que l'axe sorte dans le creux rond, puis laisse-le descendre dans les 2 rainures. Le moyeu du bras, vissé sur le palonnier, l'empêche ensuite de remonter.
-5. Écrans yeux et bouche par l'arrière de la tête, tenus par un point de colle chaude.
+5. Écrans yeux et bouche par l'arrière de la tête : enfonce jusqu'au clic des clips (œil : USB-C en bas, face à l'encoche). Pour démonter, écarte un clip avec un petit tournevis plat.
 6. Tête sur le cou : pose le palonnier simple de S1 dans sa poche (face droite du poteau), puis descends la tête d'aplomb. L'axe gauche du poteau entre dans le palier en U.
 7. S1 par le dos ouvert : glisse-le à 4 mm à droite de sa place, puis pousse-le vers la gauche pour engager l'axe dans le palonnier. Serre 2 vis M2 dans les colonnes. Ensuite, passe la vis de palonnier d'origine du servo par le trou de l'axe gauche du cou (tournevis fin), et serre-la dans l'axe du servo.
 8. Oreilles : noyau noir collé sur le flanc (câble dans le trou central), anneau LED autour, bouchon rouge tenu par les aimants.
@@ -128,7 +130,7 @@ Patins caoutchouc : facultatifs (les creux du fond peuvent rester vides).
 1. `test3_aimants_inserts_GRIS` (15 min) : un aimant doit entrer en force légère dans le trou de gauche. Le trou de droite fait +0,2. Teste aussi l'insert M3 et les avant-trous M2.
 2. `cou_GRIS` (1 h, pièce définitive) : le palonnier double doit entrer dessous, et le simple sur la face droite.
 3. `test1_epaule_BLANC` (30 min) : le MG90S doit se poser comme à l'étape 4 du montage, axe dans le creux rond.
-4. `test2_oeil_bouche_BLANC` (45 min) : l'écran rond et l'écran 1,9" doivent entrer par l'arrière, sans forcer.
+4. `test4_clips_oeil_bouche_BLANC` (45 min) : l'œil et la bouche s'enfoncent par l'arrière jusqu'au clic des clips ; l'USB-C de l'œil (en bas) reste accessible par l'encoche.
 
 **Ensuite, si tout va :** socle_fond → socle → torse (le plus long, environ 10 h) → tête 3 couleurs → dos de tête → petites pièces rouges et noires en un seul plateau.
 Si un test est trop serré ou trop lâche, dis-le-moi avec la mesure. Sinon, ajuste les cotes en haut de `gen_claude.py` (par exemple `MAG_D, MAG_H` pour les aimants), puis relance `python3 gen_claude.py`.

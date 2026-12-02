@@ -17,7 +17,8 @@ import trimesh
 save('test1_epaule_BLANC', P['torse_BLANC'][0] ^ box(38, 70, -32, 22, ZS - 22, ZS + 16))
 # 2. façade : œil droit + bouche (sans le creux du visage noir) → l'écran rond et l'écran 1,9" doivent s'y loger
 yb = YP - 1.6                                           # global : la face visible commence à 1,6 mm (sous le visage noir)
-save('test2_oeil_bouche_BLANC', P['tete_coque_BLANC'][0] ^ box(-33, 66, YP - 16, yb, HEAD_Z + 10, HEAD_Z + 110),
+# v1.5 : même découpe, avec les clips souples (œil : 3 doigts + encoche USB-C ; bouche : 4 doigts) → remplace test2
+save('test4_clips_oeil_bouche_BLANC', P['tete_coque_BLANC'][0] ^ box(-33, 66, YP - 17, yb, HEAD_Z + 10, HEAD_Z + 110),
      trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
 # 3. éprouvette : 2 logements d'aimant 6×3, 1 trou d'insert M3, 2 avant-trous M2 (Ø1,8)
 c = box(0, 40, 0, 14, 0, 6)
