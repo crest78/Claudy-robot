@@ -8,6 +8,13 @@
 #pragma once
 #include <stdint.h>
 
+// Ce fichier (et claudy_envoi.h) existe en DEUX exemplaires identiques :
+//   github.com/crest78/Claudy-robot  firmware/commun/   (robot, yeux, télécommande) = la référence
+//   github.com/crest78/dalle-led-    firmware/commun/   (panneau LED)
+// Après une modification, recopie-le dans l'autre dépôt (dalle-led- : outils/synchro_commun.sh)
+// et augmente CLAUDY_MESSAGES_REVISION. Chaque carte l'affiche au démarrage.
+#define CLAUDY_MESSAGES_REVISION 3
+
 #define CLAUDY_MSG_MAGIC    0xC1   // octet de reconnaissance
 #define CLAUDY_MSG_VERSION  1
 
@@ -143,7 +150,8 @@ enum ClaudyGeste : uint8_t {
 };
 
 // ---------------------------------------------------------------------
-// Mise à l'heure de l'horloge des yeux (le cerveau l'aura par Internet).
+// Mise à l'heure des yeux et du panneau LED (envoyée par la télécommande toutes les
+// minutes ; le cerveau l'aura par Internet).
 // Sert aux saisons (neige, Halloween, nouvel an) et au mode nuit.
 // ---------------------------------------------------------------------
 #define CLAUDY_HEURE_MAGIC   0xC4
@@ -200,12 +208,53 @@ struct __attribute__((packed)) ClaudyAudioPaquet {
 };
 
 // ---------------------------------------------------------------------
+// Panneau LED : scènes, fêtes, mini-jeu et messages perso
+// (télécommande ou cerveau -> panneau ; les yeux l'ignorent)
+// ---------------------------------------------------------------------
+#define CLAUDY_PANNEAU_MAGIC   0xC7
+#define CLAUDY_PANNEAU_VERSION 1
+#define CLAUDY_PANNEAU_TEXTE   64     // longueur max d'un message perso (UTF-8, fin comprise)
+
+enum ClaudyScene : uint8_t {
+  SCENE_VISAGE = 0,     // le visage de Claudy (normal)
+  SCENE_HORLOGE,        // grosse horloge dont les chiffres fondent
+  SCENE_AQUARIUM,       // poissons, bulles, algues
+  SCENE_PONG,           // Claudy contre Pixel (manetteY = raquette de Claudy)
+  SCENE_MESSAGE,        // texte perso qui défile en grand (texte[])
+  SCENE_FETE,           // visage + décor de fête (param = ClaudyFete, 0 = celle du jour)
+  SCENE_AUTO,           // le panneau choisit seul (veille, nuit, fêtes du calendrier)
+  SCENE_NB,
+  SCENE_INCHANGEE = 0xFF,
+};
+
+enum ClaudyFete : uint8_t {
+  FETE_AUCUNE = 0,
+  FETE_NOEL,            // décembre : neige, bonnet ; 24-25 : guirlande
+  FETE_SAINT_NICOLAS,   // 5-6 décembre : chocolats et spéculoos qui tombent
+  FETE_NOUVEL_AN,       // 31 décembre soir et 1er janvier : feux d'artifice
+  FETE_SAINT_VALENTIN,  // 14 février : cœurs
+  FETE_HALLOWEEN,       // 25-31 octobre : chauves-souris, Pixel chat noir
+  FETE_ANNIVERSAIRE,    // anniversaire de Claudy : confettis, chapeau
+  FETE_NB,
+};
+
+struct __attribute__((packed)) ClaudyPanneauMsg {
+  uint8_t magic;        // CLAUDY_PANNEAU_MAGIC
+  uint8_t version;      // CLAUDY_PANNEAU_VERSION
+  uint8_t scene;        // ClaudyScene (SCENE_INCHANGEE = ne pas changer)
+  uint8_t param;        // SCENE_FETE : ClaudyFete ; SCENE_PONG : 1 = nouvelle partie
+  uint8_t manette;      // 1 = manetteY est valable (mini-jeu)
+  int8_t  manetteY;     // -100 (haut) .. 100 (bas)
+  char    texte[CLAUDY_PANNEAU_TEXTE];   // SCENE_MESSAGE : le texte, sinon vide
+};
+
+// ---------------------------------------------------------------------
 // La bouche qui parle (synchro des lèvres). Pendant que Claudy parle, le
 // cerveau envoie ce message ~25 fois par seconde avec le volume du son
 // (et, s'il la connaît, la voyelle). Sans message pendant 0,3 s, la bouche
 // se referme toute seule.
 // ---------------------------------------------------------------------
-#define CLAUDY_PAROLE_MAGIC   0xC7   // (0xC5 et 0xC6 : télécommande)
+#define CLAUDY_PAROLE_MAGIC   0xC8   // (0xC5, 0xC6 : télécommande ; 0xC7 : panneau)
 #define CLAUDY_PAROLE_VERSION 1
 
 enum ClaudyVoyelle : uint8_t {
