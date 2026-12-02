@@ -103,6 +103,22 @@ def pca_to_socle(m): return m.mirror([1, 0, 0]).translate([PCA_L, 0, 0]).rotate(
 pca_add, pca_cut = berceau(PCA_L, PCA_W, PCA_S, 1.6, 8.4, (59.6, 62.0), 63.6, 2.0, lip_ov=1.4, fence_v0=11.0,
                            pads=[(59.6, 62.0, -12.4, -10.8), (59.6, 62.0, 10.8, 12.4)])   # pas de patin au milieu : trou des câbles Ø50
 socle = socle - pca_to_socle(pca_cut) + pca_to_socle(pca_add)
+# v1.9 : ruban WS2812B 144/m. Chaque zone a une « chambre de lumière » : le ruban se colle (son propre adhésif) sur le dos
+# d'un rail, calé par un rebord et une lèvre de 1,2 mm sur un bord du circuit, à ~3 mm derrière la paroi amincie de 0,6 mm
+# → lueur continue, sans points. La lèvre est toujours du côté qui s'imprime sans support.
+LED_W, LED_PCB, LED_H, LED_GAP = 10.0, 0.3, 1.6, 3.0   # À MESURER : largeur du ruban, épaisseur du circuit, hauteur des LED ; recul voulu
+LED_EP = LED_PCB + LED_H                                # dos du ruban → dessus des LED
+LIP, LIP_T, LJ = 1.2, 1.2, 0.2                          # recouvrement de la lèvre sur le bord du circuit, épaisseur, jeu
+def rz(r0, r1, z0, z1): return revolve([(r0, z0), (r1, z0), (r1, z1), (r0, z1)])
+# socle (imprimé à l'envers) : arc avant de 35 LED, rail qui descend du plafond ; lèvre en haut du ruban
+zs0, zs1 = (zb0 + zb1) / 2 - LED_W / 2, (zb0 + zb1) / 2 + LED_W / 2
+rb = r_socle(zb1) - THIN - LED_GAP - LED_EP; rf = rb + LED_PCB + LJ
+rail_s = U(rz(rb - 1.5, rb, zs0 - 1.0, Z_SOCLE - 2.9),                                         # dos
+           rz(rb - 0.1, rf + LIP_T, zs1 + LJ, zs1 + LJ + 1.2),                                  # plaque haute
+           revolve([(rb - 0.1, zs1 + LJ + 1.1), (rf + LIP_T, zs1 + LJ + 1.1), (rb - 0.1, zs1 + LJ + 1.2 + rf + LIP_T - rb)]),   # gousset 45°
+           rz(rf, rf + LIP_T, zs1 - LIP, zs1 + LJ + 0.1))                                       # lèvre
+rail_s ^= box(-100, 100, 2.0, 100, 0, 50)
+socle += rail_s
 parts['socle_GRIS'] = (socle, 'gris', 'retourner')
 
 lid = cylz(85.1, 0, 2.4, r2=84.65)                                             # suit la conicité intérieure du socle, jeu 0,3
@@ -198,6 +214,16 @@ for sx in (-1, 1):
     bz = hull(cyly(3.2, -61, -51, sx * 27, GZ), box(sx * 27 - 0.05, sx * 27 + 0.05, -61, -51, GZ - 4.6, GZ - 4.5))   # bossage en goutte (sans support)
     torso += bz ^ torso_out
     torso -= cyly(0.9, -59, -50, sx * 27, GZ)
+# torse : anneau complet de 55 LED ; colonnes des épaules rognées au-delà de r 58,8 dans la zone de la bande ; lèvre en bas du ruban
+zt0, zt1 = (LB0 + LB1) / 2 - LED_W / 2, (LB0 + LB1) / 2 + LED_W / 2
+rb = 66 - THIN - LED_GAP - LED_EP; rf = rb + LED_PCB + LJ; rw = rb - 1.5
+torso -= (cylz(63.55, LB0 - 7, LB1 + 2) - cylz(rw - 0.2, LB0 - 8, LB1 + 3))
+rail_t = U(revolve([(rw, LB0 - 1.4), (63.65, LB0 - 1.4 - (63.65 - rw)), (63.65, LB0), (rw, LB0)]),   # plancher + jupe à 45°
+           rz(rw, rb, LB0 - 1.4, zt1 + 1.5),                                                    # dos
+           rz(rb - 0.1, rf + LIP_T, LB0 - 0.1, zt0 - LJ),                                       # rebord
+           rz(rf, rf + LIP_T, zt0 - LJ - 0.1, zt0 + LIP))                                       # lèvre
+rail_t -= box(-12, 12, -70, -50, zt0 - LJ, LB1 + 3)                                             # dos du torse : départ du ruban et des fils
+torso += rail_t
 parts['torse_BLANC'] = (torso, 'blanc', 'tel_quel')
 
 # =================================================================== COU (gris) — disque de rotation + poteau d'inclinaison
@@ -321,6 +347,19 @@ for sx in (-1, 1):
 HEAD_T = lambda m: m.translate([0, -YP, HEAD_Z])                                # tête → global (pivot au-dessus de l'axe)
 # l'avant de la tête doit regarder +y : le repère tête a l'avant en y=0 → on retourne
 def head_to_global(m): return m.mirror([0, 1, 0]).translate([0, YP, HEAD_Z])
+# auréole : rail courbe sous le crâne (22 LED), chambre fermée par 2 flancs ; flanc avant en escalier à 45° (tête face en bas),
+# lèvre côté avant du ruban, flanc arrière = pont de 3 mm
+ob = THIN + LED_GAP + LED_EP; of = ob - LED_PCB - LJ; ow = ob + 1.5; ya, yb = 70 - LED_W / 2, 70 + LED_W / 2
+def shell_xz(o0, o1, y0, y1): return slab_xz(rr(HW - 2 * o0, HH - 2 * o0, HR - o0), y0, y1, ZCH) - slab_xz(rr(HW - 2 * o1, HH - 2 * o1, HR - o1), y0 - 1, y1 + 1, ZCH)
+rail_h = U(shell_xz(ob, ow, ya - LJ - 1.4, yb + LJ + 1.4),                                       # dos
+           shell_xz(of - LIP_T, of, ya - LJ - 0.1, ya + LIP),                                  # lèvre (pousse depuis le flanc avant)
+           shell_xz(2.5, ow, yb + LJ, yb + LJ + 1.4))                                             # flanc arrière
+dd = ow - 2.5
+for k in range(8):                                                                                # flanc avant en escalier à 45° (pousse depuis la paroi)
+    rail_h += shell_xz(2.5, 2.5 + dd * (k + 1) / 8, ya - LJ - 1.4 - dd + dd * k / 8, ya - LJ - 1.4 - dd + dd * (k + 1) / 8 + 0.01)
+rail_h += shell_xz(2.5, ow, ya - LJ - 1.4, ya - LJ)
+rail_h ^= box(-72, 72, 40, 90, 100, 140)
+head += rail_h
 parts['tete_coque_BLANC'] = (head_to_global(head), 'blanc', 'tete')
 
 visage = slab_xz(rr(VW, VH, VR), 0, 1.6, VZ)
