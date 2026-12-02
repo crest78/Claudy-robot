@@ -46,7 +46,7 @@
  "tete_coque_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 241.3,
+  "volume_cm3": 241.4,
   "taille_mm": [
    168.0,
    132.0,
@@ -76,6 +76,28 @@
   ],
   "genus": 1
  },
+ "bague_oeil_droite_NOIR": {
+  "couleur": "noir",
+  "watertight": true,
+  "volume_cm3": 0.5,
+  "taille_mm": [
+   46.4,
+   46.4,
+   1.6
+  ],
+  "genus": 1
+ },
+ "bague_oeil_gauche_NOIR": {
+  "couleur": "noir",
+  "watertight": true,
+  "volume_cm3": 0.5,
+  "taille_mm": [
+   46.4,
+   46.4,
+   1.6
+  ],
+  "genus": 1
+ },
  "bouchon_camera_NOIR": {
   "couleur": "noir",
   "watertight": true,
@@ -90,7 +112,7 @@
  "tete_dos_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 79.3,
+  "volume_cm3": 79.4,
   "taille_mm": [
    168.0,
    132.0,

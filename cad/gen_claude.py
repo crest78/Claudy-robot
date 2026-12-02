@@ -248,7 +248,7 @@ EYE_BACK = 2.6 + AMOLED_T                       # dos du PCB de l'œil
 EYE_CLIPS = (24.0, 210.0, 316.0)                # angles (repère tête, 0 = +x, 90 = haut) : sur les trous de fixation du PCB, loin des connecteurs
 for sx in (-1, 1):
     for ang in EYE_CLIPS:
-        cut, add = clip(AMOLED_D / 2 + 0.3, 3.5, EYE_BACK - 0.45, t=1.2, ramp=1.6)   # 0,15 de précharge ; v1.7b : doigt 1,2 et rampe douce
+        cut, add = clip(AMOLED_D / 2 + 0.3, 3.5, EYE_BACK - 0.45, ramp=1.6)   # 0,15 de précharge ; v1.7b : rampe d'entrée plus douce
         head -= place(cut, ang, sx * EYE_X, EYE_Z); head += place(add, ang, sx * EYE_X, EYE_Z)
     head -= box(sx * EYE_X - 7, sx * EYE_X + 7, 6.5, 20, EYE_Z - 27.5, EYE_Z - 20)   # encoche : USB-C de l'œil (en bas) accessible
 MOUTH_BACK = 2.6 + MOUTH['t']
@@ -333,6 +333,11 @@ for x, z in IR: visage -= cyly(2.6, -1, 3, x, z)                              # 
 parts['tete_visage_NOIR'] = (head_to_global(visage), 'noir', 'tete')
 parts['tete_lunettes_GRIS'] = (head_to_global(rings), 'gris', 'tete')
 bouchon = cylz(3.85, 0, 4.2) + cylz(3.95, 0, 0.4)                               # R1 : bouchon noir de l'objectif (à retirer en février)
+# v1.7b : l'œil réel = vitre Ø46 devant, boîtier Ø≈43,5 derrière, PCB Ø41,4 : les crochets (r ≥ 22,6) ne touchaient rien.
+# Une bague noire Ø46,4 × Ø42 × 1,6 se pose derrière l'œil (sur le bord du boîtier) et ce sont les clips qui la retiennent.
+for sx, nm in ((1, 'droite'), (-1, 'gauche')):
+    bague = cyly(AMOLED_D / 2 + 0.2, EYE_BACK - 1.6, EYE_BACK, sx * EYE_X, EYE_Z) - cyly(21.0, EYE_BACK - 2, EYE_BACK + 1, sx * EYE_X, EYE_Z)
+    parts[f'bague_oeil_{nm}_NOIR'] = (head_to_global(bague), 'noir', 'tete')
 parts['bouchon_camera_NOIR'] = (bouchon.rotate([90, 0, 0]).translate([0, YP, HEAD_Z + CAM_Z]), 'noir', 'tete')
 
 dos = slab_xz(rr(HW, HH, HR), HD, HD + 3.8, ZCH)
@@ -347,12 +352,13 @@ for i in range(-3, 4):                                                         #
 dos -= cyly(4, HD - 1, HD + 5, 0, 12)                                          # passe-câble USB-C de maintenance
 # v1.5 : haut-parleur Ø43 (Tyenaza 4 Ω 3 W) tenu sans colle par 3 clips contre la grille.
 # Le crochet a un appui à 45° : il plaque la collerette quelle que soit son épaisseur autour de HP_RIM.
-HP_D, HP_RIM = 43.0, 2.0                        # HP de matt : « XLY 4Ω 3W D43 » (Ø43) ; cosse à placer entre 2 clips
+HP_D, HP_RIM = 40.0, 2.5                        # HP de matt « XLY 4Ω 3W D43 » : Ø39,9 mesuré (v1.7b) ; joint noir + lèvre roulée ≈ 2,5 mm de haut ; cosse entre 2 clips
 def hp_clip(ang):
-    r0 = HP_D / 2 + 0.2; c0 = HP_RIM - 0.5; th = 3.5            # repère local : radial +x, y' = hauteur au-dessus de la face intérieure
+    r0 = HP_D / 2 + 0.15; c0 = HP_RIM - 0.2; th = 3.5            # repère local : radial +x, y' = hauteur au-dessus de la face intérieure
     cut = box(r0 - 0.2, r0 + 2.6, -3.0, 0.01, -th - 0.8, th + 0.8)                   # poche dans la plaque : doigt plus long, donc souple
-    finger = box(r0, r0 + 1.2, -3.1, c0 + 1.8, -th, th)
-    hook = hull(box(r0 - 0.8, r0 + 1.2, c0 + 0.8, c0 + 0.81, -th, th), box(r0, r0 + 1.2, c0, c0 + 1.8, -th, th))   # appui 45° + rampe d'entrée 45°
+    top = c0 + 1.2 + 2.6
+    finger = box(r0, r0 + 1.2, -3.1, top, -th, th)                                 # v1.7b : doigt haut (≈ 9 mm libres)
+    hook = hull(box(r0 - 1.2, r0 + 1.2, c0 + 1.2, c0 + 1.21, -th, th), box(r0, r0 + 1.2, c0, top, -th, th))   # crochet 1,2 mm vers l'intérieur, appui 45° sur la lèvre, rampe d'entrée
     f = lambda m: m.rotate([0, -ang, 0]).translate([0, 0, ZCH]).mirror([0, 1, 0]).translate([0, HD, 0])
     return f(cut), f(finger + hook)
 for ang in (90.0, 210.0, 330.0):
