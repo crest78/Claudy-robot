@@ -191,6 +191,28 @@ for sx in (-1, 1):
     head -= cyly(AMOLED_D / 2 + 0.3, 2.6, 20, sx * EYE_X, EYE_Z) + cyly(21.7, -1, 3, sx * EYE_X, EYE_Z)
 head += slab_xz(rr(MOUTH['w'] + 6, MOUTH['h'] + 6, 4), 2.0, 2.6 + MOUTH['t'] + 0.2, MOUTH_Z)
 head -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 2), 2.6, 20, MOUTH_Z) + slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
+# v1.5 : clips souples à la place de la colle. Chaque doigt (1,4 mm, libre sur 9 mm) plie de 0,7 mm et
+# son crochet passe derrière le PCB. Démontage : écarter le doigt avec un tournevis plat.
+def clip(r_in, t_half, y_catch, y_base=3.9):
+    """Doigt + crochet en repère local (radial = +x, tangentiel = z, axe = y) ; renvoie (à retirer, à ajouter)."""
+    cut = box(r_in - 0.3, r_in + 3.0, y_base, y_catch + 8, -t_half - 0.8, t_half + 0.8)
+    finger = box(r_in, r_in + 1.4, y_base - 0.1, y_catch + 1.65, -t_half, t_half)
+    hook = hull(box(r_in - 0.7, r_in + 1.4, y_catch, y_catch + 0.95, -t_half, t_half), box(r_in, r_in + 1.4, y_catch, y_catch + 1.65, -t_half, t_half))
+    return cut, finger + hook
+def place(m, ang, cx, cz):
+    return m.rotate([0, -ang, 0]).translate([cx, 0, cz])
+EYE_BACK = 2.6 + AMOLED_T                       # dos du PCB de l'œil
+EYE_CLIPS = (24.0, 210.0, 316.0)                # angles (repère tête, 0 = +x, 90 = haut) : sur les trous de fixation du PCB, loin des connecteurs
+for sx in (-1, 1):
+    for ang in EYE_CLIPS:
+        cut, add = clip(AMOLED_D / 2 + 0.3, 3.5, EYE_BACK + 0.15)
+        head -= place(cut, ang, sx * EYE_X, EYE_Z); head += place(add, ang, sx * EYE_X, EYE_Z)
+    head -= box(sx * EYE_X - 7, sx * EYE_X + 7, 6.5, 20, EYE_Z - 27.5, EYE_Z - 20)   # encoche : USB-C de l'œil (en bas) accessible
+MOUTH_BACK = 2.6 + MOUTH['t']
+for dx in (-14.0, 14.0):
+    for ang in (90.0, 270.0):
+        cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, MOUTH_BACK + 0.15)
+        head -= place(cut, ang, dx, MOUTH_Z); head += place(add, ang, dx, MOUTH_Z)
 # lumière : auréole sur le dessus (20 LED) = paroi amincie le long de la courbe du crâne
 halo = (slab_xz(rr(HW - 2 * THIN, HH - 2 * THIN, HR - THIN), 63, 77, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), 62, 78, ZCH)) ^ box(-72, 72, 60, 80, 100, 140)
 head -= halo
