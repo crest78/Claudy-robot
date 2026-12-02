@@ -134,3 +134,10 @@ inline bool claudyEnvoyerManette(int8_t y) {
   m.manette = 1; m.manetteY = y;
   return claudyEnvoyerPanneau(m);
 }
+
+// La bouche qui parle : à appeler ~25 fois par seconde pendant que Claudy
+// parle, avec le volume du son (0..255). Puis claudyEnvoyerParole(0, VOY_M, false).
+inline bool claudyEnvoyerParole(uint8_t ouverture, uint8_t voyelle = VOY_AUTO, bool parle = true) {
+  ClaudyParoleMsg m = { CLAUDY_PAROLE_MAGIC, CLAUDY_PAROLE_VERSION, ouverture, voyelle, (uint8_t)(parle ? 1 : 0) };
+  return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
+}

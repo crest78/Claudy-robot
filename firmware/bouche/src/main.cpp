@@ -1,0 +1,369 @@
+// =====================================================================
+//  Claudy — firmware de la BOUCHE (Waveshare ESP32-S3-Touch-LCD-1.9)
+//
+//  - Une bouche lumineuse dans le style des yeux (même couleur que l'iris,
+//    même reflet), avec des clins d'œil aux dessins animés des années 50-60 :
+//    sourire en D avec dents et langue, fossettes en parenthèses, bouche
+//    en « o », grimace aux dents serrées, bouche de citrouille...
+//  - Elle suit l'œil gauche (ESP-NOW) : même humeur, mêmes animations, au
+//    même moment, et elle glisse un peu du côté où Claudy regarde.
+//  - Elle parle : le cerveau lui envoie le volume de la voix (ClaudyParoleMsg)
+//    et les lèvres bougent avec. En démo, Claudy marmonne de temps en temps.
+//  - Toucher la bouche : on la chatouille, tout le visage réagit.
+//    Appui long : un bisou (yeux en cœur).
+//  - Sans les yeux, elle vit sa vie toute seule.
+//
+//  Moniteur série (115200) :
+//    n c t f s e q  -> neutre, content, triste, fâché, surpris, endormi, curieux
+//    a<numéro>  jouer une animation (ex. a4 = pompette)   x arrêter
+//    p parler 4 secondes (pour de faux)   d démo on/off
+//    + / - luminosité   r tourner l'image de 180°   ? état
+// =====================================================================
+#include <Arduino.h>
+#include <Wire.h>
+#include <Preferences.h>
+#include <Arduino_GFX_Library.h>
+#include "config_bouche.h"
+#include "claudy_envoi.h"
+#include "animations_bouche.h"
+#include "parole.h"
+
+Arduino_DataBus* bus = new Arduino_ESP32SPI(PIN_LCD_DC, PIN_LCD_CS, PIN_LCD_SCK, PIN_LCD_MOSI, GFX_NOT_DEFINED);
+Arduino_ST7789* ecran = new Arduino_ST7789(bus, PIN_LCD_RST, ROTATION_ECRAN, true /* ips */,
+                                           170, 320, 35, 0, 35, 0);
+
+uint16_t* image = nullptr;          // 320 x 170, toute l'image
+DessinBouche dessin;
+AnimateurBouche animateur;
+Parole parole;
+Preferences prefs;
+
+// ---- État ----
+uint8_t humeur = EXPR_NEUTRE;
+FormeBouche forme;
+uint8_t luminosite = LUMINOSITE_DEPART;
+uint8_t rotation = ROTATION_ECRAN;
+bool demo = true;
+uint32_t prochaineHumeurDemo = 0, prochaineAnimDemo = 0, prochainBlabla = 0;
+float regardX = 0, regardY = 0, regardCibleX = 0, regardCibleY = 0;   // pixels
+float inclX = 0, inclCibleX = 0;
+uint32_t derniereSynchro = 0;
+bool synchroVue = false;
+uint8_t dernierAnimSeq = 0;
+uint32_t derniereAnimLancee = 0; uint8_t derniereAnimId = 0;
+uint32_t dernierImage = 0;
+float fondu = 0;                    // allumage en douceur
+
+// tactile
+bool tactileOk = false;
+uint8_t tapotements = 0, gesteSeq = 0, geste = GESTE_AUCUN;
+uint32_t dernierEnvoiTactile = 0;
+
+uint32_t alea = 0xC1A0D1;
+float hasard(float a, float b) {
+  alea ^= alea << 13; alea ^= alea >> 17; alea ^= alea << 5;
+  return a + (b - a) * ((alea & 0xFFFFFF) / 16777216.0f);
+}
+
+bool yeuxPresents() { return synchroVue && millis() - derniereSynchro < SANS_YEUX_MS; }
+
+// ---------------------------------------------------------------------
+//  Rétroéclairage
+// ---------------------------------------------------------------------
+void appliquerLuminosite(uint8_t l) {
+  uint8_t v = RETRO_ACTIF_BAS ? 255 - l : l;
+  ledcWrite(0, v);
+}
+
+// ---------------------------------------------------------------------
+//  Humeurs et animations
+// ---------------------------------------------------------------------
+void changerHumeur(uint8_t h) {
+  if (h >= EXPR_NB) return;
+  humeur = h;
+}
+
+void jouerAnimation(uint8_t a, uint32_t dureeMs = 0) {
+  if (a >= ANIM_NB) return;
+  derniereAnimId = a; derniereAnimLancee = millis();
+  animateur.lancer(a, millis(), dureeMs);
+  if (a != ANIM_AUCUNE) Serial.printf("Animation : %s\n", NOMS_ANIMS[a]);
+}
+
+// ---------------------------------------------------------------------
+//  ESP-NOW : réception (dans une file, traitée dans loop)
+// ---------------------------------------------------------------------
+struct Recu {
+  uint8_t type;
+  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; };
+};
+QueueHandle_t fileRecus;
+
+void surReception(const uint8_t* mac, const uint8_t* d, int n) {
+  Recu r;
+  if (n == sizeof(ClaudyMessage) && d[0] == CLAUDY_MSG_MAGIC) { r.type = 1; memcpy(&r.msg, d, n); }
+  else if (n == sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC) { r.type = 2; memcpy(&r.sync, d, n); }
+  else if (n == sizeof(ClaudyAnimationMsg) && d[0] == CLAUDY_ANIM_MAGIC) { r.type = 3; memcpy(&r.anim, d, n); }
+  else if (n == sizeof(ClaudyParoleMsg) && d[0] == CLAUDY_PAROLE_MAGIC) { r.type = 4; memcpy(&r.parole, d, n); }
+  else return;
+  xQueueSend(fileRecus, &r, 0);
+}
+
+void appliquerMessage(const ClaudyMessage& m) {
+  if (m.version != CLAUDY_MSG_VERSION) return;
+  if (m.cible != CIBLE_TOUS && m.cible != CIBLE_BOUCHE) return;
+  if (m.expression != EXPR_INCHANGEE && m.expression < EXPR_NB) { demo = false; changerHumeur(m.expression); }
+  if (m.action == ACTION_DEMO_ON) { demo = true; prochaineHumeurDemo = millis(); }
+  if (m.action == ACTION_DEMO_OFF) demo = false;
+  if (m.luminosite) { luminosite = m.luminosite; appliquerLuminosite(luminosite); }
+  if (m.regardImpose && !yeuxPresents()) {
+    regardCibleX = m.regardX * SUIT_REGARD_X / 100.0f;
+    regardCibleY = m.regardY * SUIT_REGARD_Y / 100.0f;
+  }
+}
+
+void appliquerSynchro(const ClaudyYeuxSync& s) {
+  if (s.version != CLAUDY_SYNC_VERSION || s.source != 0) return;   // on suit l'œil gauche
+  bool premier = !synchroVue;
+  synchroVue = true;
+  derniereSynchro = millis();
+  if (s.expression < EXPR_NB) changerHumeur(s.expression);
+  regardCibleX = s.regardX * SUIT_REGARD_X / 100.0f;
+  regardCibleY = s.regardY * SUIT_REGARD_Y / 100.0f;
+  inclCibleX = s.inclX;
+  if (!premier && s.animSeq != dernierAnimSeq) {
+    if (s.animation == ANIM_AUCUNE) animateur.arreter(millis());
+    else if (!(s.animation == derniereAnimId && millis() - derniereAnimLancee < 600)) {
+      uint32_t d = s.animDureeDs == CLAUDY_ANIM_EN_BOUCLE ? 0xFFFFFFFFu : (uint32_t)s.animDureeDs * 100;
+      jouerAnimation(s.animation, d);
+    }
+  }
+  dernierAnimSeq = s.animSeq;
+}
+
+void appliquerAnimationRecue(const ClaudyAnimationMsg& m) {
+  if (m.version != CLAUDY_ANIM_VERSION) return;
+  if (m.cible != CIBLE_TOUS && m.cible != CIBLE_YEUX && m.cible != CIBLE_BOUCHE) return;
+  demo = false;
+  if (yeuxPresents() && m.cible != CIBLE_BOUCHE) return;   // l'œil gauche nous la passera, en même temps que lui
+  if (m.animation == ANIM_AUCUNE) { animateur.arreter(millis()); return; }
+  uint32_t d = m.dureeDs == CLAUDY_ANIM_EN_BOUCLE ? 0xFFFFFFFFu : (uint32_t)m.dureeDs * 100;
+  jouerAnimation(m.animation, d);
+}
+
+void traiterRecus() {
+  Recu r;
+  while (xQueueReceive(fileRecus, &r, 0) == pdTRUE) {
+    switch (r.type) {
+      case 1: appliquerMessage(r.msg); break;
+      case 2: appliquerSynchro(r.sync); break;
+      case 3: appliquerAnimationRecue(r.anim); break;
+      case 4: if (r.parole.version == CLAUDY_PAROLE_VERSION)
+                parole.recevoir(r.parole.ouverture, r.parole.voyelle, r.parole.parle, millis());
+              break;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Tactile : on chatouille la bouche
+// ---------------------------------------------------------------------
+void envoyerTactile() {
+  ClaudyYeuxSync s = {};
+  s.magic = CLAUDY_SYNC_MAGIC; s.version = CLAUDY_SYNC_VERSION;
+  s.expression = humeur; s.source = 2;
+  s.tapotements = tapotements; s.gesteSeq = gesteSeq; s.geste = geste;
+  esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&s, sizeof(s));
+  dernierEnvoiTactile = millis();
+}
+
+bool doigtPose() {
+  Wire.beginTransmission(0x15);
+  Wire.write(0x02);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom((uint8_t)0x15, (uint8_t)1) != 1) return false;
+  return (Wire.read() & 0x0F) > 0;
+}
+
+void reactionLocale(bool long_) {
+  // Sans les yeux : la bouche réagit seule
+  if (long_) jouerAnimation(ANIM_AMOUREUX);
+  else {
+    static const uint8_t R[] = { ANIM_RIRE, ANIM_HOQUET, ANIM_CLIN_OEIL, ANIM_LOUCHE, ANIM_SURSAUT };
+    jouerAnimation(R[(int)hasard(0, 4.99f)]);
+  }
+}
+
+void gererTactile() {
+  if (!tactileOk) return;
+  static uint32_t dernierLu = 0, debutAppui = 0;
+  static bool pose = false, longFait = false;
+  if (millis() - dernierLu < 25) return;
+  dernierLu = millis();
+  bool p = doigtPose();
+  if (p && !pose) { debutAppui = millis(); longFait = false; }
+  if (p && !longFait && millis() - debutAppui > APPUI_LONG_MS) {
+    longFait = true;
+    geste = GESTE_APPUI_LONG; gesteSeq++;
+    envoyerTactile();
+    if (!yeuxPresents()) reactionLocale(true);
+  }
+  if (!p && pose && !longFait && millis() - debutAppui > 30) {
+    tapotements++;
+    envoyerTactile();
+    if (!yeuxPresents()) reactionLocale(false);
+  }
+  pose = p;
+  // un petit signe de vie, pour que l'œil gauche connaisse nos compteurs
+  if (millis() - dernierEnvoiTactile > 1000) envoyerTactile();
+}
+
+// ---------------------------------------------------------------------
+//  Démo : sans les yeux, la bouche vit sa vie
+// ---------------------------------------------------------------------
+void gererDemo() {
+  uint32_t m = millis();
+  if (BLABLA_DEMO && demo && (int32_t)(m - prochainBlabla) >= 0) {
+    prochainBlabla = m + (uint32_t)(hasard(BLABLA_MIN_S, BLABLA_MAX_S) * 1000);
+    if (!animateur.active() && humeur != EXPR_ENDORMI) parole.blabla(m, (uint32_t)hasard(1500, 4000));
+  }
+  if (!demo || yeuxPresents()) return;
+  if ((int32_t)(m - prochaineHumeurDemo) >= 0) {
+    prochaineHumeurDemo = m + DUREE_HUMEUR_DEMO;
+    static const uint8_t H[] = { EXPR_NEUTRE, EXPR_CONTENT, EXPR_NEUTRE, EXPR_CURIEUX, EXPR_CONTENT,
+                                 EXPR_SURPRIS, EXPR_TRISTE, EXPR_NEUTRE, EXPR_FACHE, EXPR_ENDORMI };
+    changerHumeur(H[(int)hasard(0, 9.99f)]);
+    regardCibleX = hasard(-1, 1) * SUIT_REGARD_X;
+  }
+  if ((int32_t)(m - prochaineAnimDemo) >= 0) {
+    prochaineAnimDemo = m + (uint32_t)hasard(15000, 40000);
+    if (!animateur.active() && !parole.parle(m)) jouerAnimation((uint8_t)hasard(1, ANIM_NB - 0.01f));
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Clavier
+// ---------------------------------------------------------------------
+void etat() {
+  Serial.printf("Humeur %s, animation %s, yeux %s, demo %s, luminosite %d, rotation %d\n",
+                NOMS_HUMEURS_BOUCHE[humeur], NOMS_ANIMS[animateur.courante()],
+                yeuxPresents() ? "connectes" : "absents", demo ? "oui" : "non", luminosite, rotation);
+  Serial.println("Animations :");
+  for (int i = 1; i < ANIM_NB; i++) Serial.printf("  a%-2d %s\n", i, NOMS_ANIMS[i]);
+}
+
+void lireClavier() {
+  while (Serial.available()) {
+    char c = Serial.read();
+    const char* H = "nctfseq";
+    const char* p = strchr(H, c);
+    if (p && c) { demo = false; changerHumeur(p - H); Serial.printf("Humeur : %s\n", NOMS_HUMEURS_BOUCHE[humeur]); continue; }
+    switch (c) {
+      case 'a': { int n = Serial.parseInt(); if (n > 0 && n < ANIM_NB) jouerAnimation(n); break; }
+      case 'x': animateur.arreter(millis()); break;
+      case 'p': parole.blabla(millis(), 4000); Serial.println("Bla bla bla..."); break;
+      case 'd': demo = !demo; Serial.printf("Demo : %s\n", demo ? "oui" : "non"); break;
+      case '+': luminosite = min(255, luminosite + 25); appliquerLuminosite(luminosite); break;
+      case '-': luminosite = max(10, luminosite - 25); appliquerLuminosite(luminosite); break;
+      case 'r':
+        rotation = rotation == 1 ? 3 : 1;
+        ecran->setRotation(rotation);
+        prefs.putUChar("rotation", rotation);
+        Serial.printf("Rotation : %d (memorisee)\n", rotation);
+        break;
+      case '?': etat(); break;
+      default: break;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Image
+// ---------------------------------------------------------------------
+void dessinerImage() {
+  uint32_t m = millis();
+  float dt = (m - dernierImage) / 1000.0f;
+  if (dt > 0.1f) dt = 0.1f;
+  dernierImage = m;
+
+  float k = 1 - expf(-dt / 0.09f);
+  melangerForme(forme, formeBouche(humeur), k);
+  regardX += (regardCibleX - regardX) * k * 0.8f;
+  regardY += (regardCibleY - regardY) * k * 0.8f;
+  inclX += (inclCibleX - inclX) * k * 0.5f;
+  fondu += (1 - fondu) * (1 - expf(-dt / 0.4f));
+
+  ImageBouche im;
+  imageBoucheParDefaut(im);
+  im.forme = forme;
+  im.x = BOUCHE_L / 2.0f + regardX + inclX * 0.25f;
+  im.y = BOUCHE_H / 2.0f + regardY + sinf(m * 0.0016f) * 1.5f;   // respire doucement
+  im.angle = -inclX * 0.004f;
+  im.eclat = fondu;
+  if (humeur == EXPR_FACHE) im.modeDents = DENTS_SEPAREES;
+  if (!animateur.bloqueParole()) parole.appliquer(m, dt, im);
+  animateur.appliquer(m, dt, im);
+  dessin.dessiner(image, im);
+  ecran->draw16bitRGBBitmap(0, 0, image, BOUCHE_L, BOUCHE_H);
+}
+
+// ---------------------------------------------------------------------
+void setup() {
+  Serial.begin(115200);
+  Serial.setTimeout(400);
+  delay(300);
+  Serial.println("\nClaudy : BOUCHE");
+
+  // rétroéclairage éteint pendant le démarrage
+  ledcSetup(0, 5000, 8);
+  ledcAttachPin(PIN_LCD_BL, 0);
+  appliquerLuminosite(0);
+
+  prefs.begin("claudy", false);
+  rotation = prefs.getUChar("rotation", ROTATION_ECRAN);
+  if (rotation != 1 && rotation != 3) rotation = ROTATION_ECRAN;
+
+  image = (uint16_t*)heap_caps_malloc(BOUCHE_L * BOUCHE_H * 2, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
+  if (!image) image = (uint16_t*)malloc(BOUCHE_L * BOUCHE_H * 2);
+  if (!ecran->begin(VITESSE_SPI)) Serial.println("Ecran : echec d'initialisation");
+  ecran->setRotation(rotation);
+  ecran->fillScreen(0x0000);
+  appliquerLuminosite(luminosite);
+
+  if (TACTILE_ACTIF) {
+    pinMode(PIN_TOUCH_RST, OUTPUT);
+    digitalWrite(PIN_TOUCH_RST, LOW); delay(10);
+    digitalWrite(PIN_TOUCH_RST, HIGH); delay(60);
+    Wire.begin(PIN_TOUCH_SDA, PIN_TOUCH_SCL, 400000);
+    Wire.beginTransmission(0x15);
+    tactileOk = Wire.endTransmission() == 0;
+    Serial.printf("Tactile : %s\n", tactileOk ? "OK" : "absent (il dort peut-etre : on reessaiera)");
+    tactileOk = true;   // le CST816S dort souvent au démarrage : il répond quand on le touche
+  }
+
+  fileRecus = xQueueCreate(16, sizeof(Recu));
+  if (claudyEnvoiDemarrer()) {
+    esp_now_register_recv_cb(surReception);
+    Serial.printf("ESP-NOW pret (canal %d), adresse MAC %s\n", CLAUDY_CANAL_ESPNOW, WiFi.macAddress().c_str());
+  } else Serial.println("ESP-NOW : echec (la bouche marche quand meme toute seule)");
+
+  forme = formeBouche(EXPR_NEUTRE);
+  forme.largeur = 10;                      // la bouche s'étire en s'allumant
+  prochainBlabla = millis() + 6000;
+  prochaineAnimDemo = millis() + 15000;
+  dernierImage = millis();
+  etat();
+}
+
+void loop() {
+  traiterRecus();
+  lireClavier();
+  gererTactile();
+  gererDemo();
+  dessinerImage();
+  // ~40 images/s au maximum
+  static uint32_t dernier = 0;
+  uint32_t d = millis() - dernier;
+  if (d < 25) delay(25 - d);
+  dernier = millis();
+}

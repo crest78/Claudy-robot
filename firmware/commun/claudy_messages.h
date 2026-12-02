@@ -13,7 +13,7 @@
 //   github.com/crest78/dalle-led-    firmware/commun/   (panneau LED)
 // Après une modification, recopie-le dans l'autre dépôt (dalle-led- : outils/synchro_commun.sh)
 // et augmente CLAUDY_MESSAGES_REVISION. Chaque carte l'affiche au démarrage.
-#define CLAUDY_MESSAGES_REVISION 2
+#define CLAUDY_MESSAGES_REVISION 3
 
 #define CLAUDY_MSG_MAGIC    0xC1   // octet de reconnaissance
 #define CLAUDY_MSG_VERSION  1
@@ -23,6 +23,7 @@ enum ClaudyCible : uint8_t {
   CIBLE_TOUS    = 0,
   CIBLE_YEUX    = 1,
   CIBLE_PANNEAU = 2,
+  CIBLE_BOUCHE  = 3,
 };
 
 // Expressions communes à tous les visages de Claudy
@@ -107,12 +108,12 @@ struct __attribute__((packed)) ClaudyAnimationMsg {
 };
 
 // ---------------------------------------------------------------------
-// Synchro entre les deux yeux (format à part, magic différent : la bouche
-// et le panneau l'ignorent). Quand le cerveau ne leur impose rien, l'œil
-// gauche envoie ~10 fois par seconde où il regarde et quand il cligne ;
-// l'œil droit suit, pour que les deux yeux bougent ensemble.
-// Quand on tapote l'œil droit, il envoie aussi un message (source = 1)
-// pour que l'œil gauche réagisse en même temps.
+// Synchro du visage (format à part, magic différent : le panneau l'ignore).
+// L'œil gauche mène : il envoie ~20 fois par seconde son humeur, son regard,
+// ses clignements et l'animation en cours ; l'œil droit ET la bouche suivent,
+// pour que tout le visage bouge ensemble.
+// Quand on tapote l'œil droit (source = 1) ou la bouche (source = 2), ils
+// envoient aussi ce message pour que l'œil gauche réagisse.
 // ---------------------------------------------------------------------
 #define CLAUDY_SYNC_MAGIC    0xC2
 #define CLAUDY_SYNC_VERSION  4
@@ -124,7 +125,7 @@ struct __attribute__((packed)) ClaudyYeuxSync {
   int8_t  regardX;      // -100..100, même repère que ClaudyMessage
   int8_t  regardY;      // -100..100
   uint8_t clignements;  // compteur : +1 à chaque clignement du meneur
-  uint8_t source;       // 0 = envoyé par l'œil gauche (meneur), 1 = par l'œil droit
+  uint8_t source;       // 0 = envoyé par l'œil gauche (meneur), 1 = par l'œil droit, 2 = par la bouche
   uint8_t tapotements;  // compteur : +1 à chaque tapotement sur l'écran de l'œil source
   uint8_t animation;    // ClaudyAnimation jouée par le meneur
   uint8_t animSeq;      // +1 à chaque nouvelle animation lancée par le meneur
@@ -245,6 +246,32 @@ struct __attribute__((packed)) ClaudyPanneauMsg {
   uint8_t manette;      // 1 = manetteY est valable (mini-jeu)
   int8_t  manetteY;     // -100 (haut) .. 100 (bas)
   char    texte[CLAUDY_PANNEAU_TEXTE];   // SCENE_MESSAGE : le texte, sinon vide
+};
+
+// ---------------------------------------------------------------------
+// La bouche qui parle (synchro des lèvres). Pendant que Claudy parle, le
+// cerveau envoie ce message ~25 fois par seconde avec le volume du son
+// (et, s'il la connaît, la voyelle). Sans message pendant 0,3 s, la bouche
+// se referme toute seule.
+// ---------------------------------------------------------------------
+#define CLAUDY_PAROLE_MAGIC   0xC8   // (0xC5, 0xC6 : télécommande ; 0xC7 : panneau)
+#define CLAUDY_PAROLE_VERSION 1
+
+enum ClaudyVoyelle : uint8_t {
+  VOY_AUTO = 0,   // la bouche choisit d'après le volume
+  VOY_A,          // a : grand ouvert
+  VOY_E,          // é, i : large, on voit les dents
+  VOY_O,          // o, ou : rond
+  VOY_M,          // m, b, p : lèvres fermées
+  VOY_F,          // f, v : dents sur la lèvre
+};
+
+struct __attribute__((packed)) ClaudyParoleMsg {
+  uint8_t magic;        // CLAUDY_PAROLE_MAGIC
+  uint8_t version;      // CLAUDY_PAROLE_VERSION
+  uint8_t ouverture;    // 0..255 : volume du son à cet instant
+  uint8_t voyelle;      // ClaudyVoyelle
+  uint8_t parle;        // 1 = en train de parler, 0 = a fini
 };
 
 // Canal Wi-Fi utilisé par ESP-NOW. Tous les ESP32 doivent être sur le même.
