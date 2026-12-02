@@ -47,9 +47,29 @@ struct __attribute__((packed)) ClaudyMessage {
   uint8_t expression;   // ClaudyExpression
   uint8_t action;       // ClaudyAction
   uint8_t luminosite;   // 0 = inchangée, sinon 1..255
-  int8_t  regardX;      // -100..100 : où regarder (0 = centre)
-  int8_t  regardY;      // -100..100
+  int8_t  regardX;      // -100..100 : où regarder (0 = centre, -100 = vers la gauche
+                        //   de celui qui regarde Claudy, +100 = vers sa droite)
+  int8_t  regardY;      // -100..100 (-100 = en haut, +100 = en bas)
   uint8_t regardImpose; // 1 = utiliser regardX/Y, 0 = regard libre
+};
+
+// ---------------------------------------------------------------------
+// Synchro entre les deux yeux (format à part, magic différent : la bouche
+// et le panneau l'ignorent). Quand le cerveau ne leur impose rien, l'œil
+// gauche envoie ~10 fois par seconde où il regarde et quand il cligne ;
+// l'œil droit suit, pour que les deux yeux bougent ensemble.
+// ---------------------------------------------------------------------
+#define CLAUDY_SYNC_MAGIC    0xC2
+#define CLAUDY_SYNC_VERSION  1
+
+struct __attribute__((packed)) ClaudyYeuxSync {
+  uint8_t magic;        // CLAUDY_SYNC_MAGIC
+  uint8_t version;      // CLAUDY_SYNC_VERSION
+  uint8_t expression;   // ClaudyExpression affichée par l'œil meneur
+  int8_t  regardX;      // -100..100, même repère que ClaudyMessage
+  int8_t  regardY;      // -100..100
+  uint8_t clignements;  // compteur : +1 à chaque clignement du meneur
+  uint8_t fermeture;    // 0..255 : paupières du meneur (0 = ouvert)
 };
 
 // Canal Wi-Fi utilisé par ESP-NOW. Tous les ESP32 doivent être sur le même.
