@@ -126,6 +126,9 @@ for sx in (-1, 1):
                hull(box(57.9, 58, 6.3, 13, 80, ZS - 1.5), box(63.5, 64, 6.3, 13, 85.6, ZS - 1.5)))
     slots = U(box(TAB_BOT - 0.2, TAB_TOP + 0.3, -22.1, -16.5, ZS - 6.4, ZS + 7), box(TAB_BOT - 0.2, TAB_TOP + 0.3, 5.7, 11.0, ZS - 6.4, ZS + 7))
     body = box(30, HOUSE_TOP + 0.3, -17.2, 6.2, ZS - 6.6, ZS + 30)             # dégagement du boîtier
+    # v1.6 : sortie du câble du MG90S (bout du boîtier, sous la patte) : encoche en haut des 2 colonnes,
+    # le câble se replie vers l'intérieur du torse. Les 2 bouts sont dégagés : le servo se pose dans un sens ou l'autre.
+    slots += U(box(44.0, 50.0, -24.5, -17.0, ZS - 4.5, ZS + 1), box(44.0, 50.0, 6.0, 13.5, ZS - 4.5, ZS + 1))
     sh = (cols + braces - slots - body)
     if sx < 0: sh = sh.mirror([1, 0, 0])
     torso += sh ^ torso_out
@@ -302,9 +305,9 @@ for i in range(-3, 4):                                                         #
         if i * i + j * j <= 10:
             dos -= cyly(1.6, HD - 1, HD + 5, i * 5.5, ZCH + j * 5.5)
 dos -= cyly(4, HD - 1, HD + 5, 0, 12)                                          # passe-câble USB-C de maintenance
-# v1.5 : haut-parleur Ø40 (Tyenaza 4 Ω 3 W) tenu sans colle par 3 clips contre la grille.
+# v1.5 : haut-parleur Ø43 (Tyenaza 4 Ω 3 W) tenu sans colle par 3 clips contre la grille.
 # Le crochet a un appui à 45° : il plaque la collerette quelle que soit son épaisseur autour de HP_RIM.
-HP_D, HP_RIM = 40.0, 2.0                        # Ø extérieur et épaisseur de la collerette du HP (à mesurer)
+HP_D, HP_RIM = 43.0, 2.0                        # HP de matt : « XLY 4Ω 3W D43 » (Ø43) ; cosse à placer entre 2 clips
 def hp_clip(ang):
     r0 = HP_D / 2 + 0.2; c0 = HP_RIM - 0.5; th = 3.5            # repère local : radial +x, y' = hauteur au-dessus de la face intérieure
     cut = box(r0 - 0.2, r0 + 2.6, -3.0, 0.01, -th - 0.8, th + 0.8)                   # poche dans la plaque : doigt plus long, donc souple

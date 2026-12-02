@@ -62,9 +62,9 @@ Imprimante : Bambu X1C, AMS **1 gris, 2 noir, 3 rouge, 4 blanc**. Aucune pièce 
 **Soir 1, les tests (environ 2 h 30)** avec `3mf/Claude_01_tests.3mf` :
 1. `test3_aimants_inserts_GRIS` (15 min) : aimants, insert M3, avant-trous M2.
 2. `cou_GRIS` (1 h, pièce définitive) : les palonniers doivent entrer.
-3. `test1_epaule_BLANC` (30 min) : le MG90S doit se loger dans l'épaule.
+3. `test1_epaule_BLANC` (30 min) : le MG90S doit se loger dans l'épaule ; v1.6 : encoche en haut des 2 colonnes pour la sortie du câble (servo posable dans les 2 sens).
 4. `test4_clips_oeil_bouche_BLANC` (45 min) : l'œil et la bouche s'enfoncent par l'arrière jusqu'au clic des clips ; l'USB-C de l'œil (en bas) reste accessible par l'encoche.
-5. `test5_clips_hp_BLANC` (15 min) : le haut-parleur Ø40 se clipse contre la grille (3 clips). Si la collerette de ton HP ne fait pas 2 mm ou le HP pas 40 mm, dis-le : ce sont les réglages `HP_D` et `HP_RIM` de `cad/gen_claude.py`.
+5. `test5_clips_hp_BLANC` (15 min) : le haut-parleur Ø43 se clipse contre la grille (3 clips), cosse à souder placée entre 2 clips. Réglages `HP_D` et `HP_RIM` dans `cad/gen_claude.py`.
 
 **Ensuite, si tout va :**
 
