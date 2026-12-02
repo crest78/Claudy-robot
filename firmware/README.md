@@ -5,6 +5,7 @@
 | [`panneau/`](panneau/) | ESP32-S3 DevKitC-1 N16R8 dédié + 3 dalles LED 64x64 HUB75 (192x64) | Mire de test + visage animé avec Pixel le chat, répliques et décor, piloté par ESP-NOW |
 | [`commun/`](commun/) | toutes | `claudy_messages.h` (format ESP-NOW) et `claudy_envoi.h` (envoi côté robot) |
 | [`yeux/`](yeux/) | 2 × Waveshare ESP32-S3-Touch-AMOLED-1.43 | œil animé : clignements, regards, 7 humeurs, tactile, piloté par ESP-NOW ; `.bin` prêts à flasher |
+| [`telecommande/`](telecommande/) | M5StickC Plus2 | télécommande de poche : humeurs, animations, regard par inclinaison, secouer = tournis, push-to-talk et IR préparés ; `.bin` prêt à flasher |
 | [`exemple_robot_envoi/`](exemple_robot_envoi/) | n'importe quel ESP32-S3 | télécommande de test du panneau et des yeux |
 | bouche / cerveau | voir ci-dessous | à venir |
 

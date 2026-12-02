@@ -1,0 +1,594 @@
+// =====================================================================
+//  Claudy — TÉLÉCOMMANDE DE POCHE (M5StickC Plus2)
+//
+//  Pilote les yeux de Claudy par ESP-NOW, avec exactement les messages
+//  de commun/claudy_messages.h (ceux qu'enverra aussi le futur cerveau).
+//
+//  Boutons :
+//    B (sur le côté)        -> mode suivant
+//    A (gros bouton M5)     -> action du mode (appui court / appui long)
+//    PWR (côté gauche)      -> appui court : son coupé / remis
+//                              6 s : éteindre (coupure matérielle)
+//
+//  Modes :
+//    HUMEURS   A : humeur suivante (envoyée tout de suite)   A long : démo
+//    ANIMS     A : animation suivante, jouée tout de suite   A long : stop
+//    REGARD    incliner la télécommande = les yeux suivent
+//              A : recentrer   A long : inverser le sens
+//    PARLER    garder A enfoncé et parler : Claudy écoute, puis réfléchit
+//              (le son part vers le cerveau quand il existera)
+//    TELE      A : allumer/éteindre la télé (infrarouge)   A long : marque
+//  Partout : secouer = Claudy a le tournis !
+// =====================================================================
+#include <M5Unified.h>
+#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+#include <Preferences.h>
+#include "claudy_envoi.h"
+#include "visage.h"
+#include "sons.h"
+#include "tele_ir.h"
+
+#define VERSION_TELECO "1.0"
+
+// Mettre à 1 quand le cerveau saura recevoir la voix (ClaudyAudioPaquet)
+#ifndef ENVOYER_AUDIO
+#define ENVOYER_AUDIO 0
+#endif
+
+// ---------------------------------------------------------------------
+//  Réglages
+// ---------------------------------------------------------------------
+static const uint32_t ECRAN_VEILLE_MS   = 45000;     // écran tamisé après 45 s sans rien
+static const uint32_t EXTINCTION_MS     = 5 * 60000; // éteinte après 5 min (batterie 200 mAh)
+static const uint8_t  LUMINOSITE        = 140;
+static const float    SEUIL_SECOUSSE_G  = 2.1f;      // |accélération| au-dessus = coup
+static const uint32_t PAUSE_TOURNIS_MS  = 4000;
+static const float    INCLINAISON_MAX_G = 0.5f;      // ~30° = regard au bord
+static const uint32_t DUREE_MAX_PAROLE_S = 8;
+
+// ---------------------------------------------------------------------
+//  Modes et listes
+// ---------------------------------------------------------------------
+enum Mode : uint8_t { MODE_HUMEURS, MODE_ANIMS, MODE_REGARD, MODE_PARLER, MODE_TELE, MODE_NB };
+static const char* NOMS_MODES[MODE_NB] = { "HUMEURS", "ANIMATIONS", "REGARD", "PARLER", "TELE" };
+static const uint16_t COUL_MODES[MODE_NB] = { 0xFD20, 0xA81F, 0x07FF, 0x07E0, 0xF81F };
+
+static const char* NOMS_HUMEURS[EXPR_NB] = { "Neutre", "Content", "Triste", "Fache", "Surpris", "Endormi", "Curieux" };
+
+struct InfoAnim { const char* nom; uint8_t expression; uint8_t pupille; };
+static const InfoAnim INFOS_ANIMS[ANIM_NB] = {
+  { "Stop",        EXPR_NEUTRE,  PUP_NORMALE },
+  { "Clin d'oeil", EXPR_CONTENT, PUP_NORMALE },
+  { "Louche",      EXPR_NEUTRE,  PUP_NORMALE },
+  { "Roule yeux",  EXPR_NEUTRE,  PUP_NORMALE },
+  { "Pompette",    EXPR_CONTENT, PUP_SPIRALE },
+  { "Tournis",     EXPR_SURPRIS, PUP_SPIRALE },
+  { "Amoureux",    EXPR_CONTENT, PUP_COEUR },
+  { "Ebloui",      EXPR_SURPRIS, PUP_ETOILE },
+  { "Larmes",      EXPR_TRISTE,  PUP_LARME },
+  { "Colere",      EXPR_FACHE,   PUP_NORMALE },
+  { "Dodo",        EXPR_ENDORMI, PUP_NORMALE },
+  { "Suit du yeux",EXPR_CURIEUX, PUP_NORMALE },
+  { "Sursaut",     EXPR_SURPRIS, PUP_NORMALE },
+  { "Neige",       EXPR_NEUTRE,  PUP_FLOCON },
+  { "Noel",        EXPR_CONTENT, PUP_FLOCON },
+  { "Hoquet",      EXPR_SURPRIS, PUP_NORMALE },
+  { "Arc-en-ciel", EXPR_CONTENT, PUP_ETOILE },
+  { "Feu d'artif.",EXPR_SURPRIS, PUP_ETOILE },
+  { "Reflechit",   EXPR_CURIEUX, PUP_NORMALE },
+  { "Ecoute",      EXPR_CURIEUX, PUP_NORMALE },
+  { "Halloween",   EXPR_FACHE,   PUP_NORMALE },
+  { "Boude",       EXPR_TRISTE,  PUP_NORMALE },
+  { "Baille",      EXPR_ENDORMI, PUP_NORMALE },
+  { "Rire",        EXPR_CONTENT, PUP_NORMALE },
+  { "Eternue",     EXPR_SURPRIS, PUP_NORMALE },
+  { "Glitch",      EXPR_SURPRIS, PUP_SPIRALE },
+};
+
+// ---------------------------------------------------------------------
+//  État
+// ---------------------------------------------------------------------
+static M5Canvas ecran(&M5.Display);
+static Preferences reglages;
+
+static Mode mode = MODE_HUMEURS;
+static uint8_t humeur = EXPR_NEUTRE;
+static uint8_t animation = ANIM_AUCUNE;      // dernière animation choisie
+static uint32_t finAnimAffichee = 0;         // le petit visage imite l'animation jusque-là
+static uint8_t marqueTele = 0;
+static uint8_t sensRegard = 0;               // bit0 = X inversé, bit1 = Y inversé
+static bool demo = false;
+
+static EtatVisage visage;
+static float zeroX = 0, zeroY = 0;           // accélération de repos (mode regard)
+static int8_t regardEnvoyeX = 0, regardEnvoyeY = 0;
+static uint32_t dernierEnvoiRegard = 0;
+static float lisseX = 0, lisseY = 0, lisseZ = 1;
+
+static uint32_t derniereActivite = 0;
+static uint32_t dernierTournis = 0;
+static uint32_t prochainClignement = 0, debutClignement = 0;
+static uint16_t numeroTeleco = 0;
+static uint32_t messagesEnvoyes = 0;
+static bool espnowOk = false;
+static char bandeau[40] = "";                // message temporaire en bas
+static uint32_t finBandeau = 0;
+
+// Parole
+static int16_t* voix = nullptr;
+static size_t voixMax = 0, voixLong = 0;
+static bool enEcoute = false;
+static uint32_t debutEcoute = 0;
+static float niveauMicro = 0;
+static uint8_t numeroPhrase = 0;
+
+// ---------------------------------------------------------------------
+//  Envois ESP-NOW (mêmes formats que le cerveau)
+// ---------------------------------------------------------------------
+static uint8_t batterie() {
+  int b = M5.Power.getBatteryLevel();
+  return b < 0 ? 0 : (b > 100 ? 100 : b);
+}
+
+static void envoyerTeleco(uint8_t evenement, uint8_t valeur = 0) {
+  if (!espnowOk) return;
+  ClaudyTelecoMsg m = { CLAUDY_TELECO_MAGIC, CLAUDY_TELECO_VERSION, evenement, valeur, batterie(), ++numeroTeleco };
+  esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m));
+  messagesEnvoyes++;
+}
+
+static void envoyerHumeur(uint8_t e) {
+  if (espnowOk) { claudyEnvoyerHumeur((ClaudyExpression)e); messagesEnvoyes++; }
+}
+
+static void envoyerAnimation(uint8_t a, uint16_t dureeDs = 0) {
+  if (espnowOk) { claudyEnvoyerAnimation(a, dureeDs); messagesEnvoyes++; }
+}
+
+static void afficherBandeau(const char* txt, uint32_t ms = 1500) {
+  strncpy(bandeau, txt, sizeof(bandeau) - 1);
+  finBandeau = millis() + ms;
+}
+
+static void imiterAnimation(uint8_t a, uint32_t ms) {
+  animation = a;
+  finAnimAffichee = millis() + ms;
+}
+
+// ---------------------------------------------------------------------
+//  Mode REGARD : l'inclinaison devient le regard
+// ---------------------------------------------------------------------
+static void recentrer() { zeroX = lisseX; zeroY = lisseY; }
+
+static void regardBoucle() {
+  float dx = (lisseX - zeroX) / INCLINAISON_MAX_G;
+  float dy = (lisseY - zeroY) / INCLINAISON_MAX_G;
+  // Télécommande tenue écran vers soi, haut vers Claudy : pencher à droite =
+  // regarder à droite. Si c'est à l'envers chez toi : A long en mode REGARD.
+  float rx = -dx, ry = dy;
+  if (sensRegard & 1) rx = -rx;
+  if (sensRegard & 2) ry = -ry;
+  rx = constrain(rx, -1.0f, 1.0f);
+  ry = constrain(ry, -1.0f, 1.0f);
+  visage.regardX = rx;
+  visage.regardY = ry;
+
+  int8_t x = (int8_t)(rx * 100), y = (int8_t)(ry * 100);
+  uint32_t t = millis();
+  bool change = abs(x - regardEnvoyeX) > 4 || abs(y - regardEnvoyeY) > 4;
+  if ((change && t - dernierEnvoiRegard > 70) || t - dernierEnvoiRegard > 1000) {
+    if (espnowOk) { claudyEnvoyerRegard(x, y); messagesEnvoyes++; }
+    regardEnvoyeX = x; regardEnvoyeY = y;
+    dernierEnvoiRegard = t;
+    if (change) derniereActivite = t;
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Mode PARLER : micro PDM (G34/G0). Le micro et le buzzer ne peuvent
+//  pas marcher en même temps : on coupe l'un pour allumer l'autre.
+// ---------------------------------------------------------------------
+static void microAllumer() {
+  sonsArreter();
+  M5.Speaker.end();
+  M5.Mic.begin();
+}
+
+static void microEteindre() {
+  M5.Mic.end();
+  M5.Speaker.begin();
+  M5.Speaker.setVolume(sonMuet ? 0 : 160);
+}
+
+static void envoyerVoix() {
+#if ENVOYER_AUDIO
+  if (!espnowOk || !voixLong) return;
+  numeroPhrase++;
+  ClaudyAudioPaquet p;
+  p.magic = CLAUDY_AUDIO_MAGIC; p.version = CLAUDY_AUDIO_VERSION; p.phrase = numeroPhrase;
+  uint16_t n = 0;
+  for (size_t i = 0; i < voixLong; i += CLAUDY_AUDIO_ECH_PAR_PAQUET, n++) {
+    size_t k = min((size_t)CLAUDY_AUDIO_ECH_PAR_PAQUET, voixLong - i);
+    memset(p.ech, 0, sizeof(p.ech));
+    memcpy(p.ech, voix + i, k * 2);
+    p.numero = n;
+    p.dernier = (i + k >= voixLong);
+    esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&p, sizeof(p));
+    delay(4);   // ~250 paquets/s : laisse respirer la radio
+  }
+#endif
+}
+
+static void ecouteDebut() {
+  if (!voix) { afficherBandeau("Pas de memoire !"); return; }
+  enEcoute = true;
+  debutEcoute = millis();
+  voixLong = 0;
+  niveauMicro = 0;
+  envoyerAnimation(ANIM_ECOUTE, CLAUDY_ANIM_EN_BOUCLE);
+  envoyerTeleco(TELECO_PARLE_DEBUT);
+  imiterAnimation(ANIM_ECOUTE, 60000);
+  microAllumer();
+}
+
+static void ecouteFin() {
+  if (!enEcoute) return;
+  enEcoute = false;
+  while (M5.Mic.isRecording()) delay(1);
+  microEteindre();
+  uint32_t duree = millis() - debutEcoute;
+  envoyerTeleco(TELECO_PARLE_FIN, (uint8_t)min<uint32_t>(duree / 100, 255));
+  envoyerVoix();
+  // Pas encore de cerveau pour répondre : Claudy fait semblant de réfléchir
+  envoyerAnimation(ANIM_REFLECHIT, 30);
+  imiterAnimation(ANIM_REFLECHIT, 3000);
+  sonFinEcoute();
+  char t[40];
+  snprintf(t, sizeof(t), "%.1f s entendues", voixLong / (float)CLAUDY_AUDIO_FREQ);
+  afficherBandeau(t, 2500);
+}
+
+static void ecouteBoucle() {
+  if (!enEcoute) return;
+  static const size_t BLOC = 512;               // 32 ms
+  if (voixLong + BLOC > voixMax || millis() - debutEcoute > DUREE_MAX_PAROLE_S * 1000) {
+    ecouteFin();
+    return;
+  }
+  // Niveau du bloc précédent (déjà rempli)
+  if (voixLong >= BLOC * 3) {                    // bloc déjà rempli par le micro
+    const int16_t* b = voix + voixLong - BLOC * 3;
+    int32_t m = 0;
+    for (size_t i = 0; i < BLOC; i += 4) m = max<int32_t>(m, abs(b[i]));
+    float n = min(1.0f, m / 12000.0f);
+    niveauMicro = max(n, niveauMicro * 0.85f);
+  }
+  if (M5.Mic.record(voix + voixLong, BLOC, CLAUDY_AUDIO_FREQ)) voixLong += BLOC;
+  derniereActivite = millis();
+}
+
+// ---------------------------------------------------------------------
+//  Secousse : tournis !
+// ---------------------------------------------------------------------
+static void secousseBoucle(float ax, float ay, float az) {
+  static uint8_t coups = 0;
+  static uint32_t premierCoup = 0;
+  if (enEcoute) return;
+  float g = sqrtf(ax * ax + ay * ay + az * az);
+  uint32_t t = millis();
+  if (g > SEUIL_SECOUSSE_G) {
+    if (t - premierCoup > 700) { coups = 0; premierCoup = t; }
+    coups++;
+  }
+  if (coups >= 3 && t - dernierTournis > PAUSE_TOURNIS_MS) {
+    coups = 0;
+    dernierTournis = t;
+    derniereActivite = t;
+    envoyerAnimation(ANIM_TOURNIS);
+    envoyerTeleco(TELECO_SECOUE);
+    imiterAnimation(ANIM_TOURNIS, 3000);
+    sonTournis();
+    afficherBandeau("Ouh la la...");
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Boutons
+// ---------------------------------------------------------------------
+static void changerMode(Mode m) {
+  if (enEcoute) ecouteFin();
+  if (mode == MODE_REGARD && m != MODE_REGARD && espnowOk) {
+    claudyRegardLibre();                       // on lui rend sa liberté
+    visage.regardX = visage.regardY = 0;
+  }
+  mode = m;
+  if (mode == MODE_REGARD) { recentrer(); dernierEnvoiRegard = 0; }
+  reglages.putUChar("mode", mode);
+  sonMode();
+}
+
+static void boutonA_court() {
+  switch (mode) {
+    case MODE_HUMEURS:
+      humeur = (humeur + 1) % EXPR_NB;
+      demo = false;
+      finAnimAffichee = 0;
+      envoyerHumeur(humeur);
+      sonHumeur(humeur);
+      break;
+    case MODE_ANIMS:
+      animation = animation + 1 >= ANIM_NB ? 1 : animation + 1;
+      envoyerAnimation(animation);
+      imiterAnimation(animation, 4000);
+      sonAnimation(animation);
+      break;
+    case MODE_REGARD:
+      recentrer();
+      sonTic();
+      afficherBandeau("Recentre");
+      break;
+    case MODE_TELE:
+      afficherBandeau("Bip bip la tele...", 800);
+      irAllumerTele(marqueTele);
+      sonEnvoiIR();
+      break;
+    default: break;
+  }
+}
+
+static void boutonA_long() {
+  switch (mode) {
+    case MODE_HUMEURS:
+      demo = !demo;
+      if (espnowOk) { claudyEnvoyerAction(demo ? ACTION_DEMO_ON : ACTION_DEMO_OFF); messagesEnvoyes++; }
+      afficherBandeau(demo ? "Demo : il vit sa vie" : "Demo arretee", 2000);
+      sonDemo();
+      break;
+    case MODE_ANIMS:
+      envoyerAnimation(ANIM_AUCUNE);
+      finAnimAffichee = 0;
+      afficherBandeau("Animation stop");
+      sonTic();
+      break;
+    case MODE_REGARD: {
+      sensRegard = (sensRegard + 1) & 3;
+      reglages.putUChar("sens", sensRegard);
+      static const char* S[4] = { "Sens normal", "Gauche/droite inverse", "Haut/bas inverse", "Tout inverse" };
+      afficherBandeau(S[sensRegard], 2000);
+      sonTic();
+      break;
+    }
+    case MODE_TELE:
+      marqueTele = (marqueTele + 1) % NB_MARQUES;
+      reglages.putUChar("marque", marqueTele);
+      sonTic();
+      break;
+    default: break;
+  }
+}
+
+static void boutonsBoucle() {
+  static bool ignorer = false;                   // 1er appui après la veille = juste rallumer
+  bool appui = M5.BtnA.isPressed() || M5.BtnB.isPressed() || M5.BtnPWR.isPressed();
+  if (appui && millis() - derniereActivite > ECRAN_VEILLE_MS) {
+    M5.Display.setBrightness(LUMINOSITE);
+    ignorer = true;
+  }
+  if (appui) derniereActivite = millis();
+  if (ignorer) { if (!appui) ignorer = false; return; }
+
+  if (M5.BtnB.wasClicked()) changerMode((Mode)((mode + 1) % MODE_NB));
+  if (M5.BtnB.wasHold())    changerMode((Mode)((mode + MODE_NB - 1) % MODE_NB));
+
+  if (mode == MODE_PARLER) {
+    if (M5.BtnA.wasPressed()) { sonEcoute(); delay(140); ecouteDebut(); }
+    if (M5.BtnA.wasReleased()) ecouteFin();
+  } else {
+    if (M5.BtnA.wasClicked()) boutonA_court();
+    if (M5.BtnA.wasHold())    boutonA_long();
+  }
+
+  if (M5.BtnPWR.wasClicked()) {
+    sonMuet = !sonMuet;
+    M5.Speaker.setVolume(sonMuet ? 0 : 160);
+    reglages.putBool("muet", sonMuet);
+    afficherBandeau(sonMuet ? "Son coupe" : "Son remis");
+    if (!sonMuet) sonTic();
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Affichage (135 x 240, portrait)
+// ---------------------------------------------------------------------
+static void dessinerBatterie(int x, int y) {
+  uint8_t b = batterie();
+  uint16_t c = b > 40 ? 0x07E0 : (b > 15 ? 0xFFE0 : 0xF800);
+  ecran.drawRect(x, y, 22, 11, 0xFFFF);
+  ecran.fillRect(x + 22, y + 3, 2, 5, 0xFFFF);
+  ecran.fillRect(x + 2, y + 2, (18 * b) / 100, 7, c);
+}
+
+static void dessiner() {
+  uint32_t t = millis();
+  ecran.fillSprite(0x0000);
+
+  // Bandeau du haut : mode + batterie
+  uint16_t cm = COUL_MODES[mode];
+  ecran.fillRect(0, 0, 135, 18, cm);
+  ecran.setTextColor(0x0000);
+  ecran.setFont(&fonts::Font2);
+  ecran.setTextDatum(middle_left);
+  ecran.drawString(NOMS_MODES[mode], 4, 9);
+  dessinerBatterie(108, 4);
+  if (sonMuet) { ecran.setTextDatum(middle_right); ecran.drawString("x", 104, 9); }
+
+  // Le petit Claudy
+  bool imite = (int32_t)(finAnimAffichee - t) > 0;
+  visage.expression = imite ? INFOS_ANIMS[animation].expression : humeur;
+  visage.pupille = imite ? INFOS_ANIMS[animation].pupille : PUP_NORMALE;
+  visage.tremble = (imite && (animation == ANIM_TOURNIS || animation == ANIM_GLITCH || animation == ANIM_RIRE)) ? 1 : 0;
+  if (mode != MODE_REGARD) {
+    if (imite && animation == ANIM_POMPETTE) { visage.regardX = 0.5f * sinf(t / 300.0f); visage.regardY = 0.3f * cosf(t / 420.0f); }
+    else if (imite && animation == ANIM_ROULE_YEUX) { visage.regardX = 0; visage.regardY = -1; }
+    else if (imite && animation == ANIM_BOUDE) { visage.regardX = 0.3f; visage.regardY = 1; }
+    else if (imite && animation == ANIM_REFLECHIT) { visage.regardX = 0.7f; visage.regardY = -0.7f; }
+    else if (enEcoute) { visage.regardX = 0; visage.regardY = 0; }
+    else { visage.regardX *= 0.9f; visage.regardY *= 0.9f; }
+  }
+  // Clignements
+  if (!prochainClignement) prochainClignement = t + 2500;
+  if ((int32_t)(t - prochainClignement) >= 0) { debutClignement = t; prochainClignement = t + 2500 + random(3000); }
+  uint32_t dc = t - debutClignement;
+  visage.ouverture = dc < 160 ? fabsf(dc - 80) / 80.0f : 1;
+  dessinerVisage(ecran, 2, 24, 131, 112, visage, t);
+
+  // Partie basse : ce que fait le mode
+  ecran.setTextColor(0xFFFF);
+  ecran.setTextDatum(middle_center);
+  ecran.setFont(&fonts::FreeSansBold12pt7b);
+  const char* titre = "";
+  const char* aide1 = "";
+  const char* aide2 = "";
+  char tmp[24];
+  switch (mode) {
+    case MODE_HUMEURS:
+      titre = demo ? "Demo" : NOMS_HUMEURS[humeur];
+      aide1 = "A : humeur suivante";
+      aide2 = "A long : demo";
+      break;
+    case MODE_ANIMS:
+      titre = animation ? INFOS_ANIMS[animation].nom : "Choisis !";
+      snprintf(tmp, sizeof(tmp), "A : suivante (%d/%d)", animation, ANIM_NB - 1);
+      aide1 = tmp;
+      aide2 = "A long : stop";
+      break;
+    case MODE_REGARD:
+      titre = "Penche-moi";
+      aide1 = "A : recentrer";
+      aide2 = "A long : sens";
+      ecran.drawCircle(67, 176, 13, 0x7BEF);
+      ecran.fillCircle(67 + (int)(visage.regardX * 11), 176 + (int)(visage.regardY * 11), 4, cm);
+      break;
+    case MODE_PARLER:
+      titre = enEcoute ? "J'ecoute..." : "Parle-moi";
+      aide1 = "Garde A enfonce";
+      aide2 = "et parle";
+      if (enEcoute) {
+        int w = (int)(niveauMicro * 115);
+        ecran.fillRoundRect(10, 172, 115, 10, 4, 0x2104);
+        ecran.fillRoundRect(10, 172, max(w, 4), 10, 4, w > 90 ? 0xF800 : 0x07E0);
+        float s = (t - debutEcoute) / 1000.0f;
+        snprintf(tmp, sizeof(tmp), "%.1f / %d s", s, DUREE_MAX_PAROLE_S);
+        aide1 = tmp; aide2 = "";
+      }
+      break;
+    case MODE_TELE:
+      titre = MARQUES[marqueTele].nom;
+      aide1 = "A : marche/arret";
+      aide2 = "A long : marque";
+      break;
+    default: break;
+  }
+  ecran.drawString(titre, 67, 152);
+  ecran.setFont(&fonts::Font2);
+  ecran.setTextColor(0xBDF7);
+  if ((int32_t)(finBandeau - t) > 0) {
+    ecran.fillRoundRect(2, 190, 131, 22, 6, cm);
+    ecran.setTextColor(0x0000);
+    ecran.drawString(bandeau, 67, 201);
+  } else {
+    ecran.drawString(aide1, 67, 196);
+    ecran.drawString(aide2, 67, 212);
+  }
+  // Pied : état radio
+  ecran.setTextColor(0x7BEF);
+  ecran.setFont(&fonts::Font0);
+  ecran.setTextDatum(bottom_center);
+  char pied[32];
+  snprintf(pied, sizeof(pied), espnowOk ? "B : mode   ESP-NOW %lu" : "B : mode   RADIO KO", (unsigned long)messagesEnvoyes);
+  ecran.drawString(pied, 67, 239);
+
+  ecran.pushSprite(0, 0);
+}
+
+// ---------------------------------------------------------------------
+void setup() {
+  // Garder l'alimentation (HOLD = G4 à l'état haut) : sinon la carte s'éteint
+  pinMode(4, OUTPUT);
+  digitalWrite(4, HIGH);
+
+  auto cfg = M5.config();
+  cfg.internal_mic = true;
+  cfg.internal_spk = true;
+  cfg.internal_imu = true;
+  M5.begin(cfg);
+  Serial.begin(115200);
+
+  M5.Display.setRotation(0);
+  M5.Display.setBrightness(LUMINOSITE);
+  ecran.setColorDepth(16);
+  ecran.createSprite(135, 240);
+
+  reglages.begin("teleco", false);
+  mode = (Mode)min<uint8_t>(reglages.getUChar("mode", MODE_HUMEURS), MODE_NB - 1);
+  sonMuet = reglages.getBool("muet", false);
+  sensRegard = reglages.getUChar("sens", 0) & 3;
+  marqueTele = min<uint8_t>(reglages.getUChar("marque", 0), NB_MARQUES - 1);
+
+  M5.Mic.end();                       // le micro ne s'allume qu'en mode PARLER
+  M5.Speaker.begin();
+  M5.Speaker.setVolume(sonMuet ? 0 : 160);
+
+  // Mémoire pour la voix (PSRAM 2 Mo du PICO-V3-02)
+  voixMax = CLAUDY_AUDIO_FREQ * DUREE_MAX_PAROLE_S + 1024;
+  voix = (int16_t*)ps_malloc(voixMax * sizeof(int16_t));
+  if (!voix) { voixMax = CLAUDY_AUDIO_FREQ * 2; voix = (int16_t*)malloc(voixMax * sizeof(int16_t)); }
+  if (!voix) voixMax = 0;
+
+  espnowOk = claudyEnvoiDemarrer();
+  Serial.printf("Telecommande Claudy %s, ESP-NOW %s, canal %d, MAC %s\n", VERSION_TELECO,
+                espnowOk ? "ok" : "ECHEC", CLAUDY_CANAL_ESPNOW, WiFi.macAddress().c_str());
+  envoyerTeleco(TELECO_BONJOUR);
+
+  irPreparer();
+  digitalWrite(BROCHE_IR, LOW);
+
+  derniereActivite = millis();
+  afficherBandeau("Salut fieu !", 2000);
+  sonDemarrage();
+}
+
+void loop() {
+  M5.update();
+  uint32_t t = millis();
+
+  float ax = 0, ay = 0, az = 0;
+  if (M5.Imu.isEnabled() && M5.Imu.getAccel(&ax, &ay, &az)) {
+    lisseX += (ax - lisseX) * 0.2f;
+    lisseY += (ay - lisseY) * 0.2f;
+    lisseZ += (az - lisseZ) * 0.2f;
+    secousseBoucle(ax, ay, az);
+  }
+
+  boutonsBoucle();
+  if (mode == MODE_REGARD) regardBoucle();
+  ecouteBoucle();
+  sonsBoucle();
+
+  // Veille : écran tamisé, puis extinction pour ménager la petite batterie
+  uint32_t calme = t - derniereActivite;
+  if (calme > ECRAN_VEILLE_MS) M5.Display.setBrightness(8);
+  if (calme > EXTINCTION_MS && !enEcoute) {
+    if (mode == MODE_REGARD && espnowOk) claudyRegardLibre();
+    M5.Display.setBrightness(0);
+    M5.Power.powerOff();               // se rallume avec le bouton PWR
+  }
+
+  static uint32_t derniereImage = 0;
+  if (enEcoute || t - derniereImage >= 33) {   // ~30 images/s
+    if (!enEcoute || t - derniereImage >= 66) { dessiner(); derniereImage = t; }
+  }
+  if (!enEcoute) delay(5);
+}
