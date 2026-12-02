@@ -338,7 +338,7 @@ bouchon = cylz(3.85, 0, 4.2) + cylz(3.95, 0, 0.4)                               
 # v1.7b : l'œil réel = vitre Ø46 devant, boîtier Ø≈43,5 derrière, PCB Ø41,4 : les crochets (r ≥ 22,6) ne touchaient rien.
 # Une bague noire Ø46,4 × Ø42 × 1,6 se pose derrière l'œil (sur le bord du boîtier) et ce sont les clips qui la retiennent.
 for sx, nm in ((1, 'droite'), (-1, 'gauche')):
-    bague = cyly(AMOLED_D / 2 + 0.2, EYE_BACK - 1.6, EYE_BACK, sx * EYE_X, EYE_Z) - cyly(21.0, EYE_BACK - 2, EYE_BACK + 1, sx * EYE_X, EYE_Z)
+    bague = cyly(AMOLED_D / 2 + 0.2, EYE_BACK - 1.6, EYE_BACK + 0.8, sx * EYE_X, EYE_Z) - cyly(21.0, EYE_BACK - 2, EYE_BACK + 1.8, sx * EYE_X, EYE_Z)   # v1.8 : 2,4 mm validé par matt (bague à 2 encoches)
     parts[f'bague_oeil_{nm}_NOIR'] = (head_to_global(bague), 'noir', 'tete')
 parts['bouchon_camera_NOIR'] = (bouchon.rotate([90, 0, 0]).translate([0, YP, HEAD_Z + CAM_Z]), 'noir', 'tete')
 
