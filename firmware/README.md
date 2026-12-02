@@ -6,6 +6,7 @@
 | [`commun/`](commun/) | toutes | `claudy_messages.h` (format ESP-NOW) et `claudy_envoi.h` (envoi côté robot) |
 | [`yeux/`](yeux/) | 2 × Waveshare ESP32-S3-Touch-AMOLED-1.43 | œil animé : clignements, regards, 7 humeurs, tactile, piloté par ESP-NOW ; `.bin` prêts à flasher |
 | [`bouche/`](bouche/) | Waveshare ESP32-S3-Touch-LCD-1.9 | bouche animée dans le style des yeux, synchro avec eux (humeurs, 25 animations, regard), parle avec la voix, tactile ; `.bin` prêt à flasher |
+| [`telecommande/`](telecommande/) | M5StickC Plus2 | télécommande de poche : humeurs, animations, regard par inclinaison, secouer = tournis, push-to-talk et IR préparés ; `.bin` prêt à flasher |
 | [`exemple_robot_envoi/`](exemple_robot_envoi/) | n'importe quel ESP32-S3 | télécommande de test du panneau, des yeux et de la bouche |
 | cerveau | ESP32-S3 DevKitC-1 N16R8 (dans la tête) | à venir |
 

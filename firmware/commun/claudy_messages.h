@@ -157,12 +157,55 @@ struct __attribute__((packed)) ClaudyHeureMsg {
 };
 
 // ---------------------------------------------------------------------
+// Télécommande de poche (M5StickC Plus2) -> cerveau
+// La télécommande pilote déjà les yeux avec les messages ci-dessus
+// (ClaudyMessage, ClaudyAnimationMsg). Ces deux formats-ci servent au
+// futur cerveau : les yeux et le panneau les ignorent (magic différent).
+// ---------------------------------------------------------------------
+#define CLAUDY_TELECO_MAGIC   0xC5
+#define CLAUDY_TELECO_VERSION 1
+
+enum ClaudyTelecoEvenement : uint8_t {
+  TELECO_BONJOUR     = 0,  // la télécommande vient de s'allumer
+  TELECO_PARLE_DEBUT = 1,  // bouton A enfoncé en mode « Parler » : on écoute
+  TELECO_PARLE_FIN   = 2,  // bouton relâché ; valeur = durée en dixièmes de seconde
+  TELECO_SECOUE      = 3,  // on a secoué la télécommande
+  TELECO_BOUTON      = 4,  // valeur = numéro du bouton (libre pour le cerveau)
+};
+
+struct __attribute__((packed)) ClaudyTelecoMsg {
+  uint8_t magic;        // CLAUDY_TELECO_MAGIC
+  uint8_t version;      // CLAUDY_TELECO_VERSION
+  uint8_t evenement;    // ClaudyTelecoEvenement
+  uint8_t valeur;
+  uint8_t batterie;     // 0..100 %
+  uint16_t numero;      // +1 à chaque message (repérer les doublons)
+};
+
+// Voix enregistrée par la télécommande (push-to-talk) : PCM 16 bits mono
+// 16 kHz, découpé en paquets ESP-NOW. Le cerveau recolle les paquets
+// d'une même phrase puis les envoie à la reconnaissance vocale.
+#define CLAUDY_AUDIO_MAGIC    0xC6
+#define CLAUDY_AUDIO_VERSION  1
+#define CLAUDY_AUDIO_FREQ     16000
+#define CLAUDY_AUDIO_ECH_PAR_PAQUET 112
+
+struct __attribute__((packed)) ClaudyAudioPaquet {
+  uint8_t magic;        // CLAUDY_AUDIO_MAGIC
+  uint8_t version;      // CLAUDY_AUDIO_VERSION
+  uint8_t phrase;       // +1 à chaque nouvelle phrase
+  uint16_t numero;      // numéro du paquet dans la phrase (0, 1, 2...)
+  uint8_t dernier;      // 1 = dernier paquet de la phrase
+  int16_t ech[CLAUDY_AUDIO_ECH_PAR_PAQUET];  // 230 octets en tout (< 250)
+};
+
+// ---------------------------------------------------------------------
 // La bouche qui parle (synchro des lèvres). Pendant que Claudy parle, le
 // cerveau envoie ce message ~25 fois par seconde avec le volume du son
 // (et, s'il la connaît, la voyelle). Sans message pendant 0,3 s, la bouche
 // se referme toute seule.
 // ---------------------------------------------------------------------
-#define CLAUDY_PAROLE_MAGIC   0xC5
+#define CLAUDY_PAROLE_MAGIC   0xC7   // (0xC5 et 0xC6 : télécommande)
 #define CLAUDY_PAROLE_VERSION 1
 
 enum ClaudyVoyelle : uint8_t {

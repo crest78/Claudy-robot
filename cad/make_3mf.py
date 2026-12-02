@@ -101,4 +101,4 @@ build('Claude_04_dos_et_bras.3mf', 'Claude - dos de tete et bras', [
 build('Claude_05_torse.3mf', 'Claude - torse', [single('torse_BLANC', quality('0.16', brim='outer_only'))])
 build('Claude_06_socle.3mf', 'Claude - socle', [single('socle_GRIS', Q16)])
 build('Claude_07_fond_et_noyaux.3mf', 'Claude - fond et noyaux d oreille', [
-    single('socle_fond_GRIS', Q16), single('oreille_droite_noyau_NOIR', Q16), single('oreille_gauche_noyau_NOIR', Q16), single('bouchon_camera_NOIR', Q16)])
+    single('socle_fond_GRIS', Q16), single('oreille_droite_noyau_NOIR', Q16), single('oreille_gauche_noyau_NOIR', Q16), single('bouchon_camera_NOIR', Q16), single('bague_oeil_droite_NOIR', Q16), single('bague_oeil_gauche_NOIR', Q16)])

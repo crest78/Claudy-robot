@@ -1,5 +1,20 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.8 (2 déc.) : version validée par les tests.** Bague d'œil de **2,4 mm** (celle à 2 encoches), clips du HP, support de l'ampli et berceau de la PCA validés par matt. Pièces qui changent depuis la v1.6 :
+- `tete_coque_BLANC` : clips des yeux recalés (plateau 03) ;
+- `tete_dos_BLANC` : clips du HP Ø39,9 + support clipsé de l'ampli (plateau 04) ;
+- `socle_GRIS` : berceau de la PCA9685 sous le plafond (plateau 06) ;
+- `bague_oeil_droite_NOIR` et `bague_oeil_gauche_NOIR` : nouvelles (plateau 07).
+
+**v1.7d** : HP validé par matt (clips parfaits, déjà dans le dos de la tête). Ampli validé (test6). PCA : le connecteur coudé est décalé vers un coin et son plastique arrive au ras du bord, la carte restait posée sur un bec → **becs déplacés côté droit (trous vides), doigts côté connecteur** (`test7_berceau_pca_GRIS` à réimprimer). Œil : la bague de 1,6 laisse du jeu → `test4c_bagues_x3_NOIR` (bagues 2,0 / 2,4 / 2,8 mm, 1 / 2 / 3 encoches) pour choisir l'épaisseur qui plaque l'œil.
+
+**v1.7c** : pièces test réduites au strict nécessaire (anneau autour des clips, bouts du berceau PCA) : test5 3,4 cm³, test4b 5,4 cm³, test6 2,3 cm³, test7 2,9 cm³.
+
+**v1.7b (2 déc.)** : l'œil et le HP tombaient des pièces test, les clips ne touchaient rien. Recalé sur les mesures de matt :
+- **Œil** : la vitre fait Ø46 mais le boîtier derrière ne fait que Ø≈43,5 (PCB Ø41,4), et l'épaisseur au bord est de 11,2 mm. Les crochets passaient donc dans le vide. Une **bague noire** (Ø46,4 × Ø42 × 1,6, plateau 07, une par œil) se pose derrière l'œil, et ce sont les 3 clips qui la retiennent. Les crochets sont reculés de 1 mm, avec une rampe d'entrée plus douce. Pièces test : `test4b_clip_oeil_BLANC` + `test4b_bague_oeil_NOIR`.
+- **HP** : il fait Ø39,9 et non 43, et sa lèvre (joint noir + bord roulé) fait ≈ 2,5 mm de haut. Les clips sont rapprochés (r 20,15), plus hauts (doigt de 9 mm) et leur crochet avance de 1,2 mm au-dessus de la lèvre. Pièce test : `test5_clips_hp_BLANC`.
+- Coupe des 2 clips : `renders/v1_7/coupes_oeil_hp.png`.
+
 **v1.7 (2 déc.)** : supports sans colle ni vis pour les 2 vraies cartes, sur le principe « bascule + clip » : on glisse un bout de la carte sous 2 becs d'angle, on rabat l'autre bout, 2 doigts souples claquent sur les bords. Démontage : écarter un doigt avec un petit tournevis.
 - **Ampli MAX98357A (HW-792, 19,2 × 17,8)** : un seul ampli, désormais **clipsé sur le dos de la tête, à droite du HP** (2 fils de 3 cm vers le HP, et le dos se retire avec la carte). Bornier vert côté HP (sous les becs, l'entrée des fils reste libre), connecteur 7 broches vers l'extérieur. **Soude le connecteur avec le plastique côté composants et les grandes broches vers le haut** (pour les câbles Dupont) : dessous, il ne reste que 1,5 mm de picots, la carte est posée à 3 mm. Pièce test : `test6_clip_ampli_BLANC` (10 min).
 - **PCA9685 (62,5 × 25,4)** : **suspendue sous le plafond du socle, composants vers le bas**, au-dessus du trou des câbles : en ôtant le fond aimanté, on voit et on branche les 16 sorties servo. Connecteur coudé (GND…V+) à gauche, sous les becs ; bornier vert vers l'arrière (jack 5 V) ; servos vers l'avant. Prévu pour une carte de 62,5 à 63,5 mm. Pièce test : `test7_berceau_pca_GRIS` (20 min). Le socle (plateau 06) et le dos de la tête (plateau 04) changent.
