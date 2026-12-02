@@ -27,7 +27,7 @@ c -= cylz(g['INSERT_D'] / 2, -1, 7, 25, 7) + cylz(0.9, 1, 7, 32, 4) + cylz(0.9, 
 save('test3_aimants_inserts_GRIS', c)
 
 # 5. haut-parleur : centre du dos de la tête (grille + 3 clips) → le HP doit se clipser contre la grille
-save('test5_clips_hp_BLANC', P['tete_dos_BLANC'][0] ^ box(-30, 30, YP - 120, YP - 80, HEAD_Z + 66 - 30, HEAD_Z + 66 + 30),
+save('test5_clips_hp_BLANC', P['tete_dos_BLANC'][0] ^ box(-30, 27, YP - 120, YP - 80, HEAD_Z + 66 - 30, HEAD_Z + 66 + 30),
      trimesh.transformations.rotation_matrix(math.radians(90), [1, 0, 0]))
 
 # 6. v1.7 ampli MAX98357A : coin du dos de la tête (2 becs + 2 doigts) → la carte doit basculer puis claquer
@@ -39,3 +39,10 @@ Zs = g['Z_SOCLE']
 t7 = P['socle_GRIS'][0] ^ box(-36, 36, -18, 18, Zs - 12, Zs)
 t7 += (box(-36, 36, 15.8, 18, Zs - 3, Zs) + box(-36, 36, -18, -15.8, Zs - 3, Zs)) ^ P['socle_GRIS'][0].hull()
 save('test7_berceau_pca_GRIS', t7, trimesh.transformations.rotation_matrix(math.radians(180), [1, 0, 0]))
+
+# 4b. v1.7b : un seul œil (doigts 1,2 mm, rampe d'entrée plus douce) → réimpression rapide de l'essai d'œil
+ex, ez = g['EYE_X'], g['EYE_Z']
+save('test4b_clip_oeil_BLANC', P['tete_coque_BLANC'][0] ^ box(ex - 31, ex + 31, YP - 17, yb, HEAD_Z + ez - 31, HEAD_Z + ez + 31),
+     trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+#    + sa bague noire (posée derrière l'œil, retenue par les 3 clips)
+save('test4b_bague_oeil_NOIR', P['bague_oeil_droite_NOIR'][0], trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
