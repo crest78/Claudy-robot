@@ -25,3 +25,7 @@ c = box(0, 40, 0, 14, 0, 6)
 c -= cylz(g['MAG_D'] / 2, 6 - g['MAG_H'], 7, 7, 7) + cylz(g['MAG_D'] / 2 + 0.1, 6 - g['MAG_H'], 7, 16, 7)   # nominal et +0,2
 c -= cylz(g['INSERT_D'] / 2, -1, 7, 25, 7) + cylz(0.9, 1, 7, 32, 4) + cylz(0.9, 1, 7, 32, 10)
 save('test3_aimants_inserts_GRIS', c)
+
+# 5. haut-parleur : centre du dos de la tête (grille + 3 clips) → le HP doit se clipser contre la grille
+save('test5_clips_hp_BLANC', P['tete_dos_BLANC'][0] ^ box(-30, 30, YP - 120, YP - 80, HEAD_Z + 66 - 30, HEAD_Z + 66 + 30),
+     trimesh.transformations.rotation_matrix(math.radians(90), [1, 0, 0]))
