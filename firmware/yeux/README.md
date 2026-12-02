@@ -26,7 +26,7 @@ et que l'œil gauche guide l'œil droit.
 
   On passe d'une humeur à l'autre en douceur.
 - **Démo** : au démarrage, les yeux changent d'humeur toutes les 6 s. La démo s'arrête dès que le cerveau envoie une humeur.
-- **Tapoter l'écran** : Claudy est surpris, puis content pendant 3 s.
+- **Tapoter un des deux écrans** : les deux yeux sont surpris, puis contents pendant 3 s.
 - **Les deux yeux bougent ensemble** : l'œil gauche envoie son regard et ses clignements à l'œil droit, 10 fois par seconde, par ESP-NOW.
   Si l'œil gauche est éteint, l'œil droit vit sa vie tout seul.
 - **Le cerveau commande** (plus tard, la carte ESP32-S3 DevKitC dans la tête) avec le format commun

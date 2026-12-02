@@ -106,6 +106,14 @@ void cligner() {
   compteurClignements++;
 }
 
+// Réaction à un tapotement : surprise, puis sourire (3,5 s en tout)
+uint8_t compteurTapotements = 0;
+void reagirTapotement() {
+  humeurReaction = EXPR_SURPRIS;
+  finReaction = millis() + 3500;
+  cligner();
+}
+
 void changerHumeur(uint8_t e) {
   if (e >= EXPR_NB) return;
   humeur = e;
@@ -150,14 +158,31 @@ void appliquerMessage(const ClaudyMessage& m) {
 }
 
 void appliquerSynchro(const ClaudyYeuxSync& s) {
-  if (!SYNCHRO_ENTRE_YEUX || !OEIL_DROIT || s.version != CLAUDY_SYNC_VERSION) return;
+  if (!SYNCHRO_ENTRE_YEUX || s.version != CLAUDY_SYNC_VERSION) return;
+  if (!OEIL_DROIT) {
+    // Œil gauche : il écoute seulement les tapotements de l'œil droit
+    static uint8_t dernierTapDroit = 0;
+    static bool premier = true;
+    if (s.source == 1) {
+      if (!premier && s.tapotements != dernierTapDroit) reagirTapotement();
+      dernierTapDroit = s.tapotements;
+      premier = false;
+    }
+    return;
+  }
+  if (s.source != 0) return;
   derniereSynchro = millis();
   if (s.expression < EXPR_NB && s.expression != humeur) changerHumeur(s.expression);
   if (!regardImpose) {
     regardCibleX = versPixelsX(s.regardX);
     regardCibleY = versPixelsY(s.regardY);
   }
-  if (!premiereSynchro && s.clignements != dernierCompteurMeneur) cligner();
+  static uint8_t dernierTapMeneur = 0;
+  if (!premiereSynchro) {
+    if (s.tapotements != dernierTapMeneur) reagirTapotement();   // cligne aussi
+    else if (s.clignements != dernierCompteurMeneur) cligner();
+  }
+  dernierTapMeneur = s.tapotements;
   dernierCompteurMeneur = s.clignements;
   premiereSynchro = false;
 }
@@ -170,7 +195,8 @@ void envoyerSynchro() {
   s.regardX = versProtocoleX(regardCibleX);
   s.regardY = versProtocoleY(regardCibleY);
   s.clignements = compteurClignements;
-  s.fermeture = 0;
+  s.source = OEIL_DROIT ? 1 : 0;
+  s.tapotements = compteurTapotements;
   esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&s, sizeof(s));
 }
 
@@ -352,9 +378,10 @@ void loop() {
     prochaineLecture = t + 50;
     bool touche = tactileTouche();
     if (touche && !doigtPose) {
-      humeurReaction = EXPR_SURPRIS;
-      finReaction = t + 3500;
-      cligner();
+      reagirTapotement();
+      compteurTapotements++;
+      // L'autre œil réagit aussi (l'œil droit prévient tout de suite le gauche)
+      if (SYNCHRO_ENTRE_YEUX && OEIL_DROIT) { envoyerSynchro(); envoyerSynchro(); }
       Serial.println("Tapotement !");
     }
     doigtPose = touche;
