@@ -4,6 +4,20 @@
 [crest78/dalle-led-](https://github.com/crest78/dalle-led-), mais Claudy-robot sait toujours **quelle version
 exacte** du panneau va avec le robot.
 
+## Règles de rangement
+
+- **GitHub fait foi.** Les copies dans les fichiers du projet Claude et dans le dossier `robot claudy` du PC
+  servent à télécharger, imprimer et flasher : on n'y modifie rien. Un changement passe toujours par GitHub.
+- **`main` est la branche principale** des deux dépôts. On ne pousse jamais directement dessus : une branche
+  et une PR par changement, puis fusion.
+- **Une branche fusionnée se supprime** (GitHub propose *Restore* si on s'est trompé). On ne garde que les
+  branches qui ont du travail pas encore fusionné.
+- **Qui prévient qui** :
+  - fichier commun changé ici → PR dans dalle-led- qui le recopie (`outils/verifier_commun.sh --copier`) ;
+  - PR fusionnée dans dalle-led- → PR ici qui avance le sous-module `panneau/`.
+- **Étiquettes « ça marche »** : `ok-AAAA-MM-JJ` posée dans les deux dépôts quand robot + panneau tournent
+  bien ensemble sur la table.
+
 ## Le panneau est un sous-module
 
 Le dossier `panneau/` de Claudy-robot est un *sous-module* git : c'est dalle-led-, figé sur une version précise.
