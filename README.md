@@ -4,7 +4,7 @@
 
 Claudy est un petit robot de bureau expressif, entièrement imprimé en 3D sur une Bambu X1C, sans aucun support. Il a deux yeux ronds AMOLED, une bouche-écran, un cerveau ESP32-S3 caché dans la tête, une auréole et des oreilles lumineuses, une tête et des bras motorisés, et il posera bientôt la voix sur tout ça (accent bruxellois garanti).
 
-- **Version actuelle des pièces : v1.5** (2 décembre 2026), socle fixe. Nouveau : yeux et bouche tenus par des clips souples, sans colle (3 clips par œil, 4 pour la bouche), et encoche pour l'USB-C des yeux. v1.4 : cerveau ESP32-S3-DevKitC-1 dans la tête, USB-C au dos.
+- **Version actuelle des pièces : v1.5** (2 décembre 2026), socle fixe. Nouveau : yeux, bouche et haut-parleur tenus par des clips souples, sans colle (3 clips par œil, 4 pour la bouche, 3 pour le HP), et encoche pour l'USB-C des yeux. v1.4 : cerveau ESP32-S3-DevKitC-1 dans la tête, USB-C au dos.
 - **Feuille de route sur 12 mois** (une évolution par mois, de décembre 2026 à novembre 2027) : <https://claude.ai/artifact/WJkJNurwRy4Et1kgkzJYDJ>
 - Notice d'impression et de montage complète : [docs/LISEZMOI_impression.md](docs/LISEZMOI_impression.md)
 - Support imprimé « creux de vague » de l'écran LED 192x64 (3 dalles) : [docs/support_dalles.md](docs/support_dalles.md)
@@ -64,6 +64,7 @@ Imprimante : Bambu X1C, AMS **1 gris, 2 noir, 3 rouge, 4 blanc**. Aucune pièce 
 2. `cou_GRIS` (1 h, pièce définitive) : les palonniers doivent entrer.
 3. `test1_epaule_BLANC` (30 min) : le MG90S doit se loger dans l'épaule.
 4. `test4_clips_oeil_bouche_BLANC` (45 min) : l'œil et la bouche s'enfoncent par l'arrière jusqu'au clic des clips ; l'USB-C de l'œil (en bas) reste accessible par l'encoche.
+5. `test5_clips_hp_BLANC` (15 min) : le haut-parleur Ø40 se clipse contre la grille (3 clips). Si la collerette de ton HP ne fait pas 2 mm ou le HP pas 40 mm, dis-le : ce sont les réglages `HP_D` et `HP_RIM` de `cad/gen_claude.py`.
 
 **Ensuite, si tout va :**
 
