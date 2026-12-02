@@ -1,5 +1,11 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.8 (2 déc.) : version validée par les tests.** Bague d'œil de **2,4 mm** (celle à 2 encoches), clips du HP, support de l'ampli et berceau de la PCA validés par matt. Pièces qui changent depuis la v1.6 :
+- `tete_coque_BLANC` : clips des yeux recalés (plateau 03) ;
+- `tete_dos_BLANC` : clips du HP Ø39,9 + support clipsé de l'ampli (plateau 04) ;
+- `socle_GRIS` : berceau de la PCA9685 sous le plafond (plateau 06) ;
+- `bague_oeil_droite_NOIR` et `bague_oeil_gauche_NOIR` : nouvelles (plateau 07).
+
 **v1.7d** : HP validé par matt (clips parfaits, déjà dans le dos de la tête). Ampli validé (test6). PCA : le connecteur coudé est décalé vers un coin et son plastique arrive au ras du bord, la carte restait posée sur un bec → **becs déplacés côté droit (trous vides), doigts côté connecteur** (`test7_berceau_pca_GRIS` à réimprimer). Œil : la bague de 1,6 laisse du jeu → `test4c_bagues_x3_NOIR` (bagues 2,0 / 2,4 / 2,8 mm, 1 / 2 / 3 encoches) pour choisir l'épaisseur qui plaque l'œil.
 
 **v1.7c** : pièces test réduites au strict nécessaire (anneau autour des clips, bouts du berceau PCA) : test5 3,4 cm³, test4b 5,4 cm³, test6 2,3 cm³, test7 2,9 cm³.

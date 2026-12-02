@@ -79,22 +79,22 @@
  "bague_oeil_droite_NOIR": {
   "couleur": "noir",
   "watertight": true,
-  "volume_cm3": 0.5,
+  "volume_cm3": 0.7,
   "taille_mm": [
    46.4,
    46.4,
-   1.6
+   2.4
   ],
   "genus": 1
  },
  "bague_oeil_gauche_NOIR": {
   "couleur": "noir",
   "watertight": true,
-  "volume_cm3": 0.5,
+  "volume_cm3": 0.7,
   "taille_mm": [
    46.4,
    46.4,
-   1.6
+   2.4
   ],
   "genus": 1
  },
