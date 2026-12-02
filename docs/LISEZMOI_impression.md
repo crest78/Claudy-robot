@@ -1,5 +1,9 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.7 (2 déc.)** : supports sans colle ni vis pour les 2 vraies cartes, sur le principe « bascule + clip » : on glisse un bout de la carte sous 2 becs d'angle, on rabat l'autre bout, 2 doigts souples claquent sur les bords. Démontage : écarter un doigt avec un petit tournevis.
+- **Ampli MAX98357A (HW-792, 19,2 × 17,8)** : un seul ampli, désormais **clipsé sur le dos de la tête, à droite du HP** (2 fils de 3 cm vers le HP, et le dos se retire avec la carte). Bornier vert côté HP (sous les becs, l'entrée des fils reste libre), connecteur 7 broches vers l'extérieur. **Soude le connecteur avec le plastique côté composants et les grandes broches vers le haut** (pour les câbles Dupont) : dessous, il ne reste que 1,5 mm de picots, la carte est posée à 3 mm. Pièce test : `test6_clip_ampli_BLANC` (10 min).
+- **PCA9685 (62,5 × 25,4)** : **suspendue sous le plafond du socle, composants vers le bas**, au-dessus du trou des câbles : en ôtant le fond aimanté, on voit et on branche les 16 sorties servo. Connecteur coudé (GND…V+) à gauche, sous les becs ; bornier vert vers l'arrière (jack 5 V) ; servos vers l'avant. Prévu pour une carte de 62,5 à 63,5 mm. Pièce test : `test7_berceau_pca_GRIS` (20 min). Le socle (plateau 06) et le dos de la tête (plateau 04) changent.
+
 **v1.6 (2 déc.)** : crochets des clips d'yeux et de bouche à appui 45° (plus de dessous plat, que Bambu voyait comme une zone flottante), clips de bouche décalés à x ±20 (loin des colonnes du servo S1), plafond de la glissière caméra à 45°.
 
 **v1.6c** : rainures des oreilles des servos d'épaule resserrées (jeu 0,15) avec 2 nervures écrasables par rainure (contact voulu de 0,2 mm³ dans le contrôle de collisions). Repère de montage : **l'axe du servo doit être au centre du trou rond** ; s'il est décalé, retourne le servo bout pour bout, sinon une oreille tombe à côté de sa colonne.

@@ -65,6 +65,8 @@ Imprimante : Bambu X1C, AMS **1 gris, 2 noir, 3 rouge, 4 blanc**. Aucune pièce 
 3. `test1_epaule_BLANC` (30 min) : le MG90S doit se loger dans l'épaule ; v1.6 : encoche en haut des 2 colonnes pour la sortie du câble (servo posable dans les 2 sens).
 4. `test4_clips_oeil_bouche_BLANC` (45 min) : l'œil et la bouche s'enfoncent par l'arrière jusqu'au clic des clips ; l'USB-C de l'œil (en bas) reste accessible par l'encoche.
 5. `test5_clips_hp_BLANC` (15 min) : le haut-parleur Ø43 se clipse contre la grille (3 clips), cosse à souder placée entre 2 clips. Réglages `HP_D` et `HP_RIM` dans `cad/gen_claude.py`.
+6. `test6_clip_ampli_BLANC` (10 min, v1.7) : l'ampli MAX98357A bascule sous 2 becs puis claque dans 2 doigts (connecteur soudé broches vers le haut).
+7. `test7_berceau_pca_GRIS` (20 min, v1.7) : même principe pour la PCA9685, composants vers le bas (posée telle qu'elle sera sous le plafond du socle).
 
 **Ensuite, si tout va :**
 

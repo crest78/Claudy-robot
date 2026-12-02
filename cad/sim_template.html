@@ -106,7 +106,7 @@ function servo(body, tabs, shaft, zone, text) {
 // SOCLE (fixe) : cartes à plat sur entretoises, z 4–12
 const SOC = 'socle_GRIS';
 
-part([boxG(-31, 31, 30, 55.4, 5, 6.6, MAT.pcbB), boxG(-31, -18, 31, 54, 6.6, 15, MAT.noir), boxG(-8, 8, 38, 48, 6.6, 8.6, MAT.noir)], SOC, '<b>PCA9685</b> : servos branchés + bornier 5 V');
+part([boxG(-31.25, 31.25, -12.7, 12.7, 31.9, 33.5, MAT.pcbB), boxG(-27.4, 27.6, 4.1, 11.7, 16, 31.9, MAT.noir), boxG(-3.8, 3.4, -13.3, -5.7, 21.9, 31.9, MAT.noir)], SOC, '<b>PCA9685</b> clipsée sous le plafond (v1.7) : servos branchés + bornier 5 V');
 
 part([cylG(5.5, G(-22, -88, 20), G(-22, -72, 20), MAT.noir), boxG(-27, -17, -72, -62, 15, 25, MAT.noir)], SOC, '<b>Embase jack 5 V</b> (ton lot)');
 
@@ -146,7 +146,7 @@ const eyeMat = new THREE.MeshBasicMaterial({ map: eyeTex(), toneMapped: false })
 const mouthScr = new THREE.Mesh(new THREE.PlaneGeometry(43, 23), new THREE.MeshBasicMaterial({ map: mouthTex(), toneMapped: false }));
 mouthScr.position.copy(G(0, 49.5, 239)); mouthScr.rotation.y = Math.PI;
 part([boxG(-27.5, 27.5, 37.6, 49.4, 223.3, 254.7, MAT.pcbN), mouthScr], HEAD, '<b>Bouche LCD 1.9" tactile</b> (ESP32-S3, reçoit par ESP-NOW)', 4);
-part([boxG(22, 40, -34, -20, 209.6, 211.2, MAT.pcbB), boxG(25, 37, -30, -24, 211.2, 214, MAT.noir)], HEAD, 'MAX98357A ampli');
+part([boxG(30, 49.2, -45, -43.4, 264.1, 281.9, MAT.pcbB), boxG(45.4, 48.8, -43.4, -26.4, 265, 281, MAT.noir), boxG(29.4, 36.6, -43.4, -35, 268, 278, MAT.noir)], 'tete_dos_BLANC', 'MAX98357A ampli (clipsé sur le dos, v1.7)');
 part([boxG(-55.75, -30.25, -47.7, 21, 219, 220.6, MAT.pcbB), boxG(-52, -34, -4, 14, 215.6, 219, MAT.metal), boxG(-51, -35, -47.7, -42, 215.4, 219, MAT.metal),
       boxG(-55.2, -52.8, -44, 18, 220.6, 229, MAT.noir), boxG(-33.2, -30.8, -44, 18, 220.6, 229, MAT.noir)], HEAD, '<b>Cerveau ESP32-S3-DevKitC-1</b> (USB-C au dos de la tête)', 4);
 [-1, 1].forEach(s => part([boxG(s * 30 - 7, s * 30 + 7, 5, 19, 333, 334.6, MAT.pcbB), cylG(2, G(s * 30, 12, 334.6), G(s * 30, 12, 336.3), MAT.metal, 12)], HEAD, s > 0 ? 'Micro INMP441' : 'Micro INMP441'));
@@ -211,26 +211,26 @@ function wire(types, pts, zone, r = 0.75) {
 }
 const SERVO = ['gnd', 'v5', 'pwm'];
 // alimentation : jack → bornier ; bornier → PCA (V+), ruban socle, ruban torse, tête
-wire(['v5', 'gnd'], [[-22, -72, 20], [-28, -40, 14], [-30, 10, 14], [-26, 36, 14]], SOC);                       // jack → bornier vert de la PCA
+wire(['v5', 'gnd'], [[-22, -72, 20], [-28, -40, 14], [-30, 10, 14], [0, -16, 26]], SOC);                       // jack → bornier vert de la PCA
 
 
 
 wire(['led'], [[-17, -14, 42], [-6, -40, 48], [0, -60, 54], [6, -63.5, 57]], TOR);   // chaîne LED (venue de la tête par le cou) → bande du torse
-wire(['v5', 'gnd'], [[-24, 36, 14], [10, 10, 14], [50, -10, 16], [75, -12, 22]], SOC);
+wire(['v5', 'gnd'], [[0, -16, 26], [10, 10, 14], [50, -10, 16], [75, -12, 22]], SOC);
 wire(['led'], [[-15.6, -62.7, 57], [-30, -50, 45], [-60, -20, 34], [-80, 6, 26]], TOR);   // fin du torse → arc du socle
-wire(['v5', 'gnd'], [[-24, 36, 14], [-15, 0, 30], [-14, -26, 38], [-4, -44, 48], [3, -60, 54], [7, -63.5, 56]], TOR);
+wire(['v5', 'gnd'], [[0, -16, 26], [-15, 0, 30], [-14, -26, 38], [-4, -44, 48], [3, -60, 54], [7, -63.5, 56]], TOR);
 // logique : le tronc du cou descend vers la PCA ; radar et bouton s'y raccrochent dans le torse
-wire(['i2c', 'i2c', 'v33', 'gnd'], [[-17, -14, 42], [-20, 0, 30], [-20, 20, 18], [-15, 30, 12]], TOR);
-wire(['v5', 'gnd'], [[-24, 36, 14], [-22, 10, 25], [-17, -14, 40]], TOR, 0.9);                   // 5 V de la tête
+wire(['i2c', 'i2c', 'v33', 'gnd'], [[-17, -14, 42], [-20, 0, 30], [-20, 20, 18], [-36, 0, 29]], TOR);
+wire(['v5', 'gnd'], [[0, -16, 26], [-22, 10, 25], [-17, -14, 40]], TOR, 0.9);                   // 5 V de la tête
 
 
 
 wire(['uart', 'uart', 'v5', 'gnd'], [[-17, -14, 100], [-20, 14, 101], [-20, 46, 102], [-14, 56, 104]], TOR);
 wire(['btn', 'gnd'], [[-6, 32, 78], [-12, 10, 79], [-17, -14, 80]], TOR);
 // servos → PCA9685
-wire(SERVO, [[5, 4, 158], [8, 4, 140], [8, 4, 75], [6, 4, 55], [4, 14, 40], [2, 24, 24], [6, 30, 15]], TOR);
-wire(SERVO, [[33, -10, 108], [36, -26, 95], [30, -28, 60], [18, -20, 40], [10, 8, 26], [12, 30, 15]], TOR);
-wire(SERVO, [[-33, -10, 108], [-36, -26, 95], [-30, -28, 60], [-18, -20, 40], [-10, 8, 26], [0, 30, 15]], TOR);
+wire(SERVO, [[5, 4, 158], [8, 4, 140], [8, 4, 75], [6, 4, 55], [4, 14, 40], [6, 10, 18]], TOR);
+wire(SERVO, [[33, -10, 108], [36, -26, 95], [30, -28, 60], [18, -20, 40], [10, 8, 26], [12, 10, 18]], TOR);
+wire(SERVO, [[-33, -10, 108], [-36, -26, 95], [-30, -28, 60], [-18, -20, 40], [-10, 8, 26], [0, 10, 18]], TOR);
 // tronc du cou (torse → disque → tête) : 9 fils 26 AWG dans le trou Ø7,2 du disque, avec une boucle pour ±90°
 const TRONC = ['gnd', 'v5', 'v33', 'i2c', 'i2c', 'led', 'uart', 'uart', 'btn'];
 wire(TRONC, [[-17, -14, 42], [-17, -14, 120], [-16, -14, 170], [-17, -6, 182], [-12, 8, 185], [-4, 12, 186.5], [0, 12, 187.5]], TOR, 0.6);
@@ -250,8 +250,8 @@ wire(['led', 'v5', 'gnd'], [[86, 2, 270], [60, -18, 258], [0, -24, 255], [-60, -
 wire(['led'], [[-86, 2, 270], [-60, -10, 240], [-20, -16, 222], [-4, -14, 219]], HEAD);                     // fin oreille gauche → cou → torse
 wire(['aud', 'aud', 'aud', 'v5', 'gnd'], [[-54.4, 10, 229], [-50, 14, 290], [0, 22, 322], [-30, 12, 332]], HEAD);               // micros
 wire(['aud', 'aud', 'aud'], [[0, 22, 322], [30, 12, 332]], HEAD);
-wire(['aud', 'aud', 'aud', 'v5', 'gnd'], [[-31.6, -30, 229], [0, -30, 222], [30, -27, 214]], HEAD);                         // I²S → ampli
-wire(['aud', 'aud'], [[30, -27, 214], [20, -30, 240], [8, -28, 262], [4, -28, 270]], 'tete_dos_BLANC');                 // ampli → HP
+wire(['aud', 'aud', 'aud', 'v5', 'gnd'], [[-31.6, -30, 229], [10, -30, 240], [40, -30, 262], [47, -28, 273]], HEAD);                         // I²S → ampli
+wire(['aud', 'aud'], [[30, -38, 273], [20, -32, 276], [8, -28, 274], [4, -28, 270]], 'tete_dos_BLANC');                 // ampli → HP
 // ------------------------------------------------------------------ légende
 const wl = document.getElementById('wl');
 for (const k in WT) { const L = wlen[k] || 0; if (!L) continue;
