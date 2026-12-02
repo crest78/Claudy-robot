@@ -30,7 +30,7 @@
 #include "sons.h"
 #include "tele_ir.h"
 
-#define VERSION_TELECO "1.0"
+#define VERSION_TELECO "1.1"
 
 // Mettre à 1 quand le cerveau saura recevoir la voix (ClaudyAudioPaquet)
 #ifndef ENVOYER_AUDIO
@@ -578,9 +578,12 @@ void loop() {
   sonsBoucle();
 
   // Veille : écran tamisé, puis extinction pour ménager la petite batterie
-  uint32_t calme = t - derniereActivite;
-  if (calme > ECRAN_VEILLE_MS) M5.Display.setBrightness(8);
-  if (calme > EXTINCTION_MS && !enEcoute) {
+  // millis() relu ici : derniereActivite a pu être mise à jour juste au-dessus,
+  // après t (sinon la soustraction déborde et le Stick s'éteint aussitôt).
+  int32_t calme = (int32_t)(millis() - derniereActivite);
+  if (calme < 0) calme = 0;
+  if (calme > (int32_t)ECRAN_VEILLE_MS) M5.Display.setBrightness(8);
+  if (calme > (int32_t)EXTINCTION_MS && !enEcoute) {
     if (mode == MODE_REGARD && espnowOk) claudyRegardLibre();
     M5.Display.setBrightness(0);
     M5.Power.powerOff();               // se rallume avec le bouton PWR
