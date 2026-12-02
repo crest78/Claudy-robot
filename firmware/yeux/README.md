@@ -35,6 +35,16 @@ et que l'œil gauche guide l'œil droit.
 - **Tapoter un des deux écrans** : une réaction au hasard (sursaut, rire, cœurs, clin d'œil, étoiles, hoquet).
   2 tapotements rapides : il rit. 3 : il a le tournis. 6 ou plus en 3 s : il se fâche et fume.
   Les deux yeux réagissent ensemble.
+- **Il sent qu'on le penche** (accéléromètre/gyroscope QMI8658 de la carte) : la pupille roule vers le bas
+  comme une bille, avec un peu d'élan, puis revient doucement au centre si on garde la position.
+  Une bonne secousse lui donne le tournis. Posé écran contre la table, il s'endort ; retourné, il se réveille en sursaut.
+- **Le doigt sur l'écran** : le regard suit le doigt. Glisser vers le bas = dodo, vers le haut = il lève les yeux
+  au ciel (ou se réveille), sur le côté = il louche ou suit du regard, appui long (1,5 s) = yeux en cœur,
+  tourner le doigt en rond = tournis.
+- **Il connaît l'heure** (horloge PCF85063 de la carte, remise à l'heure par le cerveau ou au clavier) :
+  saisons automatiques (neige et Noël en hiver, Halloween fin octobre), feu d'artifice à minuit au nouvel an,
+  fête le 3 décembre pour son anniversaire, et la nuit (23 h à 7 h) lumière douce et bâillements.
+  Attention : sans batterie, l'horloge perd l'heure quand on débranche la carte.
 - **Les deux yeux bougent ensemble** : l'œil gauche envoie son regard et ses clignements à l'œil droit, 10 fois par seconde, par ESP-NOW.
   Si l'œil gauche est éteint, l'œil droit vit sa vie tout seul.
 - **Le cerveau commande** (plus tard, la carte ESP32-S3 DevKitC dans la tête) avec le format commun
@@ -49,6 +59,7 @@ et que l'œil gauche guide l'œil droit.
   claudyEnvoyerAnimation(ANIM_POMPETTE);       // une animation (durée normale)
   claudyEnvoyerAnimation(ANIM_REFLECHIT, CLAUDY_ANIM_EN_BOUCLE);  // pendant que Claude répond...
   claudyEnvoyerAnimation(ANIM_AUCUNE);         // ...et on arrête
+  claudyEnvoyerHeure(2026, 12, 24, 18, 30, 0); // met l'horloge des yeux à l'heure (saisons, nuit)
   ```
 
 ## Les animations
@@ -143,6 +154,10 @@ cd chemin\vers\Claudy-robot\firmware\yeux\binaires
   | `g` `h` `i` `k` | regarder à gauche, à droite, en haut, en bas |
   | `l` | regard libre |
   | `+` `-` | luminosité |
+  | `m` | afficher les mesures de l'accéléromètre et du gyroscope (pour vérifier le sens) |
+  | `X` `Y` `S` `Z` | inverser l'axe X, Y, échanger X/Y, inverser Z de l'accéléromètre (gardé en mémoire) |
+  | `U` `V` | inverser le tactile en X ou en Y (gardé en mémoire) |
+  | `T2026-12-24 18:30` puis Entrée | mettre l'horloge à l'heure |
   | `?` | état de l'œil (côté, humeur, animation, synchro, tactile) et liste des animations |
 
   Toutes les 10 s, l'œil écrit aussi le nombre d'images par seconde.
@@ -158,6 +173,9 @@ cd chemin\vers\Claudy-robot\firmware\yeux\binaires
 | Trop lumineux ou pas assez | `LUMINOSITE_DEPART` (0 à 255), ou `+`/`-` au clavier |
 | Animation un peu saccadée | `VITESSE_QSPI 80000000` (80 MHz) |
 | Les deux yeux ne sont pas synchronisés | Vérifier qu'un œil a reçu le fichier gauche et l'autre le fichier droit (taper `?`) |
+| En penchant l'œil, la pupille part vers le haut au lieu du bas | **au clavier, sans recompiler** : `Y` (haut/bas), `X` (gauche/droite), `S` si les axes sont croisés. C'est gardé en mémoire |
+| Il s'endort écran vers le haut au lieu de contre la table | au clavier : `Z` |
+| Le regard part à l'opposé du doigt | au clavier : `U` (gauche/droite) ou `V` (haut/bas) |
 | Les yeux n'obéissent pas au cerveau | Le cerveau et les yeux doivent être sur le même canal Wi-Fi (`CLAUDY_CANAL_ESPNOW`, 1 par défaut) |
 
 ## Recompiler
@@ -187,6 +205,7 @@ firmware/yeux/
 ├── src/main.cpp              vie de l'œil : clignements, regards, humeurs, ESP-NOW, tactile, clavier
 ├── src/humeurs.h             forme des paupières et couleur de l'iris pour chaque humeur
 ├── src/animations.h          les 25 animations (formes d'iris, particules, regards...)
+├── src/capteurs.h            accéléromètre/gyroscope QMI8658, horloge PCF85063, tactile FT3168
 ├── src/dessin_oeil.h         dessin de l'œil bande par bande : iris (rond, cœur, étoile, spirale,
 │                             flocon, fente), paupières, particules (sans librairie, testable sur PC)
 ├── binaires/                 programmes compilés, prêts à flasher à l'adresse 0x0

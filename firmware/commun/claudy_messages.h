@@ -108,7 +108,7 @@ struct __attribute__((packed)) ClaudyAnimationMsg {
 // pour que l'œil gauche réagisse en même temps.
 // ---------------------------------------------------------------------
 #define CLAUDY_SYNC_MAGIC    0xC2
-#define CLAUDY_SYNC_VERSION  3
+#define CLAUDY_SYNC_VERSION  4
 
 struct __attribute__((packed)) ClaudyYeuxSync {
   uint8_t magic;        // CLAUDY_SYNC_MAGIC
@@ -122,6 +122,37 @@ struct __attribute__((packed)) ClaudyYeuxSync {
   uint8_t animation;    // ClaudyAnimation jouée par le meneur
   uint8_t animSeq;      // +1 à chaque nouvelle animation lancée par le meneur
   uint16_t animDureeDs; // durée de cette animation (dixièmes de seconde)
+  int8_t  inclX;        // décalage dû à l'inclinaison de la tête (pixels, accéléromètre du meneur)
+  int8_t  inclY;
+  uint8_t doigt;        // 1 = un doigt est posé sur l'écran de l'œil source
+  int8_t  doigtX;       // position du doigt (-100..100, même repère que le regard)
+  int8_t  doigtY;
+  uint8_t gesteSeq;     // +1 à chaque geste (glissé, appui long) sur l'œil source
+  uint8_t geste;        // ClaudyGeste
+};
+
+enum ClaudyGeste : uint8_t {
+  GESTE_AUCUN = 0,
+  GESTE_GLISSE_HAUT,    // fait rouler les yeux vers le haut / réveille
+  GESTE_GLISSE_BAS,     // baisse les paupières : dodo
+  GESTE_GLISSE_GAUCHE,  // les yeux suivent le doigt
+  GESTE_GLISSE_DROITE,
+  GESTE_APPUI_LONG,     // un câlin : yeux en cœur
+  GESTE_CERCLE,         // tourner le doigt en rond : tournis
+};
+
+// ---------------------------------------------------------------------
+// Mise à l'heure de l'horloge des yeux (le cerveau l'aura par Internet).
+// Sert aux saisons (neige, Halloween, nouvel an) et au mode nuit.
+// ---------------------------------------------------------------------
+#define CLAUDY_HEURE_MAGIC   0xC4
+#define CLAUDY_HEURE_VERSION 1
+
+struct __attribute__((packed)) ClaudyHeureMsg {
+  uint8_t magic;        // CLAUDY_HEURE_MAGIC
+  uint8_t version;      // CLAUDY_HEURE_VERSION
+  uint16_t annee;
+  uint8_t mois, jour, heure, minute, seconde;
 };
 
 // Canal Wi-Fi utilisé par ESP-NOW. Tous les ESP32 doivent être sur le même.

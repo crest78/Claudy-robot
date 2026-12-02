@@ -19,6 +19,8 @@
 //    x arrêter l'animation   b cligner   d démo on/off
 //    g/h/i/k regarder gauche/droite/haut/bas   l regard libre
 //    + / - luminosité   ? état et liste des animations
+//    m mesures accéléro/gyro   X Y Z S inverser/échanger les axes de l'accéléro
+//    U V inverser le tactile   T2026-12-24 18:30 mettre l'horloge à l'heure
 // =====================================================================
 #include <Arduino.h>
 #include <Wire.h>
@@ -27,6 +29,28 @@
 #include "claudy_envoi.h"
 #include "dessin_oeil.h"
 #include "animations.h"
+#include "capteurs.h"
+#include <Preferences.h>
+
+// Sens des capteurs : réglables au clavier sans recompiler, gardés en mémoire
+Preferences memoire;
+bool invImuX = IMU_INVERSER_X, invImuY = IMU_INVERSER_Y, invImuZ = IMU_INVERSER_Z, echImu = IMU_ECHANGER_XY;
+bool invTactX = TACTILE_INVERSER_X, invTactY = TACTILE_INVERSER_Y;
+
+void chargerReglages() {
+  memoire.begin("claudy", false);
+  invImuX = memoire.getBool("imuX", invImuX);  invImuY = memoire.getBool("imuY", invImuY);
+  invImuZ = memoire.getBool("imuZ", invImuZ);  echImu = memoire.getBool("imuXY", echImu);
+  invTactX = memoire.getBool("tactX", invTactX); invTactY = memoire.getBool("tactY", invTactY);
+}
+
+void sauverReglages() {
+  memoire.putBool("imuX", invImuX);  memoire.putBool("imuY", invImuY);
+  memoire.putBool("imuZ", invImuZ);  memoire.putBool("imuXY", echImu);
+  memoire.putBool("tactX", invTactX); memoire.putBool("tactY", invTactY);
+  Serial.printf("Reglages gardes : accel inverser X %d Y %d Z %d echanger %d, tactile inverser X %d Y %d\n",
+                invImuX, invImuY, invImuZ, echImu, invTactX, invTactY);
+}
 
 // ---------------------------------------------------------------------
 //  Écran
@@ -88,6 +112,33 @@ bool premiereSynchro = true;
 uint8_t compteurTapotements = 0;
 uint32_t tapotements[8];                    // instants des derniers tapotements
 int nbTapotements = 0;
+
+// Capteurs de la carte
+Imu imu;
+Horloge horloge;
+Tactile tactile;
+Heure maintenant = {0, 0, 0, 0, 0, 0, false};
+
+// Inclinaison : la pupille roule comme une bille (ressort un peu mou)
+float inclCibleX = 0, inclCibleY = 0;       // décalage voulu (pixels)
+float inclX = 0, inclY = 0, inclVX = 0, inclVY = 0;
+float refX = 0, refY = 0, refZ = 1;          // position "de repos" (suit lentement)
+bool refInit = false;
+float energieSecousse = 0;
+uint32_t finPauseSecousse = 0;
+uint32_t debutFaceCachee = 0;
+bool faceCachee = false;
+bool afficherImu = false;
+
+// Doigt sur l'écran
+bool doigtLocal = false;                    // un doigt est posé sur CET œil
+float doigtPX = 0, doigtPY = 0;             // où il est (décalage du regard en pixels)
+bool doigtDistant = false;                  // l'œil droit nous signale un doigt
+float doigtDistantX = 0, doigtDistantY = 0;
+uint32_t doigtDistantVu = 0;
+uint8_t gesteSeq = 0, dernierGeste = GESTE_AUCUN;
+
+bool nuit = false;
 
 // ---------------------------------------------------------------------
 //  Petits outils
@@ -158,15 +209,21 @@ const uint8_t ANIMS_TAPOTEMENT[] = { ANIM_SURSAUT, ANIM_SURSAUT, ANIM_RIRE, ANIM
                                      ANIM_CLIN_OEIL, ANIM_EBLOUI, ANIM_HOQUET, ANIM_RIRE };
 #define CHOISIR(tab) tab[hasardEntier(sizeof(tab))]
 
+int saisonDuJour();
+bool anniversaire();
+
 uint8_t animAuHasard() {
-  if (humeur == EXPR_ENDORMI) return hasardEntier(2) ? ANIM_BAILLE : ANIM_DODO;
+  if (humeur == EXPR_ENDORMI || (nuit && hasardEntier(3) > 0)) return hasardEntier(2) ? ANIM_BAILLE : ANIM_DODO;
+  if (anniversaire() && hasardEntier(2) == 0) {
+    static const uint8_t FETE[] = { ANIM_FEU_ARTIFICE, ANIM_ARC_EN_CIEL, ANIM_AMOUREUX, ANIM_EBLOUI };
+    return FETE[hasardEntier(4)];
+  }
   if (humeur == EXPR_TRISTE && hasardEntier(3) == 0) return ANIM_LARMES;
   if (humeur == EXPR_FACHE && hasardEntier(3) == 0) return ANIM_COLERE;
-#if ANIMS_SAISON == 1
-  if (hasardEntier(5) == 0) return CHOISIR(ANIMS_HIVER);
-#elif ANIMS_SAISON == 2
-  if (hasardEntier(5) == 0) return ANIM_HALLOWEEN;
-#endif
+  int saison = saisonDuJour();
+  if (saison == 1 && hasardEntier(5) == 0) return CHOISIR(ANIMS_HIVER);
+  if (saison == 3 && hasardEntier(6) == 0) return ANIM_NEIGE;
+  if (saison == 2 && hasardEntier(5) == 0) return ANIM_HALLOWEEN;
   if (hasardEntier(100) < CHANCE_SURPRISE_RARE) return CHOISIR(ANIMS_RARES);
   return CHOISIR(ANIMS_COURANTES);
 }
@@ -186,10 +243,31 @@ void tapotement() {
   prochaineAnimSpontanee = t + 15000;
 }
 
+// Un geste sur l'écran (sur cet œil, ou sur l'œil droit qui nous prévient)
+void geste(uint8_t g) {
+  static const char* const NOMS[] = { "", "glisse vers le haut", "glisse vers le bas", "glisse a gauche",
+                                      "glisse a droite", "appui long", "cercle" };
+  if (g == GESTE_AUCUN || g > GESTE_CERCLE) return;
+  Serial.printf("Geste : %s\n", NOMS[g]);
+  if (!decide()) return;
+  switch (g) {
+    case GESTE_GLISSE_HAUT:
+      if (animateur.courante() == ANIM_DODO || animateur.courante() == ANIM_BAILLE) jouerAnimation(ANIM_SURSAUT);
+      else jouerAnimation(ANIM_ROULE_YEUX);
+      break;
+    case GESTE_GLISSE_BAS:    jouerAnimation(ANIM_DODO); break;
+    case GESTE_GLISSE_GAUCHE:
+    case GESTE_GLISSE_DROITE: jouerAnimation(hasardEntier(2) ? ANIM_REGARD_SUIT : ANIM_LOUCHE); break;
+    case GESTE_APPUI_LONG:    jouerAnimation(ANIM_AMOUREUX); break;
+    case GESTE_CERCLE:        jouerAnimation(ANIM_TOURNIS); break;
+  }
+  prochaineAnimSpontanee = millis() + 15000;
+}
+
 // ---------------------------------------------------------------------
 //  ESP-NOW : réception (tâche Wi-Fi -> file -> boucle principale)
 // ---------------------------------------------------------------------
-struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; }; };
+struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyHeureMsg heure; }; };
 QueueHandle_t fileRecus;
 
 void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
@@ -200,6 +278,8 @@ void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
     r.type = 2; memcpy(&r.sync, donnees, sizeof(ClaudyYeuxSync));
   } else if (taille == sizeof(ClaudyAnimationMsg) && donnees[0] == CLAUDY_ANIM_MAGIC) {
     r.type = 3; memcpy(&r.anim, donnees, sizeof(ClaudyAnimationMsg));
+  } else if (taille == sizeof(ClaudyHeureMsg) && donnees[0] == CLAUDY_HEURE_MAGIC) {
+    r.type = 4; memcpy(&r.heure, donnees, sizeof(ClaudyHeureMsg));
   } else return;
   xQueueSend(fileRecus, &r, 0);
 }
@@ -240,17 +320,25 @@ void appliquerSynchro(const ClaudyYeuxSync& s) {
   if (!SYNCHRO_ENTRE_YEUX || s.version != CLAUDY_SYNC_VERSION) return;
   if (!OEIL_DROIT) {
     // Œil gauche : il écoute seulement les tapotements de l'œil droit
-    static uint8_t dernierTapDroit = 0;
+    static uint8_t dernierTapDroit = 0, dernierGesteDroit = 0;
     static bool premier = true;
     if (s.source == 1) {
       if (!premier && s.tapotements != dernierTapDroit) tapotement();
+      if (!premier && s.gesteSeq != dernierGesteDroit) geste(s.geste);
       dernierTapDroit = s.tapotements;
+      dernierGesteDroit = s.gesteSeq;
       premier = false;
+      doigtDistant = s.doigt;
+      doigtDistantX = versPixelsX(s.doigtX);
+      doigtDistantY = versPixelsY(s.doigtY);
+      doigtDistantVu = millis();
     }
     return;
   }
   if (s.source != 0) return;
   derniereSynchro = millis();
+  inclCibleX = s.inclX;
+  inclCibleY = s.inclY;
   if (s.expression < EXPR_NB && s.expression != humeur) changerHumeur(s.expression);
   if (!regardImpose) {
     regardCibleX = versPixelsX(s.regardX);
@@ -281,32 +369,196 @@ void envoyerSynchro() {
   s.animation = animDemandee;
   s.animSeq = animSeq;
   s.animDureeDs = animDureeDs;
+  s.inclX = (int8_t)constrain((int)lroundf(inclCibleX), -127, 127);
+  s.inclY = (int8_t)constrain((int)lroundf(inclCibleY), -127, 127);
+  s.doigt = doigtLocal;
+  s.doigtX = versProtocoleX(doigtPX);
+  s.doigtY = versProtocoleY(doigtPY);
+  s.gesteSeq = gesteSeq;
+  s.geste = dernierGeste;
   esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&s, sizeof(s));
 }
 
 // ---------------------------------------------------------------------
-//  Tactile FT3168
+//  Capteurs : démarrage
 // ---------------------------------------------------------------------
-bool tactileOk = false;
-bool doigtPose = false;
-
-void tactileDemarrer() {
+void capteursDemarrer() {
+  Wire.begin(PIN_TP_SDA, PIN_TP_SCL, 400000);
 #if TACTILE_ACTIF
-  Wire.begin(PIN_TP_SDA, PIN_TP_SCL, 300000);
-  Wire.beginTransmission(ADRESSE_FT3168);
-  Wire.write(0x00); Wire.write(0x00);      // mode normal
-  tactileOk = (Wire.endTransmission() == 0);
-  Serial.println(tactileOk ? "Tactile OK" : "Tactile absent (on continue sans)");
+  Serial.println(tactile.demarrer() ? "Tactile OK" : "Tactile absent (on continue sans)");
 #endif
+#if IMU_ACTIF
+  Serial.println(imu.demarrer() ? "Accelerometre/gyroscope QMI8658 OK" : "QMI8658 absent (on continue sans)");
+#endif
+  horloge.demarrer();
+  maintenant = horloge.lire();
+  if (maintenant.valide) Serial.printf("Horloge : %02d/%02d/%04d %02d:%02d\n", maintenant.jour, maintenant.mois,
+                                       maintenant.annee, maintenant.heure, maintenant.minute);
+  else Serial.println("Horloge pas a l'heure (tape T2026-12-24 18:30 pour la regler)");
 }
 
-bool tactileTouche() {
-  if (!tactileOk) return false;
-  Wire.beginTransmission(ADRESSE_FT3168);
-  Wire.write(0x02);
-  if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom(ADRESSE_FT3168, 1) != 1) return false;
-  return (Wire.read() & 0x0F) > 0;
+// ---------------------------------------------------------------------
+//  Tactile : tapotement, doigt suivi du regard, glissés, appui long, cercle
+// ---------------------------------------------------------------------
+void signalerGeste(uint8_t g) {
+  gesteSeq++;
+  dernierGeste = g;
+  if (SYNCHRO_ENTRE_YEUX && OEIL_DROIT) { envoyerSynchro(); envoyerSynchro(); }
+  geste(g);
+}
+
+void gererTactile(uint32_t t) {
+  static bool avant = false;
+  static uint32_t debut = 0;
+  static float x0 = 0, y0 = 0, xp = 0, yp = 0, chemin = 0, tour = 0, anglePrec = 0;
+  static bool appuiLongFait = false, cercleFait = false;
+  static uint32_t dernierEnvoi = 0;
+  if (!tactile.lire()) return;
+  float x = tactile.x, y = tactile.y;
+  if (invTactX) x = ECRAN_TAILLE - 1 - x;
+  if (invTactY) y = ECRAN_TAILLE - 1 - y;
+#if ECRAN_RETOURNE
+  x = ECRAN_TAILLE - 1 - x; y = ECRAN_TAILLE - 1 - y;
+#endif
+  const float C = ECRAN_TAILLE / 2.0f;
+
+  if (tactile.pose && !avant) {               // le doigt arrive
+    debut = t; x0 = xp = x; y0 = yp = y; chemin = 0; tour = 0;
+    anglePrec = atan2f(y - C, x - C);
+    appuiLongFait = cercleFait = false;
+  }
+  if (tactile.pose) {
+    chemin += hypotf(x - xp, y - yp);
+    float a = atan2f(y - C, x - C), da = a - anglePrec;
+    if (da > PI) da -= 2 * PI;
+    if (da < -PI) da += 2 * PI;
+    if (hypotf(x - C, y - C) > 60) tour += da;
+    anglePrec = a; xp = x; yp = y;
+    float bouge = hypotf(x - x0, y - y0);
+    // Le regard suit le doigt dès qu'il bouge ou reste posé un instant
+    doigtLocal = (bouge > 25 || t - debut > 350);
+    doigtPX = constrain((x - C) * 0.4f, -REGARD_MAX_X, REGARD_MAX_X);
+    doigtPY = constrain((y - C) * 0.4f, -REGARD_MAX_Y, REGARD_MAX_Y);
+    if (!appuiLongFait && t - debut > 1500 && chemin < 40) { appuiLongFait = true; signalerGeste(GESTE_APPUI_LONG); }
+    if (!cercleFait && fabsf(tour) > 5.3f) { cercleFait = true; signalerGeste(GESTE_CERCLE); }
+    if (SYNCHRO_ENTRE_YEUX && OEIL_DROIT && doigtLocal && t - dernierEnvoi > 50) { envoyerSynchro(); dernierEnvoi = t; }
+  }
+  if (!tactile.pose && avant) {               // le doigt s'en va
+    uint32_t duree = t - debut;
+    float dx = xp - x0, dy = yp - y0;
+    if (duree < 350 && chemin < 30) {
+      Serial.println("Tapotement !");
+      compteurTapotements++;
+      if (SYNCHRO_ENTRE_YEUX && OEIL_DROIT) { envoyerSynchro(); envoyerSynchro(); }
+      tapotement();
+    } else if (duree < 800 && hypotf(dx, dy) > 110 && !cercleFait) {
+      if (fabsf(dy) > fabsf(dx)) signalerGeste(dy < 0 ? GESTE_GLISSE_HAUT : GESTE_GLISSE_BAS);
+      else signalerGeste(dx < 0 ? GESTE_GLISSE_GAUCHE : GESTE_GLISSE_DROITE);
+    }
+    doigtLocal = false;
+    if (SYNCHRO_ENTRE_YEUX && OEIL_DROIT) envoyerSynchro();
+  }
+  avant = tactile.pose;
+}
+
+// ---------------------------------------------------------------------
+//  Accéléromètre / gyroscope : bille, secousse, face cachée
+// ---------------------------------------------------------------------
+void gererImu(uint32_t t, float dt) {
+  if (!imu.lire()) return;
+  float sx = -imu.ax, sy = imu.ay, sz = imu.az;
+  if (echImu) { float k = sx; sx = sy; sy = k; }
+  if (invImuX) sx = -sx;
+  if (invImuY) sy = -sy;
+  if (invImuZ) sz = -sz;
+#if ECRAN_RETOURNE
+  sx = -sx; sy = -sy;
+#endif
+  if (afficherImu) {
+    static uint32_t prochain = 0;
+    if (t > prochain) {
+      prochain = t + 250;
+      Serial.printf("accel x %+.2f y %+.2f z %+.2f g   gyro %+5.0f %+5.0f %+5.0f deg/s   bille %+4.0f %+4.0f\n",
+                    sx, sy, sz, imu.gx, imu.gy, imu.gz, inclCibleX, inclCibleY);
+    }
+  }
+  if (!refInit) { refX = sx; refY = sy; refZ = sz; refInit = true; }
+  if (suitLeMeneur()) return;                 // l'œil gauche décide pour les deux
+
+  // Position de repos qui suit lentement : en gardant l'œil penché, la pupille revient au centre
+  float k = dt / IMU_RETOUR_S;
+  refX += (sx - refX) * k; refY += (sy - refY) * k; refZ += (sz - refZ) * k;
+  float cx = (sx - refX) * IMU_SENSIBILITE, cy = (sy - refY) * IMU_SENSIBILITE;
+  float d = hypotf(cx, cy);
+  if (d > 85) { cx *= 85 / d; cy *= 85 / d; }
+  inclCibleX = cx; inclCibleY = cy;
+
+  // Secousse : grosse rotation pendant un moment -> tournis
+  float rot = sqrtf(imu.gx * imu.gx + imu.gy * imu.gy + imu.gz * imu.gz);
+  if (rot > IMU_SECOUSSE_DPS) energieSecousse += dt * 2.5f;
+  energieSecousse -= dt * 1.2f;
+  if (energieSecousse < 0) energieSecousse = 0;
+  if (energieSecousse > 1 && t > finPauseSecousse) {
+    energieSecousse = 0;
+    finPauseSecousse = t + 6000;
+    jouerAnimation(ANIM_TOURNIS);
+  }
+
+  // Écran contre la table pendant 1,5 s -> il dort ; on le retourne -> il se réveille en sursaut
+  if (sz < -0.75f) {
+    if (!debutFaceCachee) debutFaceCachee = t;
+    if (!faceCachee && t - debutFaceCachee > 1500) {
+      faceCachee = true;
+      jouerAnimation(ANIM_DODO, CLAUDY_ANIM_EN_BOUCLE);
+    }
+  } else {
+    debutFaceCachee = 0;
+    if (faceCachee && sz > 0.3f) { faceCachee = false; jouerAnimation(ANIM_SURSAUT); }
+  }
+}
+
+void bougerBille(float dt) {
+  // Ressort amorti : la pupille dépasse un peu et oscille, comme une bille
+  float ax = (inclCibleX - inclX) * 80 - inclVX * 9;
+  float ay = (inclCibleY - inclY) * 80 - inclVY * 9;
+  inclVX += ax * dt; inclVY += ay * dt;
+  inclX += inclVX * dt; inclY += inclVY * dt;
+}
+
+// ---------------------------------------------------------------------
+//  Horloge : saisons, nouvel an, anniversaire, nuit
+// ---------------------------------------------------------------------
+int saisonDuJour() {
+  if (!maintenant.valide) return ANIMS_SAISON;
+  int m = maintenant.mois, j = maintenant.jour;
+  if (m == 12 || (m == 1 && j <= 15)) return 1;          // hiver, Noël
+  if (m == 2) return 3;                                   // neige seulement
+  if ((m == 10 && j >= 20) || (m == 11 && j == 1)) return 2;   // Halloween
+  return 0;
+}
+
+bool anniversaire() {
+  return maintenant.valide && maintenant.mois == ANNIVERSAIRE_MOIS && maintenant.jour == ANNIVERSAIRE_JOUR;
+}
+
+void gererHorloge(uint32_t t) {
+  static uint32_t prochaine = 0;
+  if (t < prochaine) return;
+  prochaine = t + 1000;
+  maintenant = horloge.lire();
+  if (!maintenant.valide) return;
+  // Nouvel an : feu d'artifice pendant une minute à minuit pile
+  static bool nouvelAnFait = false;
+  if (maintenant.mois == 1 && maintenant.jour == 1 && maintenant.heure == 0 && maintenant.minute < 2) {
+    if (!nouvelAnFait && decide()) { nouvelAnFait = true; jouerAnimation(ANIM_FEU_ARTIFICE, 600); }
+  } else nouvelAnFait = false;
+  // Nuit : lumière douce et envie de dormir
+  bool n = (maintenant.heure >= HEURE_COUCHER || maintenant.heure < HEURE_LEVER);
+  if (n != nuit) {
+    nuit = n;
+    ecran->setBrightness(nuit ? luminosite * POURCENT_LUMIERE_NUIT / 100 : luminosite);
+    Serial.println(nuit ? "Mode nuit" : "Mode jour");
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -333,6 +585,22 @@ void lireClavier() {
       case 'r': demo = false; jouerAnimation(animAuHasard()); break;
       case 'x': animateur.arreter(millis()); if (MENEUR) { animDemandee = ANIM_AUCUNE; animSeq++; animDureeDs = 0; envoyerSynchro(); } break;
       case 'b': cligner(); break;
+      case 'm': afficherImu = !afficherImu; break;
+      case 'X': invImuX = !invImuX; refInit = false; sauverReglages(); break;
+      case 'Y': invImuY = !invImuY; refInit = false; sauverReglages(); break;
+      case 'Z': invImuZ = !invImuZ; sauverReglages(); break;
+      case 'S': echImu = !echImu; refInit = false; sauverReglages(); break;
+      case 'U': invTactX = !invTactX; sauverReglages(); break;
+      case 'V': invTactY = !invTactY; sauverReglages(); break;
+      case 'T': {                                       // T2026-12-24 18:30
+        String l = Serial.readStringUntil('\n');
+        int a, mo, j, h, mi;
+        if (sscanf(l.c_str(), "%d-%d-%d %d:%d", &a, &mo, &j, &h, &mi) == 5 && horloge.regler(a, mo, j, h, mi, 0)) {
+          maintenant = horloge.lire();
+          Serial.printf("Horloge reglee : %02d/%02d/%04d %02d:%02d\n", j, mo, a, h, mi);
+        } else Serial.println("Format : T2026-12-24 18:30");
+        break;
+      }
       case 'd': demo = !demo; prochaineEtapeDemo = millis();
                 Serial.println(demo ? "Demo ON" : "Demo OFF"); break;
       case 'g': regardImpose = true; regardCibleX = -REGARD_MAX_X; regardCibleY = 0; break;
@@ -345,7 +613,13 @@ void lireClavier() {
       case '?':
         Serial.printf("Oeil %s, humeur %s, animation %s, demo %d, regard %s, suit le meneur %d, tactile %d, lum %d\n",
                       OEIL_DROIT ? "DROIT" : "GAUCHE", NOMS_HUMEURS[humeur], ANIMS[animateur.courante()].nom,
-                      demo, regardImpose ? "impose" : "libre", suitLeMeneur(), tactileOk, luminosite);
+                      demo, regardImpose ? "impose" : "libre", suitLeMeneur(), tactile.ok, luminosite);
+        if (maintenant.valide) Serial.printf("Heure %02d/%02d/%04d %02d:%02d, saison %d, nuit %d\n", maintenant.jour,
+                                             maintenant.mois, maintenant.annee, maintenant.heure, maintenant.minute,
+                                             saisonDuJour(), nuit);
+        else Serial.println("Horloge pas a l'heure");
+        Serial.printf("Capteur QMI8658 %d, batterie %.2f V (si une batterie est branchee)\n", imu.ok,
+                      analogReadMilliVolts(PIN_BATTERIE) * 3 / 1000.0f);
         listerAnimations();
         break;
       default: break;
@@ -448,7 +722,8 @@ void setup() {
   ecran->setBrightness(luminosite);
   for (int i = 0; i < NB_BANDES; i++) bandeAllumee[i] = false;
 
-  tactileDemarrer();
+  chargerReglages();
+  capteursDemarrer();
 
   fileRecus = xQueueCreate(16, sizeof(Recu));
   if (claudyEnvoiDemarrer()) {
@@ -479,30 +754,40 @@ void loop() {
   while (xQueueReceive(fileRecus, &r, 0) == pdTRUE) {
     if (r.type == 1) appliquerMessage(r.msg);
     else if (r.type == 2) appliquerSynchro(r.sync);
-    else appliquerAnimationRecue(r.anim);
+    else if (r.type == 3) appliquerAnimationRecue(r.anim);
+    else if (r.heure.version == CLAUDY_HEURE_VERSION) {
+      horloge.regler(r.heure.annee, r.heure.mois, r.heure.jour, r.heure.heure, r.heure.minute, r.heure.seconde);
+      Serial.printf("Mis a l'heure par le cerveau : %02d/%02d/%04d %02d:%02d\n", r.heure.jour, r.heure.mois,
+                    r.heure.annee, r.heure.heure, r.heure.minute);
+    }
   }
   lireClavier();
 
-  // Tapotement
+  // Capteurs : tactile et inclinaison toutes les 20 ms, horloge toutes les secondes
   static uint32_t prochaineLecture = 0;
   if (t >= prochaineLecture) {
-    prochaineLecture = t + 50;
-    bool touche = tactileTouche();
-    if (touche && !doigtPose) {
-      Serial.println("Tapotement !");
-      compteurTapotements++;
-      // L'œil droit prévient tout de suite le gauche, qui choisit la réaction pour les deux
-      if (SYNCHRO_ENTRE_YEUX && OEIL_DROIT) { envoyerSynchro(); envoyerSynchro(); }
-      tapotement();
-    }
-    doigtPose = touche;
+    static uint32_t derniereLecture = t;
+    float dtc = (t - derniereLecture) / 1000.0f;
+    derniereLecture = t;
+    prochaineLecture = t + 20;
+    gererTactile(t);
+    if (dtc > 0 && dtc < 0.2f) gererImu(t, dtc);
+  }
+  gererHorloge(t);
+
+  // Un doigt posé (sur cet œil, ou sur l'œil droit) : le regard le suit
+  bool doigtDroitActif = doigtDistant && (t - doigtDistantVu < 300);
+  if (decide() && (doigtLocal || doigtDroitActif)) {
+    regardCibleX = doigtLocal ? doigtPX : doigtDistantX;
+    regardCibleY = doigtLocal ? doigtPY : doigtDistantY;
+    prochainRegard = t + 1500;
   }
 
   vieAutonome(t);
 
-  // L'œil meneur prévient l'autre (10 fois par seconde, et à chaque clignement)
+  // L'œil meneur prévient l'autre (20 fois par seconde, et à chaque clignement)
   static uint8_t dernierCompteurEnvoye = 0;
-  if (MENEUR && (t - derniereSynchroEnvoyee >= 100 || compteurClignements != dernierCompteurEnvoye)) {
+  if (MENEUR && (t - derniereSynchroEnvoyee >= 50 || compteurClignements != dernierCompteurEnvoye)) {
     envoyerSynchro();
     derniereSynchroEnvoyee = t;
     dernierCompteurEnvoye = compteurClignements;
@@ -517,8 +802,9 @@ void loop() {
   ImageOeil im;
   imageParDefaut(im);
   im.forme = forme;
-  im.regardX = regardX + sinf(t * 0.0031f) * 1.2f; // minuscules tremblements, comme un vrai œil
-  im.regardY = regardY + sinf(t * 0.0023f + 1) * 1.0f;
+  bougerBille(dt);
+  im.regardX = regardX + inclX + sinf(t * 0.0031f) * 1.2f; // + inclinaison + minuscules tremblements
+  im.regardY = regardY + inclY + sinf(t * 0.0023f + 1) * 1.0f;
   im.fermeture = fermetureClignement(t);
   im.respiration = sinf(t * 0.0016f) * 3.0f;
   im.cote = COTE;

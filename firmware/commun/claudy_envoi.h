@@ -90,3 +90,11 @@ inline bool claudyEnvoyerAnimation(uint8_t anim, uint16_t dureeDs = 0) {
   ClaudyAnimationMsg m = { CLAUDY_ANIM_MAGIC, CLAUDY_ANIM_VERSION, CIBLE_YEUX, anim, dureeDs };
   return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
 }
+
+// Met les yeux à l'heure (heure locale). À envoyer au démarrage du cerveau, une
+// fois l'heure obtenue par Internet, puis par exemple une fois par jour.
+inline bool claudyEnvoyerHeure(uint16_t annee, uint8_t mois, uint8_t jour,
+                               uint8_t heure, uint8_t minute, uint8_t seconde) {
+  ClaudyHeureMsg m = { CLAUDY_HEURE_MAGIC, CLAUDY_HEURE_VERSION, annee, mois, jour, heure, minute, seconde };
+  return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
+}
