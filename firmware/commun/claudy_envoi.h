@@ -81,3 +81,12 @@ inline bool claudyEnvoyerLuminosite(uint8_t lum, uint8_t cible = CIBLE_PANNEAU) 
   m.luminosite = lum;
   return claudyEnvoyer(m);
 }
+
+// Animation des yeux (ClaudyAnimation). dureeDs : 0 = durée normale,
+// sinon en dixièmes de seconde, CLAUDY_ANIM_EN_BOUCLE = jusqu'à ANIM_AUCUNE.
+//   claudyEnvoyerAnimation(ANIM_REFLECHIT, CLAUDY_ANIM_EN_BOUCLE);  // pendant que Claude répond
+//   claudyEnvoyerAnimation(ANIM_AUCUNE);                              // fini
+inline bool claudyEnvoyerAnimation(uint8_t anim, uint16_t dureeDs = 0) {
+  ClaudyAnimationMsg m = { CLAUDY_ANIM_MAGIC, CLAUDY_ANIM_VERSION, CIBLE_YEUX, anim, dureeDs };
+  return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
+}

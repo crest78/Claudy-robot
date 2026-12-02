@@ -5,6 +5,7 @@
 //    n c t f s e q  -> neutre, content, triste, fâché, surpris, endormi, curieux
 //    b cligner   r réplique Claudy/Pixel   d démo on   x démo off
 //    g / h       regarder à gauche / à droite   l regard libre
+//    a<numéro>   animation des yeux (ex. a4 = pompette, a0 = arrêter)
 //  Sans rien taper, change d'humeur toute seule toutes les 8 s.
 // =====================================================================
 #include <Arduino.h>
@@ -41,6 +42,7 @@ void loop() {
       case 'g': claudyEnvoyerRegard(-100, 0); break;
       case 'h': claudyEnvoyerRegard(100, 0); break;
       case 'l': claudyRegardLibre(); break;
+      case 'a': claudyEnvoyerAnimation((uint8_t)Serial.parseInt()); break;
       default: continue;
     }
     Serial.printf("Envoye : %c\n", c);

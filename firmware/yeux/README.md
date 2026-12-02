@@ -4,7 +4,7 @@ Chaque œil est une carte **Waveshare ESP32-S3-Touch-AMOLED-1.43** (écran rond 
 Le même programme sert aux deux yeux. Seul le côté change, parce que les paupières sont en miroir
 et que l'œil gauche guide l'œil droit.
 
-![Aperçu des yeux](apercu_yeux.gif)
+![Aperçu des yeux](apercu_yeux.gif) ![Aperçu des animations](apercu_animations.gif)
 
 *Aperçu calculé sur PC avec le même code de dessin que la carte. Quand on regarde Claudy, son œil droit est à gauche.*
 
@@ -25,8 +25,16 @@ et que l'œil gauche guide l'œil droit.
   | curieux | iris ambre, un œil grand ouvert et l'autre plissé |
 
   On passe d'une humeur à l'autre en douceur.
-- **Démo** : au démarrage, les yeux changent d'humeur toutes les 6 s. La démo s'arrête dès que le cerveau envoie une humeur.
-- **Tapoter un des deux écrans** : les deux yeux sont surpris, puis contents pendant 3 s.
+- **Démo** : au démarrage, les yeux enchaînent une humeur, une animation, une humeur, une animation...
+  jusqu'à les avoir toutes montrées, puis recommencent. La démo s'arrête dès que le cerveau envoie une humeur
+  ou une animation, ou si tu tapes `d` (ou n'importe quelle humeur ou animation) au clavier.
+- **25 animations** (voir le tableau plus bas) : pompette, hoquet, larmes, colère qui fume, dodo avec des Zzz,
+  cœurs, étoiles, neige, Noël, feu d'artifice... Toutes les 15 à 45 s, Claudy en joue une petite tout seul,
+  et environ une fois sur huit c'est une **surprise rare** (pompette, glitch, arc-en-ciel, tournis...).
+  Son humeur compte : endormi, il bâille ou s'endort ; triste, il peut pleurer ; fâché, il peut fumer.
+- **Tapoter un des deux écrans** : une réaction au hasard (sursaut, rire, cœurs, clin d'œil, étoiles, hoquet).
+  2 tapotements rapides : il rit. 3 : il a le tournis. 6 ou plus en 3 s : il se fâche et fume.
+  Les deux yeux réagissent ensemble.
 - **Les deux yeux bougent ensemble** : l'œil gauche envoie son regard et ses clignements à l'œil droit, 10 fois par seconde, par ESP-NOW.
   Si l'œil gauche est éteint, l'œil droit vit sa vie tout seul.
 - **Le cerveau commande** (plus tard, la carte ESP32-S3 DevKitC dans la tête) avec le format commun
@@ -38,7 +46,49 @@ et que l'œil gauche guide l'œil droit.
   claudyEnvoyerRegard(-60, 0, CIBLE_YEUX);     // regarder vers la gauche (vu de face)
   claudyRegardLibre(CIBLE_YEUX);               // rendre le regard libre
   claudyEnvoyerLuminosite(120, CIBLE_YEUX);
+  claudyEnvoyerAnimation(ANIM_POMPETTE);       // une animation (durée normale)
+  claudyEnvoyerAnimation(ANIM_REFLECHIT, CLAUDY_ANIM_EN_BOUCLE);  // pendant que Claude répond...
+  claudyEnvoyerAnimation(ANIM_AUCUNE);         // ...et on arrête
   ```
+
+## Les animations
+
+![Planche des animations](planche_animations.png)
+
+| N° | Nom (`ANIM_...`) | Ce qui se passe | Quand |
+|---|---|---|---|
+| 1 | CLIN_OEIL | l'œil droit fait un clin d'œil, l'autre sourit | souvent, tapotement |
+| 2 | LOUCHE | les deux yeux louchent vers le nez | souvent |
+| 3 | ROULE_YEUX | lève les yeux au ciel... pfff | souvent |
+| 4 | POMPETTE | iris en spirale rose, regard qui tangue, hoquets, bulles dorées qui montent | surprise rare |
+| 5 | TOURNIS | spirales violettes qui tournent vite | 3 tapotements, rare |
+| 6 | AMOUREUX | iris en cœur qui bat, petits cœurs qui montent | tapotement, rare |
+| 7 | EBLOUI | iris en étoile dorée qui tourne, étincelles | tapotement, rare |
+| 8 | LARMES | triste, des larmes coulent | quand il est triste |
+| 9 | COLERE | tout rouge, l'iris tremble, la fumée sort | fâché, 6 tapotements |
+| 10 | DODO | les paupières tombent, des Zzz s'envolent | quand il est endormi |
+| 11 | REGARD_SUIT | suit lentement quelque chose qui passe | souvent |
+| 12 | SURSAUT | sursaute, puis sourit | tapotement |
+| 13 | NEIGE | des flocons tombent, iris glacé | hiver |
+| 14 | NOEL | iris flocon, rouge puis vert, neige et étoiles | hiver |
+| 15 | HOQUET | hic ! hic ! hic ! | souvent, tapotement |
+| 16 | ARC_EN_CIEL | les couleurs de l'iris tournent | rare |
+| 17 | FEU_ARTIFICE | bouquets de couleurs | rare (nouvel an) |
+| 18 | REFLECHIT | regarde en l'air, des points tournent autour | pour le cerveau (attente de Claude) |
+| 19 | ECOUTE | des ondes partent de l'iris | pour le cerveau (micro ouvert) |
+| 20 | HALLOWEEN | iris orange, pupille fendue, feux follets | saison 2 |
+| 21 | BOUDE | regarde par terre, tout terne | rare |
+| 22 | BAILLE | bâille longuement | quand il est endormi |
+| 23 | RIRE | les yeux sautillent de rire | 2 tapotements, souvent |
+| 24 | ETERNUE | a... a... atchoum ! | rare |
+| 25 | GLITCH | l'écran fait semblant de buguer | très rare |
+
+Réglages dans [`include/config_oeil.h`](include/config_oeil.h) : fréquence des animations spontanées
+(`ANIM_SPONTANEE_MIN_S`/`MAX_S`), chance d'une surprise rare (`CHANCE_SURPRISE_RARE`), et saison
+(`ANIMS_SAISON` : 1 = hiver, réglé pour décembre ; 2 = Halloween ; 0 = aucune).
+
+Pour en inventer une nouvelle : ajouter son nom dans `ClaudyAnimation` (`commun/claudy_messages.h`), une ligne
+dans `ANIMS[]` et un `case` dans `Animateur::appliquer()` (`src/animations.h`).
 
 ## Flasher les yeux (Windows)
 
@@ -85,16 +135,19 @@ cd chemin\vers\Claudy-robot\firmware\yeux\binaires
   | Lettre | Effet |
   |---|---|
   | `n` `c` `t` `f` `s` `e` `q` | neutre, content, triste, fâché, surpris, endormi, curieux |
+  | `a` + numéro, puis Entrée | jouer une animation (ex. `a4` = pompette, `a14` = Noël) |
+  | `r` | une animation au hasard |
+  | `x` | arrêter l'animation |
   | `b` | cligner |
   | `d` | démo marche/arrêt |
   | `g` `h` `i` `k` | regarder à gauche, à droite, en haut, en bas |
   | `l` | regard libre |
   | `+` `-` | luminosité |
-  | `?` | état de l'œil (côté, humeur, synchro, tactile) |
+  | `?` | état de l'œil (côté, humeur, animation, synchro, tactile) et liste des animations |
 
   Toutes les 10 s, l'œil écrit aussi le nombre d'images par seconde.
 - **Télécommande ESP-NOW** : flashe [`exemple_robot_envoi`](../exemple_robot_envoi/) sur la DevKitC de secours.
-  Elle pilote à la fois le panneau et les yeux.
+  Elle pilote à la fois le panneau et les yeux (`a4` + Entrée = pompette sur les deux yeux).
 
 ## Si quelque chose cloche
 
@@ -133,7 +186,9 @@ firmware/yeux/
 ├── include/config_oeil.h     broches, type d'écran, luminosité, démo (le seul fichier à adapter)
 ├── src/main.cpp              vie de l'œil : clignements, regards, humeurs, ESP-NOW, tactile, clavier
 ├── src/humeurs.h             forme des paupières et couleur de l'iris pour chaque humeur
-├── src/dessin_oeil.h         dessin de l'œil bande par bande (sans librairie, testable sur PC)
+├── src/animations.h          les 25 animations (formes d'iris, particules, regards...)
+├── src/dessin_oeil.h         dessin de l'œil bande par bande : iris (rond, cœur, étoile, spirale,
+│                             flocon, fente), paupières, particules (sans librairie, testable sur PC)
 ├── binaires/                 programmes compilés, prêts à flasher à l'adresse 0x0
 └── compiler_arduino_cli.bat  compilation et envoi avec arduino-cli (Windows)
 ```

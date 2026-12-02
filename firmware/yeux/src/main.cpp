@@ -3,15 +3,22 @@
 //
 //  - L'œil cligne tout seul, regarde autour de lui et change d'humeur
 //    (neutre, content, triste, fâché, surpris, endormi, curieux).
+//  - 25 animations (animations.h) : clin d'œil, pompette, hoquet, larmes,
+//    colère qui fume, dodo, cœurs, étoiles, neige, Noël, feu d'artifice...
+//    De temps en temps il en joue une tout seul, parfois une surprise rare.
 //  - Il obéit au cerveau de Claudy par ESP-NOW (commun/claudy_messages.h) :
-//    humeur, clignement, regard imposé, luminosité, démo.
-//  - L'œil gauche envoie son regard à l'œil droit : les deux bougent ensemble.
-//  - Tapoter l'écran : Claudy est surpris puis content.
+//    humeur, clignement, regard imposé, luminosité, démo, animation.
+//  - L'œil gauche mène : il envoie regard, clignements et animations à l'œil
+//    droit, pour que les deux yeux fassent la même chose en même temps.
+//  - Tapoter l'écran : une réaction au hasard. 3 tapotements rapides : le
+//    tournis. 6 : il se fâche.
 //
-//  Moniteur série (115200), une lettre :
+//  Moniteur série (115200) :
 //    n c t f s e q  -> neutre, content, triste, fâché, surpris, endormi, curieux
-//    b cligner   d démo on/off   g/h/i/k regarder gauche/droite/haut/bas
-//    l regard libre   + / - luminosité   ? état
+//    a<numéro>  jouer une animation (ex. a4 = pompette)   r une au hasard
+//    x arrêter l'animation   b cligner   d démo on/off
+//    g/h/i/k regarder gauche/droite/haut/bas   l regard libre
+//    + / - luminosité   ? état et liste des animations
 // =====================================================================
 #include <Arduino.h>
 #include <Wire.h>
@@ -19,6 +26,7 @@
 #include "config_oeil.h"
 #include "claudy_envoi.h"
 #include "dessin_oeil.h"
+#include "animations.h"
 
 // ---------------------------------------------------------------------
 //  Écran
@@ -34,6 +42,7 @@ static const int NB_BANDES = (ECRAN_TAILLE + LIGNES_BANDE - 1) / LIGNES_BANDE;
 uint16_t* tampon = nullptr;
 bool bandeAllumee[NB_BANDES];
 DessinOeil dessin;
+Animateur animateur;
 
 // ---------------------------------------------------------------------
 //  État de l'œil
@@ -42,8 +51,6 @@ const int COTE = OEIL_DROIT ? 1 : 0;
 const bool MENEUR = (SYNCHRO_ENTRE_YEUX && !OEIL_DROIT);
 
 uint8_t humeur = EXPR_NEUTRE;               // humeur demandée
-uint8_t humeurReaction = EXPR_INCHANGEE;    // humeur passagère (après un tapotement)
-uint32_t finReaction = 0;
 FormeOeil forme;                            // forme affichée (glisse vers la cible)
 
 float regardX = 0, regardY = 0;             // en pixels
@@ -51,7 +58,6 @@ float regardCibleX = 0, regardCibleY = 0;
 bool regardImpose = false;
 uint32_t prochainRegard = 0;
 
-// Clignement : 0 = rien, sinon instant de début
 uint32_t debutClignement = 0;
 bool clignementEnCours = false;
 bool doubleClignement = false;
@@ -59,33 +65,41 @@ uint32_t prochainClignement = 2000;
 uint8_t compteurClignements = 0;
 
 bool demo = DEMO_AU_DEMARRAGE;
-uint32_t prochaineHumeurDemo = DUREE_HUMEUR_DEMO;
+uint32_t prochaineEtapeDemo = 3000;
 int etapeDemo = 0;
 const uint8_t CYCLE_DEMO[] = { EXPR_NEUTRE, EXPR_CONTENT, EXPR_CURIEUX, EXPR_SURPRIS,
                                EXPR_NEUTRE, EXPR_TRISTE, EXPR_FACHE, EXPR_ENDORMI };
+int humeurDemo = 0, animDemo = 1;
+
+uint32_t prochaineAnimSpontanee = 20000;
+uint8_t animSeq = 0;                        // compteur des animations lancées (meneur)
+uint16_t animDureeDs = 0;
+uint8_t animDemandee = ANIM_AUCUNE;         // dernière animation demandée (envoyée à l'œil droit)
 
 uint8_t luminosite = LUMINOSITE_DEPART;
 
 // Synchro reçue de l'œil meneur (œil droit seulement)
-volatile uint32_t derniereSynchro = 0;
+uint32_t derniereSynchro = 0;
 const uint32_t SYNCHRO_VALIDE_MS = 1500;
 uint8_t dernierCompteurMeneur = 0;
+uint8_t dernierAnimSeqMeneur = 0;
 bool premiereSynchro = true;
+
+uint8_t compteurTapotements = 0;
+uint32_t tapotements[8];                    // instants des derniers tapotements
+int nbTapotements = 0;
 
 // ---------------------------------------------------------------------
 //  Petits outils
 // ---------------------------------------------------------------------
 float hasard(float a, float b) { return a + (b - a) * (esp_random() / 4294967295.0f); }
+int hasardEntier(int n) { return (int)(esp_random() % (uint32_t)n); }
 
 float approche(float v, float cible, float k) { return v + (cible - v) * k; }
 
 void approcheForme(FormeOeil& a, const FormeOeil& c, float k) {
-  a.haut = approche(a.haut, c.haut, k);       a.pente = approche(a.pente, c.pente, k);
-  a.courbe = approche(a.courbe, c.courbe, k); a.bas = approche(a.bas, c.bas, k);
-  a.courbeBas = approche(a.courbeBas, c.courbeBas, k);
-  a.rayonIris = approche(a.rayonIris, c.rayonIris, k);
-  a.rayonPupille = approche(a.rayonPupille, c.rayonPupille, k);
-  a.r = approche(a.r, c.r, k); a.v = approche(a.v, c.v, k); a.b = approche(a.b, c.b, k);
+  float* pa = &a.haut; const float* pc = &c.haut;
+  for (int i = 0; i < (int)(sizeof(FormeOeil) / sizeof(float)); i++) pa[i] = approche(pa[i], pc[i], k);
 }
 
 // Regard du protocole (-100..100) <-> pixels
@@ -99,19 +113,14 @@ bool suitLeMeneur() {
   return SYNCHRO_ENTRE_YEUX && OEIL_DROIT && (millis() - derniereSynchro < SYNCHRO_VALIDE_MS);
 }
 
+// Cet œil décide-t-il tout seul (meneur, ou œil droit sans meneur) ?
+bool decide() { return !suitLeMeneur(); }
+
 void cligner() {
   if (clignementEnCours) return;
   clignementEnCours = true;
   debutClignement = millis();
   compteurClignements++;
-}
-
-// Réaction à un tapotement : surprise, puis sourire (3,5 s en tout)
-uint8_t compteurTapotements = 0;
-void reagirTapotement() {
-  humeurReaction = EXPR_SURPRIS;
-  finReaction = millis() + 3500;
-  cligner();
 }
 
 void changerHumeur(uint8_t e) {
@@ -120,10 +129,67 @@ void changerHumeur(uint8_t e) {
   Serial.printf("Humeur : %s\n", NOMS_HUMEURS[e]);
 }
 
+void envoyerSynchro();
+
+// Lance une animation. dureeDs : 0 = normale, 0xFFFF = en boucle.
+void jouerAnimation(uint8_t a, uint16_t dureeDs = 0) {
+  if (a >= ANIM_NB) return;
+  uint32_t dureeMs = dureeDs == CLAUDY_ANIM_EN_BOUCLE ? 0xFFFFFFFFu : (uint32_t)dureeDs * 100;
+  animateur.lancer(a, millis(), dureeMs);
+  Serial.printf("Animation : %s\n", ANIMS[a].nom);
+  if (MENEUR) {                       // l'œil droit fait pareil
+    animDemandee = a;
+    animSeq++;
+    animDureeDs = dureeDs;
+    envoyerSynchro();
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Choix des animations : spontanées, surprises rares, tapotements
+// ---------------------------------------------------------------------
+const uint8_t ANIMS_COURANTES[] = { ANIM_CLIN_OEIL, ANIM_ROULE_YEUX, ANIM_REGARD_SUIT, ANIM_LOUCHE,
+                                    ANIM_RIRE, ANIM_HOQUET, ANIM_REGARD_SUIT, ANIM_CLIN_OEIL };
+const uint8_t ANIMS_RARES[] = { ANIM_POMPETTE, ANIM_POMPETTE, ANIM_TOURNIS, ANIM_GLITCH,
+                                ANIM_ARC_EN_CIEL, ANIM_ETERNUE, ANIM_EBLOUI, ANIM_AMOUREUX,
+                                ANIM_FEU_ARTIFICE, ANIM_BOUDE };
+const uint8_t ANIMS_HIVER[] = { ANIM_NEIGE, ANIM_NOEL };
+const uint8_t ANIMS_TAPOTEMENT[] = { ANIM_SURSAUT, ANIM_SURSAUT, ANIM_RIRE, ANIM_AMOUREUX,
+                                     ANIM_CLIN_OEIL, ANIM_EBLOUI, ANIM_HOQUET, ANIM_RIRE };
+#define CHOISIR(tab) tab[hasardEntier(sizeof(tab))]
+
+uint8_t animAuHasard() {
+  if (humeur == EXPR_ENDORMI) return hasardEntier(2) ? ANIM_BAILLE : ANIM_DODO;
+  if (humeur == EXPR_TRISTE && hasardEntier(3) == 0) return ANIM_LARMES;
+  if (humeur == EXPR_FACHE && hasardEntier(3) == 0) return ANIM_COLERE;
+#if ANIMS_SAISON == 1
+  if (hasardEntier(5) == 0) return CHOISIR(ANIMS_HIVER);
+#elif ANIMS_SAISON == 2
+  if (hasardEntier(5) == 0) return ANIM_HALLOWEEN;
+#endif
+  if (hasardEntier(100) < CHANCE_SURPRISE_RARE) return CHOISIR(ANIMS_RARES);
+  return CHOISIR(ANIMS_COURANTES);
+}
+
+// Un tapotement (sur cet œil, ou sur l'autre s'il nous prévient)
+void tapotement() {
+  uint32_t t = millis();
+  if (nbTapotements == 8) { memmove(tapotements, tapotements + 1, 7 * sizeof(uint32_t)); nbTapotements = 7; }
+  tapotements[nbTapotements++] = t;
+  int recents = 0;
+  for (int i = 0; i < nbTapotements; i++) if (t - tapotements[i] < 3000) recents++;
+  if (!decide()) return;              // l'œil gauche choisira et nous le dira
+  if (recents >= 6)      { jouerAnimation(ANIM_COLERE); nbTapotements = 0; }
+  else if (recents == 3) jouerAnimation(ANIM_TOURNIS);
+  else if (recents == 1) jouerAnimation(CHOISIR(ANIMS_TAPOTEMENT));
+  else if (recents == 2) jouerAnimation(ANIM_RIRE);
+  prochaineAnimSpontanee = t + 15000;
+}
+
 // ---------------------------------------------------------------------
 //  ESP-NOW : réception (tâche Wi-Fi -> file -> boucle principale)
 // ---------------------------------------------------------------------
-struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; }; };
+struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; }; };
 QueueHandle_t fileRecus;
 
 void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
@@ -132,6 +198,8 @@ void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
     r.type = 1; memcpy(&r.msg, donnees, sizeof(ClaudyMessage));
   } else if (taille == sizeof(ClaudyYeuxSync) && donnees[0] == CLAUDY_SYNC_MAGIC) {
     r.type = 2; memcpy(&r.sync, donnees, sizeof(ClaudyYeuxSync));
+  } else if (taille == sizeof(ClaudyAnimationMsg) && donnees[0] == CLAUDY_ANIM_MAGIC) {
+    r.type = 3; memcpy(&r.anim, donnees, sizeof(ClaudyAnimationMsg));
   } else return;
   xQueueSend(fileRecus, &r, 0);
 }
@@ -145,7 +213,7 @@ void appliquerMessage(const ClaudyMessage& m) {
   }
   switch (m.action) {
     case ACTION_CLIGNER:  cligner(); break;
-    case ACTION_DEMO_ON:  demo = true; prochaineHumeurDemo = millis(); break;
+    case ACTION_DEMO_ON:  demo = true; prochaineEtapeDemo = millis(); break;
     case ACTION_DEMO_OFF: demo = false; break;
     default: break;
   }
@@ -157,6 +225,17 @@ void appliquerMessage(const ClaudyMessage& m) {
   }
 }
 
+void appliquerAnimationRecue(const ClaudyAnimationMsg& m) {
+  if (m.version != CLAUDY_ANIM_VERSION) return;
+  if (m.cible != CIBLE_TOUS && m.cible != CIBLE_YEUX) return;
+  demo = false;
+  if (suitLeMeneur()) return;           // l'œil gauche nous la transmettra, en même temps que lui
+  if (m.animation == ANIM_AUCUNE) {
+    animateur.arreter(millis());
+    if (MENEUR) { animDemandee = ANIM_AUCUNE; animSeq++; animDureeDs = 0; envoyerSynchro(); }
+  } else jouerAnimation(m.animation, m.dureeDs);
+}
+
 void appliquerSynchro(const ClaudyYeuxSync& s) {
   if (!SYNCHRO_ENTRE_YEUX || s.version != CLAUDY_SYNC_VERSION) return;
   if (!OEIL_DROIT) {
@@ -164,7 +243,7 @@ void appliquerSynchro(const ClaudyYeuxSync& s) {
     static uint8_t dernierTapDroit = 0;
     static bool premier = true;
     if (s.source == 1) {
-      if (!premier && s.tapotements != dernierTapDroit) reagirTapotement();
+      if (!premier && s.tapotements != dernierTapDroit) tapotement();
       dernierTapDroit = s.tapotements;
       premier = false;
     }
@@ -177,12 +256,14 @@ void appliquerSynchro(const ClaudyYeuxSync& s) {
     regardCibleX = versPixelsX(s.regardX);
     regardCibleY = versPixelsY(s.regardY);
   }
-  static uint8_t dernierTapMeneur = 0;
   if (!premiereSynchro) {
-    if (s.tapotements != dernierTapMeneur) reagirTapotement();   // cligne aussi
-    else if (s.clignements != dernierCompteurMeneur) cligner();
+    if (s.animSeq != dernierAnimSeqMeneur) {
+      if (s.animation == ANIM_AUCUNE) animateur.arreter(millis());
+      else jouerAnimation(s.animation, s.animDureeDs);
+    }
+    if (s.clignements != dernierCompteurMeneur) cligner();
   }
-  dernierTapMeneur = s.tapotements;
+  dernierAnimSeqMeneur = s.animSeq;
   dernierCompteurMeneur = s.clignements;
   premiereSynchro = false;
 }
@@ -197,11 +278,14 @@ void envoyerSynchro() {
   s.clignements = compteurClignements;
   s.source = OEIL_DROIT ? 1 : 0;
   s.tapotements = compteurTapotements;
+  s.animation = animDemandee;
+  s.animSeq = animSeq;
+  s.animDureeDs = animDureeDs;
   esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&s, sizeof(s));
 }
 
 // ---------------------------------------------------------------------
-//  Tactile FT3168 : un tapotement = surprise puis sourire
+//  Tactile FT3168
 // ---------------------------------------------------------------------
 bool tactileOk = false;
 bool doigtPose = false;
@@ -228,6 +312,11 @@ bool tactileTouche() {
 // ---------------------------------------------------------------------
 //  Commandes au clavier (moniteur série) pour tester sans le cerveau
 // ---------------------------------------------------------------------
+void listerAnimations() {
+  Serial.println("Animations (a<numero>) :");
+  for (int i = 1; i < ANIM_NB; i++) Serial.printf("  a%-2d %s\n", i, ANIMS[i].nom);
+}
+
 void lireClavier() {
   while (Serial.available()) {
     char c = Serial.read();
@@ -239,8 +328,12 @@ void lireClavier() {
       case 's': demo = false; changerHumeur(EXPR_SURPRIS); break;
       case 'e': demo = false; changerHumeur(EXPR_ENDORMI); break;
       case 'q': demo = false; changerHumeur(EXPR_CURIEUX); break;
+      case 'a': { demo = false; int n = Serial.parseInt();
+                  if (n > 0 && n < ANIM_NB) jouerAnimation((uint8_t)n); else listerAnimations(); break; }
+      case 'r': demo = false; jouerAnimation(animAuHasard()); break;
+      case 'x': animateur.arreter(millis()); if (MENEUR) { animDemandee = ANIM_AUCUNE; animSeq++; animDureeDs = 0; envoyerSynchro(); } break;
       case 'b': cligner(); break;
-      case 'd': demo = !demo; prochaineHumeurDemo = millis();
+      case 'd': demo = !demo; prochaineEtapeDemo = millis();
                 Serial.println(demo ? "Demo ON" : "Demo OFF"); break;
       case 'g': regardImpose = true; regardCibleX = -REGARD_MAX_X; regardCibleY = 0; break;
       case 'h': regardImpose = true; regardCibleX =  REGARD_MAX_X; regardCibleY = 0; break;
@@ -250,9 +343,10 @@ void lireClavier() {
       case '+': luminosite = min(255, luminosite + 25); ecran->setBrightness(luminosite); break;
       case '-': luminosite = max(10, luminosite - 25); ecran->setBrightness(luminosite); break;
       case '?':
-        Serial.printf("Oeil %s, humeur %s, demo %d, regard %s, suit le meneur %d, tactile %d, lum %d\n",
-                      OEIL_DROIT ? "DROIT" : "GAUCHE", NOMS_HUMEURS[humeur], demo,
-                      regardImpose ? "impose" : "libre", suitLeMeneur(), tactileOk, luminosite);
+        Serial.printf("Oeil %s, humeur %s, animation %s, demo %d, regard %s, suit le meneur %d, tactile %d, lum %d\n",
+                      OEIL_DROIT ? "DROIT" : "GAUCHE", NOMS_HUMEURS[humeur], ANIMS[animateur.courante()].nom,
+                      demo, regardImpose ? "impose" : "libre", suitLeMeneur(), tactileOk, luminosite);
+        listerAnimations();
         break;
       default: break;
     }
@@ -260,17 +354,30 @@ void lireClavier() {
 }
 
 // ---------------------------------------------------------------------
-//  Vie autonome : regards, clignements, démo
+//  Vie autonome : regards, clignements, démo, animations spontanées
 // ---------------------------------------------------------------------
 void vieAutonome(uint32_t t) {
   bool suiveur = suitLeMeneur();
 
-  // Démo : l'œil meneur (ou un œil seul) change d'humeur régulièrement
-  if (demo && !suiveur && (int32_t)(t - prochaineHumeurDemo) >= 0) {
-    changerHumeur(CYCLE_DEMO[etapeDemo]);
-    etapeDemo = (etapeDemo + 1) % (int)sizeof(CYCLE_DEMO);
-    prochaineHumeurDemo = t + DUREE_HUMEUR_DEMO;
-    cligner();
+  // Démo : une humeur, puis une animation, et ainsi de suite (toutes y passent)
+  if (demo && !suiveur && (int32_t)(t - prochaineEtapeDemo) >= 0) {
+    if (etapeDemo % 2 == 0) {
+      changerHumeur(CYCLE_DEMO[humeurDemo]);
+      humeurDemo = (humeurDemo + 1) % (int)sizeof(CYCLE_DEMO);
+      cligner();
+      prochaineEtapeDemo = t + DUREE_HUMEUR_DEMO;
+    } else {
+      jouerAnimation(animDemo);
+      prochaineEtapeDemo = t + ANIMS[animDemo].dureeMs + 1200;
+      animDemo = animDemo + 1 >= ANIM_NB ? 1 : animDemo + 1;
+    }
+    etapeDemo++;
+  }
+
+  // Animations spontanées (hors démo) : de temps en temps, parfois une surprise rare
+  if (!demo && !suiveur && !animateur.active() && (int32_t)(t - prochaineAnimSpontanee) >= 0) {
+    jouerAnimation(animAuHasard());
+    prochaineAnimSpontanee = t + (uint32_t)hasard(ANIM_SPONTANEE_MIN_S * 1000.0f, ANIM_SPONTANEE_MAX_S * 1000.0f);
   }
 
   // Regard libre : petits coups d'œil à des endroits au hasard
@@ -285,14 +392,14 @@ void vieAutonome(uint32_t t) {
       regardCibleY = sinf(a) * d * REGARD_MAX_Y * 0.8f;
     }
     float saut = hypotf(regardCibleX - ancienX, regardCibleY - ancienY);
-    if (saut > 60 && hasard(0, 1) < 0.3f) cligner();   // on cligne souvent en tournant les yeux
+    if (saut > 60 && hasard(0, 1) < 0.3f && !animateur.bloqueClignements()) cligner();
     bool lent = (humeur == EXPR_ENDORMI);
     prochainRegard = t + (uint32_t)hasard(lent ? 2500 : 700, lent ? 6000 : 3500);
   }
 
   // Clignements spontanés
   if (!suiveur && (int32_t)(t - prochainClignement) >= 0) {
-    cligner();
+    if (!animateur.bloqueClignements()) cligner();
     doubleClignement = hasard(0, 1) < 0.18f;
     bool lent = (humeur == EXPR_ENDORMI);
     prochainClignement = t + (uint32_t)hasard(lent ? 1500 : 2200, lent ? 3500 : 6500);
@@ -331,6 +438,7 @@ void afficher(const ImageOeil& im) {
 // ---------------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
+  Serial.setTimeout(400);
   delay(300);
   Serial.printf("\nClaudy : oeil %s\n", OEIL_DROIT ? "DROIT" : "GAUCHE");
 
@@ -352,7 +460,9 @@ void setup() {
   }
 
   forme = formePour(humeur, COTE);
-  forme.haut = forme.bas = 60;                     // démarre les yeux fermés, ils s.ouvrent doucement
+  forme.haut = forme.bas = 60;                     // démarre les yeux fermés, ils s'ouvrent doucement
+  prochaineAnimSpontanee = millis() + (uint32_t)(ANIM_SPONTANEE_MIN_S * 1000);
+  listerAnimations();
 }
 
 void loop() {
@@ -368,28 +478,24 @@ void loop() {
   Recu r;
   while (xQueueReceive(fileRecus, &r, 0) == pdTRUE) {
     if (r.type == 1) appliquerMessage(r.msg);
-    else appliquerSynchro(r.sync);
+    else if (r.type == 2) appliquerSynchro(r.sync);
+    else appliquerAnimationRecue(r.anim);
   }
   lireClavier();
 
-  // Tapotement : surprise, puis sourire pendant 3 s
+  // Tapotement
   static uint32_t prochaineLecture = 0;
   if (t >= prochaineLecture) {
     prochaineLecture = t + 50;
     bool touche = tactileTouche();
     if (touche && !doigtPose) {
-      reagirTapotement();
-      compteurTapotements++;
-      // L'autre œil réagit aussi (l'œil droit prévient tout de suite le gauche)
-      if (SYNCHRO_ENTRE_YEUX && OEIL_DROIT) { envoyerSynchro(); envoyerSynchro(); }
       Serial.println("Tapotement !");
+      compteurTapotements++;
+      // L'œil droit prévient tout de suite le gauche, qui choisit la réaction pour les deux
+      if (SYNCHRO_ENTRE_YEUX && OEIL_DROIT) { envoyerSynchro(); envoyerSynchro(); }
+      tapotement();
     }
     doigtPose = touche;
-  }
-  uint8_t humeurAffichee = humeur;
-  if (humeurReaction != EXPR_INCHANGEE) {
-    if ((int32_t)(t - finReaction) >= 0) humeurReaction = EXPR_INCHANGEE;
-    else humeurAffichee = (finReaction - t > 2700) ? EXPR_SURPRIS : EXPR_CONTENT;
   }
 
   vieAutonome(t);
@@ -403,12 +509,13 @@ void loop() {
   }
 
   // Animation : la forme et le regard glissent vers leur cible
-  approcheForme(forme, formePour(humeurAffichee, COTE), 1 - expf(-dt * 9));
+  approcheForme(forme, formePour(humeur, COTE), 1 - expf(-dt * 9));
   float kRegard = 1 - expf(-dt * 22);               // saccades rapides
   regardX = approche(regardX, regardCibleX, kRegard);
   regardY = approche(regardY, regardCibleY, kRegard);
 
   ImageOeil im;
+  imageParDefaut(im);
   im.forme = forme;
   im.regardX = regardX + sinf(t * 0.0031f) * 1.2f; // minuscules tremblements, comme un vrai œil
   im.regardY = regardY + sinf(t * 0.0023f + 1) * 1.0f;
@@ -416,6 +523,7 @@ void loop() {
   im.respiration = sinf(t * 0.0016f) * 3.0f;
   im.cote = COTE;
   im.retourne = ECRAN_RETOURNE;
+  animateur.appliquer(t, dt, im, COTE);
   afficher(im);
 
   comptageImages++;

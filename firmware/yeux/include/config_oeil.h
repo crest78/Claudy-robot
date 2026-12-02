@@ -51,4 +51,13 @@
 
 // --- Comportement ------------------------------------------------------
 #define DEMO_AU_DEMARRAGE  1    // change d'humeur tout seul tant que le cerveau ne parle pas
-#define DUREE_HUMEUR_DEMO  6000 // ms par humeur en démo
+#define DUREE_HUMEUR_DEMO  6000 // ms par humeur en démo (la démo enchaîne humeurs et animations)
+
+// Animations spontanées (hors démo) : une de temps en temps
+#define ANIM_SPONTANEE_MIN_S  15   // secondes entre deux animations, au minimum
+#define ANIM_SPONTANEE_MAX_S  45   // ... et au maximum
+#define CHANCE_SURPRISE_RARE  12   // % de chances que ce soit une surprise rare (pompette, glitch...)
+
+// Animations de saison ajoutées au tirage : 0 = aucune, 1 = hiver (neige, Noël), 2 = Halloween
+// (plus tard, le cerveau connaîtra la date et les lancera lui-même)
+#define ANIMS_SAISON  1
