@@ -1,5 +1,7 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.10 (3 déc.) : bouton « parle-moi ».** Bouton d'arcade rouge lumineux à clips au milieu de l'avant du socle (il s'allume quand Claudy écoute). Son axe suit la pente du socle (11°), il regarde vers toi. Lamage plat de 1,2 mm pour que la collerette Ø27,4 se pose à plat malgré la courbure, trou Ø22,8 en goutte tronquée (sans support, pointe cachée sous la collerette), paroi de **2,4 mm** à l'endroit des clips. La bande LED avant devient **2 arcs de 16 LED** de part et d'autre du bouton (32 au lieu de 35/36). La patte aimantée avant du socle disparaît (le fond tient avec les 3 autres aimants ; son 4ᵉ aimant ne sert plus, rien à réimprimer). Pièce test : `stl/tests/test8_bouton_parle_moi_GRIS.stl` (4,5 g, 40 × 21 × 34 mm, à plat sur le plateau tel quel). Seul `socle_GRIS` change (plateau 06).
+
 **v1.8 (2 déc.) : version validée par les tests.** Bague d'œil de **2,4 mm** (celle à 2 encoches), clips du HP, support de l'ampli et berceau de la PCA validés par matt. Pièces qui changent depuis la v1.6 :
 - `tete_coque_BLANC` : clips des yeux recalés (plateau 03) ;
 - `tete_dos_BLANC` : clips du HP Ø39,9 + support clipsé de l'ampli (plateau 04) ;
@@ -136,7 +138,8 @@ Patins caoutchouc : facultatifs (les creux du fond peuvent rester vides).
 - **Fils** : tout en 26 AWG du kit. Pour le 5 V et la masse, **double les fils** (2 en parallèle). LED limitées à 2 A dans le programme (FastLED `setMaxPowerInVoltsAndMilliamps(5, 2000)`), ce qui suffit largement.
 - **Servos** : S0, S2 et S3 se branchent directement sur la PCA9685, sans soudure. S1 (tête) se branche sur le cerveau DevKitC.
 - **LED** : une seule chaîne de 142, sans composant. Le cerveau envoie la data par un fil court vers l'auréole. La chaîne passe ensuite par l'oreille droite et l'oreille gauche, descend par le cou vers le torse, puis finit au socle. Chaque LED regénère le signal, donc seul le premier fil compte. WLED n'est pas utile : FastLED tourne dans le programme du cerveau.
-- **Cou** : 9 fils (5 V, masse, 3,3 V, SDA, SCL, data LED, radar ×2, bouton) dans le trou Ø7,2. Laisse une boucle de 6 cm pour la rotation.
+- **Bouton « parle-moi »** (v1.10) : 4 cosses, 2 pour l'interrupteur, 2 pour la LED. Interrupteur entre une broche du cerveau (en `INPUT_PULLUP`) et la masse. LED : regarde la tension marquée sur le bouton. En 5 V, essaie d'abord directement sur une broche du cerveau (+) et la masse (−) ; si c'est trop faible, il faudra un petit transistor. En 12 V, il restera éteint ou presque en 5 V. Les fils montent par le trou central du socle, le torse et le cou.
+- **Cou** : 10 fils (5 V, masse, 3,3 V, SDA, SCL, data LED, radar ×2, bouton, LED du bouton) dans le trou Ø7,2. Laisse une boucle de 6 cm pour la rotation.
 - **PC** : en Wi-Fi, ou avec ton câble USB-C coudé branché sur le cerveau DevKitC par la fenêtre USB du dos de la tête.
 - **Cerveau** : la DevKitC a largement assez de broches (micros et ampli en I²S, I²C, LED, radar, bouton, S1). Elle glisse par l'arrière de la tête dans ses rails, composants vers le bas, avant de fermer le dos.
 

@@ -79,7 +79,7 @@ PIL = [(54 * math.cos(math.radians(45 + 90 * i)), 54 * math.sin(math.radians(45 
 for x, y in PIL:                                                               # piliers : vis M3×40 par-dessous
     socle += cylz(4.8, 2.4, Z_SOCLE - 2.9, x, y)                                 # s'arrête au-dessus du fond aimanté
     socle -= cylz(1.7, -1, Z_SOCLE + 1, x, y) + cylz(3.2, -1, 6, x, y)
-# bande LED avant (36 LED, 250 mm) : paroi amincie à 0.6 mm, chanfreins 45°
+# bande LED avant (v1.10 : 2 arcs de 16 LED, coupée au milieu par le bouton « parle-moi ») : paroi amincie à 0.6 mm, chanfreins 45°
 zb0, zb1 = 19, 33
 band = revolve([(r_socle(zb0) - T - 0.05, zb0 - 1.9), (r_socle(zb0) - THIN, zb0), (r_socle(zb1) - THIN, zb1), (r_socle(zb1) - T - 0.05, zb1 + 1.9)])
 socle -= band ^ box(-100, 100, 0, 100, 0, 50)
@@ -103,6 +103,31 @@ def pca_to_socle(m): return m.mirror([1, 0, 0]).translate([PCA_L, 0, 0]).rotate(
 pca_add, pca_cut = berceau(PCA_L, PCA_W, PCA_S, 1.6, 8.4, (59.6, 62.0), 63.6, 2.0, lip_ov=1.4, fence_v0=11.0,
                            pads=[(59.6, 62.0, -12.4, -10.8), (59.6, 62.0, 10.8, 12.4)])   # pas de patin au milieu : trou des câbles Ø50
 socle = socle - pca_to_socle(pca_cut) + pca_to_socle(pca_add)
+# v1.10 : bouton d'arcade lumineux « parle-moi » (rouge, à clips) au milieu de l'avant, axe perpendiculaire à la paroi
+# conique (11,3° vers le haut → il regarde la personne). Cotes pied à coulisse de matt : corps Ø22,4, collerette Ø27,3-27,4,
+# 30 mm sous la collerette (cosses comprises). La bande LED avant est coupée en 2 arcs de 16 LED de part et d'autre.
+# Dans le secteur |x| < BT_X : intérieur vidé (patte aimant avant, rail LED v1.9 éventuels) puis paroi pleine rétablie ;
+# lamage plat Ø28 profond de 1,2 (la collerette s'y pose à plat malgré la courbure) + plaque intérieure → panneau BT_PANEL
+# à l'endroit des clips ; trou en goutte tronquée (sans support, pointe cachée sous la collerette).
+BT_D, BT_COL, BT_LEN = 22.4, 27.4, 30.0      # mesures de matt
+BT_HOLE, BT_PANEL, BT_SEAT = 22.8, 2.4, 1.2   # Ø du trou, épaisseur à l'endroit des clips, profondeur du lamage
+BT_Z, BT_X = 22.0, 17.0                       # hauteur du centre ; demi-largeur du secteur sans LED
+BT_A = math.degrees(math.atan(8 / Z_SOCLE))   # inclinaison de la paroi (11,3°)
+def bt_to_socle(m):   # repère bouton : axe +z = vers l'extérieur (s = 0 sur la paroi), +y local = vers le bas
+    return m.rotate([-(90 - BT_A), 0, 0]).translate([0, r_socle(BT_Z), BT_Z])
+socle_out = revolve([(0, 0), (88, 0), (80, Z_SOCLE), (0, Z_SOCLE)])
+socle_in = revolve([(0, -1), (88 - T, -1), (r_socle(Z_SOCLE - 3) - T, Z_SOCLE - 3), (0, Z_SOCLE - 3)])
+bt_sect = box(-BT_X, BT_X, 40, 100, 0, Z_SOCLE - 3)
+socle -= socle_in ^ bt_sect                                                     # vide l'intérieur du secteur
+socle += (socle_out - socle_in) ^ bt_sect                                       # paroi pleine (pas de bande LED ici)
+socle += bt_to_socle(cylz(BT_X, -(BT_SEAT + BT_PANEL), 0)) ^ socle_out           # plaque intérieure
+socle -= bt_to_socle(cylz(BT_COL / 2 + 0.3, -BT_SEAT, 10))                      # lamage de la collerette
+rh = BT_HOLE / 2; tip = BT_COL / 2 - 1.0                                        # goutte : tangentes à 45°, tronquée à 12,7
+tear = CS.circle(rh, 256) + CS([[(-rh * math.sqrt(.5), rh * math.sqrt(.5)), (rh * math.sqrt(.5), rh * math.sqrt(.5)),
+                                 (rh * math.sqrt(2) - tip, tip), (-(rh * math.sqrt(2) - tip), tip)]])
+socle -= bt_to_socle(tear.extrude(20).translate([0, 0, -15]))
+envs_bt = bt_to_socle(U(cylz(BT_D / 2, -BT_SEAT - BT_LEN - 12, -BT_SEAT),         # corps + cosses + fils coudés (12 mm)
+                        cylz(BT_COL / 2, -BT_SEAT, 4)))                          # collerette + capuchon
 parts['socle_GRIS'] = (socle, 'gris', 'retourner')
 
 lid = cylz(85.1, 0, 2.4, r2=84.65)                                             # suit la conicité intérieure du socle, jeu 0,3
@@ -476,12 +501,14 @@ envs['PCA'] = pca_to_socle(U(box(0, PCA_L, PCA_S, tp, -PCA_W / 2, PCA_W / 2), bo
 tm_ = MX_S + 1.6                                                                # MAX : carte + bornier + Dupont debout
 envs['MAX'] = max_to_dos(U(box(0, MX_L, MX_S, tm_, -MX_W / 2, MX_W / 2), box(15.4, 18.8, tm_, tm_ + 17, -8.0, 8.0), box(-0.6, 6.6, tm_, tm_ + 10, -5, 5)))
 envs['MAX'] = head_to_global(envs['MAX'])
+envs['BOUTON'] = envs_bt
 print('\nCollisions (mm³, ~0 attendu) :')
 pairs = [('torse_BLANC', 'S0'), ('torse_BLANC', 'S2'), ('torse_BLANC', 'S3'), ('tete_coque_BLANC', 'S1'), ('cou_GRIS', 'S1'),
          ('torse_BLANC', 'bras_droit_BLANC'), ('torse_BLANC', 'cou_GRIS'), ('tete_coque_BLANC', 'cou_GRIS'),
          ('socle_GRIS', 'torse_BLANC'), ('tete_coque_BLANC', 'torse_BLANC'), ('tete_coque_BLANC', 'oreille_droite_noyau_NOIR'),
          ('bras_droit_BLANC', 'main_droite_ROUGE'), ('socle_GRIS', 'socle_fond_GRIS'),
-         ('socle_GRIS', 'PCA'), ('socle_fond_GRIS', 'PCA'), ('torse_BLANC', 'PCA'), ('tete_dos_BLANC', 'MAX'), ('tete_coque_BLANC', 'MAX')]
+         ('socle_GRIS', 'PCA'), ('socle_fond_GRIS', 'PCA'), ('torse_BLANC', 'PCA'), ('tete_dos_BLANC', 'MAX'), ('tete_coque_BLANC', 'MAX'),
+         ('socle_GRIS', 'BOUTON'), ('socle_fond_GRIS', 'BOUTON'), ('PCA', 'BOUTON')]
 for a, b in pairs:
     A = parts[a][0] if a in parts else envs[a]; B = parts[b][0] if b in parts else envs[b]
     print(f'  {a:28s} × {b:28s} {(A ^ B).volume():8.1f}')

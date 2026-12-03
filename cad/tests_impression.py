@@ -58,3 +58,9 @@ for k, e in enumerate((2.0, 2.4, 2.8)):
         r -= cylz(0.6, -1, e + 1, 21.0 * math.cos(a), 21.0 * math.sin(a))
     B.append(r.translate([k * 48.0, 0, 0]))
 save('test4c_bagues_x3_NOIR', B[0] + B[1] + B[2])
+
+# 8. v1.10 bouton « parle-moi » : tranche avant du socle (lamage + trou en goutte + plaque des clips), imprimée comme le socle
+#    (dessus du socle sur le plateau) → le bouton d'arcade doit s'enfoncer et claquer, la collerette posée à plat.
+bz = g['BT_Z']
+save('test8_bouton_parle_moi_GRIS', P['socle_GRIS'][0] ^ box(-20, 20, 66, 95, bz - 16, Zs),
+     trimesh.transformations.rotation_matrix(math.radians(180), [1, 0, 0]))
