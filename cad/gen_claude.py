@@ -79,7 +79,7 @@ PIL = [(54 * math.cos(math.radians(45 + 90 * i)), 54 * math.sin(math.radians(45 
 for x, y in PIL:                                                               # piliers : vis M3×40 par-dessous
     socle += cylz(4.8, 2.4, Z_SOCLE - 2.9, x, y)                                 # s'arrête au-dessus du fond aimanté
     socle -= cylz(1.7, -1, Z_SOCLE + 1, x, y) + cylz(3.2, -1, 6, x, y)
-# bande LED avant (v1.10 : 2 arcs de 16 LED, coupée au milieu par le bouton « parle-moi ») : paroi amincie à 0.6 mm, chanfreins 45°
+# bande LED avant (v1.10 : 2 arcs de 14 LED (v1.9b), coupée au milieu par le bouton « parle-moi ») : paroi amincie à 0.6 mm, chanfreins 45°
 zb0, zb1 = 19, 33
 band = revolve([(r_socle(zb0) - T - 0.05, zb0 - 1.9), (r_socle(zb0) - THIN, zb0), (r_socle(zb1) - THIN, zb1), (r_socle(zb1) - T - 0.05, zb1 + 1.9)])
 socle -= band ^ box(-100, 100, 0, 100, 0, 50)
@@ -103,9 +103,28 @@ def pca_to_socle(m): return m.mirror([1, 0, 0]).translate([PCA_L, 0, 0]).rotate(
 pca_add, pca_cut = berceau(PCA_L, PCA_W, PCA_S, 1.6, 8.4, (59.6, 62.0), 63.6, 2.0, lip_ov=1.4, fence_v0=11.0,
                            pads=[(59.6, 62.0, -12.4, -10.8), (59.6, 62.0, 10.8, 12.4)])   # pas de patin au milieu : trou des câbles Ø50
 socle = socle - pca_to_socle(pca_cut) + pca_to_socle(pca_add)
+# v1.9 : ruban WS2812B 144/m. Chaque zone a une « chambre de lumière » : le ruban se colle (son propre adhésif) sur le dos
+# d'un rail, calé par un rebord et une lèvre de 1,2 mm sur un bord du circuit, à ~3 mm derrière la paroi amincie de 0,6 mm
+# → lueur continue, sans points. La lèvre est toujours du côté qui s'imprime sans support.
+# v1.9b : recalé sur le ruban réel de matt = Tesfish WS2812B 144 LED/m IP30 (nu), PCB noir, largeur 12 mm (fiche produit).
+# Épaisseur pas encore mesurée : circuit + adhésif ≤ 0,5, LED 5050 ≈ 1,8 → 2,3 ; un ruban plus épais rapproche juste les LED de la paroi.
+LED_W, LED_PCB, LED_H, LED_GAP = 12.0, 0.5, 1.8, 3.0   # largeur, circuit + adhésif, hauteur des LED, recul voulu
+LED_P = 1000 / 144                                      # pas entre 2 LED (6,94 mm)
+LED_EP = LED_PCB + LED_H                                # dos du ruban → dessus des LED
+LIP, LIP_T, LJ = 0.8, 1.2, 0.3                          # lèvre : 0,8 sur le bord (évite les composants au bord du circuit), épaisseur, jeu
+def rz(r0, r1, z0, z1): return revolve([(r0, z0), (r1, z0), (r1, z1), (r0, z1)])
+# socle (imprimé à l'envers) : 2 arcs avant (coupés par le bouton v1.10), rail qui descend du plafond ; lèvre en haut du ruban
+zs0, zs1 = (zb0 + zb1) / 2 - LED_W / 2, (zb0 + zb1) / 2 + LED_W / 2
+rb = r_socle(zb1) - THIN - LED_GAP - LED_EP; rf = rb + LED_PCB + LJ
+rail_s = U(rz(rb - 1.5, rb, zs0 - 1.0, Z_SOCLE - 2.9),                                         # dos
+           rz(rb - 0.1, rf + LIP_T, zs1 + LJ, zs1 + LJ + 1.2),                                  # plaque haute
+           revolve([(rb - 0.1, zs1 + LJ + 1.1), (rf + LIP_T, zs1 + LJ + 1.1), (rb - 0.1, zs1 + LJ + 1.2 + rf + LIP_T - rb)]),   # gousset 45°
+           rz(rf, rf + LIP_T, zs1 - LIP, zs1 + LJ + 0.1))                                       # lèvre
+rail_s ^= box(-100, 100, 2.0, 100, 0, 50)
+socle += rail_s
 # v1.10 : bouton d'arcade lumineux « parle-moi » (rouge, à clips) au milieu de l'avant, axe perpendiculaire à la paroi
 # conique (11,3° vers le haut → il regarde la personne). Cotes pied à coulisse de matt : corps Ø22,4, collerette Ø27,3-27,4,
-# 30 mm sous la collerette (cosses comprises). La bande LED avant est coupée en 2 arcs de 16 LED de part et d'autre.
+# 30 mm sous la collerette (cosses comprises). La bande LED avant est coupée en 2 arcs de 14 LED (v1.9b) de part et d'autre.
 # Dans le secteur |x| < BT_X : intérieur vidé (patte aimant avant, rail LED v1.9 éventuels) puis paroi pleine rétablie ;
 # lamage plat Ø28 profond de 1,2 (la collerette s'y pose à plat malgré la courbure) + plaque intérieure → panneau BT_PANEL
 # à l'endroit des clips ; trou en goutte tronquée (sans support, pointe cachée sous la collerette).
@@ -153,7 +172,7 @@ def shoulder_curve(off):
 _c0, ZK = shoulder_curve(0)
 bulge = [(64, Z0), (66, Z0 + 6)]
 torso_out = revolve([(0, Z0)] + bulge + _c0 + [(RK, ZK), (RK, ZT), (0, ZT)])
-LB0, LB1 = 50.0, 64.0                          # bande LED du torse (56 LED)
+LB0, LB1 = 50.0, 64.0                          # bande LED du torse (50 LED en v1.9b)
 torso_in = revolve([(0, Z0 - 1), (52, Z0 - 1), (52, Z0 + 2.4), (61.6, Z0 + 2.4), (63.6, Z0 + 4.4),
                     (63.6, LB0), (66 - THIN, LB0), (66 - THIN, LB1), (63.6, LB1 + 1.8),
                     ] + [(r - 0.0, z) for r, z in shoulder_curve(2.4)[0]] + [(RK - 3, shoulder_curve(2.4)[1] + 0.6), (RK - 3, ZT - 2.6), (RK - 4.8, ZT + 0.01), (0, ZT + 1)])
@@ -223,6 +242,16 @@ for sx in (-1, 1):
     bz = hull(cyly(3.2, -61, -51, sx * 27, GZ), box(sx * 27 - 0.05, sx * 27 + 0.05, -61, -51, GZ - 4.6, GZ - 4.5))   # bossage en goutte (sans support)
     torso += bz ^ torso_out
     torso -= cyly(0.9, -59, -50, sx * 27, GZ)
+# torse : anneau de 50 LED (v1.9b, ruban 12 mm) ; colonnes des épaules rognées au-delà de r 58,8 dans la zone de la bande ; lèvre en bas du ruban
+zt0, zt1 = (LB0 + LB1) / 2 - LED_W / 2, (LB0 + LB1) / 2 + LED_W / 2
+rb = 66 - THIN - LED_GAP - LED_EP; rf = rb + LED_PCB + LJ; rw = rb - 1.5
+torso -= (cylz(63.55, LB0 - 7, LB1 + 2) - cylz(rw - 0.2, LB0 - 8, LB1 + 3))
+rail_t = U(revolve([(rw, LB0 - 1.4), (63.65, LB0 - 1.4 - (63.65 - rw)), (63.65, LB0), (rw, LB0)]),   # plancher + jupe à 45°
+           rz(rw, rb, LB0 - 1.4, zt1 + 1.5),                                                    # dos
+           rz(rb - 0.1, rf + LIP_T, LB0 - 0.1, zt0 - LJ),                                       # rebord
+           rz(rf, rf + LIP_T, zt0 - LJ - 0.1, zt0 + LIP))                                       # lèvre
+rail_t -= box(-12, 12, -70, -50, zt0 - LJ - 0.3, LB1 + 3)                                           # dos du torse : départ du ruban et des fils
+torso += rail_t
 parts['torse_BLANC'] = (torso, 'blanc', 'tel_quel')
 
 # =================================================================== COU (gris) — disque de rotation + poteau d'inclinaison
@@ -283,7 +312,7 @@ for dx in (-20.0, 20.0):                                                      # 
     for ang in (90.0, 270.0):
         cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, MOUTH_BACK - 0.45)
         head -= place(cut, ang, dx, MOUTH_Z); head += place(add, ang, dx, MOUTH_Z)
-# lumière : auréole sur le dessus (20 LED) = paroi amincie le long de la courbe du crâne
+# lumière : auréole sur le dessus (17 LED) = paroi amincie le long de la courbe du crâne
 halo = (slab_xz(rr(HW - 2 * THIN, HH - 2 * THIN, HR - THIN), 63, 77, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), 62, 78, ZCH)) ^ box(-72, 72, 60, 80, 100, 140)
 head -= halo
 for k in range(1, 5):
@@ -346,6 +375,19 @@ for sx in (-1, 1):
 HEAD_T = lambda m: m.translate([0, -YP, HEAD_Z])                                # tête → global (pivot au-dessus de l'axe)
 # l'avant de la tête doit regarder +y : le repère tête a l'avant en y=0 → on retourne
 def head_to_global(m): return m.mirror([0, 1, 0]).translate([0, YP, HEAD_Z])
+# auréole : rail courbe sous le crâne (17 LED en v1.9b : arrêté au-dessus des colonnes à aimants), chambre fermée par 2 flancs ; flanc avant en escalier à 45° (tête face en bas),
+# lèvre côté avant du ruban, flanc arrière = pont de 3 mm
+ob = THIN + LED_GAP + LED_EP; of = ob - LED_PCB - LJ; ow = ob + 1.5; ya, yb = 70 - LED_W / 2, 70 + LED_W / 2
+def shell_xz(o0, o1, y0, y1): return slab_xz(rr(HW - 2 * o0, HH - 2 * o0, HR - o0), y0, y1, ZCH) - slab_xz(rr(HW - 2 * o1, HH - 2 * o1, HR - o1), y0 - 1, y1 + 1, ZCH)
+rail_h = U(shell_xz(ob, ow, ya - LJ - 1.4, yb + LJ + 1.4),                                       # dos
+           shell_xz(of - LIP_T, of, ya - LJ - 0.1, ya + LIP),                                  # lèvre (pousse depuis le flanc avant)
+           shell_xz(2.5, ow, yb + LJ, yb + LJ + 1.4))                                             # flanc arrière
+dd = ow - 2.5
+for k in range(8):                                                                                # flanc avant en escalier à 45° (pousse depuis la paroi)
+    rail_h += shell_xz(2.5, 2.5 + dd * (k + 1) / 8, ya - LJ - 1.4 - dd + dd * k / 8, ya - LJ - 1.4 - dd + dd * (k + 1) / 8 + 0.01)
+rail_h += shell_xz(2.5, ow, ya - LJ - 1.4, ya - LJ)
+rail_h ^= box(-72, 72, 40, 90, HH - 11.5, 140)                                                 # v1.9b : s'arrête au-dessus des colonnes à aimants du dos (z ≤ 119,5)
+head += rail_h
 parts['tete_coque_BLANC'] = (head_to_global(head), 'blanc', 'tete')
 
 visage = slab_xz(rr(VW, VH, VR), 0, 1.6, VZ)
@@ -401,17 +443,20 @@ mx_add, mx_cut = berceau(MX_L, MX_W, MX_S, 1.6, 5.8, (10.0, 13.5), 19.6, 2.5,
 dos = dos - max_to_dos(mx_cut) + max_to_dos(mx_add)
 parts['tete_dos_BLANC'] = (head_to_global(dos), 'blanc', 'dos')
 
-# oreilles rouges lumineuses (16 LED chacune) + noyau porte-ruban
+# oreilles rouges lumineuses (14 LED chacune depuis v1.9b) + noyau porte-ruban
 ear = cylz(20.5, 0, 17 - 4) + cylz(20.5, 13, 17, r2=16.5)
 ear -= cylz(19.5, -1, 12.6) + cylz(19.5, 12.6, 15.8, r2=16.3)   # creux qui suit le biseau : paroi continue (avant : la paroi flottait)
 for yy in (-9, 9):
     ear += cylz(4.6, 13, 15.8, yy, 0)
     ear -= cylz(MAG_D / 2, 12.8, 12.8 + MAG_H, yy, 0)
-core = cylz(17, 0, 13) - cylz(14.5, 1.6, 14) - cylz(3, -1, 2)
+# v1.9b : noyau ramené de r 17 à r 16,2 pour le ruban 12 mm réel (LED à 18,5 < paroi 19,5) → 14 LED (97 mm) par oreille,
+# avec ~4 mm libres pour la jonction des fils ; rebord bas à 0,9 de hauteur pour poser le bord du ruban.
+CORE_R = 19.5 - 1.0 - LED_EP
+core = cylz(CORE_R, 0, 13) - cylz(CORE_R - 2.5, 1.6, 14) - cylz(3, -1, 2)
 for yy in (-9, 9):
     core += cylz(4.6, 0, 13, yy, 0)
     core -= cylz(MAG_D / 2, 13 - MAG_H, 13.1, yy, 0)
-core += cylz(17.6, 0, 0.8)                                                     # rebord bas du ruban
+core += cylz(CORE_R + LED_PCB + 0.6, 0, 0.9)                                  # rebord bas du ruban
 def ear_to_head(m, sx):
     m2 = m.rotate([0, 90, 0]) if sx > 0 else m.rotate([0, -90, 0])
     return m2.translate([sx * HW / 2, EAR_Y, ZCH])
