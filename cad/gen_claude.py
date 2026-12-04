@@ -312,6 +312,12 @@ for dx in (-20.0, 20.0):                                                      # 
     for ang in (90.0, 270.0):
         cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, MOUTH_BACK - 0.45)
         head -= place(cut, ang, dx, MOUTH_Z); head += place(add, ang, dx, MOUTH_Z)
+# v1.9c : encoche dans le cadre de la bouche pour la fiche USB-C + câble (test de matt : l'écran ne rentrait pas à fond).
+# Montage : bouche à l'horizontale, USB-C à droite vu de face. Encoche des 2 côtés (rien ne gêne) → pas de piège gauche/droite.
+USB_Z = 15.0                                                                  # hauteur de l'encoche (surmoulage USB-C ≈ 12,5 + jeu)
+for sx in (-1, 1):
+    head -= box(min(sx * (MOUTH['w'] / 2 - 1), sx * (MOUTH['w'] / 2 + 6)), max(sx * (MOUTH['w'] / 2 - 1), sx * (MOUTH['w'] / 2 + 6)),
+                2.6, 20, MOUTH_Z - USB_Z / 2, MOUTH_Z + USB_Z / 2)
 # lumière : auréole sur le dessus (17 LED) = paroi amincie le long de la courbe du crâne
 halo = (slab_xz(rr(HW - 2 * THIN, HH - 2 * THIN, HR - THIN), 63, 77, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), 62, 78, ZCH)) ^ box(-72, 72, 60, 80, 100, 140)
 head -= halo

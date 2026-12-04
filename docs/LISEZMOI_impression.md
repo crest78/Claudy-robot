@@ -1,5 +1,7 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.9c (4 déc.) : USB-C de la bouche.** Encoche de 15 mm dans les 2 côtés du cadre de la bouche pour la fiche USB-C et son câble (l'écran 1,9" ne rentrait pas à fond avec la fiche branchée). Pièce test : `stl/tests/test10_cadre_bouche_BLANC.stl` (7 g, face visible sur le plateau tel quel). Seule `tete_coque_BLANC` change.
+
 **v1.9b (4 déc.) : chambres de lumière pour le vrai ruban.** Ruban de matt : Tesfish WS2812B 144 LED/m, IP30 (nu, sans gaine), PCB noir, **12 mm de large** (fiche produit ; épaisseur pas encore mesurée, prévue ≤ 0,5 mm de circuit + adhésif et 1,8 mm de LED). Chaque zone a un rail imprimé avec la pièce : le ruban s'y colle par son propre adhésif, glisse sous une lèvre de 0,8 mm sur un bord (fente de 0,8 mm), LED à ~3 mm derrière la paroi amincie de 0,6 mm → lueur continue. Un ruban un peu plus épais rapproche juste les LED de la paroi ; si la fente est trop juste, un coup de cutter sur la lèvre suffit.
 Répartition (123 LED sur 144, il en reste 21) :
 - **torse** : anneau de **50 LED**, départ et fils au dos (fente de 24 mm) ;
