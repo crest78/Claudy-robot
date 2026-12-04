@@ -72,5 +72,5 @@ save('test9_chambre_led_BLANC', P['torse_BLANC'][0] ^ box(-15, 15, 50, 70, lb0 -
 
 # 10. v1.9c bouche : juste le cadre de la bouche (4 clips + encoches USB-C des 2 côtés), face visible sur le plateau
 #     → l'écran 1,9" doit rentrer à fond avec la fiche USB-C branchée.
-save('test10_cadre_bouche_BLANC', P['tete_coque_BLANC'][0] ^ box(-34, 34, YP - 17, yb, HEAD_Z + g['MOUTH_Z'] - 21, HEAD_Z + g['MOUTH_Z'] + 21),
+save('test10_cadre_bouche_BLANC', P['tete_coque_BLANC'][0] ^ box(-34, 34, YP - 19, yb, HEAD_Z + g['MOUTH_Z'] - 21, HEAD_Z + g['MOUTH_Z'] + 21),
      trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
