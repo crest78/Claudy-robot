@@ -58,3 +58,19 @@ for k, e in enumerate((2.0, 2.4, 2.8)):
         r -= cylz(0.6, -1, e + 1, 21.0 * math.cos(a), 21.0 * math.sin(a))
     B.append(r.translate([k * 48.0, 0, 0]))
 save('test4c_bagues_x3_NOIR', B[0] + B[1] + B[2])
+
+# 8. v1.10 bouton « parle-moi » : tranche avant du socle (lamage + trou en goutte + plaque des clips), imprimée comme le socle
+#    (dessus du socle sur le plateau) → le bouton d'arcade doit s'enfoncer et claquer, la collerette posée à plat.
+bz = g['BT_Z']
+save('test8_bouton_parle_moi_GRIS', P['socle_GRIS'][0] ^ box(-20, 20, 66, 95, bz - 16, Zs),
+     trimesh.transformations.rotation_matrix(math.radians(180), [1, 0, 0]))
+
+# 9. v1.9b chambre de lumière : arc de 30 mm de la bande LED du torse (paroi 0,6 + rail, rebord, lèvre), imprimé debout
+#    comme le torse → couper 4 LED du ruban et vérifier qu'il glisse sous la lèvre, se colle sur le rail et que la lueur est continue.
+lb0, lb1 = g['LB0'], g['LB1']
+save('test9_chambre_led_BLANC', P['torse_BLANC'][0] ^ box(-15, 15, 50, 70, lb0 - 3, lb1 + 2.5))
+
+# 10. v1.9c bouche : juste le cadre de la bouche (4 clips + encoches USB-C des 2 côtés), face visible sur le plateau
+#     → l'écran 1,9" doit rentrer à fond avec la fiche USB-C branchée.
+save('test10_cadre_bouche_BLANC', P['tete_coque_BLANC'][0] ^ box(-34, 34, YP - 17, yb, HEAD_Z + g['MOUTH_Z'] - 21, HEAD_Z + g['MOUTH_Z'] + 21),
+     trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))

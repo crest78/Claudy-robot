@@ -1,5 +1,18 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.9c (4 déc.) : USB-C de la bouche.** Encoche de 15 mm dans les 2 côtés du cadre de la bouche pour la fiche USB-C et son câble (l'écran 1,9" ne rentrait pas à fond avec la fiche branchée). Pièce test : `stl/tests/test10_cadre_bouche_BLANC.stl` (7 g, face visible sur le plateau tel quel). Seule `tete_coque_BLANC` change.
+
+**v1.9b (4 déc.) : chambres de lumière pour le vrai ruban.** Ruban de matt : Tesfish WS2812B 144 LED/m, IP30 (nu, sans gaine), PCB noir, **12 mm de large** (fiche produit ; épaisseur pas encore mesurée, prévue ≤ 0,5 mm de circuit + adhésif et 1,8 mm de LED). Chaque zone a un rail imprimé avec la pièce : le ruban s'y colle par son propre adhésif, glisse sous une lèvre de 0,8 mm sur un bord (fente de 0,8 mm), LED à ~3 mm derrière la paroi amincie de 0,6 mm → lueur continue. Un ruban un peu plus épais rapproche juste les LED de la paroi ; si la fente est trop juste, un coup de cutter sur la lèvre suffit.
+Répartition (123 LED sur 144, il en reste 21) :
+- **torse** : anneau de **50 LED**, départ et fils au dos (fente de 24 mm) ;
+- **socle** : **2 arcs de 14 LED** de part et d'autre du bouton « parle-moi » (v1.10) ;
+- **auréole** : **17 LED**, le rail s'arrête au-dessus des colonnes à aimants du dos de tête ;
+- **oreilles** : noyau noir ramené à r 16,2 → **14 LED** par oreille (l'ancien noyau r 17 ne laissait pas la place des LED).
+
+Pièces qui changent : `tete_coque_BLANC`, `torse_BLANC`, `socle_GRIS` (avec le bouton v1.10), `oreille_droite/gauche_noyau_NOIR`. `tete_dos_BLANC` ne change pas. Pièce test : `stl/tests/test9_chambre_led_BLANC.stl` (arc de 30 mm de la bande du torse, debout tel quel) → à imprimer quand le ruban arrive, avec 4 LED coupées du ruban. Coupes : `renders/v1_9b/coupes_chambres_led.png`.
+
+**v1.10 (3 déc.) : bouton « parle-moi ».** Bouton d'arcade rouge lumineux à clips au milieu de l'avant du socle (il s'allume quand Claudy écoute). Son axe suit la pente du socle (11°), il regarde vers toi. Lamage plat de 1,2 mm pour que la collerette Ø27,4 se pose à plat malgré la courbure, trou Ø22,8 en goutte tronquée (sans support, pointe cachée sous la collerette), paroi de **2,4 mm** à l'endroit des clips. La bande LED avant devient **2 arcs de 16 LED** de part et d'autre du bouton (32 au lieu de 35/36). La patte aimantée avant du socle disparaît (le fond tient avec les 3 autres aimants ; son 4ᵉ aimant ne sert plus, rien à réimprimer). Pièce test : `stl/tests/test8_bouton_parle_moi_GRIS.stl` (4,5 g, 40 × 21 × 34 mm, à plat sur le plateau tel quel). Seul `socle_GRIS` change (plateau 06).
+
 **v1.8 (2 déc.) : version validée par les tests.** Bague d'œil de **2,4 mm** (celle à 2 encoches), clips du HP, support de l'ampli et berceau de la PCA validés par matt. Pièces qui changent depuis la v1.6 :
 - `tete_coque_BLANC` : clips des yeux recalés (plateau 03) ;
 - `tete_dos_BLANC` : clips du HP Ø39,9 + support clipsé de l'ampli (plateau 04) ;
@@ -95,7 +108,7 @@ Trois préréglages « Processus » basés sur les profils X1C officiels : **Cla
 | **tete_coque_BLANC + tete_visage_NOIR + tete_lunettes_GRIS** | multi-couleur | 168 × 132 × 100 | **un seul objet** (voir plus bas) |
 | tete_dos_BLANC | blanc | 168 × 132 × 8,8 | |
 | oreille_gauche/droite_ROUGE | rouge | Ø41 × 17 | |
-| oreille_..._noyau_NOIR | noir | Ø35 × 13 | porte l'anneau de 15 LED |
+| oreille_..._noyau_NOIR | noir | Ø35 × 13 | porte l'anneau de 14 LED (v1.9b) |
 | bras_gauche/droit_BLANC | blanc | 62 × 22 × 16 | |
 | main_gauche/droite_ROUGE | rouge | 31 × 25 × 7,5 | |
 | rivets_x2_ROUGE | rouge | Ø8 × 6 | |
@@ -119,7 +132,7 @@ On garde tout ce que tu as commandé. On a juste retiré tout ce qui était en t
 | 1 sur 2 | MAX98357A + 1 petit HP | voix |
 | 2 | Micros INMP441 | écoute |
 | 1 | Radar LD2450 (fin décembre) | à brancher plus tard, son câble est fourni |
-| 1 m | Ruban WS2812B 144/m | 142 LED en une seule chaîne |
+| 1 m | Ruban WS2812B 144/m (Tesfish IP30, 12 mm) | 123 LED en une seule chaîne (v1.9b) |
 | 1 | Bouton d'arcade rouge | |
 | 1 | Embase jack (lot) + ton alim 5 V murale | alimentation |
 | 24 | Aimants 6×3 (12 paires) | marque une face au feutre pour respecter les pôles |
@@ -135,8 +148,9 @@ Patins caoutchouc : facultatifs (les creux du fond peuvent rester vides).
 - **Bornier** : le bornier vert de la PCA9685 reçoit le 5 V du jack. On en repart vers les rubans LED et vers la tête. Raccords soudés et isolés avec gaine ou scotch.
 - **Fils** : tout en 26 AWG du kit. Pour le 5 V et la masse, **double les fils** (2 en parallèle). LED limitées à 2 A dans le programme (FastLED `setMaxPowerInVoltsAndMilliamps(5, 2000)`), ce qui suffit largement.
 - **Servos** : S0, S2 et S3 se branchent directement sur la PCA9685, sans soudure. S1 (tête) se branche sur le cerveau DevKitC.
-- **LED** : une seule chaîne de 142, sans composant. Le cerveau envoie la data par un fil court vers l'auréole. La chaîne passe ensuite par l'oreille droite et l'oreille gauche, descend par le cou vers le torse, puis finit au socle. Chaque LED regénère le signal, donc seul le premier fil compte. WLED n'est pas utile : FastLED tourne dans le programme du cerveau.
-- **Cou** : 9 fils (5 V, masse, 3,3 V, SDA, SCL, data LED, radar ×2, bouton) dans le trou Ø7,2. Laisse une boucle de 6 cm pour la rotation.
+- **LED** : une seule chaîne de 123 (v1.9b : auréole 17, oreilles 14 + 14, torse 50, socle 14 + 14), sans composant. Le cerveau envoie la data par un fil court vers l'auréole. La chaîne passe ensuite par l'oreille droite et l'oreille gauche, descend par le cou vers le torse, puis finit au socle. Chaque LED regénère le signal, donc seul le premier fil compte. WLED n'est pas utile : FastLED tourne dans le programme du cerveau.
+- **Bouton « parle-moi »** (v1.10) : 4 cosses, 2 pour l'interrupteur, 2 pour la LED. Interrupteur entre une broche du cerveau (en `INPUT_PULLUP`) et la masse. LED : regarde la tension marquée sur le bouton. En 5 V, essaie d'abord directement sur une broche du cerveau (+) et la masse (−) ; si c'est trop faible, il faudra un petit transistor. En 12 V, il restera éteint ou presque en 5 V. Les fils montent par le trou central du socle, le torse et le cou.
+- **Cou** : 10 fils (5 V, masse, 3,3 V, SDA, SCL, data LED, radar ×2, bouton, LED du bouton) dans le trou Ø7,2. Laisse une boucle de 6 cm pour la rotation.
 - **PC** : en Wi-Fi, ou avec ton câble USB-C coudé branché sur le cerveau DevKitC par la fenêtre USB du dos de la tête.
 - **Cerveau** : la DevKitC a largement assez de broches (micros et ampli en I²S, I²C, LED, radar, bouton, S1). Elle glisse par l'arrière de la tête dans ses rails, composants vers le bas, avant de fermer le dos.
 
