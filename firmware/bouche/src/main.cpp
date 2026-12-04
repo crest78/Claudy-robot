@@ -27,6 +27,7 @@
 #include "claudy_envoi.h"
 #include "animations_bouche.h"
 #include "parole.h"
+#include "imu_bouche.h"
 
 Arduino_DataBus* bus = new Arduino_ESP32SPI(PIN_LCD_DC, PIN_LCD_CS, PIN_LCD_SCK, PIN_LCD_MOSI, GFX_NOT_DEFINED);
 Arduino_ST7789* ecran = new Arduino_ST7789(bus, PIN_LCD_RST, ROTATION_ECRAN, true /* ips */,
@@ -37,6 +38,7 @@ DessinBouche dessin;
 AnimateurBouche animateur;
 Parole parole;
 Preferences prefs;
+ImuBouche imu;
 
 // ---- État ----
 uint8_t humeur = EXPR_NEUTRE;
@@ -299,6 +301,11 @@ void dessinerImage() {
   im.x = BOUCHE_L / 2.0f + regardX + inclX * 0.25f;
   im.y = BOUCHE_H / 2.0f + regardY + sinf(m * 0.0016f) * 1.5f;   // respire doucement
   im.angle = -inclX * 0.004f;
+  // Sans les yeux, la bouche utilise son propre gyroscope (montée debout)
+  if (IMU_ACTIF && imu.ok) {
+    imu.majRoulis(dt, IMU_RETOUR_S);
+    if (!yeuxPresents()) im.angle = imu.roulis * 0.6f * (IMU_INVERSER ? -1 : 1);
+  }
   im.eclat = fondu;
   if (humeur == EXPR_FACHE) im.modeDents = DENTS_SEPAREES;
   if (!animateur.bloqueParole()) parole.appliquer(m, dt, im);
@@ -339,6 +346,10 @@ void setup() {
     tactileOk = Wire.endTransmission() == 0;
     Serial.printf("Tactile : %s\n", tactileOk ? "OK" : "absent (il dort peut-etre : on reessaiera)");
     tactileOk = true;   // le CST816S dort souvent au démarrage : il répond quand on le touche
+  }
+  if (IMU_ACTIF) {
+    if (!TACTILE_ACTIF) Wire.begin(PIN_TOUCH_SDA, PIN_TOUCH_SCL, 400000);
+    Serial.printf("Gyroscope : %s\n", imu.demarrer() ? "OK" : "absent");
   }
 
   fileRecus = xQueueCreate(16, sizeof(Recu));

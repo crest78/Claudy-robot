@@ -18,7 +18,7 @@
 #define RETRO_ACTIF_BAS 1
 
 // ---- Sens de l'écran ----
-// 1 = bouche à l'horizontale, câble USB-C à droite quand on regarde Claudy
+// 1 = bouche à l'horizontale, câble USB-C à droite quand on regarde Claudy (choix retenu)
 // 3 = pareil, câble USB-C à gauche (image tournée de 180°)
 // (se change aussi au clavier : touche r, mémorisé)
 #define ROTATION_ECRAN 1
@@ -31,6 +31,15 @@
 #define PIN_TOUCH_SCL 48
 #define PIN_TOUCH_RST 17
 #define APPUI_LONG_MS 1500
+
+// ---- Gyroscope QMI8658 de la carte ----
+// La bouche est montée DEBOUT dans la tête, à l'horizontale, USB-C à droite
+// vu de face. Le zéro = la position au démarrage (puis il suit lentement).
+// Avec les yeux, c'est le gyroscope de l'œil gauche qui commande ; sans eux,
+// celui de la bouche.
+#define IMU_ACTIF     1
+#define IMU_RETOUR_S  6      // secondes pour accepter une nouvelle position de repos
+#define IMU_INVERSER  0      // 1 si la bouche penche du mauvais côté
 
 // ---- Comportement ----
 // La bouche suit l'œil gauche (humeur, animations, regard). Sans nouvelles

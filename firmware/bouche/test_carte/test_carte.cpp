@@ -6,11 +6,12 @@
 //    1. Écran     : couleurs pures, puis un cadre blanc qui doit toucher les
 //                   4 bords sans être coupé (vérifie le décalage de 35 px)
 //    2. Tactile   : un trait suit le doigt
-//    3. Gyroscope : niveau à bulle (accéléromètre) + barres du gyroscope
+//    3. Gyroscope : carte DEBOUT (comme dans la tête) : un fil à plomb et
+//                   l'angle quand on la penche de côté ; barres accéléro/gyro
 //    4. Bus I2C   : la liste des puces trouvées sur la carte
 //    5. Son       : barre du micro (parle ou souffle) ; toucher l'écran = bip
 //    6. Bouche    : la bouche de Claudy qui joue ses humeurs et animations,
-//                   et qui penche quand on penche la carte
+//                   et qui penche quand on penche la carte (debout)
 //  Tout s'affiche aussi dans le moniteur série.
 // =====================================================================
 #include <Arduino.h>
@@ -20,6 +21,7 @@
 #include "config_bouche.h"
 #include "claudy_messages.h"
 #include "animations_bouche.h"
+#include "imu_bouche.h"
 
 #define PIN_BOOT 0
 // Son (d'après le schéma Waveshare ; s'il n'y a ni micro ni ampli sur la
@@ -80,6 +82,7 @@ void scannerI2C() {
 //  Gyroscope QMI8658
 // ---------------------------------------------------------------------
 bool imuOk = false; uint8_t imuAdr = 0x6B;
+ImuBouche imu2;
 float ax, ay, az, gx, gy, gz, tempC;
 void imuDemarrer() {
   for (uint8_t a : { (uint8_t)0x6B, (uint8_t)0x6A }) {
@@ -238,15 +241,27 @@ void barre(int y, const char* nom, float v, float max, uint16_t c) {
 
 void pageGyro(uint32_t t) {
   toile->fillScreen(0x0000);
-  titre("3 GYROSCOPE", "Penche la carte : la bulle bouge.  BOOT = suite");
+  titre("3 GYROSCOPE", "Carte debout, penche-la de cote.  BOOT = suite");
   if (!imuOk) { toile->setTextSize(2); toile->setTextColor(0xF800); toile->setCursor(10, 70); toile->print("QMI8658 absent"); return; }
   imuLire();
-  // niveau à bulle
+  // fil à plomb : la carte est tenue DEBOUT, comme dans la tête
+  static uint32_t dernier = 0; uint32_t m = millis();
+  float dt = (m - dernier) / 1000.0f; dernier = m; if (dt > 0.1f) dt = 0.1f;
+  if (t < 50) imu2.prendreRepos();               // zéro = position en arrivant sur la page
+  imu2.majRoulis(dt, 0);
   int cx = 80, cy = 92, R = 55;
-  toile->drawCircle(cx, cy, R, 0x8410); toile->drawCircle(cx, cy, 12, 0x8410);
-  float bx = -ax, by = ay;   // la bulle monte du côté haut
-  float d = sqrtf(bx * bx + by * by); if (d > 1) { bx /= d; by /= d; }
-  toile->fillCircle(cx + (int)(bx * (R - 10)), cy + (int)(by * (R - 10)), 9, toile->color565(70, 235, 170));
+  toile->drawCircle(cx, cy, R, 0x8410);
+  if (imu2.aPlat()) {
+    toile->setTextSize(1); toile->setTextColor(0xFFE0); toile->setCursor(18, 86); toile->print("mets la carte debout");
+  } else {
+    float a = imu2.roulis;
+    int lx = cx + (int)(sinf(a) * (R - 6)), ly = cy + (int)(cosf(a) * (R - 6));
+    toile->drawLine(cx, cy, lx, ly, 0xFFFF); toile->drawLine(cx + 1, cy, lx + 1, ly, 0xFFFF);
+    toile->fillCircle(lx, ly, 7, toile->color565(70, 235, 170));
+    toile->drawFastVLine(cx, cy, R, 0x4208);
+    toile->setTextSize(2); toile->setTextColor(0xFFFF); toile->setCursor(cx - 30, cy - 40);
+    toile->printf("%+3d", (int)(a * 57.3f)); toile->setTextSize(1); toile->print(" deg");
+  }
   barre(40, "acc X", ax, 1.2f, 0xF800); barre(54, "acc Y", ay, 1.2f, 0x07E0); barre(68, "acc Z", az, 1.2f, 0x041F);
   barre(90, "gyr X", gx, 300, 0xF800); barre(104, "gyr Y", gy, 300, 0x07E0); barre(118, "gyr Z", gz, 300, 0x041F);
   toile->setCursor(170, 138); toile->setTextColor(0xFFFF);
@@ -297,7 +312,7 @@ void pageBouche(uint32_t t) {
   ImageBouche im; imageBoucheParDefaut(im);
   im.forme = formeB;
   if (humeurB == EXPR_FACHE) im.modeDents = DENTS_SEPAREES;
-  if (imuOk && imuLire()) im.angle = -ax * 0.5f;   // la bouche penche avec la carte (pour le test)
+  if (imu2.ok) { if (t < 50) imu2.prendreRepos(); imu2.majRoulis(dt, 6); im.angle = imu2.roulis * 0.6f; }   // penche avec la tête
   if (doigt) animB.lancer(ANIM_RIRE, m);
   animB.appliquer(m, dt, im);
   dessinB.dessiner(toile->getFramebuffer(), im);
@@ -325,6 +340,7 @@ void setup() {
   Wire.begin(PIN_TOUCH_SDA, PIN_TOUCH_SCL, 400000);
   scannerI2C();
   imuDemarrer();
+  imu2.ok = imuOk; imu2.adr = imuAdr;
   Serial.printf("Memoire libre : %u octets, PSRAM : %u octets\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getPsramSize());
   changerPage(1);
 }
