@@ -11,7 +11,7 @@
 #define PIN_LCD_MOSI  13
 #define PIN_LCD_RST   9
 #define PIN_LCD_BL    14      // rétroéclairage
-#define VITESSE_SPI   80000000
+#define VITESSE_SPI   40000000   // 40 MHz : sûr pour ce ST7789 (Waveshare utilise 20)
 
 // Le rétroéclairage de cette carte s'allume quand la broche est à 0.
 // Si l'écran reste noir alors que la carte tourne, mettre 0 ici.

@@ -44,6 +44,10 @@ La bouche est dessinée **dans le style des yeux** : un trait lumineux de la cou
 | éternue | a… a… a… TCHOUM ! |
 | glitch | lignes qui buguent |
 
+## Tester la carte d'abord
+
+`binaires/claudy_test_bouche.bin` vérifie l'écran, le tactile, le gyroscope, le bus I2C et le son, puis montre la bouche. Le mode d'emploi est dans [`test_carte/README.md`](test_carte/README.md).
+
 ## Flasher (sans rien installer)
 
 1. Brancher la carte en USB-C sur le PC.
@@ -89,4 +93,4 @@ claudyEnvoyerParole(0, VOY_M, false);        // fini de parler
 - PlatformIO : `pio run -t upload` dans ce dossier ;
 - ou `compiler_arduino_cli.bat COM7` (cœur ESP32 2.0.17 et GFX Library for Arduino 1.4.9).
 
-Fichiers : `src/dessin_bouche.h` (le dessin, qui sert aussi aux aperçus sur PC), `src/animations_bouche.h` (les 25 animations), `src/parole.h` (les lèvres qui suivent la voix), `src/main.cpp`, `include/config_bouche.h` (réglages).
+Fichiers : `test_carte/test_carte.cpp` (le programme de test), `src/dessin_bouche.h` (le dessin, qui sert aussi aux aperçus sur PC), `src/animations_bouche.h` (les 25 animations), `src/parole.h` (les lèvres qui suivent la voix), `src/main.cpp`, `include/config_bouche.h` (réglages).
