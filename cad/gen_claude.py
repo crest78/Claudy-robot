@@ -15,7 +15,8 @@ OUT = os.path.join(HERE, '..', 'stl'); os.makedirs(OUT, exist_ok=True)
 # ---------------------------------------------------------------- composants réels
 MG = dict(A=32.5, B=22.8, C=28.4, D=12.4, E=32.1, F=18.5, TAB=2.5, SHAFT=5.9)   # servo MG90S
 AMOLED_D, AMOLED_T = 46.0, 11.2           # Waveshare ESP32-S3-Touch-AMOLED-1.43 (v1.7b : 11,2 mesuré par matt au bord, vitre + boîtier)
-MOUTH = dict(w=55.0, h=31.4, t=11.8, gw=52.36, gh=28.8)   # Waveshare ESP32-S3-Touch-LCD-1.9 (tactile)
+MOUTH = dict(w=54.1, h=29.0, t=11.3, gw=52.36, gh=28.8)   # Waveshare ESP32-S3-Touch-LCD-1.9 (tactile) ; v1.9c : pied à coulisse de matt
+MOUTH_HDR, MOUTH_PIN = 2.5, 6.5           # barrettes à broches soudées au dos : plastique noir standard 2,5 + broches qui dépassent
 MAG_D, MAG_H = 6.2, 3.2                   # aimant néodyme 6×3 + jeu
 INSERT_D = 4.0                            # insert laiton M3 à chaud
 T = 2.4                                   # paroi standard
@@ -286,8 +287,8 @@ head -= slab_xz(rr(VW + 0.3, VH + 0.3, VR), -1, 1.6, VZ)
 for sx in (-1, 1):
     head += cyly(26.0, 2.0, 2.6 + AMOLED_T + 0.6, sx * EYE_X, EYE_Z)
     head -= cyly(AMOLED_D / 2 + 0.3, 2.6, 20, sx * EYE_X, EYE_Z) + cyly(21.7, -1, 3, sx * EYE_X, EYE_Z)
-head += slab_xz(rr(MOUTH['w'] + 6, MOUTH['h'] + 6, 4), 2.0, 2.6 + MOUTH['t'] + 0.2, MOUTH_Z)
-head -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 2), 2.6, 20, MOUTH_Z) + slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
+head += slab_xz(rr(MOUTH['w'] + 6, MOUTH['h'] + 6, 4), 2.0, 14.6, MOUTH_Z)      # v1.9c : profondeur figée à 14,6 (porte la colonne haute du servo S1)
+head -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 0.6), 2.6, 20, MOUTH_Z) + slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
 # v1.5 : clips souples à la place de la colle. Chaque doigt (1,4 mm, libre sur 9 mm) plie de 0,7 mm et
 # son crochet passe derrière le PCB. Démontage : écarter le doigt avec un tournevis plat.
 def clip(r_in, t_half, y_catch, y_base=3.9, t=1.4, ramp=0.95):
@@ -310,7 +311,7 @@ for sx in (-1, 1):
 MOUTH_BACK = 2.6 + MOUTH['t']
 for dx in (-20.0, 20.0):                                                      # loin des colonnes du servo S1 (x 9..15) et du palier (x −15..−5)
     for ang in (90.0, 270.0):
-        cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, MOUTH_BACK - 0.45)
+        cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, MOUTH_BACK + MOUTH_HDR - 0.45)   # v1.9c : le crochet tient le dos du plastique des barrettes
         head -= place(cut, ang, dx, MOUTH_Z); head += place(add, ang, dx, MOUTH_Z)
 # v1.9c : encoche dans le cadre de la bouche pour la fiche USB-C + câble (test de matt : l'écran ne rentrait pas à fond).
 # Montage : bouche à l'horizontale, USB-C à droite vu de face. Encoche des 2 côtés (rien ne gêne) → pas de piège gauche/droite.
@@ -553,13 +554,18 @@ tm_ = MX_S + 1.6                                                                
 envs['MAX'] = max_to_dos(U(box(0, MX_L, MX_S, tm_, -MX_W / 2, MX_W / 2), box(15.4, 18.8, tm_, tm_ + 17, -8.0, 8.0), box(-0.6, 6.6, tm_, tm_ + 10, -5, 5)))
 envs['MAX'] = head_to_global(envs['MAX'])
 envs['BOUTON'] = envs_bt
+mh, mw = MOUTH['h'] / 2, MOUTH['w'] / 2                                         # bouche : boîtier + PCB, barrettes et broches au dos
+envs['BOUCHE'] = head_to_global(U(box(-mw, mw, 2.6, MOUTH_BACK, MOUTH_Z - mh, MOUTH_Z + mh),
+                                  box(-mw + 1, mw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z - mh + 0.8, MOUTH_Z - mh + 3.4),
+                                  box(-mw + 1, mw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z + mh - 3.4, MOUTH_Z + mh - 0.8)))
 print('\nCollisions (mm³, ~0 attendu) :')
 pairs = [('torse_BLANC', 'S0'), ('torse_BLANC', 'S2'), ('torse_BLANC', 'S3'), ('tete_coque_BLANC', 'S1'), ('cou_GRIS', 'S1'),
          ('torse_BLANC', 'bras_droit_BLANC'), ('torse_BLANC', 'cou_GRIS'), ('tete_coque_BLANC', 'cou_GRIS'),
          ('socle_GRIS', 'torse_BLANC'), ('tete_coque_BLANC', 'torse_BLANC'), ('tete_coque_BLANC', 'oreille_droite_noyau_NOIR'),
          ('bras_droit_BLANC', 'main_droite_ROUGE'), ('socle_GRIS', 'socle_fond_GRIS'),
          ('socle_GRIS', 'PCA'), ('socle_fond_GRIS', 'PCA'), ('torse_BLANC', 'PCA'), ('tete_dos_BLANC', 'MAX'), ('tete_coque_BLANC', 'MAX'),
-         ('socle_GRIS', 'BOUTON'), ('socle_fond_GRIS', 'BOUTON'), ('PCA', 'BOUTON')]
+         ('socle_GRIS', 'BOUTON'), ('socle_fond_GRIS', 'BOUTON'), ('PCA', 'BOUTON'),
+         ('tete_coque_BLANC', 'BOUCHE'), ('S1', 'BOUCHE')]
 for a, b in pairs:
     A = parts[a][0] if a in parts else envs[a]; B = parts[b][0] if b in parts else envs[b]
     print(f'  {a:28s} × {b:28s} {(A ^ B).volume():8.1f}')
