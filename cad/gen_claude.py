@@ -15,7 +15,9 @@ OUT = os.path.join(HERE, '..', 'stl'); os.makedirs(OUT, exist_ok=True)
 # ---------------------------------------------------------------- composants réels
 MG = dict(A=32.5, B=22.8, C=28.4, D=12.4, E=32.1, F=18.5, TAB=2.5, SHAFT=5.9)   # servo MG90S
 AMOLED_D, AMOLED_T = 46.0, 11.2           # Waveshare ESP32-S3-Touch-AMOLED-1.43 (v1.7b : 11,2 mesuré par matt au bord, vitre + boîtier)
-MOUTH = dict(w=54.1, h=29.0, t=11.3, gw=52.36, gh=28.8)   # Waveshare ESP32-S3-Touch-LCD-1.9 (tactile) ; v1.9c : pied à coulisse de matt
+MOUTH = dict(w=55.0, h=29.0, t=11.3, gw=52.36, gh=28.8)   # Waveshare ESP32-S3-Touch-LCD-1.9 (tactile)
+# v1.9d : plan Waveshare (boîtier 55,00 de long, PCB 52,60 × 29,00, avant → dos du PCB 11,80) + pied à coulisse de matt (29,0 ; 11,3).
+# Le test v1.9c (54,7 de long) forçait : le boîtier fait 55,0 (le 54,1 mesuré était le PCB + l'USB-C).
 MOUTH_HDR, MOUTH_PIN = 2.5, 6.5           # barrettes à broches soudées au dos : plastique noir standard 2,5 + broches qui dépassent
 MAG_D, MAG_H = 6.2, 3.2                   # aimant néodyme 6×3 + jeu
 INSERT_D = 4.0                            # insert laiton M3 à chaud
@@ -311,7 +313,7 @@ for sx in (-1, 1):
 MOUTH_BACK = 2.6 + MOUTH['t']
 for dx in (-20.0, 20.0):                                                      # loin des colonnes du servo S1 (x 9..15) et du palier (x −15..−5)
     for ang in (90.0, 270.0):
-        cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, MOUTH_BACK + MOUTH_HDR - 0.45)   # v1.9c : le crochet tient le dos du plastique des barrettes
+        cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, MOUTH_BACK - 0.45, ramp=1.6)   # v1.9d : crochet au dos du PCB (barrettes à 5,6 du bord, hors de portée), rampe douce
         head -= place(cut, ang, dx, MOUTH_Z); head += place(add, ang, dx, MOUTH_Z)
 # v1.9c : encoche dans le cadre de la bouche pour la fiche USB-C + câble (test de matt : l'écran ne rentrait pas à fond).
 # Montage : bouche à l'horizontale, USB-C à droite vu de face. Encoche des 2 côtés (rien ne gêne) → pas de piège gauche/droite.
@@ -556,8 +558,8 @@ envs['MAX'] = head_to_global(envs['MAX'])
 envs['BOUTON'] = envs_bt
 mh, mw = MOUTH['h'] / 2, MOUTH['w'] / 2                                         # bouche : boîtier + PCB, barrettes et broches au dos
 envs['BOUCHE'] = head_to_global(U(box(-mw, mw, 2.6, MOUTH_BACK, MOUTH_Z - mh, MOUTH_Z + mh),
-                                  box(-mw + 1, mw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z - mh + 0.8, MOUTH_Z - mh + 3.4),
-                                  box(-mw + 1, mw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z + mh - 3.4, MOUTH_Z + mh - 0.8)))
+                                  box(-mw + 1, mw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z - 8.89 - 1.3, MOUTH_Z - 8.89 + 1.3),   # rangées Pico à ±8,89
+                                  box(-mw + 1, mw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z + 8.89 - 1.3, MOUTH_Z + 8.89 + 1.3)))
 print('\nCollisions (mm³, ~0 attendu) :')
 pairs = [('torse_BLANC', 'S0'), ('torse_BLANC', 'S2'), ('torse_BLANC', 'S3'), ('tete_coque_BLANC', 'S1'), ('cou_GRIS', 'S1'),
          ('torse_BLANC', 'bras_droit_BLANC'), ('torse_BLANC', 'cou_GRIS'), ('tete_coque_BLANC', 'cou_GRIS'),
