@@ -184,25 +184,35 @@ void bip(float freq, int ms) {
 //  Pages
 // ---------------------------------------------------------------------
 void titre(const char* t, const char* aide) {
-  toile->setTextColor(0xFFFF); toile->setTextSize(2); toile->setCursor(6, 6); toile->print(t);
-  toile->setTextColor(0x8410); toile->setTextSize(1); toile->setCursor(6, 158); toile->print(aide);
+  toile->setTextColor(0xFFFF); toile->setTextSize(2); toile->setCursor(8, 8); toile->print(t);
+  toile->setTextColor(0x8410); toile->setTextSize(1); toile->setCursor(8, 152); toile->print(aide);
 }
 
 void pageEcran(uint32_t t) {
   static const uint16_t C[] = { 0xF800, 0x07E0, 0x001F, 0xFFFF };
   if (t < 4000) { toile->fillScreen(C[t / 1000]); return; }
   toile->fillScreen(0x0000);
-  // dégradés
-  for (int x = 0; x < L; x++) {
-    int v = x * 255 / (L - 1);
-    toile->drawFastVLine(x, 40, 22, toile->color565(v, 0, 0));
-    toile->drawFastVLine(x, 64, 22, toile->color565(0, v, 0));
-    toile->drawFastVLine(x, 88, 22, toile->color565(0, 0, v));
-    toile->drawFastVLine(x, 112, 22, toile->color565(v, v, v));
+  // dégradés, à l'intérieur du cadre
+  for (int x = 8; x < L - 8; x++) {
+    int v = 40 + (x - 8) * 215 / (L - 17);
+    toile->drawFastVLine(x, 36, 22, toile->color565(v, 0, 0));
+    toile->drawFastVLine(x, 60, 22, toile->color565(0, v, 0));
+    toile->drawFastVLine(x, 84, 22, toile->color565(0, 0, v));
+    toile->drawFastVLine(x, 108, 22, toile->color565(v, v, v));
   }
-  toile->drawRect(0, 0, L, H, 0xFFFF);           // le cadre doit être entier
-  toile->drawRect(2, 2, L - 4, H - 4, 0xF800);
-  titre("1 ECRAN", "Cadre blanc entier sur les 4 bords ?  BOOT = suite");
+  // le cadre : 1er pixel blanc, 2e rouge. Il doit être entier sur les 4 bords
+  toile->drawRect(0, 0, L, H, 0xFFFF);
+  toile->drawRect(1, 1, L - 2, H - 2, 0xF800);
+  // repères jaunes dans les 4 coins
+  for (int i = 0; i < 2; i++) {
+    int x = i ? L - 1 : 0;
+    for (int j = 0; j < 2; j++) {
+      int y = j ? H - 1 : 0;
+      toile->fillRect(i ? x - 11 : x, j ? y - 2 : y, 12, 3, 0xFFE0);
+      toile->fillRect(i ? x - 2 : x, j ? y - 11 : y, 3, 12, 0xFFE0);
+    }
+  }
+  titre("1 ECRAN", "Cadre + 4 coins jaunes visibles ?  BOOT = suite");
 }
 
 void pageTactile(uint32_t t) {
