@@ -312,7 +312,7 @@ void setup() {
   Serial.begin(115200);
   Serial.setTimeout(400);
   delay(300);
-  Serial.println("\nClaudy : BOUCHE");
+  Serial.printf("\nClaudy : BOUCHE (messages rev %d)\n", CLAUDY_MESSAGES_REVISION);
 
   // rétroéclairage éteint pendant le démarrage
   ledcSetup(0, 5000, 8);
