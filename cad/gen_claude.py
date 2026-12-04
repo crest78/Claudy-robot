@@ -15,9 +15,9 @@ OUT = os.path.join(HERE, '..', 'stl'); os.makedirs(OUT, exist_ok=True)
 # ---------------------------------------------------------------- composants réels
 MG = dict(A=32.5, B=22.8, C=28.4, D=12.4, E=32.1, F=18.5, TAB=2.5, SHAFT=5.9)   # servo MG90S
 AMOLED_D, AMOLED_T = 46.0, 11.2           # Waveshare ESP32-S3-Touch-AMOLED-1.43 (v1.7b : 11,2 mesuré par matt au bord, vitre + boîtier)
-MOUTH = dict(w=55.0, h=29.0, t=11.3, gw=52.36, gh=28.8)   # Waveshare ESP32-S3-Touch-LCD-1.9 (tactile)
-# v1.9d : plan Waveshare (boîtier 55,00 de long, PCB 52,60 × 29,00, avant → dos du PCB 11,80) + pied à coulisse de matt (29,0 ; 11,3).
-# Le test v1.9c (54,7 de long) forçait : le boîtier fait 55,0 (le 54,1 mesuré était le PCB + l'USB-C).
+MOUTH = dict(w=55.0, h=31.4, t=6.7, gw=52.36, gh=28.8)    # Waveshare ESP32-S3-Touch-LCD-1.9 (tactile) : cadre noir w × h (plan Waveshare), t = épaisseur
+# du cadre noir seul (vitre → début du PCB) mesurée par matt (6,7). v1.9e : retour au logement d'origine (55,6 × 32,0, il rentrait au test 4).
+MOUTH_PCB = (52.6, 29.0, 1.6)             # PCB derrière le cadre (plan + pied à coulisse de matt) : 1,2 de rebord du cadre de chaque côté
 MOUTH_HDR, MOUTH_PIN = 2.5, 6.5           # barrettes à broches soudées au dos : plastique noir standard 2,5 + broches qui dépassent
 MAG_D, MAG_H = 6.2, 3.2                   # aimant néodyme 6×3 + jeu
 INSERT_D = 4.0                            # insert laiton M3 à chaud
@@ -290,7 +290,7 @@ for sx in (-1, 1):
     head += cyly(26.0, 2.0, 2.6 + AMOLED_T + 0.6, sx * EYE_X, EYE_Z)
     head -= cyly(AMOLED_D / 2 + 0.3, 2.6, 20, sx * EYE_X, EYE_Z) + cyly(21.7, -1, 3, sx * EYE_X, EYE_Z)
 head += slab_xz(rr(MOUTH['w'] + 6, MOUTH['h'] + 6, 4), 2.0, 14.6, MOUTH_Z)      # v1.9c : profondeur figée à 14,6 (porte la colonne haute du servo S1)
-head -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 0.6), 2.6, 20, MOUTH_Z) + slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
+head -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 1.3), 2.6, 20, MOUTH_Z) + slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
 # v1.5 : clips souples à la place de la colle. Chaque doigt (1,4 mm, libre sur 9 mm) plie de 0,7 mm et
 # son crochet passe derrière le PCB. Démontage : écarter le doigt avec un tournevis plat.
 def clip(r_in, t_half, y_catch, y_base=3.9, t=1.4, ramp=0.95):
@@ -310,10 +310,12 @@ for sx in (-1, 1):
         cut, add = clip(AMOLED_D / 2 + 0.3, 3.5, EYE_BACK - 0.45, ramp=1.6)   # 0,15 de précharge ; v1.7b : rampe d'entrée plus douce
         head -= place(cut, ang, sx * EYE_X, EYE_Z); head += place(add, ang, sx * EYE_X, EYE_Z)
     head -= box(sx * EYE_X - 7, sx * EYE_X + 7, 6.5, 20, EYE_Z - 27.5, EYE_Z - 20)   # encoche : USB-C de l'œil (en bas) accessible
-MOUTH_BACK = 2.6 + MOUTH['t']
-for dx in (-20.0, 20.0):                                                      # loin des colonnes du servo S1 (x 9..15) et du palier (x −15..−5)
+MOUTH_BACK = 2.6 + MOUTH['t'] + MOUTH_PCB[2]                                  # dos du PCB de la bouche
+# v1.9e : 4 clips qui accrochent le dos du cadre noir (rebord de 1,2 autour du PCB) à 2,6 + 6,7 de la face. Doigts de 1,2 enracinés
+# à 2,0 (paroi avant de 0,4 sous le visage noir) → 6,9 de long, crochet de 0,7 (0,4 de flexion) ; placés à x ±16, loin des boutons latéraux.
+for dx in (-16.0, 16.0):
     for ang in (90.0, 270.0):
-        cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, MOUTH_BACK - 0.45, ramp=1.6)   # v1.9d : crochet au dos du PCB (barrettes à 5,6 du bord, hors de portée), rampe douce
+        cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, 2.6 + MOUTH['t'] - 0.45, y_base=2.0, t=1.2, ramp=1.0)
         head -= place(cut, ang, dx, MOUTH_Z); head += place(add, ang, dx, MOUTH_Z)
 # v1.9c : encoche dans le cadre de la bouche pour la fiche USB-C + câble (test de matt : l'écran ne rentrait pas à fond).
 # Montage : bouche à l'horizontale, USB-C à droite vu de face. Encoche des 2 côtés (rien ne gêne) → pas de piège gauche/droite.
@@ -556,10 +558,13 @@ tm_ = MX_S + 1.6                                                                
 envs['MAX'] = max_to_dos(U(box(0, MX_L, MX_S, tm_, -MX_W / 2, MX_W / 2), box(15.4, 18.8, tm_, tm_ + 17, -8.0, 8.0), box(-0.6, 6.6, tm_, tm_ + 10, -5, 5)))
 envs['MAX'] = head_to_global(envs['MAX'])
 envs['BOUTON'] = envs_bt
-mh, mw = MOUTH['h'] / 2, MOUTH['w'] / 2                                         # bouche : boîtier + PCB, barrettes et broches au dos
-envs['BOUCHE'] = head_to_global(U(box(-mw, mw, 2.6, MOUTH_BACK, MOUTH_Z - mh, MOUTH_Z + mh),
-                                  box(-mw + 1, mw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z - 8.89 - 1.3, MOUTH_Z - 8.89 + 1.3),   # rangées Pico à ±8,89
-                                  box(-mw + 1, mw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z + 8.89 - 1.3, MOUTH_Z + 8.89 + 1.3)))
+mh, mw = MOUTH['h'] / 2, MOUTH['w'] / 2                                         # bouche : cadre, PCB, barrettes et broches au dos
+pw, ph = MOUTH_PCB[0] / 2, MOUTH_PCB[1] / 2; yf = 2.6 + MOUTH['t']
+envs['BOUCHE'] = head_to_global(U(slab_xz(rr(MOUTH['w'], MOUTH['h'], 1.0), 2.6, yf, MOUTH_Z),
+                                  box(-pw, pw, yf, MOUTH_BACK, MOUTH_Z - ph, MOUTH_Z + ph),
+                                  box(-pw - 1.5, -pw + 4, yf, MOUTH_BACK + 3.5, MOUTH_Z - ph - 0.6, MOUTH_Z + ph + 0.6),   # 2 boutons latéraux côté USB-C
+                                  box(-pw + 1, pw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z - 8.89 - 1.3, MOUTH_Z - 8.89 + 1.3),   # rangées Pico à ±8,89
+                                  box(-pw + 1, pw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z + 8.89 - 1.3, MOUTH_Z + 8.89 + 1.3)))
 print('\nCollisions (mm³, ~0 attendu) :')
 pairs = [('torse_BLANC', 'S0'), ('torse_BLANC', 'S2'), ('torse_BLANC', 'S3'), ('tete_coque_BLANC', 'S1'), ('cou_GRIS', 'S1'),
          ('torse_BLANC', 'bras_droit_BLANC'), ('torse_BLANC', 'cou_GRIS'), ('tete_coque_BLANC', 'cou_GRIS'),
