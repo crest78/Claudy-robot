@@ -269,6 +269,8 @@ cou -= cylz(4.6, DISC_Z - 1, DISC_Z + 6, 0, 13.6)                              #
 cou += box(-5, 5, -8, 8, DISC_Z + 5, PIV_Z + 7)
 cou -= cylz(2.6, DISC_Z + 2, PIV_Z + 8)                                        # accès tournevis à la vis du palonnier
 cou -= cylx(4.0, 3.0, 6, 0, PIV_Z) + box(3.0, 6, -2.9, 2.9, PIV_Z - 20, PIV_Z)   # palonnier simple (face +x)
+# v1.11 : poche ouverte vers le haut → le palonnier reste vissé sur S1 (dans la tête) et entre par le dessus quand on pose la tête
+cou -= box(3.0, 6, -4.2, 4.2, PIV_Z, PIV_Z + 9) + box(1.6, 6, -2.8, 2.8, PIV_Z - 2.8, PIV_Z + 9)   # + tête de la vis du palonnier
 boss = cylx(5.0, -14.5, -5, 0, PIV_Z) + hull(box(-14.5, -5, -0.01, 0.01, PIV_Z - 7.1, PIV_Z - 7.0), cylx(5.0, -14.5, -5, 0, PIV_Z))   # axe en goutte (sans support)
 cou += boss
 cou -= cylx(2.3, -16, 6, 0, PIV_Z)
@@ -399,6 +401,53 @@ for k in range(8):                                                              
 rail_h += shell_xz(2.5, ow, ya - LJ - 1.4, ya - LJ)
 rail_h ^= box(-72, 72, 40, 90, HH - 11.5, 140)                                                 # v1.9b : s'arrête au-dessus des colonnes à aimants du dos (z ≤ 119,5)
 head += rail_h
+# v1.11 : VISAGE SÉPARÉ (demande de matt : une erreur d'écran ne coûte plus que le visage). La tête est coupée à y = SPLIT.
+# Le visage (yeux, bouche, caméra, IR) porte une languette de 6 mm qui entre dans la coque et s'y clipse (8 bossages de 0,5
+# dans une rainure à 45°). Les écrans n'ont plus de fiche USB-C : 2 fils soudés par écran, qui partent vers l'arrière.
+SPLIT, TG_J, TG_T, TG_L = 22.0, 0.25, 1.6, 6.0          # coupe, jeu languette/paroi, épaisseur, longueur
+def ring_xz(o0, o1, y0, y1): return slab_xz(rr(HW - 2 * o0, HH - 2 * o0, HR - o0), y0, y1, ZCH) - slab_xz(rr(HW - 2 * o1, HH - 2 * o1, HR - o1), y0 - 1, y1 + 1, ZCH)
+# colonne de renfort du support haut du servo S1 (il ne tenait que par le logement de la bouche)
+head += box(S1_HOUSE + 2, S1_TABTOP, SPLIT, SPLIT + 4.0, 2.0, MOUTH_Z + 18.9)
+# S1 : la patte basse se glisse sous une griffe (le tournevis n'atteint pas la vis basse, le coin arrondi gêne) ;
+# seule la vis haute reste (M2, tournevis le long de x, chemin libre). Butée avant pour la patte.
+S1T0, S1T1 = ZP - MG['SHAFT'] - (MG['A'] - MG['B']) / 2, ZP - MG['SHAFT']           # z de la patte basse (11,25 → 16,1)
+head += box(S1_TABTOP + 0.2 + MG['TAB'], S1_TABTOP + 2.4 + MG['TAB'], YP - MG['D'] / 2 - 1.5, YP + MG['D'] / 2 - 2.0, S1T0 - 1.6, S1T1 - 0.1)   # griffe
+head += box(S1_HOUSE + 2, S1_TABTOP + 2.4 + MG['TAB'], YP - MG['D'] / 2 - 1.5, YP + MG['D'] / 2 - 2.0, S1T0 - 1.6, S1T0 - 0.2)   # pont sous la patte
+head += box(S1_TABTOP, S1_TABTOP + 2.4 + MG['TAB'], YP - MG['D'] / 2 - 1.5, YP - MG['D'] / 2 - 0.1, S1T0 - 1.6, S1T1 - 0.1)       # butée avant
+# S1 : verrou du palier gauche (1 vis M3×40 par l'arrière, sous l'axe du cou) → la tête ne peut plus se soulever
+LOCK_X, LOCK_Z = -10.0, ZP - 9.0
+head -= cyly(1.7, 38.0, 70.0, LOCK_X, LOCK_Z) + cyly(1.3, 24.0, 38.5, LOCK_X, LOCK_Z)   # passage Ø3,4 ; avant-trou Ø2,6 (vis autotaraudeuse)
+face = head ^ box(-100, 100, -5, SPLIT, -5, HH + 5)
+head = head - box(-100, 100, -5, SPLIT, -5, HH + 5)
+inner = head - ring_xz(0, 2.6, SPLIT, HD + 2)                                     # tout ce qui dépasse de la paroi intérieure de la coque
+keep_out = U(*[inner.translate([dx, 0, dz]) for dx in (-0.6, 0, 0.6) for dz in (-0.6, 0, 0.6)])
+band = ring_xz(2.4, 2.6 + TG_J + TG_T, SPLIT - 0.6, SPLIT)                       # épaississement intérieur du bord du visage
+for k in range(8):                                                                # dessous en escalier à 45° (le visage s'imprime face en bas)
+    o1 = 2.6 + (TG_J + TG_T) * (k + 1) / 8
+    band += ring_xz(2.4, o1, SPLIT - 0.6 - (TG_J + TG_T) * (8 - k) / 8, SPLIT - 0.6 - (TG_J + TG_T) * (7 - k) / 8 + 0.01)
+tongue = ring_xz(2.6 + TG_J, 2.6 + TG_J + TG_T, SPLIT - 0.1, SPLIT + TG_L)
+OT = 2.6 + TG_J                                                                   # surface extérieure de la languette (offset depuis l'extérieur)
+def lbox(wall, c, u0, u1, v0, v1, t0, t1):
+    """Boîte en repère de paroi : u = vers l'extérieur depuis la languette, v = y, t = le long de la paroi autour de c."""
+    if wall == 'haut':   return box(c + t0, c + t1, v0, v1, HH - OT + u0, HH - OT + u1)
+    if wall == 'bas':    return box(c + t0, c + t1, v0, v1, OT - u1, OT - u0)
+    if wall == 'droite': return box(HW / 2 - OT + u0, HW / 2 - OT + u1, v0, v1, c + t0, c + t1)
+    return box(-HW / 2 + OT - u1, -HW / 2 + OT - u0, v0, v1, c + t0, c + t1)
+def snap(wall, c, L, h, g=0.0):
+    yc = SPLIT + TG_L / 2; w = 1.4 + h + g; hh = h + g
+    return hull(lbox(wall, c, -0.4, 0.0, yc - w, yc + w, -L / 2 - g, L / 2 + g), lbox(wall, c, hh - 0.01, hh, yc - w + hh, yc + w - hh, -L / 2 - g, L / 2 + g))
+SNAPS = [('haut', -22.0), ('haut', 22.0), ('bas', 30.0), ('bas', -22.0), ('droite', ZCH), ('gauche', ZCH)]
+tongue -= keep_out
+for wall, c in SNAPS:
+    h = 0.5 if wall in ('haut', 'bas') else 0.35                                  # côtés courts plus raides → bossage plus petit
+    tongue += snap(wall, c, 10.0, h) - keep_out
+    head -= snap(wall, c, 10.0, h, 0.15)
+face += band + tongue
+for wall, c in (('haut', 0.0), ('bas', 0.0)):                                     # 2 encoches pour glisser un tournevis plat et déclipser
+    face -= lbox(wall, c, -0.2, TG_J + 1.0, SPLIT - 1.0, SPLIT + 0.01, -5, 5)
+face = U(*[c for c in face.decompose() if c.volume() > 50])                     # éclats de languette isolés par les colonnes → retirés
+head = U(*[c for c in head.decompose() if c.volume() > 50])
+parts['tete_visage_BLANC'] = (head_to_global(face), 'blanc', 'tete')
 parts['tete_coque_BLANC'] = (head_to_global(head), 'blanc', 'tete')
 
 visage = slab_xz(rr(VW, VH, VR), 0, 1.6, VZ)
@@ -572,7 +621,7 @@ pairs = [('torse_BLANC', 'S0'), ('torse_BLANC', 'S2'), ('torse_BLANC', 'S3'), ('
          ('bras_droit_BLANC', 'main_droite_ROUGE'), ('socle_GRIS', 'socle_fond_GRIS'),
          ('socle_GRIS', 'PCA'), ('socle_fond_GRIS', 'PCA'), ('torse_BLANC', 'PCA'), ('tete_dos_BLANC', 'MAX'), ('tete_coque_BLANC', 'MAX'),
          ('socle_GRIS', 'BOUTON'), ('socle_fond_GRIS', 'BOUTON'), ('PCA', 'BOUTON'),
-         ('tete_coque_BLANC', 'BOUCHE'), ('S1', 'BOUCHE')]
+         ('tete_visage_BLANC', 'BOUCHE'), ('S1', 'BOUCHE'), ('tete_visage_BLANC', 'S1'), ('tete_visage_BLANC', 'tete_coque_BLANC')]
 for a, b in pairs:
     A = parts[a][0] if a in parts else envs[a]; B = parts[b][0] if b in parts else envs[b]
     print(f'  {a:28s} × {b:28s} {(A ^ B).volume():8.1f}')

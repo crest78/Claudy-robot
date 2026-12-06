@@ -1,0 +1,149 @@
+[
+ {
+  "name": "etape_1",
+  "cam": [
+   85.5,
+   -47.5,
+   275.5
+  ],
+  "target": [
+   8,
+   0.0,
+   233.0
+  ],
+  "title": "1. Prépare le servo de tête",
+  "text": [
+   "Mets le servo S1 au centre (90°) avec ton testeur ou le programme.",
+   "Visse le palonnier simple, bras vers le bas, avec la petite vis du servo."
+  ]
+ },
+ {
+  "name": "etape_2",
+  "cam": [
+   325.0,
+   -302.0,
+   426.0
+  ],
+  "target": [
+   10,
+   -8.0,
+   237.0
+  ],
+  "title": "2. Glisse le servo dans la coque",
+  "text": [
+   "Coque posée sur la table, avant en bas, arrière ouvert vers toi.",
+   "Glisse S1 par l'arrière : la patte du bas passe sous la griffe jusqu'à la butée.",
+   "Une seule vis M2 dans la patte du haut (tournevis le long de la tête)."
+  ]
+ },
+ {
+  "name": "etape_3",
+  "cam": [
+   462.00000000000006,
+   352.0,
+   455.0
+  ],
+  "target": [
+   0,
+   22.0,
+   257.0
+  ],
+  "title": "3. Pose la tête sur le cou",
+  "text": [
+   "Cou droit, tête bien horizontale : descends-la d'aplomb.",
+   "Le palonnier tombe dans la fente du poteau, l'axe gauche entre dans le palier en U.",
+   "Rien à visser ici."
+  ]
+ },
+ {
+  "name": "etape_4",
+  "cam": [
+   -290.0,
+   -338.0,
+   327.0
+  ],
+  "target": [
+   -10,
+   2.0,
+   227.0
+  ],
+  "title": "4. Verrouille la tête",
+  "text": [
+   "Par l'arrière ouvert : une vis M3×40 dans le trou sous l'axe gauche.",
+   "Serre sans forcer : elle ferme le palier, la tête ne peut plus se soulever."
+  ]
+ },
+ {
+  "name": "etape_5",
+  "cam": [
+   174.0,
+   -330.5,
+   354.0
+  ],
+  "target": [
+   0,
+   32.0,
+   267.0
+  ],
+  "title": "5. Écrans dans le visage (pièce à part)",
+  "text": [
+   "Visage posé face sur la table. Yeux : USB-C en bas. Bouche : USB-C à droite vu de face.",
+   "Enfonce chaque écran jusqu'au clic des clips.",
+   "Avant : soude 2 fils (rouge 5 V, noir masse) sur chaque écran, 40 cm."
+  ]
+ },
+ {
+  "name": "etape_6",
+  "cam": [
+   -310.0,
+   -328.0,
+   427.0
+  ],
+  "target": [
+   -30,
+   -8.0,
+   227.0
+  ],
+  "title": "6. Le cerveau",
+  "text": [
+   "Glisse la carte ESP32 par l'arrière dans ses 2 rails, broches vers le haut.",
+   "Relie les fils 5 V et masse au domino, le signal du servo S1 au cerveau (voir le plan de câblage)."
+  ]
+ },
+ {
+  "name": "etape_7",
+  "cam": [
+   300.0,
+   372.0,
+   357.0
+  ],
+  "target": [
+   0,
+   42.0,
+   267.0
+  ],
+  "title": "7. Clipse le visage sur la tête",
+  "text": [
+   "Passe les fils des écrans vers l'arrière, puis pousse le visage tout droit : 6 clips claquent.",
+   "Pour le retirer : un tournevis plat dans l'encoche du haut ou du bas, et tire."
+  ]
+ },
+ {
+  "name": "etape_8",
+  "cam": [
+   272.0,
+   -360.0,
+   395.0
+  ],
+  "target": [
+   0,
+   -8.0,
+   267.0
+  ],
+  "title": "8. Ferme le dos",
+  "text": [
+   "Le dos (avec le haut-parleur et l'ampli) se pose sur ses 4 aimants.",
+   "Les USB-C du cerveau restent accessibles par la fenêtre du dos."
+  ]
+ }
+]

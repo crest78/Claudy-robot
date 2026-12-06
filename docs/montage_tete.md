@@ -1,0 +1,70 @@
+# Montage de la tête de Claudy (v1.11)
+
+Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son palonnier simple, 1 vis M2, 1 vis M3×40, 2 fils de 40 cm par écran, un domino.
+
+## 1. Prépare le servo de tête
+
+![1. Prépare le servo de tête](montage_tete/etape_1.png)
+
+- Mets le servo S1 au centre (90°) avec ton testeur ou le programme.
+- Visse le palonnier simple, bras vers le bas, avec la petite vis du servo.
+
+## 2. Glisse le servo dans la coque
+
+![2. Glisse le servo dans la coque](montage_tete/etape_2.png)
+
+- Coque posée sur la table, avant en bas, arrière ouvert vers toi.
+- Glisse S1 par l'arrière : la patte du bas passe sous la griffe jusqu'à la butée.
+- Une seule vis M2 dans la patte du haut (tournevis le long de la tête).
+
+## 3. Pose la tête sur le cou
+
+![3. Pose la tête sur le cou](montage_tete/etape_3.png)
+
+- Cou droit, tête bien horizontale : descends-la d'aplomb.
+- Le palonnier tombe dans la fente du poteau, l'axe gauche entre dans le palier en U.
+- Rien à visser ici.
+
+## 4. Verrouille la tête
+
+![4. Verrouille la tête](montage_tete/etape_4.png)
+
+- Par l'arrière ouvert : une vis M3×40 dans le trou sous l'axe gauche.
+- Serre sans forcer : elle ferme le palier, la tête ne peut plus se soulever.
+
+## 5. Écrans dans le visage (pièce à part)
+
+![5. Écrans dans le visage (pièce à part)](montage_tete/etape_5.png)
+
+- Visage posé face sur la table. Yeux : USB-C en bas. Bouche : USB-C à droite vu de face.
+- Enfonce chaque écran jusqu'au clic des clips.
+- Avant : soude 2 fils (rouge 5 V, noir masse) sur chaque écran, 40 cm.
+
+## 6. Le cerveau
+
+![6. Le cerveau](montage_tete/etape_6.png)
+
+- Glisse la carte ESP32 par l'arrière dans ses 2 rails, broches vers le haut.
+- Relie les fils 5 V et masse au domino, le signal du servo S1 au cerveau (voir le plan de câblage).
+
+## 7. Clipse le visage sur la tête
+
+![7. Clipse le visage sur la tête](montage_tete/etape_7.png)
+
+- Passe les fils des écrans vers l'arrière, puis pousse le visage tout droit : 6 clips claquent.
+- Pour le retirer : un tournevis plat dans l'encoche du haut ou du bas, et tire.
+
+## 8. Ferme le dos
+
+![8. Ferme le dos](montage_tete/etape_8.png)
+
+- Le dos (avec le haut-parleur et l'ampli) se pose sur ses 4 aimants.
+- Les USB-C du cerveau restent accessibles par la fenêtre du dos.
+
+## 9. Plan de câblage
+
+![Câblage](montage_tete/cablage_tete.png)
+
+- Alimentation en étoile : tout le 5 V et la masse partent du même domino.
+- 2 fils soudés par écran, aucune fiche USB-C dans le visage. Les écrans se parlent sans fil (ESP-NOW).
+- Pour reprogrammer un écran : déclipse le visage, robot débranché, et branche son USB-C.

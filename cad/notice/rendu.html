@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script></head><body>
+<script type="module">
+import * as THREE from 'three'; import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const W=1200,H=900; const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(W,H); r.setPixelRatio(1);
+r.outputColorSpace=THREE.SRGBColorSpace; document.body.appendChild(r.domElement);
+window.render=async(file,cam,tgt)=>{
+  const sc=new THREE.Scene(); sc.background=new THREE.Color(0xffffff);
+  sc.add(new THREE.HemisphereLight(0xffffff,0x8a8f99,1.6));
+  const d1=new THREE.DirectionalLight(0xffffff,1.6); d1.position.set(cam[0]+80,cam[1]-60,cam[2]+200); sc.add(d1);
+  const d2=new THREE.DirectionalLight(0xffffff,0.6); d2.position.set(-cam[0],-cam[1],cam[2]); sc.add(d2);
+  const g=await new GLTFLoader().loadAsync(file); 
+  g.scene.traverse(o=>{if(o.isMesh){o.material.side=THREE.DoubleSide; if(o.material.transparent){o.material.depthWrite=false;o.renderOrder=2;}}});
+
+  sc.add(g.scene);
+  const c=new THREE.PerspectiveCamera(30,W/H,1,5000); c.up.set(0,0,1); c.position.set(...cam); c.lookAt(...tgt);
+  r.render(sc,c); return true; };
+window.ready=true;
+</script></body></html>
