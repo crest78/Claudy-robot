@@ -1,0 +1,29 @@
+# Claudy : flasher le visage (2 yeux + bouche)
+
+Les 3 cartes se flashent à l'adresse **0x0** avec https://espressif.github.io/esptool-js/ (Chrome ou Edge).
+
+| Carte | Fichier | Montage dans la tête |
+|---|---|---|
+| Œil **gauche** de Claudy (à **droite** quand on le regarde) | `claudy_oeil_gauche.bin` | USB-C en bas |
+| Œil **droit** de Claudy (à **gauche** quand on le regarde) | `claudy_oeil_droit.bin` | USB-C en bas |
+| Bouche (écran 1,9") | `claudy_bouche.bin` | à l'horizontale, USB-C à droite vu de face |
+
+**Les 3 cartes doivent être flashées avec ces fichiers-ci** : ils parlent la même version des messages (au démarrage, chaque carte écrit `messages rev 3` dans la console à 115200).
+
+## Comment ils se synchronisent
+
+- L'**œil gauche est le chef** : 20 fois par seconde, il envoie par ESP-NOW son humeur, son regard, ses clignements, l'animation en cours et l'inclinaison de la tête.
+- L'œil droit et la bouche suivent : même humeur et mêmes animations au même moment. La bouche glisse un peu du côté où Claudy regarde, et elle penche avec la tête.
+- Si on tapote l'œil droit ou la bouche, l'œil gauche réagit, et donc tout le visage.
+- Sans l'œil gauche (éteint ou pas encore flashé), l'œil droit et la bouche vivent chacun leur vie : ce n'est pas une panne.
+
+## Vérifier en 1 minute
+
+1. Allumer les 3 cartes ensemble.
+2. Attendre une animation spontanée (15 à 45 s) : les yeux et la bouche doivent la jouer en même temps.
+3. Tapoter la bouche : tout le visage réagit (rire, hoquet, clin d'œil...). Un appui long de 1,5 s sur la bouche : bisou et yeux en cœur.
+4. Pencher la tête : les pupilles roulent vers le bas et la bouche penche.
+
+Si la bouche ne suit pas les yeux : reflasher les 3 cartes avec ces fichiers (même `messages rev`).
+
+Les fichiers sont dans `yeux/binaires/` et `bouche/binaires/`.

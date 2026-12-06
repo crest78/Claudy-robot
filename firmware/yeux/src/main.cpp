@@ -773,7 +773,7 @@ void setup() {
   Serial.begin(115200);
   Serial.setTimeout(400);
   delay(300);
-  Serial.printf("\nClaudy : oeil %s\n", OEIL_DROIT ? "DROIT" : "GAUCHE");
+  Serial.printf("\nClaudy : oeil %s (messages rev %d)\n", OEIL_DROIT ? "DROIT" : "GAUCHE", CLAUDY_MESSAGES_REVISION);
 
   tampon = (uint16_t*)heap_caps_malloc(ECRAN_TAILLE * LIGNES_BANDE * 2, MALLOC_CAP_DMA);
   if (!ecran->begin(VITESSE_QSPI)) Serial.println("Ecran : echec d'initialisation");
