@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 *.zip
 cad/_apercu_support/
+cad/notice/glb/
+cad/notice/png/

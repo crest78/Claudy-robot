@@ -21,7 +21,7 @@ def head_group():
     """Coque + visage + lunettes, avec leurs positions relatives (une seule transformation pour les 3)."""
     R = trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0])
     ms = []
-    for n in ('tete_coque_BLANC', 'tete_visage_NOIR', 'tete_lunettes_GRIS'):
+    for n in ('tete_visage_BLANC', 'tete_visage_NOIR', 'tete_lunettes_GRIS'):
         t = to_tm(P[n][0]); t.apply_transform(R); ms.append((n, t))
     lo = ms[0][1].bounds[0]; hi = ms[0][1].bounds[1]
     off = [-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -min(t.bounds[0, 2] for _, t in ms)]
@@ -95,7 +95,8 @@ build('Claude_02_rouge.3mf', 'Claude - pieces rouges', [
     single('oreille_droite_ROUGE', Q12), single('oreille_gauche_ROUGE', Q12), single('main_droite_ROUGE', Q12),
     single('main_gauche_ROUGE', Q12), single('rivets_x2_ROUGE', Q12)])
 hg = head_group()
-build('Claude_03_tete_3couleurs.3mf', 'Claude - tete 3 couleurs', [dict(name='tete (coque + visage + lunettes)', parts=hg, settings=Q12)])
+build('Claude_03_visage_3couleurs.3mf', 'Claude - visage 3 couleurs', [dict(name='visage (module blanc + face noire + lunettes)', parts=hg, settings=Q12)])
+build('Claude_03b_tete_coque.3mf', 'Claude - coque de tete', [single('tete_coque_BLANC', Q12)])
 build('Claude_04_dos_et_bras.3mf', 'Claude - dos de tete et bras', [
     single('tete_dos_BLANC', Q12), single('bras_droit_BLANC', quality('0.12', infill='25%')), single('bras_gauche_BLANC', quality('0.12', infill='25%'))])
 build('Claude_05_torse.3mf', 'Claude - torse', [single('torse_BLANC', quality('0.16', brim='outer_only'))])

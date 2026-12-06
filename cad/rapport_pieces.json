@@ -35,24 +35,35 @@
  "cou_GRIS": {
   "couleur": "gris",
   "watertight": true,
-  "volume_cm3": 14.0,
+  "volume_cm3": 13.9,
   "taille_mm": [
    47.0,
    47.0,
    48.0
   ],
-  "genus": 4
+  "genus": 3
+ },
+ "tete_visage_BLANC": {
+  "couleur": "blanc",
+  "watertight": true,
+  "volume_cm3": 80.4,
+  "taille_mm": [
+   168.0,
+   132.0,
+   28.0
+  ],
+  "genus": 6
  },
  "tete_coque_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 245.7,
+  "volume_cm3": 171.2,
   "taille_mm": [
    168.0,
    132.0,
-   100.0
+   78.0
   ],
-  "genus": 19
+  "genus": 16
  },
  "tete_visage_NOIR": {
   "couleur": "noir",

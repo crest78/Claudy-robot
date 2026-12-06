@@ -1,5 +1,12 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.11 (6 déc.) : tête plus simple à monter.** Notice en images : `docs/montage_tete.md` (PDF : `cad/notice/montage_tete.pdf`).
+- **Visage séparé** : `tete_visage_BLANC` (face avant, yeux, bouche, 22 mm de profondeur) se clipse sur `tete_coque_BLANC` par 6 clips et une languette d'emboîtement. Pour le retirer : tournevis plat dans l'encoche du haut ou du bas. Une erreur sur le visage = on réimprime seulement le visage.
+- **Servo S1** : glissé par l'arrière, la patte du bas passe sous une griffe, **une seule vis M2** (patte du haut). Plus de vis de palonnier à serrer à travers le cou.
+- **Cou** : la poche du palonnier est ouverte vers le haut, la tête se pose d'aplomb sur le cou. **`cou_GRIS` est à réimprimer.** Une vis **M3×40** par l'arrière ferme le palier gauche (la tête ne peut plus se soulever).
+- **Câblage sans fiche dans le visage** : 2 fils soudés par écran (yeux sur les pattes VBUS/GND de l'USB-C, bouche sur ses broches VBUS/GND), tout le 5 V et la masse en étoile sur un domino. Plan : `cad/notice/png/cablage_tete.png`.
+- Plateaux : `3mf/Claude_03_visage_3couleurs.3mf` (visage + noir + lunettes) et `3mf/Claude_03b_tete_coque.3mf`. Pièce test : `test11a_bord_visage_BLANC` + `test11b_bord_coque_BLANC` (4,5 g en tout, un clip du haut).
+
 **v1.9e (4 déc.) : bouche, retour au logement qui rentrait.** Les tests 10 et 10b forçaient : le cadre noir fait **55,0 × 31,4** (plan Waveshare ; 31,3 au pied à coulisse), le 29,0 était le PCB. Logement d'origine 55,6 × 32,0 (celui du test 4, qui rentrait), encoche USB-C gardée. 4 clips (x ±16) qui accrochent **le dos du cadre noir** (6,7 mm sous la vitre, rebord de 1,2 autour du PCB) : crochet de 0,4 mm, doigts de 6,9 mm enracinés à 2 mm de la face (flexion 1,5 %, comme les yeux). Pièce test `test10_cadre_bouche_BLANC` (5,7 g, 10 mm de haut). Coupe : `renders/v1_9c/bouche_v1_9e_coupe.png`.
 **Câblage de la tête (v1.9e)** : bouche alimentée par ses broches **VBUS** et **GND** (fils 26 AWG soudés sur les longues broches), sans fiche USB-C dans la tête (l'USB-C sert seulement à la programmer, robot débranché) ; yeux en USB-C en bas via le câble USB-C à 3 sorties (prise USB-A coupée, rouge au 5 V, noir à la masse) : leurs fiches descendent à côté de la bouche (place vérifiée) ; cerveau sur 5V/GND.
 

@@ -18,7 +18,7 @@ save('test1_epaule_BLANC', P['torse_BLANC'][0] ^ box(38, 70, -32, 22, ZS - 22, Z
 # 2. façade : œil droit + bouche (sans le creux du visage noir) → l'écran rond et l'écran 1,9" doivent s'y loger
 yb = YP - 1.6                                           # global : la face visible commence à 1,6 mm (sous le visage noir)
 # v1.5 : même découpe, avec les clips souples (œil : 3 doigts + encoche USB-C ; bouche : 4 doigts) → remplace test2
-save('test4_clips_oeil_bouche_BLANC', P['tete_coque_BLANC'][0] ^ box(-33, 66, YP - 17, yb, HEAD_Z + 10, HEAD_Z + 110),
+save('test4_clips_oeil_bouche_BLANC', P['tete_visage_BLANC'][0] ^ box(-33, 66, YP - 17, yb, HEAD_Z + 10, HEAD_Z + 110),
      trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
 # 3. éprouvette : 2 logements d'aimant 6×3, 1 trou d'insert M3, 2 avant-trous M2 (Ø1,8)
 c = box(0, 40, 0, 14, 0, 6)
@@ -44,7 +44,7 @@ save('test7_berceau_pca_GRIS', t7, trimesh.transformations.rotation_matrix(math.
 
 # 4b. v1.7b : un seul œil (doigts 1,2 mm, rampe d'entrée plus douce) → réimpression rapide de l'essai d'œil
 ex, ez = g['EYE_X'], g['EYE_Z']
-save('test4b_clip_oeil_BLANC', P['tete_coque_BLANC'][0] ^ (cyly(28, YP - 17, yb, ex, HEAD_Z + ez) - cyly(20, YP - 18, yb + 1, ex, HEAD_Z + ez)),
+save('test4b_clip_oeil_BLANC', P['tete_visage_BLANC'][0] ^ (cyly(28, YP - 17, yb, ex, HEAD_Z + ez) - cyly(20, YP - 18, yb + 1, ex, HEAD_Z + ez)),
      trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
 #    + sa bague noire (posée derrière l'œil, retenue par les 3 clips)
 save('test4b_bague_oeil_NOIR', P['bague_oeil_droite_NOIR'][0], trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
@@ -72,5 +72,12 @@ save('test9_chambre_led_BLANC', P['torse_BLANC'][0] ^ box(-15, 15, 50, 70, lb0 -
 
 # 10. v1.9c bouche : juste le cadre de la bouche (4 clips + encoches USB-C des 2 côtés), face visible sur le plateau
 #     → l'écran 1,9" doit rentrer à fond avec la fiche USB-C branchée.
-save('test10_cadre_bouche_BLANC', P['tete_coque_BLANC'][0] ^ box(-34, 34, YP - 11.5, yb, HEAD_Z + g['MOUTH_Z'] - 21, HEAD_Z + g['MOUTH_Z'] + 21),
+save('test10_cadre_bouche_BLANC', P['tete_visage_BLANC'][0] ^ box(-34, 34, YP - 11.5, yb, HEAD_Z + g['MOUTH_Z'] - 21, HEAD_Z + g['MOUTH_Z'] + 21),
      trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+
+# 11. v1.11 clipsage visage ↔ coque : 2 petits morceaux du bord (haut, autour d'un bossage), imprimés comme les vraies pièces
+#     (face en bas). Le morceau de visage doit entrer dans le morceau de coque et claquer ; un tournevis plat le déclipse.
+HZ, SP = HEAD_Z + g['HH'], YP - g['SPLIT']
+cut = box(-36, -8, YP - 40, YP + 5, HZ - 9, HZ + 1)
+save('test11a_bord_visage_BLANC', P['tete_visage_BLANC'][0] ^ cut, trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+save('test11b_bord_coque_BLANC', P['tete_coque_BLANC'][0] ^ box(-36, -8, YP - 40, SP - 0.01, HZ - 9, HZ + 1), trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
