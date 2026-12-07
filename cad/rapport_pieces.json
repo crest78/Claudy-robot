@@ -46,18 +46,18 @@
  "tete_visage_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 82.3,
+  "volume_cm3": 82.6,
   "taille_mm": [
    168.0,
    132.0,
-   28.0
+   32.0
   ],
   "genus": 18
  },
  "tete_coque_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 171.8,
+  "volume_cm3": 171.6,
   "taille_mm": [
    168.0,
    132.0,

@@ -459,7 +459,8 @@ head += box(S1_HOUSE + 2, S1_TABTOP, SPLIT, SPLIT + 4.0, 2.0, MOUTH_Z + 18.9)
 # S1 : la patte basse se glisse sous une griffe (le tournevis n'atteint pas la vis basse, le coin arrondi gêne) ;
 # seule la vis haute reste (M2, tournevis le long de x, chemin libre). Butée avant pour la patte.
 S1T0, S1T1 = ZP - MG['SHAFT'] - (MG['A'] - MG['B']) / 2, ZP - MG['SHAFT']           # z de la patte basse (11,25 → 16,1)
-head += box(S1_TABTOP + 0.2 + MG['TAB'], S1_TABTOP + 2.4 + MG['TAB'], YP - MG['D'] / 2 - 1.5, YP + MG['D'] / 2 - 2.0, S1T0 - 1.6, S1T1 - 0.1)   # griffe
+# v1.12d : griffe retirée (matt veut le servo VISSÉ) → les 2 pattes sont vissées avec les vis d'origine du MG90S
+# (avant-trous Ø1,8 dans les 2 colonnes). Accès : embout 1/4" tenu aux doigts, par le côté droit de la coque (~50 mm libres).
 head += box(S1_HOUSE + 2, S1_TABTOP + 2.4 + MG['TAB'], YP - MG['D'] / 2 - 1.5, YP + MG['D'] / 2 - 2.0, S1T0 - 1.6, S1T0 - 0.2)   # pont sous la patte
 head += box(S1_TABTOP, S1_TABTOP + 2.4 + MG['TAB'], YP - MG['D'] / 2 - 1.5, YP - MG['D'] / 2 - 0.1, S1T0 - 1.6, S1T1 - 0.1)       # butée avant
 # S1 : verrou du palier gauche (1 vis M3×40 par l'arrière, sous l'axe du cou) → la tête ne peut plus se soulever
@@ -482,15 +483,25 @@ def lbox(wall, c, u0, u1, v0, v1, t0, t1):
     if wall == 'bas':    return box(c + t0, c + t1, v0, v1, OT - u1, OT - u0)
     if wall == 'droite': return box(HW / 2 - OT + u0, HW / 2 - OT + u1, v0, v1, c + t0, c + t1)
     return box(-HW / 2 + OT - u1, -HW / 2 + OT - u0, v0, v1, c + t0, c + t1)
-def snap(wall, c, L, h, g=0.0):
-    yc = SPLIT + TG_L / 2; w = 1.4 + h + g; hh = h + g
-    return hull(lbox(wall, c, -0.4, 0.0, yc - w, yc + w, -L / 2 - g, L / 2 + g), lbox(wall, c, hh - 0.01, hh, yc - w + hh, yc + w - hh, -L / 2 - g, L / 2 + g))
-SNAPS = [('haut', -22.0), ('haut', 22.0), ('bas', 30.0), ('bas', -22.0), ('droite', ZCH), ('gauche', ZCH)]
+# v1.12d : le test 11 ne tenait pas (bossage 0,5 dans une languette rigide de 6 mm, jeu 0,25 → 0,25 mm d'accroche, 45° des 2 côtés).
+# Maintenant : 6 vrais DOIGTS flexibles (languette fendue des 2 côtés, 10 mm de long, 1,6 d'ép.) avec un crochet de 1,0 mm :
+# entrée en pente douce (35°), retenue raide (≈60°, dessous imprimable) dans une poche de 1,15 mm creusée dans la paroi de la coque.
+# → 0,75 mm d'accroche (3× plus) ; ça claque net. Démontage : tournevis plat dans les 2 encoches haut/bas, faire levier.
+SN_L, SN_H, SN_FL, SN_SLIT = 10.0, 1.0, 10.0, 0.6                                # largeur du doigt, hauteur du crochet, longueur, fente
+def hook(wall, c, L, h, g=0.0):
+    v1 = SPLIT + SN_FL - 0.3 + g                                                   # bout du crochet (côté pointe du doigt)
+    vt1 = v1 - h / math.tan(math.radians(35)) - g; vt0 = vt1 - 0.8 - 2 * g         # plat du sommet
+    v0 = vt0 - 0.6 * h - g                                                         # pied de la face de retenue (côté visage)
+    hh = h + g
+    return hull(lbox(wall, c, -0.4, 0.0, v0, v1, -L / 2 - g, L / 2 + g), lbox(wall, c, hh - 0.01, hh, vt0, vt1, -L / 2 - g, L / 2 + g))
+SNAPS = [('haut', -22.0), ('haut', 22.0), ('bas', 30.0), ('bas', -21.0), ('droite', ZCH), ('gauche', ZCH)]
 tongue -= keep_out
 for wall, c in SNAPS:
-    h = 0.5 if wall in ('haut', 'bas') else 0.35                                  # côtés courts plus raides → bossage plus petit
-    tongue += snap(wall, c, 10.0, h) - keep_out
-    head -= snap(wall, c, 10.0, h, 0.15)
+    tongue -= lbox(wall, c, -TG_T - 0.1, 0.1, SPLIT, SPLIT + TG_L + 0.1, -SN_L / 2 - SN_SLIT, SN_L / 2 + SN_SLIT)   # fentes + place du doigt
+    finger = lbox(wall, c, -TG_T, 0.0, SPLIT - 0.1, SPLIT + SN_FL, -SN_L / 2, SN_L / 2) + hook(wall, c, SN_L - 1.0, SN_H)
+    tongue += finger - keep_out
+    head -= hook(wall, c, SN_L - 1.0, SN_H, 0.15)
+    head -= hull(lbox(wall, c, 0.0, 0.86, SPLIT - 0.1, SPLIT + 0.01, -SN_L / 2, SN_L / 2), lbox(wall, c, 0.0, 0.26, SPLIT - 0.1, SPLIT + 0.6, -SN_L / 2, SN_L / 2))   # chanfrein d'entrée (+ pied d'éléphant)
 face += band + tongue
 for wall, c in (('haut', 0.0), ('bas', 0.0)):                                     # 2 encoches pour glisser un tournevis plat et déclipser
     face -= lbox(wall, c, -0.2, TG_J + 1.0, SPLIT - 1.0, SPLIT + 0.01, -5, 5)
