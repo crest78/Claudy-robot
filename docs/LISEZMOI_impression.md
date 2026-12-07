@@ -1,7 +1,13 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.12b (7 déc.) : bouche vissée comme les yeux.** Le test 12 de l'œil vissé est validé. La bouche flottait dans le visage v1.11 (ses broches gênaient les clips) : elle se visse maintenant aussi. Elle entre **par l'avant** (logement ouvert 55,6 × 32,0 à travers le visage noir), USB-C à droite vu de face, et ses **4 entretoises laiton** se posent sur 4 bras ; **4 vis M2×5** par l'arrière. Entretoises lues sur le plan Waveshare et la photo de matt : entraxe 40,75 × 25,00, à 8,7 mm du bord USB-C du PCB et 3,05 mm de l'autre bord. Trous oblongs (±0,5 mm) pour absorber l'incertitude. Bras à 12,3 mm de la vitre (6,7 + PCB 1,6 + entretoises 4), à 0,3 mm des barrettes.
+- Clips de la bouche supprimés. **12 vis M2×5 en tout** (8 yeux + 4 bouche).
+- Mêmes supports que les yeux (arborescents, « sur le plateau uniquement ») sous les 4 bras.
+- Pièce test : `stl/tests/test13_bouche_vissee_BLANC.stl` (8,6 g, face sur le plateau) **avant** le visage complet. Coupe : `renders/v1_12/bouche_vissee_coupe.png`.
+- Pièces qui changent : `tete_visage_BLANC`, `tete_visage_NOIR` (ouverture de la bouche 55,6 × 32,0).
+
 **v1.12 (7 déc.) : yeux vissés (méthode TamaPoke).** Les clips des yeux ne tenaient pas : l'œil est maintenant fixé comme dans le TamaPoke 1.43 que matt a déjà monté sur sa carte. L'œil entre **par l'avant** (fenêtre Ø46,4 à travers la lunette grise et le visage noir), ses **4 entretoises laiton** se posent sur 4 bras du visage, et **4 vis M2×5** par l'arrière (en croix, sans forcer). Cotes reprises du 3MF TamaPoke : trous à ±16,25 / −11,5 (côté USB-C, en bas) et ±15,75 / +11,6, vitre → bout des entretoises 10,18 mm. Vitre à 1,2 mm en retrait dans la lunette (marge si les entretoises varient d'1 mm).
-- Plus de clips ni de bague noire pour les yeux (`bague_oeil_*` supprimées). La bouche garde ses 4 clips (test 10c validé).
+- Plus de clips ni de bague noire pour les yeux (`bague_oeil_*` supprimées). (La bouche est vissée aussi depuis la v1.12b.)
 - **Supports** : les 8 bras sont en porte-à-faux au-dessus des fenêtres, comme dans le TamaPoke → dans Bambu Studio, supports **arborescents (auto)**, **« Sur le plateau uniquement »** (ils passent par la fenêtre de l'œil et s'enlèvent par devant). Rien d'autre n'en demande.
 - Pièce test : `stl/tests/test12_oeil_visse_BLANC.stl` (7,7 g, un œil, face sur le plateau, mêmes supports). Coupe : `renders/v1_12/oeil_visse_coupe.png`.
 - Pièces qui changent : `tete_visage_BLANC`, `tete_visage_NOIR`, `tete_lunettes_GRIS` (ouvertures des yeux Ø46,6).

@@ -54,11 +54,6 @@ save('test8_bouton_parle_moi_GRIS', P['socle_GRIS'][0] ^ box(-20, 20, 66, 95, bz
 lb0, lb1 = g['LB0'], g['LB1']
 save('test9_chambre_led_BLANC', P['torse_BLANC'][0] ^ box(-15, 15, 50, 70, lb0 - 3, lb1 + 2.5))
 
-# 10. v1.9c bouche : juste le cadre de la bouche (4 clips + encoches USB-C des 2 côtés), face visible sur le plateau
-#     → l'écran 1,9" doit rentrer à fond avec la fiche USB-C branchée.
-save('test10_cadre_bouche_BLANC', P['tete_visage_BLANC'][0] ^ box(-34, 34, YP - 11.5, yb, HEAD_Z + g['MOUTH_Z'] - 21, HEAD_Z + g['MOUTH_Z'] + 21),
-     trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
-
 # 11. v1.11 clipsage visage ↔ coque : 2 petits morceaux du bord (haut, autour d'un bossage), imprimés comme les vraies pièces
 #     (face en bas). Le morceau de visage doit entrer dans le morceau de coque et claquer ; un tournevis plat le déclipse.
 HZ, SP = HEAD_Z + g['HH'], YP - g['SPLIT']
@@ -70,4 +65,9 @@ save('test11b_bord_coque_BLANC', P['tete_coque_BLANC'][0] ^ box(-36, -8, YP - 40
 #     Supports arborescents « sur le plateau uniquement » sous les 4 bras. 4 vis M2×5 dans les entretoises laiton.
 ex, ez = g['EYE_X'], g['EYE_Z']
 save('test12_oeil_visse_BLANC', P['tete_visage_BLANC'][0] ^ cyly(28.5, YP - 20, YP + 1, ex, HEAD_Z + ez),
+     trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+
+# 13. v1.12b : bouche vissée comme les yeux : cadre de la bouche avec ses 4 bras, face avant sur le plateau.
+#     L'écran entre par l'avant, 4 vis M2×5 par l'arrière dans les entretoises laiton. Supports arborescents « sur le plateau uniquement ».
+save('test13_bouche_vissee_BLANC', P['tete_visage_BLANC'][0] ^ box(-34, 34, YP - 17.5, yb, HEAD_Z + g['MOUTH_Z'] - 21, HEAD_Z + g['MOUTH_Z'] + 21),
      trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))

@@ -299,7 +299,22 @@ for sx in (-1, 1):
     head += cyly(26.0, 2.0, EYE_ARM_Y + EYE_ARM_T, sx * EYE_X, EYE_Z)
     head -= cyly(AMOLED_D / 2 + 0.2, -1, 20, sx * EYE_X, EYE_Z)
 head += slab_xz(rr(MOUTH['w'] + 6, MOUTH['h'] + 6, 4), 2.0, 14.6, MOUTH_Z)      # v1.9c : profondeur figée à 14,6 (porte la colonne haute du servo S1)
-head -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 1.3), 2.6, 20, MOUTH_Z) + slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
+# v1.12b : la bouche aussi est VISSÉE comme les yeux. Elle entre par l'AVANT (logement ouvert 55,6 × 32,0), ses 4 entretoises laiton M2
+# se posent sur 4 bras, 4 vis M2×5 par l'arrière. Entretoises (plan Waveshare + photo de matt) : 40,75 × 25,00 d'entraxe,
+# à 8,7 du bord USB-C du PCB et 3,05 de l'autre bord → x −17,6 (côté USB-C, à −x) et +23,15 ; z ±12,5. Trous oblongs ±0,5 en x.
+MOUTH_GLASS_Y = 2.0                                 # face avant du cadre noir : 0,4 derrière le visage noir
+MOUTH_ARM_Y = MOUTH_GLASS_Y + 12.3                  # appui des entretoises : vitre → dos PCB 8,3 (mesure de matt 6,7 + PCB 1,6) + entretoises 4
+MOUTH_ARM_T = 2.5
+MOUTH_POSTS = [(x, z) for x in (-17.6, 23.15) for z in (-12.5, 12.5)]
+head += slab_xz(rr(MOUTH['w'] + 6, MOUTH['h'] + 6, 4), 14.6, MOUTH_ARM_Y + MOUTH_ARM_T, MOUTH_Z)
+head -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 1.3), -1, 20, MOUTH_Z)
+MOUTH_ARMS = M()
+for x, z in MOUTH_POSTS:
+    sz = 1 if z > 0 else -1
+    arm = box(x - 2.2, x + 2.2, MOUTH_ARM_Y, MOUTH_ARM_Y + MOUTH_ARM_T, MOUTH_Z + min(z - sz * 2.0, z + sz * 5.0), MOUTH_Z + max(z - sz * 2.0, z + sz * 5.0))
+    MOUTH_ARMS += arm - hull(cyly(1.2, MOUTH_ARM_Y - 1, MOUTH_ARM_Y + MOUTH_ARM_T + 1, x - 0.5, MOUTH_Z + z),
+                             cyly(1.2, MOUTH_ARM_Y - 1, MOUTH_ARM_Y + MOUTH_ARM_T + 1, x + 0.5, MOUTH_Z + z))
+head += MOUTH_ARMS                                  # bras de 4,4 enracinés dans la paroi haute/basse, à 0,3 des barrettes
 # v1.5 : clips souples à la place de la colle. Chaque doigt (1,4 mm, libre sur 9 mm) plie de 0,7 mm et
 # son crochet passe derrière le PCB. Démontage : écarter le doigt avec un tournevis plat.
 def clip(r_in, t_half, y_catch, y_base=3.9, t=1.4, ramp=0.95):
@@ -327,19 +342,14 @@ for sx in (-1, 1):
 head += EYE_ARMS
 for sx in (-1, 1):
     head -= box(sx * EYE_X - 7, sx * EYE_X + 7, 5.5, 20, EYE_Z - 27.5, EYE_Z - 20)   # encoche : USB-C de l'œil (en bas) accessible
-MOUTH_BACK = 2.6 + MOUTH['t'] + MOUTH_PCB[2]                                  # dos du PCB de la bouche
-# v1.9e : 4 clips qui accrochent le dos du cadre noir (rebord de 1,2 autour du PCB) à 2,6 + 6,7 de la face. Doigts de 1,2 enracinés
-# à 2,0 (paroi avant de 0,4 sous le visage noir) → 6,9 de long, crochet de 0,7 (0,4 de flexion) ; placés à x ±16, loin des boutons latéraux.
-for dx in (-16.0, 16.0):
-    for ang in (90.0, 270.0):
-        cut, add = clip((MOUTH['h'] + 0.6) / 2, 3.5, 2.6 + MOUTH['t'] - 0.45, y_base=2.0, t=1.2, ramp=1.0)
-        head -= place(cut, ang, dx, MOUTH_Z); head += place(add, ang, dx, MOUTH_Z)
+MOUTH_BACK = MOUTH_GLASS_Y + MOUTH['t'] + MOUTH_PCB[2]                        # dos du PCB de la bouche
 # v1.9c : encoche dans le cadre de la bouche pour la fiche USB-C + câble (test de matt : l'écran ne rentrait pas à fond).
 # Montage : bouche à l'horizontale, USB-C à droite vu de face. Encoche des 2 côtés (rien ne gêne) → pas de piège gauche/droite.
 USB_Z = 15.0                                                                  # hauteur de l'encoche (surmoulage USB-C ≈ 12,5 + jeu)
 for sx in (-1, 1):
     head -= box(min(sx * (MOUTH['w'] / 2 - 1), sx * (MOUTH['w'] / 2 + 6)), max(sx * (MOUTH['w'] / 2 - 1), sx * (MOUTH['w'] / 2 + 6)),
-                2.6, 20, MOUTH_Z - USB_Z / 2, MOUTH_Z + USB_Z / 2)
+                MOUTH_GLASS_Y, 20, MOUTH_Z - USB_Z / 2, MOUTH_Z + USB_Z / 2)
+
 # lumière : auréole sur le dessus (17 LED) = paroi amincie le long de la courbe du crâne
 halo = (slab_xz(rr(HW - 2 * THIN, HH - 2 * THIN, HR - THIN), 63, 77, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), 62, 78, ZCH)) ^ box(-72, 72, 60, 80, 100, 140)
 head -= halo
@@ -471,7 +481,7 @@ rings = M()
 for sx in (-1, 1):
     visage -= cyly(AMOLED_D / 2 + 0.3, -1, 3, sx * EYE_X, EYE_Z)                    # v1.12 : l'œil passe par l'avant à travers la lunette
     rings += cyly(29, 0, 1.6, sx * EYE_X, EYE_Z) - cyly(AMOLED_D / 2 + 0.3, -1, 3, sx * EYE_X, EYE_Z)
-visage -= slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
+visage -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 1.3), -1, 3, MOUTH_Z)              # v1.12b : la bouche passe par l'avant
 visage -= rings
 visage -= cyly(4.0, -1, 3, 0, CAM_Z)                                           # R1
 for x, z in IR: visage -= cyly(2.6, -1, 3, x, z)                              # R4
@@ -619,12 +629,13 @@ envs['MAX'] = max_to_dos(U(box(0, MX_L, MX_S, tm_, -MX_W / 2, MX_W / 2), box(15.
 envs['MAX'] = head_to_global(envs['MAX'])
 envs['BOUTON'] = envs_bt
 mh, mw = MOUTH['h'] / 2, MOUTH['w'] / 2                                         # bouche : cadre, PCB, barrettes et broches au dos
-pw, ph = MOUTH_PCB[0] / 2, MOUTH_PCB[1] / 2; yf = 2.6 + MOUTH['t']
-envs['BOUCHE'] = head_to_global(U(slab_xz(rr(MOUTH['w'], MOUTH['h'], 1.0), 2.6, yf, MOUTH_Z),
+pw, ph = MOUTH_PCB[0] / 2, MOUTH_PCB[1] / 2; yf = MOUTH_GLASS_Y + MOUTH['t']
+envs['BOUCHE'] = head_to_global(U(slab_xz(rr(MOUTH['w'], MOUTH['h'], 1.0), MOUTH_GLASS_Y, yf, MOUTH_Z),
                                   box(-pw, pw, yf, MOUTH_BACK, MOUTH_Z - ph, MOUTH_Z + ph),
                                   box(-pw - 1.5, -pw + 4, yf, MOUTH_BACK + 3.5, MOUTH_Z - ph - 0.6, MOUTH_Z + ph + 0.6),   # 2 boutons latéraux côté USB-C
                                   box(-pw + 1, pw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z - 8.89 - 1.3, MOUTH_Z - 8.89 + 1.3),   # rangées Pico à ±8,89
-                                  box(-pw + 1, pw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z + 8.89 - 1.3, MOUTH_Z + 8.89 + 1.3)))
+                                  box(-pw + 1, pw - 1, MOUTH_BACK, MOUTH_BACK + MOUTH_HDR + MOUTH_PIN, MOUTH_Z + 8.89 - 1.3, MOUTH_Z + 8.89 + 1.3),
+                                  *[cyly(1.75, MOUTH_BACK, MOUTH_ARM_Y - 0.05, x, MOUTH_Z + z) for x, z in MOUTH_POSTS]))   # entretoises laiton
 print('\nCollisions (mm³, ~0 attendu) :')
 pairs = [('torse_BLANC', 'S0'), ('torse_BLANC', 'S2'), ('torse_BLANC', 'S3'), ('tete_coque_BLANC', 'S1'), ('cou_GRIS', 'S1'),
          ('torse_BLANC', 'bras_droit_BLANC'), ('torse_BLANC', 'cou_GRIS'), ('tete_coque_BLANC', 'cou_GRIS'),
