@@ -93,6 +93,12 @@ inline bool claudyEnvoyerAnimation(uint8_t anim, uint16_t dureeDs = 0) {
 
 // Met les yeux à l'heure (heure locale). À envoyer au démarrage du cerveau, une
 // fois l'heure obtenue par Internet, puis par exemple une fois par jour.
+// Style du visage : numéro (styles_visage.h), CLAUDY_STYLE_SUIVANT ou CLAUDY_STYLE_PRECEDENT
+inline bool claudyEnvoyerStyle(uint8_t style) {
+  ClaudyStyleMsg m = { CLAUDY_STYLE_MAGIC, CLAUDY_STYLE_VERSION, style };
+  return esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof(m)) == ESP_OK;
+}
+
 inline bool claudyEnvoyerHeure(uint16_t annee, uint8_t mois, uint8_t jour,
                                uint8_t heure, uint8_t minute, uint8_t seconde) {
   ClaudyHeureMsg m = { CLAUDY_HEURE_MAGIC, CLAUDY_HEURE_VERSION, annee, mois, jour, heure, minute, seconde };

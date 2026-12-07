@@ -315,6 +315,7 @@ void pageBouche(uint32_t t) {
   if (imu2.ok) { if (t < 50) imu2.prendreRepos(); imu2.majRoulis(dt, 6); im.angle = imu2.roulis * 0.6f; }   // penche avec la tête
   if (doigt) animB.lancer(ANIM_RIRE, m);
   animB.appliquer(m, dt, im);
+  im.y += DECALAGE_Y; agrandirBouche(im, ECHELLE_BOUCHE);
   dessinB.dessiner(toile->getFramebuffer(), im);
 }
 
