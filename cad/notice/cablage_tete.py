@@ -1,4 +1,4 @@
-"""Schéma de câblage de la tête (v1.11) : alimentation en étoile, aucune fiche USB-C dans le visage."""
+"""Schéma de câblage de la tête (v1.12) : alimentation en étoile, aucune fiche USB-C dans le visage."""
 import os, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -8,8 +8,8 @@ def blk(x, y, w, h, t, c):
 def wire(p, q, c, lw=2.5): ax.plot([p[0], q[0]], [p[1], q[1]], color=c, lw=lw, solid_capstyle='round')
 blk(2, 38, 20, 12, 'Cou\n5 V ×2 (rouge)\nmasse ×2 (noir)', '#e7e9ec')
 blk(38, 38, 16, 12, 'Domino / point\nde soudure\n5 V et masse', '#fff3c4')
-blk(74, 70, 22, 10, 'Œil gauche\n(pattes VBUS/GND\nde l\'USB-C)', '#d9e2f0')
-blk(74, 54, 22, 10, 'Œil droit\n(pattes VBUS/GND\nde l\'USB-C)', '#d9e2f0')
+blk(74, 70, 22, 10, 'Œil gauche\nconnecteur 2×7 du dos\nVBUS + GND (pas BAT)', '#d9e2f0')
+blk(74, 54, 22, 10, 'Œil droit\nconnecteur 2×7 du dos\nVBUS + GND (pas BAT)', '#d9e2f0')
 blk(74, 38, 22, 10, 'Bouche\nbroches VBUS + GND', '#d9e2f0')
 blk(74, 22, 22, 10, 'Cerveau ESP32-S3\nbroches 5V + GND', '#d6efdc')
 blk(74, 6, 22, 10, 'Ampli MAX98357A\nVIN + GND', '#f1dede')
