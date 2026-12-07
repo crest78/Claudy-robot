@@ -11,6 +11,8 @@
 //    et les lèvres bougent avec. En démo, Claudy marmonne de temps en temps.
 //  - Toucher la bouche : on la chatouille, tout le visage réagit.
 //    Appui long : un bisou (yeux en cœur).
+//    Glisser le doigt d'un bout à l'autre de la bouche : style de visage
+//    suivant / précédent (commun/styles_visage.h), pour tout le visage.
 //  - Sans les yeux, elle vit sa vie toute seule.
 //
 //  Moniteur série (115200) :
@@ -18,6 +20,7 @@
 //    a<numéro>  jouer une animation (ex. a4 = pompette)   x arrêter
 //    p parler 4 secondes (pour de faux)   d démo on/off
 //    + / - luminosité   r tourner l'image de 180°   ? état
+//    w / W style suivant / précédent   v<numéro> choisir un style
 // =====================================================================
 #include <Arduino.h>
 #include <Wire.h>
@@ -45,6 +48,7 @@ uint8_t humeur = EXPR_NEUTRE;
 FormeBouche forme;
 uint8_t luminosite = LUMINOSITE_DEPART;
 uint8_t rotation = ROTATION_ECRAN;
+uint8_t styleCourant = 0;           // style du visage (le même que les yeux)
 bool demo = true;
 uint32_t prochaineHumeurDemo = 0, prochaineAnimDemo = 0, prochainBlabla = 0;
 float regardX = 0, regardY = 0, regardCibleX = 0, regardCibleY = 0;   // pixels
@@ -85,6 +89,14 @@ void changerHumeur(uint8_t h) {
   humeur = h;
 }
 
+void changerStyle(int n) {
+  n %= NB_STYLES; if (n < 0) n += NB_STYLES;
+  if (n == styleCourant) return;
+  styleCourant = n;
+  prefs.putUChar("style", styleCourant);
+  Serial.printf("Style %d : %s\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
+}
+
 void jouerAnimation(uint8_t a, uint32_t dureeMs = 0) {
   if (a >= ANIM_NB) return;
   derniereAnimId = a; derniereAnimLancee = millis();
@@ -97,7 +109,7 @@ void jouerAnimation(uint8_t a, uint32_t dureeMs = 0) {
 // ---------------------------------------------------------------------
 struct Recu {
   uint8_t type;
-  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; };
+  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; ClaudyStyleMsg style; };
 };
 QueueHandle_t fileRecus;
 
@@ -107,6 +119,7 @@ void surReception(const uint8_t* mac, const uint8_t* d, int n) {
   else if (n == sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC) { r.type = 2; memcpy(&r.sync, d, n); }
   else if (n == sizeof(ClaudyAnimationMsg) && d[0] == CLAUDY_ANIM_MAGIC) { r.type = 3; memcpy(&r.anim, d, n); }
   else if (n == sizeof(ClaudyParoleMsg) && d[0] == CLAUDY_PAROLE_MAGIC) { r.type = 4; memcpy(&r.parole, d, n); }
+  else if (n == sizeof(ClaudyStyleMsg) && d[0] == CLAUDY_STYLE_MAGIC) { r.type = 5; memcpy(&r.style, d, n); }
   else return;
   xQueueSend(fileRecus, &r, 0);
 }
@@ -130,6 +143,7 @@ void appliquerSynchro(const ClaudyYeuxSync& s) {
   synchroVue = true;
   derniereSynchro = millis();
   if (s.expression < EXPR_NB) changerHumeur(s.expression);
+  if (s.style < NB_STYLES) changerStyle(s.style);
   regardCibleX = s.regardX * SUIT_REGARD_X / 100.0f;
   regardCibleY = s.regardY * SUIT_REGARD_Y / 100.0f;
   inclCibleX = s.inclX;
@@ -163,6 +177,14 @@ void traiterRecus() {
       case 4: if (r.parole.version == CLAUDY_PAROLE_VERSION)
                 parole.recevoir(r.parole.ouverture, r.parole.voyelle, r.parole.parle, millis());
               break;
+      case 5: // sans les yeux, la bouche change de style toute seule (sinon l'œil gauche nous le passe)
+              if (r.style.version == CLAUDY_STYLE_VERSION && !yeuxPresents()) {
+                uint8_t v = r.style.style;
+                if (v == CLAUDY_STYLE_SUIVANT) changerStyle(styleCourant + 1);
+                else if (v == CLAUDY_STYLE_PRECEDENT) changerStyle(styleCourant - 1);
+                else if (v < NB_STYLES) changerStyle(v);
+              }
+              break;
     }
   }
 }
@@ -175,16 +197,22 @@ void envoyerTactile() {
   s.magic = CLAUDY_SYNC_MAGIC; s.version = CLAUDY_SYNC_VERSION;
   s.expression = humeur; s.source = 2;
   s.tapotements = tapotements; s.gesteSeq = gesteSeq; s.geste = geste;
+  s.style = styleCourant;
   esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&s, sizeof(s));
   dernierEnvoiTactile = millis();
 }
 
-bool doigtPose() {
+// Lit le CST816S : doigt posé ? et où (repère de la dalle : x 0..169, y 0..319)
+bool lireDoigt(int& x, int& y) {
   Wire.beginTransmission(0x15);
   Wire.write(0x02);
   if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom((uint8_t)0x15, (uint8_t)1) != 1) return false;
-  return (Wire.read() & 0x0F) > 0;
+  if (Wire.requestFrom((uint8_t)0x15, (uint8_t)5) != 5) return false;
+  uint8_t b[5];
+  for (int i = 0; i < 5; i++) b[i] = Wire.read();
+  x = ((b[1] & 0x0F) << 8) | b[2];
+  y = ((b[3] & 0x0F) << 8) | b[4];
+  return (b[0] & 0x0F) > 0;
 }
 
 void reactionLocale(bool long_) {
@@ -200,11 +228,24 @@ void gererTactile() {
   if (!tactileOk) return;
   static uint32_t dernierLu = 0, debutAppui = 0;
   static bool pose = false, longFait = false;
+  static int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
   if (millis() - dernierLu < 25) return;
   dernierLu = millis();
-  bool p = doigtPose();
-  if (p && !pose) { debutAppui = millis(); longFait = false; }
-  if (p && !longFait && millis() - debutAppui > APPUI_LONG_MS) {
+  int x, y;
+  bool p = lireDoigt(x, y);
+  if (p && !pose) { debutAppui = millis(); longFait = false; x0 = x1 = x; y0 = y1 = y; }
+  if (p) { x1 = x; y1 = y; }
+  // Glissé le long de la bouche (le grand côté de l'écran) : style suivant / précédent
+  int dl = y1 - y0;
+  if (!p && pose && !longFait && abs(dl) > 110 && abs(dl) > 2 * abs(x1 - x0)) {
+    bool suivant = (dl > 0) == (rotation == 1);
+    geste = suivant ? GESTE_STYLE_SUIVANT : GESTE_STYLE_PRECEDENT; gesteSeq++;
+    envoyerTactile();
+    if (!yeuxPresents()) { changerStyle(styleCourant + (suivant ? 1 : -1)); jouerAnimation(ANIM_SURSAUT); }
+    pose = p;
+    return;
+  }
+  if (p && !longFait && abs(dl) < 40 && millis() - debutAppui > APPUI_LONG_MS) {
     longFait = true;
     geste = GESTE_APPUI_LONG; gesteSeq++;
     envoyerTactile();
@@ -250,6 +291,8 @@ void etat() {
   Serial.printf("Humeur %s, animation %s, yeux %s, demo %s, luminosite %d, rotation %d\n",
                 NOMS_HUMEURS_BOUCHE[humeur], NOMS_ANIMS[animateur.courante()],
                 yeuxPresents() ? "connectes" : "absents", demo ? "oui" : "non", luminosite, rotation);
+  Serial.printf("Style %d : %s\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
+  for (int i = 0; i < NB_STYLES; i++) Serial.printf("  v%-2d %s\n", i, STYLES_VISAGE[i].nom);
   Serial.println("Animations :");
   for (int i = 1; i < ANIM_NB; i++) Serial.printf("  a%-2d %s\n", i, NOMS_ANIMS[i]);
 }
@@ -267,6 +310,11 @@ void lireClavier() {
       case 'd': demo = !demo; Serial.printf("Demo : %s\n", demo ? "oui" : "non"); break;
       case '+': luminosite = min(255, luminosite + 25); appliquerLuminosite(luminosite); break;
       case '-': luminosite = max(10, luminosite - 25); appliquerLuminosite(luminosite); break;
+      case 'w': if (yeuxPresents()) { geste = GESTE_STYLE_SUIVANT; gesteSeq++; envoyerTactile(); }
+                else changerStyle(styleCourant + 1); break;
+      case 'W': if (yeuxPresents()) { geste = GESTE_STYLE_PRECEDENT; gesteSeq++; envoyerTactile(); }
+                else changerStyle(styleCourant - 1); break;
+      case 'v': { int n = Serial.parseInt(); if (!yeuxPresents()) changerStyle(n); break; }
       case 'r':
         rotation = rotation == 1 ? 3 : 1;
         ecran->setRotation(rotation);
@@ -307,6 +355,7 @@ void dessinerImage() {
     if (!yeuxPresents()) im.angle = imu.roulis * 0.6f * (IMU_INVERSER ? -1 : 1);
   }
   im.eclat = fondu;
+  im.style = styleCourant;
   if (humeur == EXPR_FACHE) im.modeDents = DENTS_SEPAREES;
   if (!animateur.bloqueParole()) parole.appliquer(m, dt, im);
   animateur.appliquer(m, dt, im);
@@ -330,6 +379,8 @@ void setup() {
   prefs.begin("claudy", false);
   rotation = prefs.getUChar("rotation", ROTATION_ECRAN);
   if (rotation != 1 && rotation != 3) rotation = ROTATION_ECRAN;
+  styleCourant = prefs.getUChar("style", 0);
+  if (styleCourant >= NB_STYLES) styleCourant = 0;
 
   image = (uint16_t*)heap_caps_malloc(BOUCHE_L * BOUCHE_H * 2, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
   if (!image) image = (uint16_t*)malloc(BOUCHE_L * BOUCHE_H * 2);

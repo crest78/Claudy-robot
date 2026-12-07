@@ -21,6 +21,7 @@
 //    + / - luminosité   ? état et liste des animations
 //    C l'œil est dans sa position normale (ex. monté dans la tête) : c'est le zéro
 //    m mesures accéléro/gyro   X Y Z S inverser/échanger les axes de l'accéléro
+//    w / W style de visage suivant / précédent   v<numéro> choisir un style (? = liste)
 //    O tourner l'image d'un quart de tour (mémorisé)   U V inverser le tactile   T2026-12-24 18:30 mettre l'horloge à l'heure
 // =====================================================================
 #include <Arduino.h>
@@ -38,6 +39,7 @@ Preferences memoire;
 bool invImuX = IMU_INVERSER_X, invImuY = IMU_INVERSER_Y, invImuZ = IMU_INVERSER_Z, echImu = IMU_ECHANGER_XY;
 bool invTactX = TACTILE_INVERSER_X, invTactY = TACTILE_INVERSER_Y;
 uint8_t rotationOeil = ROTATION_OEIL & 3;
+uint8_t styleCourant = 0;                   // style du visage (commun/styles_visage.h)
 
 // Gravité vue par l'écran : x vers la droite, y vers le bas, z vers celui qui regarde.
 // Œil monté verticalement dans la tête : la gravité de repos est (0, 1, 0) ; posé à plat
@@ -55,6 +57,8 @@ void chargerReglages() {
   invImuZ = memoire.getBool("imuZ", invImuZ);  echImu = memoire.getBool("imuXY", echImu);
   invTactX = memoire.getBool("tactX", invTactX); invTactY = memoire.getBool("tactY", invTactY);
   rotationOeil = memoire.getUChar("rotation", rotationOeil) & 3;
+  styleCourant = memoire.getUChar("style", 0);
+  if (styleCourant >= NB_STYLES) styleCourant = 0;
   if (memoire.getBytesLength("zero") == sizeof(zeroG)) {
     memoire.getBytes("zero", zeroG, sizeof(zeroG));
     zeroEnregistre = true;
@@ -210,6 +214,23 @@ void changerHumeur(uint8_t e) {
 
 void envoyerSynchro();
 
+// Style du visage : n (0..NB_STYLES-1), gardé en mémoire ; le meneur le transmet
+void changerStyle(int n) {
+  n %= NB_STYLES; if (n < 0) n += NB_STYLES;
+  if (n == styleCourant) return;
+  styleCourant = n;
+  memoire.putUChar("style", styleCourant);
+  for (int i = 0; i < NB_BANDES; i++) bandeAllumee[i] = true;
+  Serial.printf("Style %d : %s\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
+  if (MENEUR) envoyerSynchro();
+}
+// Un ordre de style (télécommande, cerveau) : numéro, ou suivant / précédent
+void ordreStyle(uint8_t v) {
+  if (v == CLAUDY_STYLE_SUIVANT) changerStyle(styleCourant + 1);
+  else if (v == CLAUDY_STYLE_PRECEDENT) changerStyle(styleCourant - 1);
+  else if (v < NB_STYLES) changerStyle(v);
+}
+
 // Lance une animation. dureeDs : 0 = normale, 0xFFFF = en boucle.
 void jouerAnimation(uint8_t a, uint16_t dureeDs = 0) {
   if (a >= ANIM_NB) return;
@@ -274,8 +295,8 @@ void tapotement() {
 // Un geste sur l'écran (sur cet œil, ou sur l'œil droit qui nous prévient)
 void geste(uint8_t g) {
   static const char* const NOMS[] = { "", "glisse vers le haut", "glisse vers le bas", "glisse a gauche",
-                                      "glisse a droite", "appui long", "cercle" };
-  if (g == GESTE_AUCUN || g > GESTE_CERCLE) return;
+                                      "glisse a droite", "appui long", "cercle", "style suivant", "style precedent" };
+  if (g == GESTE_AUCUN || g > GESTE_STYLE_PRECEDENT) return;
   Serial.printf("Geste : %s\n", NOMS[g]);
   if (!decide()) return;
   switch (g) {
@@ -288,6 +309,8 @@ void geste(uint8_t g) {
     case GESTE_GLISSE_DROITE: jouerAnimation(hasardEntier(2) ? ANIM_REGARD_SUIT : ANIM_LOUCHE); break;
     case GESTE_APPUI_LONG:    jouerAnimation(ANIM_AMOUREUX); break;
     case GESTE_CERCLE:        jouerAnimation(ANIM_TOURNIS); break;
+    case GESTE_STYLE_SUIVANT:   changerStyle(styleCourant + 1); jouerAnimation(ANIM_SURSAUT); break;
+    case GESTE_STYLE_PRECEDENT: changerStyle(styleCourant - 1); jouerAnimation(ANIM_SURSAUT); break;
   }
   prochaineAnimSpontanee = millis() + 15000;
 }
@@ -295,7 +318,7 @@ void geste(uint8_t g) {
 // ---------------------------------------------------------------------
 //  ESP-NOW : réception (tâche Wi-Fi -> file -> boucle principale)
 // ---------------------------------------------------------------------
-struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyHeureMsg heure; }; };
+struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyHeureMsg heure; ClaudyStyleMsg style; }; };
 QueueHandle_t fileRecus;
 
 void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
@@ -308,6 +331,8 @@ void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
     r.type = 3; memcpy(&r.anim, donnees, sizeof(ClaudyAnimationMsg));
   } else if (taille == sizeof(ClaudyHeureMsg) && donnees[0] == CLAUDY_HEURE_MAGIC) {
     r.type = 4; memcpy(&r.heure, donnees, sizeof(ClaudyHeureMsg));
+  } else if (taille == sizeof(ClaudyStyleMsg) && donnees[0] == CLAUDY_STYLE_MAGIC) {
+    r.type = 5; memcpy(&r.style, donnees, sizeof(ClaudyStyleMsg));
   } else return;
   xQueueSend(fileRecus, &r, 0);
 }
@@ -376,6 +401,7 @@ void appliquerSynchro(const ClaudyYeuxSync& s) {
   derniereSynchro = millis();
   inclCibleX = s.inclX;
   inclCibleY = s.inclY;
+  if (s.style < NB_STYLES && s.style != styleCourant) changerStyle(s.style);
   if (s.expression < EXPR_NB && s.expression != humeur) changerHumeur(s.expression);
   if (!regardImpose) {
     regardCibleX = versPixelsX(s.regardX);
@@ -413,6 +439,7 @@ void envoyerSynchro() {
   s.doigtY = versProtocoleY(doigtPY);
   s.gesteSeq = gesteSeq;
   s.geste = dernierGeste;
+  s.style = styleCourant;
   esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&s, sizeof(s));
 }
 
@@ -673,6 +700,9 @@ void lireClavier() {
       case 'S': echImu = !echImu; refInit = false; sauverReglages(); break;
       case 'O': rotationOeil = (rotationOeil + 1) & 3; for (int i = 0; i < NB_BANDES; i++) bandeAllumee[i] = true;
                 ecran->fillScreen(0x0000); sauverReglages(); break;
+      case 'w': if (suitLeMeneur()) signalerGeste(GESTE_STYLE_SUIVANT); else changerStyle(styleCourant + 1); break;
+      case 'W': if (suitLeMeneur()) signalerGeste(GESTE_STYLE_PRECEDENT); else changerStyle(styleCourant - 1); break;
+      case 'v': { int n = Serial.parseInt(); if (!suitLeMeneur()) changerStyle(n); break; }
       case 'U': invTactX = !invTactX; sauverReglages(); break;
       case 'V': invTactY = !invTactY; sauverReglages(); break;
       case 'T': {                                       // T2026-12-24 18:30
@@ -704,6 +734,8 @@ void lireClavier() {
         Serial.printf("Capteur QMI8658 %d, batterie %.2f V (si une batterie est branchee)\n", imu.ok,
                       analogReadMilliVolts(PIN_BATTERIE) * 3 / 1000.0f);
         listerAnimations();
+        Serial.printf("Style %d : %s. Styles (v<numero>, w suivant, W precedent) :\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
+        for (int i = 0; i < NB_STYLES; i++) Serial.printf("  v%-2d %s\n", i, STYLES_VISAGE[i].nom);
         break;
       default: break;
     }
@@ -852,7 +884,8 @@ void loop() {
     if (r.type == 1) appliquerMessage(r.msg);
     else if (r.type == 2) appliquerSynchro(r.sync);
     else if (r.type == 3) appliquerAnimationRecue(r.anim);
-    else if (r.heure.version == CLAUDY_HEURE_VERSION) {
+    else if (r.type == 5) { if (r.style.version == CLAUDY_STYLE_VERSION && !suitLeMeneur()) ordreStyle(r.style.style); }
+    else if (r.type == 4 && r.heure.version == CLAUDY_HEURE_VERSION) {
       horloge.regler(r.heure.annee, r.heure.mois, r.heure.jour, r.heure.heure, r.heure.minute, r.heure.seconde);
       Serial.printf("Mis a l'heure par le cerveau : %02d/%02d/%04d %02d:%02d\n", r.heure.jour, r.heure.mois,
                     r.heure.annee, r.heure.heure, r.heure.minute);
@@ -906,6 +939,7 @@ void loop() {
   im.respiration = sinf(t * 0.0016f) * 3.0f;
   im.cote = COTE;
   im.retourne = (rotationOeil == 2);
+  im.style = styleCourant;
   animateur.appliquer(t, dt, im, COTE);
   afficher(im);
 

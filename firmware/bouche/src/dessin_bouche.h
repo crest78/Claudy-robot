@@ -22,6 +22,7 @@
 #include <string.h>
 #include <math.h>
 #include "claudy_messages.h"
+#include "styles_visage.h"
 
 #ifndef BOUCHE_L
 #define BOUCHE_L 320
@@ -108,6 +109,7 @@ struct ImageBouche {
   float eclat;         // 0..1 (luminosité générale, pour s'éteindre en douceur)
   const ParticuleB* particules;
   int nbParticules;
+  uint8_t style;       // style du visage (styles_visage.h)
 };
 
 // Agrandit (ou réduit) toute la bouche autour de son centre
@@ -161,6 +163,12 @@ public:
     }
     vague = im.vague; phaseV = im.phaseVague; freqV = im.freqVague;
     eclat = im.eclat < 0 ? 0 : (im.eclat > 1 ? 1 : im.eclat);
+    const StyleVisage& st = styleVisage(im.style);
+    bool arc = im.arcEnCiel || st.palette == PAL_ARC;
+    if (!im.arcEnCiel) couleurStyle(st.palette, f.r, f.v, f.b);
+    uint8_t tb = st.bouche;
+    if (tb == TB_FIN) f.epaisseur *= 0.5f;
+    if (tb == TB_EPAIS) f.epaisseur *= 1.6f;
     float R = f.r * eclat, V = f.v * eclat, B = f.b * eclat;
 
     // Couleurs, comme l'iris : anneau sombre, couleur, cœur clair, reflet
@@ -171,6 +179,13 @@ public:
     // ---- 1. Intérieur de la bouche (dents, langue) ----
     float ouv = f.ouvHaut + f.ouvBas;
     bool ouverte = ouv > 2.5f;
+    if (tb == TB_EGALISEUR) {          // robot : barres verticales, sans intérieur ni fossettes
+      egaliseur(ouverte, coulR, sombre, clair, arc, im.phase);
+      for (int i = 0; i < im.nbParticules; i++) if (im.particules[i].actif) particule(im.particules[i]);
+      if (im.glitch > 0.01f) glitcher(im.glitch, im.graine);
+      filtrer(st.filtre);
+      return;
+    }
     if (ouverte) interieur(im, R, V, B);
 
     // ---- 1b. La langue tirée, sous la lèvre du bas ----
@@ -192,9 +207,14 @@ public:
     if (im.arcEnCiel) {
       // l'arc-en-ciel se dessine segment par segment plus bas
     }
-    trait(px, py, n, e * 0.5f + 4.5f, sombre, im.arcEnCiel, im.phase, 0.42f);
-    trait(px, py, n, e * 0.5f, coulTube, im.arcEnCiel, im.phase, 1.0f);
-    trait(px, py, n, e * 0.17f, coulCoeur, false, 0, 1.0f);
+    if (tb == TB_POINTILLE) {
+      perles(px, py, n, e, coulTube, sombre, clair, arc, im.phase);
+    } else {
+      trait(px, py, n, e * 0.5f + (tb == TB_FIN ? 2.5f : 4.5f), sombre, arc, im.phase, 0.42f);
+      trait(px, py, n, e * 0.5f, coulTube, arc, im.phase, 1.0f);
+      if (tb == TB_CREUX) { float noir[3] = { 0, 0, 0 }; trait(px, py, n, e * 0.24f, noir, false, 0, 1.0f); }
+      else trait(px, py, n, e * 0.17f, coulCoeur, false, 0, 1.0f);
+    }
 
     // Lèvre du bas qui avance (boude)
     if (im.boude > 0.02f) {
@@ -214,7 +234,7 @@ public:
     }
 
     // ---- 4. Reflet blanc en haut à gauche (comme sur les yeux) ----
-    {
+    if (st.reflets && tb != TB_POINTILLE && tb != TB_CREUX) {
       float u0 = ouverte ? -0.62f : -0.55f, u1 = ouverte ? -0.42f : -0.36f;
       if (f.largeur < 40) { u0 = -0.75f; u1 = -0.45f; }
       float yy0 = (ouverte ? haut(u0) : ligne(u0)) - e * 0.12f;
@@ -230,6 +250,9 @@ public:
 
     // ---- 6. Glitch : lignes décalées ----
     if (im.glitch > 0.01f) glitcher(im.glitch, im.graine);
+
+    // ---- 7. Rendu du style : gros pixels, LED, vieil écran ----
+    filtrer(st.filtre);
   }
 
 private:
@@ -304,6 +327,73 @@ private:
         float k[3] = { (60 + r * 195) * eclat * force, (60 + v * 195) * eclat * force, (60 + b * 195) * eclat * force };
         capsule(X[i], Y[i], X[i + 1], Y[i + 1], rayon, k);
       } else capsule(X[i], Y[i], X[i + 1], Y[i + 1], rayon, c);
+    }
+  }
+
+  // Bouche de robot : une rangée de barres qui suivent la forme de la bouche
+  void egaliseur(bool ouverte, const float* c, const float* sombre, const float* clair, bool arc, float phase) {
+    const int NB = 13;
+    float rb = fmaxf(3.5f, f.epaisseur * 0.42f);
+    for (int i = 0; i < NB; i++) {
+      float u = -0.92f + 1.84f * i / (NB - 1);
+      float y0 = (ouverte ? haut(u) : ligne(u)) - rb * 0.6f;
+      float y1 = (ouverte ? bas(u) : ligne(u)) + rb * 0.6f;
+      float ax, ay, bx, by;
+      point(u, y0, ax, ay); point(u, y1, bx, by);
+      float k[3] = { c[0], c[1], c[2] };
+      if (arc) { float r, v, b; teinteB(phase + i / (float)NB, r, v, b);
+                 k[0] = (60 + r * 195) * eclat; k[1] = (60 + v * 195) * eclat; k[2] = (60 + b * 195) * eclat; }
+      capsule(ax, ay, bx, by, rb + 3, sombre);
+      capsule(ax, ay, bx, by, rb, k);
+      capsule(ax, ay, bx, by, rb * 0.35f, clair);
+    }
+  }
+
+  // Bouche en perles lumineuses, régulièrement espacées le long du tracé
+  void perles(const float* X, const float* Y, int n, float e, const float* c, const float* sombre,
+              const float* clair, bool arc, float phase) {
+    float pas = fmaxf(9, e * 1.5f), r = e * 0.55f, reste = 0;
+    float total = 0;
+    for (int i = 0; i + 1 < n; i++) total += sqrtf((X[i+1]-X[i])*(X[i+1]-X[i]) + (Y[i+1]-Y[i])*(Y[i+1]-Y[i]));
+    int j = 0;
+    for (int i = 0; i + 1 < n; i++) {
+      float dx = X[i+1] - X[i], dy = Y[i+1] - Y[i], l = sqrtf(dx * dx + dy * dy);
+      float t = reste;
+      while (t <= l) {
+        float x = X[i] + dx * (l > 0 ? t / l : 0), y = Y[i] + dy * (l > 0 ? t / l : 0);
+        float k[3] = { c[0], c[1], c[2] };
+        if (arc) { float rr, v, b; teinteB(phase + j * pas / fmaxf(total, 1), rr, v, b);
+                   k[0] = (60 + rr * 195) * eclat; k[1] = (60 + v * 195) * eclat; k[2] = (60 + b * 195) * eclat; }
+        capsule(x, y, x, y, r + 3, sombre);
+        capsule(x, y, x, y, r, k);
+        capsule(x - r * 0.3f, y - r * 0.3f, x - r * 0.3f, y - r * 0.3f, r * 0.3f, clair);
+        t += pas; j++;
+      }
+      reste = t - l;
+    }
+  }
+
+  void filtrer(uint8_t filtre) {
+    if (filtre == FIL_CRT) {
+      for (int y = 0; y < H; y++) {
+        uint16_t* l = fb + y * L;
+        if (y % 3 == 2) memset(l, 0, L * 2);
+        continue;
+      }
+      return;
+    }
+    if (filtre != FIL_PIXEL && filtre != FIL_LED) return;
+    const int B = filtre == FIL_PIXEL ? 10 : 8;
+    float rr = (B / 2 - 1.0f) * (B / 2 - 1.0f);
+    for (int by = 0; by < H; by += B) for (int bx = 0; bx < L; bx += B) {
+      int cy = by + B / 2 < H ? by + B / 2 : H - 1, cx = bx + B / 2 < L ? bx + B / 2 : L - 1;
+      uint16_t k = fb[cy * L + cx];
+      for (int y = by; y < by + B && y < H; y++) for (int x = bx; x < bx + B && x < L; x++) {
+        uint16_t v = k;
+        if (filtre == FIL_PIXEL) { if (x - bx < 1 || y - by < 1) v = 0; }
+        else { float dx = x - bx - B / 2 + 0.5f, dy = y - by - B / 2 + 0.5f; if (dx * dx + dy * dy > rr) v = 0; }
+        fb[y * L + x] = v;
+      }
     }
   }
 
