@@ -175,7 +175,7 @@ cd chemin\vers\Claudy-robot\firmware\yeux\binaires
 | Problème | Solution (dans [`include/config_oeil.h`](include/config_oeil.h), puis recompiler) |
 |---|---|
 | Image décalée de quelques pixels, ou bande parasite sur un bord | La carte a un contrôleur SH8601 au lieu du CO5300 : mettre `ECRAN_CO5300 0` |
-| Œil à l'envers une fois monté dans la tête | `ECRAN_RETOURNE 1` |
+| Œil tourné une fois monté dans la tête | touche `O` (quart de tour, mémorisé) ou `ROTATION_OEIL` dans `include/config_oeil.h` |
 | Trop lumineux ou pas assez | `LUMINOSITE_DEPART` (0 à 255), ou `+`/`-` au clavier |
 | Animation un peu saccadée | `VITESSE_QSPI 80000000` (80 MHz) |
 | Les deux yeux ne sont pas synchronisés | Vérifier qu'un œil a reçu le fichier gauche et l'autre le fichier droit (taper `?`) |

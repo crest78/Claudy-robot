@@ -25,6 +25,11 @@
 
 #define LUMINOSITE_DEPART 200   // 1..255
 
+// Taille de la bouche (1 = d'origine) et décalage vers le bas (pixels) :
+// dans la tête v1.12, la zone allumée de l'écran est un peu haute dans la fenêtre
+#define ECHELLE_BOUCHE  1.2f
+#define DECALAGE_Y      10
+
 // ---- Tactile CST816S (même bus I2C que les yeux : SDA 47, SCL 48) ----
 #define TACTILE_ACTIF 1
 #define PIN_TOUCH_SDA 47

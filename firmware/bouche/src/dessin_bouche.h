@@ -110,6 +110,13 @@ struct ImageBouche {
   int nbParticules;
 };
 
+// Agrandit (ou réduit) toute la bouche autour de son centre
+inline void agrandirBouche(ImageBouche& im, float k) {
+  FormeBouche& f = im.forme;
+  f.largeur *= k; f.sourire *= k; f.ouvHaut *= k; f.ouvBas *= k; f.penche *= k; f.epaisseur *= k;
+  im.vague *= k;
+}
+
 inline void imageBoucheParDefaut(ImageBouche& im) {
   memset(&im, 0, sizeof(im));
   im.x = BOUCHE_L / 2.0f; im.y = BOUCHE_H / 2.0f;

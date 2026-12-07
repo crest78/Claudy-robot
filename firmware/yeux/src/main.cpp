@@ -21,7 +21,7 @@
 //    + / - luminosité   ? état et liste des animations
 //    C l'œil est dans sa position normale (ex. monté dans la tête) : c'est le zéro
 //    m mesures accéléro/gyro   X Y Z S inverser/échanger les axes de l'accéléro
-//    U V inverser le tactile   T2026-12-24 18:30 mettre l'horloge à l'heure
+//    O tourner l'image d'un quart de tour (mémorisé)   U V inverser le tactile   T2026-12-24 18:30 mettre l'horloge à l'heure
 // =====================================================================
 #include <Arduino.h>
 #include <Wire.h>
@@ -37,6 +37,7 @@
 Preferences memoire;
 bool invImuX = IMU_INVERSER_X, invImuY = IMU_INVERSER_Y, invImuZ = IMU_INVERSER_Z, echImu = IMU_ECHANGER_XY;
 bool invTactX = TACTILE_INVERSER_X, invTactY = TACTILE_INVERSER_Y;
+uint8_t rotationOeil = ROTATION_OEIL & 3;
 
 // Gravité vue par l'écran : x vers la droite, y vers le bas, z vers celui qui regarde.
 // Œil monté verticalement dans la tête : la gravité de repos est (0, 1, 0) ; posé à plat
@@ -53,6 +54,7 @@ void chargerReglages() {
   invImuX = memoire.getBool("imuX", invImuX);  invImuY = memoire.getBool("imuY", invImuY);
   invImuZ = memoire.getBool("imuZ", invImuZ);  echImu = memoire.getBool("imuXY", echImu);
   invTactX = memoire.getBool("tactX", invTactX); invTactY = memoire.getBool("tactY", invTactY);
+  rotationOeil = memoire.getUChar("rotation", rotationOeil) & 3;
   if (memoire.getBytesLength("zero") == sizeof(zeroG)) {
     memoire.getBytes("zero", zeroG, sizeof(zeroG));
     zeroEnregistre = true;
@@ -73,6 +75,8 @@ void sauverReglages() {
   memoire.putBool("imuX", invImuX);  memoire.putBool("imuY", invImuY);
   memoire.putBool("imuZ", invImuZ);  memoire.putBool("imuXY", echImu);
   memoire.putBool("tactX", invTactX); memoire.putBool("tactY", invTactY);
+  memoire.putUChar("rotation", rotationOeil);
+  Serial.printf("Rotation de l'image : %d quart(s) de tour\n", rotationOeil);
   Serial.printf("Reglages gardes : accel inverser X %d Y %d Z %d echanger %d, tactile inverser X %d Y %d\n",
                 invImuX, invImuY, invImuZ, echImu, invTactX, invTactY);
 }
@@ -90,6 +94,7 @@ static const int LIGNES_BANDE = 16;           // pair : le contrôleur veut des 
 static const int NB_BANDES = (ECRAN_TAILLE + LIGNES_BANDE - 1) / LIGNES_BANDE;
 uint16_t* tampon = nullptr;
 bool bandeAllumee[NB_BANDES];
+uint16_t* colonne = nullptr;                 // bande tournée d'un quart de tour
 DessinOeil dessin;
 Animateur animateur;
 
@@ -439,6 +444,27 @@ void signalerGeste(uint8_t g) {
   geste(g);
 }
 
+// Écran -> image : l'image est tournée de rotationOeil quarts de tour (sens horaire)
+void ecranVersImage(float& x, float& y) {
+  const float M = ECRAN_TAILLE - 1;
+  float a = x, b = y;
+  switch (rotationOeil) {
+    case 1: x = b;     y = M - a; break;
+    case 2: x = M - a; y = M - b; break;
+    case 3: x = M - b; y = a;     break;
+    default: break;
+  }
+}
+void vecteurVersImage(float& x, float& y) {
+  float a = x, b = y;
+  switch (rotationOeil) {
+    case 1: x = b;  y = -a; break;
+    case 2: x = -a; y = -b; break;
+    case 3: x = -b; y = a;  break;
+    default: break;
+  }
+}
+
 void gererTactile(uint32_t t) {
   static bool avant = false;
   static uint32_t debut = 0;
@@ -449,9 +475,7 @@ void gererTactile(uint32_t t) {
   float x = tactile.x, y = tactile.y;
   if (invTactX) x = ECRAN_TAILLE - 1 - x;
   if (invTactY) y = ECRAN_TAILLE - 1 - y;
-#if ECRAN_RETOURNE
-  x = ECRAN_TAILLE - 1 - x; y = ECRAN_TAILLE - 1 - y;
-#endif
+  ecranVersImage(x, y);
   const float C = ECRAN_TAILLE / 2.0f;
 
   if (tactile.pose && !avant) {               // le doigt arrive
@@ -503,9 +527,7 @@ void gererImu(uint32_t t, float dt) {
   if (invImuX) sx = -sx;
   if (invImuY) sy = -sy;
   if (invImuZ) sz = -sz;
-#if ECRAN_RETOURNE
-  sx = -sx; sy = -sy;
-#endif
+  vecteurVersImage(sx, sy);
   if (afficherImu) {
     static uint32_t prochain = 0;
     if (t > prochain) {
@@ -649,6 +671,8 @@ void lireClavier() {
       case 'Y': invImuY = !invImuY; refInit = false; sauverReglages(); break;
       case 'Z': invImuZ = !invImuZ; sauverReglages(); break;
       case 'S': echImu = !echImu; refInit = false; sauverReglages(); break;
+      case 'O': rotationOeil = (rotationOeil + 1) & 3; for (int i = 0; i < NB_BANDES; i++) bandeAllumee[i] = true;
+                ecran->fillScreen(0x0000); sauverReglages(); break;
       case 'U': invTactX = !invTactX; sauverReglages(); break;
       case 'V': invTactY = !invTactY; sauverReglages(); break;
       case 'T': {                                       // T2026-12-24 18:30
@@ -758,12 +782,25 @@ float fermetureClignement(uint32_t t) {
 // ---------------------------------------------------------------------
 void afficher(const ImageOeil& im) {
   dessin.preparer(im);
+  const int N = ECRAN_TAILLE;
+  bool tourne = (rotationOeil == 1 || rotationOeil == 3);
   for (int i = 0; i < NB_BANDES; i++) {
     int y0 = i * LIGNES_BANDE;
-    int h = min(LIGNES_BANDE, ECRAN_TAILLE - y0);
+    int h = min(LIGNES_BANDE, N - y0);
     bool allume = dessin.bande(tampon, y0, h);
     if (!allume && !bandeAllumee[i]) continue;      // déjà noire à l'écran : rien à envoyer
-    ecran->draw16bitRGBBitmap(0, y0, tampon, ECRAN_TAILLE, h);
+    if (!tourne) {
+      ecran->draw16bitRGBBitmap(0, y0, tampon, N, h);
+    } else {
+      // Quart de tour : la bande de lignes devient une colonne de h pixels de large
+      for (int l = 0; l < h; l++) {
+        const uint16_t* src = tampon + l * N;
+        if (rotationOeil == 1) { int c = h - 1 - l; for (int x = 0; x < N; x++) colonne[x * h + c] = src[x]; }
+        else                   { for (int x = 0; x < N; x++) colonne[(N - 1 - x) * h + l] = src[x]; }
+      }
+      int xs = (rotationOeil == 1) ? N - y0 - h : y0;
+      ecran->draw16bitRGBBitmap(xs, 0, colonne, h, N);
+    }
     bandeAllumee[i] = allume;
   }
 }
@@ -776,6 +813,7 @@ void setup() {
   Serial.printf("\nClaudy : oeil %s (messages rev %d)\n", OEIL_DROIT ? "DROIT" : "GAUCHE", CLAUDY_MESSAGES_REVISION);
 
   tampon = (uint16_t*)heap_caps_malloc(ECRAN_TAILLE * LIGNES_BANDE * 2, MALLOC_CAP_DMA);
+  colonne = (uint16_t*)heap_caps_malloc(ECRAN_TAILLE * LIGNES_BANDE * 2, MALLOC_CAP_DMA);
   if (!ecran->begin(VITESSE_QSPI)) Serial.println("Ecran : echec d'initialisation");
   ecran->fillScreen(0x0000);
   ecran->setBrightness(luminosite);
@@ -867,7 +905,7 @@ void loop() {
   im.fermeture = fermetureClignement(t);
   im.respiration = sinf(t * 0.0016f) * 3.0f;
   im.cote = COTE;
-  im.retourne = ECRAN_RETOURNE;
+  im.retourne = (rotationOeil == 2);
   animateur.appliquer(t, dt, im, COTE);
   afficher(im);
 

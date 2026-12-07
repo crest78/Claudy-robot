@@ -4,9 +4,11 @@ Les 3 cartes se flashent à l'adresse **0x0** avec https://espressif.github.io/e
 
 | Carte | Fichier | Montage dans la tête |
 |---|---|---|
-| Œil **gauche** de Claudy (à **droite** quand on le regarde) | `claudy_oeil_gauche.bin` | USB-C en bas |
-| Œil **droit** de Claudy (à **gauche** quand on le regarde) | `claudy_oeil_droit.bin` | USB-C en bas |
+| Œil **gauche** de Claudy (à **droite** quand on le regarde) | `claudy_oeil_gauche.bin` | tête v1.12 (vissé par l'avant) |
+| Œil **droit** de Claudy (à **gauche** quand on le regarde) | `claudy_oeil_droit.bin` | tête v1.12 (vissé par l'avant) |
 | Bouche (écran 1,9") | `claudy_bouche.bin` | à l'horizontale, USB-C à droite vu de face |
+
+Les yeux tournent leur image d'un quart de tour pour la tête v1.12. Si un œil est encore de travers : console à 115200, touche **`O`** (un quart de tour à chaque appui, gardé en mémoire). Ensuite, Claudy bien droit, touche **`C`** sur chaque œil pour refaire le zéro de l'inclinaison.
 
 **Les 3 cartes doivent être flashées avec ces fichiers-ci** : ils parlent la même version des messages (au démarrage, chaque carte écrit `messages rev 3` dans la console à 115200).
 

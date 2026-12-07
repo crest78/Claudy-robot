@@ -299,7 +299,7 @@ void dessinerImage() {
   imageBoucheParDefaut(im);
   im.forme = forme;
   im.x = BOUCHE_L / 2.0f + regardX + inclX * 0.25f;
-  im.y = BOUCHE_H / 2.0f + regardY + sinf(m * 0.0016f) * 1.5f;   // respire doucement
+  im.y = BOUCHE_H / 2.0f + DECALAGE_Y + regardY + sinf(m * 0.0016f) * 1.5f;   // respire doucement
   im.angle = -inclX * 0.004f;
   // Sans les yeux, la bouche utilise son propre gyroscope (montée debout)
   if (IMU_ACTIF && imu.ok) {
@@ -310,6 +310,7 @@ void dessinerImage() {
   if (humeur == EXPR_FACHE) im.modeDents = DENTS_SEPAREES;
   if (!animateur.bloqueParole()) parole.appliquer(m, dt, im);
   animateur.appliquer(m, dt, im);
+  agrandirBouche(im, ECHELLE_BOUCHE);
   dessin.dessiner(image, im);
   ecran->draw16bitRGBBitmap(0, 0, image, BOUCHE_L, BOUCHE_H);
 }
