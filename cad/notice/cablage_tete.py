@@ -8,8 +8,8 @@ def blk(x, y, w, h, t, c):
 def wire(p, q, c, lw=2.5): ax.plot([p[0], q[0]], [p[1], q[1]], color=c, lw=lw, solid_capstyle='round')
 blk(2, 38, 20, 12, 'Cou\n5 V ×2 (rouge)\nmasse ×2 (noir)', '#e7e9ec')
 blk(38, 38, 16, 12, 'Domino / point\nde soudure\n5 V et masse', '#fff3c4')
-blk(74, 70, 22, 10, 'Œil gauche\nfiche USB-C du câble\nà 3 sorties', '#d9e2f0')
-blk(74, 54, 22, 10, 'Œil droit\nfiche USB-C du câble\nà 3 sorties', '#d9e2f0')
+blk(74, 70, 22, 10, 'Œil gauche\nfils enfichés dans le\nconnecteur du dos\nVBUS + GND (pas BAT)', '#d9e2f0')
+blk(74, 54, 22, 10, 'Œil droit\nfils enfichés dans le\nconnecteur du dos\nVBUS + GND (pas BAT)', '#d9e2f0')
 blk(74, 38, 22, 10, 'Bouche\nbroches VBUS + GND', '#d9e2f0')
 blk(74, 22, 22, 10, 'Cerveau ESP32-S3\nbroches 5V + GND', '#d6efdc')
 blk(74, 6, 22, 10, 'Ampli MAX98357A\nVIN + GND', '#f1dede')
@@ -19,6 +19,6 @@ for y in (75, 59, 43, 27, 11):
 blk(100, 22, 18, 10, 'Servo S1\nsignal → GPIO\n+ 5 V / masse', '#d9e2f0')
 wire((96, 27), (100, 27), '#e08a1e', 2)
 ax.text(60, 86, 'Tête : alimentation en étoile, aucune fiche dans le visage', ha='center', fontsize=15, weight='bold')
-ax.text(2, 2, "Les écrans se parlent sans fil (ESP-NOW). Yeux : câble USB-C à 3 sorties, USB-A coupée, rouge 5 V et noir masse au domino (sans souder sur l'œil).\n"
+ax.text(2, 2, "Les écrans se parlent sans fil (ESP-NOW). Yeux : fil 26 AWG étamé enfiché dans les trous VBUS et GND du connecteur 2×7 du dos (sans souder sur l'œil, jamais BAT).\n"
         "Bouche : 2 fils 26 AWG sur ses broches VBUS + GND. Pour reprogrammer un écran : robot débranché, puis branche le PC sur son USB-C.", fontsize=10)
 plt.savefig(os.path.join(HERE, 'png', 'cablage_tete.png'), dpi=110, bbox_inches='tight')

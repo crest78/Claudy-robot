@@ -1,6 +1,6 @@
 # Montage de la tête de Claudy (v1.12)
 
-Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son palonnier simple, 1 vis M2 (servo), 8 vis M2×5 (yeux, dans les entretoises laiton), 1 vis M3×40, le câble USB-C à 3 sorties (yeux), 2 fils de 40 cm (bouche), un domino.
+Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son palonnier simple, 1 vis M2 (servo), 8 vis M2×5 (yeux, dans les entretoises laiton), 1 vis M3×40, 4 fils de 40 cm (yeux, enfichés dans le connecteur du dos), 2 fils de 40 cm (bouche), un domino.
 
 ## 1. Prépare le servo de tête
 
@@ -36,7 +36,7 @@ Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son
 
 ![5. Écrans dans le visage (pièce à part)](montage_tete/etape_5.png)
 
-- Bouche : soude d'abord 2 fils (rouge 5 V, noir masse) sur ses broches VBUS et GND. Yeux : rien à souder, ils prennent les fiches du câble USB-C à 3 sorties.
+- Bouche : soude d'abord 2 fils (rouge 5 V, noir masse) sur ses broches VBUS et GND. Yeux : fil étamé enfiché dans les trous VBUS et GND du connecteur du dos, une goutte de colle (jamais BAT).
 - Yeux : par l'AVANT, USB-C en bas, jusqu'à ce que les 4 entretoises laiton touchent les bras. Retourne le visage, 4 vis M2×5 par l'arrière, en croix, sans forcer.
 - Bouche : par l'arrière, USB-C à droite vu de face, jusqu'au clic des 4 clips.
 
@@ -66,5 +66,5 @@ Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son
 ![Câblage](montage_tete/cablage_tete.png)
 
 - Alimentation en étoile : tout le 5 V et la masse partent du même domino.
-- Yeux : câble USB-C à 3 sorties (USB-A coupée, rouge 5 V, noir masse), rien à souder sur l'œil. Bouche : 2 fils sur VBUS + GND.
+- Yeux : fil étamé enfiché dans les trous VBUS et GND du connecteur 2×7 du dos (jamais BAT), rien à souder sur l'œil. Bouche : 2 fils sur VBUS + GND.
 - Pour reprogrammer un écran : robot débranché, puis branche le PC sur son USB-C.
