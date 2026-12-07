@@ -452,7 +452,7 @@ head += rail_h
 # v1.11 : VISAGE SÉPARÉ (demande de matt : une erreur d'écran ne coûte plus que le visage). La tête est coupée à y = SPLIT.
 # Le visage (yeux, bouche, caméra, IR) porte une languette de 6 mm qui entre dans la coque et s'y clipse (8 bossages de 0,5
 # dans une rainure à 45°). Les écrans n'ont plus de fiche USB-C : 2 fils soudés par écran, qui partent vers l'arrière.
-SPLIT, TG_J, TG_T, TG_L = 22.0, 0.25, 1.6, 6.0          # coupe, jeu languette/paroi, épaisseur, longueur
+SPLIT, TG_J, TG_T, TG_L = 22.0, 0.25, 1.6, 8.0          # coupe, jeu languette/paroi, épaisseur, longueur (v1.12d : 6 → 8 pour des doigts souples)
 def ring_xz(o0, o1, y0, y1): return slab_xz(rr(HW - 2 * o0, HH - 2 * o0, HR - o0), y0, y1, ZCH) - slab_xz(rr(HW - 2 * o1, HH - 2 * o1, HR - o1), y0 - 1, y1 + 1, ZCH)
 # colonne de renfort du support haut du servo S1 (il ne tenait que par le logement de la bouche)
 head += box(S1_HOUSE + 2, S1_TABTOP, SPLIT, SPLIT + 4.0, 2.0, MOUTH_Z + 18.9)
@@ -465,6 +465,9 @@ head += box(S1_TABTOP, S1_TABTOP + 2.4 + MG['TAB'], YP - MG['D'] / 2 - 1.5, YP -
 # S1 : verrou du palier gauche (1 vis M3×40 par l'arrière, sous l'axe du cou) → la tête ne peut plus se soulever
 LOCK_X, LOCK_Z = -10.0, ZP - 9.0
 head -= cyly(1.7, 38.0, 70.0, LOCK_X, LOCK_Z) + cyly(1.3, 24.0, 38.5, LOCK_X, LOCK_Z)   # passage Ø3,4 ; avant-trou Ø2,6 (vis autotaraudeuse)
+# v1.12d : S1 vissé aussi en bas (demande de matt : au test 14a le servo bougeait). Avant-trou Ø1,8 dans la colonne basse
+# en face du trou de la patte basse + passage Ø2,4 dans la griffe → vis d'origine du MG90S (2 × 8) par la griffe. La griffe reste.
+head -= cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP - MG['SHAFT'] - 2.4) + cylx(1.2, S1_TABTOP, S1_TABTOP + 2.4 + MG['TAB'] + 1, YP, ZP - MG['SHAFT'] - 2.4)
 face = head ^ box(-100, 100, -5, SPLIT, -5, HH + 5)
 face -= (upc - box(-100, 100, -5, 14.6, -5, HH + 5)).offset(0.05) if hasattr(upc, 'offset') else upc - box(-100, 100, -5, 14.6, -5, HH + 5)   # v1.12 : morceau de la colonne haute de S1 resté sur le visage (lame de 0,7 au-dessus de la bouche)
 head = head - box(-100, 100, -5, SPLIT, -5, HH + 5)
@@ -482,15 +485,29 @@ def lbox(wall, c, u0, u1, v0, v1, t0, t1):
     if wall == 'bas':    return box(c + t0, c + t1, v0, v1, OT - u1, OT - u0)
     if wall == 'droite': return box(HW / 2 - OT + u0, HW / 2 - OT + u1, v0, v1, c + t0, c + t1)
     return box(-HW / 2 + OT - u1, -HW / 2 + OT - u0, v0, v1, c + t0, c + t1)
-def snap(wall, c, L, h, g=0.0):
-    yc = SPLIT + TG_L / 2; w = 1.4 + h + g; hh = h + g
-    return hull(lbox(wall, c, -0.4, 0.0, yc - w, yc + w, -L / 2 - g, L / 2 + g), lbox(wall, c, hh - 0.01, hh, yc - w + hh, yc + w - hh, -L / 2 - g, L / 2 + g))
+# v1.12d : le test 11 de matt glissait sans claquer (bossage 0,5 sur une languette rigide, jeu 0,25 + 0,15 → presque rien
+# ne s'accrochait). Chaque clip est maintenant un DOIGT SOUPLE : 2 fentes de 0,8 isolent 10 mm de languette (libre sur 8 mm),
+# son bossage de 0,7 au bout plie le doigt de 0,45 (≈ 2 % de déformation, PLA OK) puis claque dans une rainure de la coque.
+# Entrée en pente douce (0,7 sur 1,2), retenue à 45° : ça tient, et ça se déclipse en tirant avec un tournevis dans l'encoche.
+SN_H, SN_W, SN_SLIT = 0.7, 8.0, 0.8                                                # hauteur du bossage, largeur, largeur des fentes
+SN_TIP = SPLIT + TG_L                                                             # bout du doigt
+SN_R0 = SN_TIP - 1.2 - 0.6 - SN_H                                                 # pied du flanc de retenue
+def snap(wall, c):
+    return hull(lbox(wall, c, -0.4, 0.0, SN_R0, SN_TIP, -SN_W / 2, SN_W / 2),
+                lbox(wall, c, SN_H - 0.01, SN_H, SN_R0 + SN_H, SN_R0 + SN_H + 0.6, -SN_W / 2, SN_W / 2))
+def snap_groove(wall, c, g=0.15):
+    d = SN_H + g
+    return hull(lbox(wall, c, -0.4, 0.01, SN_R0 - 0.1, SN_TIP + 0.3 + d, -SN_W / 2 - 0.3, SN_W / 2 + 0.3),
+                lbox(wall, c, d - 0.01, d, SN_R0 - 0.1 + d, SN_TIP + 0.3, -SN_W / 2 - 0.3, SN_W / 2 + 0.3))
+def snap_slits(wall, c):
+    return U(*[lbox(wall, c, -TG_T - 0.3, 0.1, SPLIT, SN_TIP + 1, sx * 5.0, sx * 5.0 + sx * SN_SLIT) if sx > 0 else
+               lbox(wall, c, -TG_T - 0.3, 0.1, SPLIT, SN_TIP + 1, -5.0 - SN_SLIT, -5.0) for sx in (-1, 1)])
 SNAPS = [('haut', -22.0), ('haut', 22.0), ('bas', 30.0), ('bas', -22.0), ('droite', ZCH), ('gauche', ZCH)]
 tongue -= keep_out
 for wall, c in SNAPS:
-    h = 0.5 if wall in ('haut', 'bas') else 0.35                                  # côtés courts plus raides → bossage plus petit
-    tongue += snap(wall, c, 10.0, h) - keep_out
-    head -= snap(wall, c, 10.0, h, 0.15)
+    tongue += snap(wall, c) - keep_out
+    tongue -= snap_slits(wall, c)
+    head -= snap_groove(wall, c)
 face += band + tongue
 for wall, c in (('haut', 0.0), ('bas', 0.0)):                                     # 2 encoches pour glisser un tournevis plat et déclipser
     face -= lbox(wall, c, -0.2, TG_J + 1.0, SPLIT - 1.0, SPLIT + 0.01, -5, 5)

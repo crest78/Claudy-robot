@@ -46,11 +46,11 @@
  "tete_visage_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 82.3,
+  "volume_cm3": 83.4,
   "taille_mm": [
    168.0,
    132.0,
-   28.0
+   30.0
   ],
   "genus": 18
  },
@@ -63,7 +63,7 @@
    132.0,
    78.0
   ],
-  "genus": 16
+  "genus": 17
  },
  "tete_visage_NOIR": {
   "couleur": "noir",
