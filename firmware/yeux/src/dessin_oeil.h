@@ -16,6 +16,7 @@
 #include <string.h>
 #include <math.h>
 #include "humeurs.h"
+#include "styles_visage.h"
 
 #ifndef ECRAN_TAILLE
 #define ECRAN_TAILLE 466
@@ -71,6 +72,7 @@ struct ImageOeil {
   uint32_t graine;        // hasard du glitch
   const Particule* particules;
   int nbParticules;
+  uint8_t style;          // style du visage (styles_visage.h)
 };
 
 inline void imageParDefaut(ImageOeil& im) {
@@ -126,34 +128,62 @@ public:
   void preparer(const ImageOeil& im) {
     const FormeOeil& f = im.forme;
     const float c = N / 2.0f;
+    const StyleVisage& st = styleVisage(im.style);
+    mode = im.modeIris;
+    bool classique = (mode == IRIS_ROND || mode == IRIS_FENTE);
+    formeY = classique ? st.forme : YEUX_ROND;   // cœur, étoile... restent dans un disque
+    pupille = st.pupille;
+    schema = classique ? st.schema : SCH_NORMAL;
+    filtre = st.filtre;
+    avecReflets = st.reflets;
     cx = c + im.regardX;
     cy = c + im.regardY;
     rI = f.rayonIris;
+    if (formeY == YEUX_CARRE) rI *= 0.9f;
     float rP = f.rayonPupille + im.respiration;
+    if (classique) rP *= st.taillePupille;
     if (rP < 4) rP = 4;
+    if (rP > rI - 30) rP = rI - 30;
     rPup = rP;
     rI2 = (int32_t)(rI * rI);
-    rAnneau2 = (int32_t)((rI - 16) * (rI - 16));
-    rInt2 = (int32_t)((rP + 22) * (rP + 22));
-    rP2 = (int32_t)(rP * rP);
+    float epBord = schema == SCH_CREUX ? 22 : (schema == SCH_CARTOON ? 9 : 16);
+    float rInt = schema == SCH_CARTOON ? rP + (rI - rP) * 0.5f : rP + 22;
+    tI = seuil(rI); tAnneau = seuil(rI - epBord); tInt = seuil(rInt); tP = seuil(rP); tPin = seuil(rP * 0.55f);
+    switch (formeY) {
+      case YEUX_LOSANGE: yExt = rI * 1.25f; break;
+      default: yExt = rI; break;
+    }
     // Reflets : fixes par rapport à la lumière (en haut à gauche de l'iris)
     r1x = cx - rI * 0.36f; r1y = cy - rI * 0.38f; r1 = rI * 0.17f;
     r2x = cx + rI * 0.30f; r2y = cy + rI * 0.27f; r2 = rI * 0.075f;
     r12 = (int32_t)(r1 * r1); r22 = (int32_t)(r2 * r2);
-    mode = im.modeIris;
     cosR = cosf(-im.rotation); sinR = sinf(-im.rotation);
     echelle = im.echelle > 0.1f ? im.echelle : 1;
     phase = im.phase;
-    arcEnCiel = im.arcEnCiel;
+    arcEnCiel = im.arcEnCiel || (st.palette == PAL_ARC && schema == SCH_NORMAL);
     glitch = im.glitch; graine = im.graine;
 
     // Couleurs (et leur version dans l'ombre de la paupière)
     float R = f.r, V = f.v, B = f.b;
+    if (!im.arcEnCiel) couleurStyle(st.palette, R, V, B);
+    uint16_t clair = rgb565(R + (255 - R) * 0.35f, V + (255 - V) * 0.35f, B + (255 - B) * 0.35f);
     coul[0] = rgb565(R * 0.42f, V * 0.42f, B * 0.42f);                     // anneau extérieur
     coul[1] = rgb565(R, V, B);                                              // iris
-    coul[2] = rgb565(R + (255 - R) * 0.35f, V + (255 - V) * 0.35f, B + (255 - B) * 0.35f); // couronne claire
+    coul[2] = clair;                                                        // couronne claire
     coul[3] = rgb565(R * 0.06f + 4, V * 0.06f + 4, B * 0.06f + 8);         // pupille
     coul[4] = rgb565(255, 255, 255);                                        // reflets
+    switch (schema) {
+      case SCH_CARTOON:   // blanc de l'œil, iris coloré, pupille noire
+        coul[1] = rgb565(236, 236, 228); coul[2] = rgb565(R, V, B); coul[3] = rgb565(8, 8, 14); break;
+      case SCH_CREUX:     // seuls le bord et la pupille brillent
+        coul[0] = rgb565(R, V, B); coul[1] = 0; coul[2] = 0; coul[3] = clair; break;
+      case SCH_PLEIN:     // disque uni, cœur plus clair
+        coul[3] = clair; break;
+      case SCH_INVERSE:   // éclipse
+        coul[0] = clair; coul[1] = rgb565(R * 0.16f, V * 0.16f, B * 0.16f);
+        coul[2] = rgb565(R * 0.38f, V * 0.38f, B * 0.38f); coul[3] = clair; break;
+      default: break;
+    }
     coul[5] = rgb565(im.couleur2[0], im.couleur2[1], im.couleur2[2]);      // 2e couleur
     for (int i = 0; i < 6; i++) ombre[i] = assombrir565(coul[i], 2, 5);
     if (arcEnCiel) {
@@ -209,10 +239,31 @@ public:
     memset(tampon, 0, (size_t)N * nbLignes * 2);
     for (int l = 0; l < nbLignes; l++) {
       int yEcran = y0 + l;
-      int y = retourne ? (N - 1 - yEcran) : yEcran;
       uint16_t* ligne = tampon + (size_t)l * N;
-      if (ligneIris(ligne, y)) allume = true;
-      if (nbP && ligneParticules(ligne, y)) allume = true;
+      int B = filtre == FIL_PIXEL ? 22 : (filtre == FIL_LED ? 14 : 0);
+      int yc = yEcran;
+      if (B) { yc = yEcran - yEcran % B + B / 2; if (yc > N - 1) yc = N - 1; }   // une ligne par carré
+      int y = retourne ? (N - 1 - yc) : yc;
+      bool a = ligneIris(ligne, y);
+      if (nbP && ligneParticules(ligne, y)) a = true;
+      if (!a) continue;
+      allume = true;
+      if (B) {
+        int yy = yEcran % B;
+        float ry = yy - B / 2 + 0.5f, rr = (B / 2 - 1.5f) * (B / 2 - 1.5f);
+        for (int x = 0; x < N; x++) {
+          int xx = x % B, centre = x - xx + B / 2;
+          if (centre > N - 1) centre = N - 1;
+          uint16_t k = ligne[centre];
+          if (filtre == FIL_PIXEL) { if (xx < 2 || yy < 2) k = 0; }
+          else { float rx = xx - B / 2 + 0.5f; if (rx * rx + ry * ry > rr) k = 0; }
+          ligne[x] = k;
+        }
+      } else if (filtre == FIL_CRT) {
+        int m = yEcran % 4;
+        if (m == 3) memset(ligne, 0, N * 2);
+        else if (m == 2) for (int x = 0; x < N; x++) ligne[x] = assombrir565(ligne[x], 3, 5);
+      }
     }
     return allume;
   }
@@ -225,9 +276,36 @@ private:
     ligne[retourne ? (N - 1 - x) : x] = k;
   }
 
+  // Forme des yeux : une "distance" au centre et le seuil pour un rayon r
+  inline float mesure(float dx, float dy) const {
+    switch (formeY) {
+      case YEUX_CARRE:   { float a = dx * dx, b = dy * dy; return a * a + b * b; }
+      case YEUX_LOSANGE: return (fabsf(dx) + fabsf(dy)) * 0.8f;
+      case YEUX_OVALE:   return dx * dx * 1.69f + dy * dy;
+      default:           return dx * dx + dy * dy;
+    }
+  }
+  inline float seuil(float r) const {
+    if (r < 0) r = 0;
+    switch (formeY) {
+      case YEUX_CARRE:   return r * r * r * r;
+      case YEUX_LOSANGE: return r;
+      default:           return r * r;
+    }
+  }
+  float demiLargeur(float dy) const {
+    float ay = fabsf(dy);
+    switch (formeY) {
+      case YEUX_CARRE:   { float a = rI * rI, b = dy * dy; float v = a * a - b * b; return v > 0 ? sqrtf(sqrtf(v)) : 0; }
+      case YEUX_LOSANGE: return rI * 1.25f - ay;
+      case YEUX_OVALE:   return sqrtf(fmaxf(0, rI * rI - dy * dy)) / 1.3f;
+      default:           return sqrtf(fmaxf(0, rI * rI - dy * dy));
+    }
+  }
+
   bool ligneIris(uint16_t* ligne, int y) {
     float dy = y - cy;
-    if (dy * dy >= rI2) return false;
+    if (fabsf(dy) >= yExt) return false;
     // Glitch : certaines lignes sont décalées sur le côté
     float decal = 0;
     if (glitch > 0) {
@@ -236,11 +314,10 @@ private:
       if ((h & 255) < (uint32_t)(glitch * 110)) decal = ((int)((h >> 8) & 127) - 64) * glitch * 1.6f;
     }
     float cxl = cx + decal;
-    float demi = sqrtf((float)rI2 - dy * dy);
+    float demi = demiLargeur(dy);
     int xa = (int)ceilf(cxl - demi), xb = (int)floorf(cxl + demi);
     if (xa < 0) xa = 0;
     if (xb > N - 1) xb = N - 1;
-    int32_t dy2 = (int32_t)(dy * dy);
     int32_t d1y = (int32_t)(y - r1y), d2y = (int32_t)(y - r2y);
     d1y *= d1y; d2y *= d2y;
     bool allume = false;
@@ -250,19 +327,30 @@ private:
       float dxf = x - cxl;
       bool dansOmbre = (y - hx < 7) || (bx - y <= 5);
       // Reflets (communs à toutes les formes)
-      int32_t e1 = (int32_t)((x - decal - r1x) * (x - decal - r1x)) + d1y;
-      int32_t e2 = (int32_t)((x - decal - r2x) * (x - decal - r2x)) + d2y;
+      bool reflet = false;
+      if (avecReflets) {
+        int32_t e1 = (int32_t)((x - decal - r1x) * (x - decal - r1x)) + d1y;
+        int32_t e2 = (int32_t)((x - decal - r2x) * (x - decal - r2x)) + d2y;
+        reflet = e1 < r12 || e2 < r22;
+      }
       uint16_t k;
       if (mode == IRIS_ROND || mode == IRIS_FENTE) {
-        if (e1 < r12 || e2 < r22) k = dansOmbre ? ombre[4] : coul[4];
+        if (reflet) k = dansOmbre ? ombre[4] : coul[4];
         else {
-          int32_t d2 = (int32_t)(dxf * dxf) + dy2;
-          bool pupille;
-          if (mode == IRIS_FENTE) {
+          float d2 = mesure(dxf, dy);
+          bool pup;
+          if (mode == IRIS_FENTE || pupille == PUP_FENTE) {
             float a = dxf / (rPup * 0.32f), b = dy / (rPup * 1.55f);
-            pupille = a * a + b * b < 1;
-          } else pupille = d2 < rP2;
-          int z = pupille ? 3 : (d2 < rInt2 ? 2 : (d2 < rAnneau2 ? 1 : 0));
+            pup = a * a + b * b < 1;
+          } else switch (pupille) {
+            case PUP_AUCUNE: pup = false; break;
+            case PUP_CARREE: pup = fabsf(dxf) < rPup * 0.88f && fabsf(dy) < rPup * 0.88f; break;
+            case PUP_CROIX:  pup = (fabsf(dxf) < rPup * 0.22f && fabsf(dy) < rPup * 1.25f) ||
+                                   (fabsf(dy) < rPup * 0.22f && fabsf(dxf) < rPup * 1.25f); break;
+            case PUP_ANNEAU: pup = d2 < tP && d2 > tPin; break;
+            default:         pup = d2 < tP; break;
+          }
+          int z = pup ? 3 : (d2 < tInt ? 2 : (d2 < tAnneau ? 1 : 0));
           if (arcEnCiel && (z == 1 || z == 2)) {
             int i = (int)((atan2Rapide(dy, dxf) + 3.14159265f) * (64 / 6.2831853f)) & 63;
             k = dansOmbre ? arcOmbre[i] : arc[i];
@@ -271,7 +359,7 @@ private:
       } else {
         int z = zoneForme(dxf, dy);
         if (z < 0) continue;
-        if (z != 5 && z != 3 && (e1 < r12 || e2 < r22)) z = 4;
+        if (z != 5 && z != 3 && reflet) z = 4;
         k = dansOmbre ? ombre[z] : coul[z];
       }
       poser(ligne, x, k);
@@ -361,7 +449,10 @@ private:
   }
 
   float cx = 0, cy = 0, rI = 0, rPup = 0;
-  int32_t rI2 = 0, rAnneau2 = 0, rInt2 = 0, rP2 = 0;
+  int32_t rI2 = 0;
+  float tI = 0, tAnneau = 0, tInt = 0, tP = 0, tPin = 0, yExt = 0;
+  uint8_t formeY = YEUX_ROND, pupille = PUP_RONDE, schema = SCH_NORMAL, filtre = FIL_AUCUN;
+  bool avecReflets = true;
   float r1x = 0, r1y = 0, r1 = 0, r2x = 0, r2y = 0, r2 = 0;
   int32_t r12 = 0, r22 = 0;
   uint16_t coul[6] = {0}, ombre[6] = {0};

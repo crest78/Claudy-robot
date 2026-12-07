@@ -21,6 +21,7 @@
 //    PARLER    garder A enfoncé et parler : Claudy écoute, puis réfléchit
 //              (le son part vers le cerveau quand il existera)
 //    TELE      A : allumer/éteindre la télé (infrarouge)   A long : marque
+//    VISAGES   A : style de visage suivant (yeux + bouche)   A long : précédent
 //  Partout : secouer = Claudy a le tournis !
 //  L'heure (horloge RTC du Stick) part toutes les minutes vers le panneau
 //  et les yeux. Mise à l'heure : moniteur série, T2026-12-24 18:30
@@ -31,11 +32,12 @@
 #include <esp_wifi.h>
 #include <Preferences.h>
 #include "claudy_envoi.h"
+#include "styles_visage.h"
 #include "visage.h"
 #include "sons.h"
 #include "tele_ir.h"
 
-#define VERSION_TELECO "1.2"
+#define VERSION_TELECO "1.3"
 
 // Mettre à 1 quand le cerveau saura recevoir la voix (ClaudyAudioPaquet)
 #ifndef ENVOYER_AUDIO
@@ -56,9 +58,9 @@ static const uint32_t DUREE_MAX_PAROLE_S = 8;
 // ---------------------------------------------------------------------
 //  Modes et listes
 // ---------------------------------------------------------------------
-enum Mode : uint8_t { MODE_HUMEURS, MODE_ANIMS, MODE_PANNEAU, MODE_REGARD, MODE_PARLER, MODE_TELE, MODE_NB };
-static const char* NOMS_MODES[MODE_NB] = { "HUMEURS", "ANIMATIONS", "PANNEAU", "REGARD", "PARLER", "TELE" };
-static const uint16_t COUL_MODES[MODE_NB] = { 0xFD20, 0xA81F, 0xFFE0, 0x07FF, 0x07E0, 0xF81F };
+enum Mode : uint8_t { MODE_HUMEURS, MODE_ANIMS, MODE_PANNEAU, MODE_REGARD, MODE_PARLER, MODE_TELE, MODE_VISAGES, MODE_NB };
+static const char* NOMS_MODES[MODE_NB] = { "HUMEURS", "ANIMATIONS", "PANNEAU", "REGARD", "PARLER", "TELE", "VISAGES" };
+static const uint16_t COUL_MODES[MODE_NB] = { 0xFD20, 0xA81F, 0xFFE0, 0x07FF, 0x07E0, 0xF81F, 0x5DFF };
 
 // ---- Mode PANNEAU : scènes du panneau LED ----
 struct InfoScene { const char* nom; uint8_t scene; const char* aideLong; };
@@ -133,6 +135,7 @@ static uint32_t finAnimAffichee = 0;         // le petit visage imite l'animatio
 static uint8_t marqueTele = 0;
 static uint8_t sensRegard = 0;               // bit0 = X inversé, bit1 = Y inversé
 static bool demo = false;
+static uint8_t styleChoisi = 0;              // mode VISAGES : style du visage de Claudy
 static uint8_t choixScene = 0, choixMessage = 0, choixFete = 0, choixLum = 1;
 static int8_t manetteEnvoyee = 0;
 static uint32_t dernierEnvoiManette = 0, dernierEnvoiHeure = 0;
@@ -453,6 +456,12 @@ static void boutonA_court() {
       sonTic();
       afficherBandeau("Recentre");
       break;
+    case MODE_VISAGES:
+      styleChoisi = (styleChoisi + 1) % NB_STYLES;
+      if (espnowOk) { claudyEnvoyerStyle(styleChoisi); messagesEnvoyes++; }
+      reglages.putUChar("style", styleChoisi);
+      sonTic();
+      break;
     case MODE_TELE:
       afficherBandeau("Bip bip la tele...", 800);
       irAllumerTele(marqueTele);
@@ -513,6 +522,12 @@ static void boutonA_long() {
       sonTic();
       break;
     }
+    case MODE_VISAGES:
+      styleChoisi = (styleChoisi + NB_STYLES - 1) % NB_STYLES;
+      if (espnowOk) { claudyEnvoyerStyle(styleChoisi); messagesEnvoyes++; }
+      reglages.putUChar("style", styleChoisi);
+      sonTic();
+      break;
     case MODE_TELE:
       marqueTele = (marqueTele + 1) % NB_MARQUES;
       reglages.putUChar("marque", marqueTele);
@@ -657,6 +672,12 @@ static void dessiner() {
         aide1 = tmp; aide2 = "";
       }
       break;
+    case MODE_VISAGES:
+      titre = STYLES_VISAGE[styleChoisi].nom;
+      snprintf(tmp, sizeof(tmp), "A : suivant (%d/%d)", styleChoisi + 1, NB_STYLES);
+      aide1 = tmp;
+      aide2 = "A long : precedent";
+      break;
     case MODE_TELE:
       titre = MARQUES[marqueTele].nom;
       aide1 = "A : marche/arret";
@@ -708,6 +729,7 @@ void setup() {
 
   reglages.begin("teleco", false);
   mode = (Mode)min<uint8_t>(reglages.getUChar("mode", MODE_HUMEURS), MODE_NB - 1);
+  styleChoisi = reglages.getUChar("style", 0) % NB_STYLES;
   sonMuet = reglages.getBool("muet", false);
   sensRegard = reglages.getUChar("sens", 0) & 3;
   marqueTele = min<uint8_t>(reglages.getUChar("marque", 0), NB_MARQUES - 1);

@@ -36,8 +36,11 @@
 
 #define VITESSE_QSPI   40000000 // 40 MHz comme Waveshare ; 80 MHz = plus fluide, à tester
 
-// Retourner l'image de 180° si l'œil est monté USB-C vers le haut
-#define ECRAN_RETOURNE 0
+// Rotation de l'image, en quarts de tour dans le sens des aiguilles d'une montre
+// (0, 1, 2 ou 3). Tête v1.12 (yeux vissés par l'avant) : 1, vérifié sur la photo
+// de matt (sans rotation, le haut de l'œil était à gauche).
+// Se change aussi au clavier : touche O (mémorisé dans la carte).
+#define ROTATION_OEIL 1
 
 // Luminosité au démarrage (0..255). L'AMOLED n'éclaire que les pixels
 // allumés : le fond noir ne consomme rien.
