@@ -42,22 +42,6 @@ t7 = P['socle_GRIS'][0] ^ (box(-36, -26, -16, 16, Zs - 12, Zs) + box(25, 36, -16
 t7 += box(-36, 36, 15.8, 17.8, Zs - 2, Zs) + box(-36, 36, -17.8, -15.8, Zs - 2, Zs)                                 # 2 barrettes fines pour l'écartement
 save('test7_berceau_pca_GRIS', t7, trimesh.transformations.rotation_matrix(math.radians(180), [1, 0, 0]))
 
-# 4b. v1.7b : un seul œil (doigts 1,2 mm, rampe d'entrée plus douce) → réimpression rapide de l'essai d'œil
-ex, ez = g['EYE_X'], g['EYE_Z']
-save('test4b_clip_oeil_BLANC', P['tete_visage_BLANC'][0] ^ (cyly(28, YP - 17, yb, ex, HEAD_Z + ez) - cyly(20, YP - 18, yb + 1, ex, HEAD_Z + ez)),
-     trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
-#    + sa bague noire (posée derrière l'œil, retenue par les 3 clips)
-save('test4b_bague_oeil_NOIR', P['bague_oeil_droite_NOIR'][0], trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
-# 4c. v1.7d : la bague 1,6 laissait du jeu → 3 bagues plus épaisses à essayer (2,0 / 2,4 / 2,8 mm, repérées par 1, 2, 3 encoches).
-#     Garder la plus épaisse qui se clipse encore : ses crochets la plaquent sans jeu.
-B = []
-for k, e in enumerate((2.0, 2.4, 2.8)):
-    r = cylz(23.2, 0, e) - cylz(21.0, -1, e + 1)
-    for j in range(k + 1):                                                  # encoches de repérage sur le bord intérieur
-        a = math.radians(180 + j * 8)
-        r -= cylz(0.6, -1, e + 1, 21.0 * math.cos(a), 21.0 * math.sin(a))
-    B.append(r.translate([k * 48.0, 0, 0]))
-save('test4c_bagues_x3_NOIR', B[0] + B[1] + B[2])
 
 # 8. v1.10 bouton « parle-moi » : tranche avant du socle (lamage + trou en goutte + plaque des clips), imprimée comme le socle
 #    (dessus du socle sur le plateau) → le bouton d'arcade doit s'enfoncer et claquer, la collerette posée à plat.
@@ -70,14 +54,20 @@ save('test8_bouton_parle_moi_GRIS', P['socle_GRIS'][0] ^ box(-20, 20, 66, 95, bz
 lb0, lb1 = g['LB0'], g['LB1']
 save('test9_chambre_led_BLANC', P['torse_BLANC'][0] ^ box(-15, 15, 50, 70, lb0 - 3, lb1 + 2.5))
 
-# 10. v1.9c bouche : juste le cadre de la bouche (4 clips + encoches USB-C des 2 côtés), face visible sur le plateau
-#     → l'écran 1,9" doit rentrer à fond avec la fiche USB-C branchée.
-save('test10_cadre_bouche_BLANC', P['tete_visage_BLANC'][0] ^ box(-34, 34, YP - 11.5, yb, HEAD_Z + g['MOUTH_Z'] - 21, HEAD_Z + g['MOUTH_Z'] + 21),
-     trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
-
 # 11. v1.11 clipsage visage ↔ coque : 2 petits morceaux du bord (haut, autour d'un bossage), imprimés comme les vraies pièces
 #     (face en bas). Le morceau de visage doit entrer dans le morceau de coque et claquer ; un tournevis plat le déclipse.
 HZ, SP = HEAD_Z + g['HH'], YP - g['SPLIT']
 cut = box(-36, -8, YP - 40, YP + 5, HZ - 9, HZ + 1)
 save('test11a_bord_visage_BLANC', P['tete_visage_BLANC'][0] ^ cut, trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
 save('test11b_bord_coque_BLANC', P['tete_coque_BLANC'][0] ^ box(-36, -8, YP - 40, SP - 0.01, HZ - 9, HZ + 1), trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+
+# 12. v1.12 : œil vissé (méthode TamaPoke) : anneau du visage autour de l'œil droit avec ses 4 bras, face avant sur le plateau.
+#     Supports arborescents « sur le plateau uniquement » sous les 4 bras. 4 vis M2×5 dans les entretoises laiton.
+ex, ez = g['EYE_X'], g['EYE_Z']
+save('test12_oeil_visse_BLANC', P['tete_visage_BLANC'][0] ^ cyly(28.5, YP - 20, YP + 1, ex, HEAD_Z + ez),
+     trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+
+# 13. v1.12b : bouche vissée comme les yeux : cadre de la bouche avec ses 4 bras, face avant sur le plateau.
+#     L'écran entre par l'avant, 4 vis M2×5 par l'arrière dans les entretoises laiton. Supports arborescents « sur le plateau uniquement ».
+save('test13_bouche_vissee_BLANC', P['tete_visage_BLANC'][0] ^ box(-34, 34, YP - 17.5, yb, HEAD_Z + g['MOUTH_Z'] - 21, HEAD_Z + g['MOUTH_Z'] + 21),
+     trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))

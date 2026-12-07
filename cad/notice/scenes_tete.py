@@ -31,12 +31,21 @@ S1, HORN = h2g(s1_loc), h2g(horn_loc)
 M2 = h2g(cylx(1.0, g['S1_TABTOP'] + 2.5, g['S1_TABTOP'] + 9, YP, ZP + MG['B'] - MG['SHAFT'] + 2.4) + cylx(2.0, g['S1_TABTOP'] + 2.5, g['S1_TABTOP'] + 4, YP, ZP + MG['B'] - MG['SHAFT'] + 2.4))
 LOCK = h2g(cyly(1.5, 24, 64.5, g['LOCK_X'], g['LOCK_Z']) + cyly(2.8, 64.5, 67.5, g['LOCK_X'], g['LOCK_Z']))
 EX, EZ, MZ = g['EYE_X'], g['EYE_Z'], g['MOUTH_Z']
-EYES = [h2g(cyly(23.0, 2.6, 2.6 + 11.2, sx * EX, EZ)) for sx in (-1, 1)]
+GY, AY = g['EYE_GLASS_Y'], g['EYE_ARM_Y']
+def eye_model(sx):   # vitre + module + 4 entretoises (v1.12, œil vissé)
+    m = cyly(23.0, GY, GY + 1.2, sx * EX, EZ) + cyly(21.75, GY + 1.2, AY - 4, sx * EX, EZ)
+    for dx, dz in g['EYE_HOLES']: m += cyly(1.9, AY - 4, AY, sx * EX + dx, EZ + dz)
+    return h2g(m)
+EYES = [eye_model(sx) for sx in (-1, 1)]
+SCREWS = [h2g(cyly(0.95, AY - 2.5, AY + 2.5, sx * EX + dx, EZ + dz) + cyly(1.9, AY + 2.5, AY + 4, sx * EX + dx, EZ + dz)) for sx in (-1, 1) for dx, dz in g['EYE_HOLES']]
 MO = g['MOUTH']; pw, ph = g['MOUTH_PCB'][0] / 2, g['MOUTH_PCB'][1] / 2
-MOUTH = h2g(U(g['slab_xz'](g['rr'](MO['w'], MO['h'], 1.0), 2.6, 2.6 + MO['t'], MZ), box(-pw, pw, 2.6 + MO['t'], g['MOUTH_BACK'], MZ - ph, MZ + ph)))
+MG_, MAY = g['MOUTH_GLASS_Y'], g['MOUTH_ARM_Y']
+MOUTH = h2g(U(g['slab_xz'](g['rr'](MO['w'], MO['h'], 1.0), MG_, MG_ + MO['t'], MZ), box(-pw, pw, MG_ + MO['t'], g['MOUTH_BACK'], MZ - ph, MZ + ph),
+              *[cyly(1.75, g['MOUTH_BACK'], MAY, x, MZ + z) for x, z in g['MOUTH_POSTS']]))   # v1.12b : bouche vissée
+SCREWS += [h2g(cyly(0.95, MAY - 2.5, MAY + 2.5, x, MZ + z) + cyly(1.9, MAY + 2.5, MAY + 4, x, MZ + z)) for x, z in g['MOUTH_POSTS']]
 def wires(x, z, y0, n=2):
     return [h2g(cyly(0.6, y0, y0 + 30, x + dx, z)) for dx in (-1.2, 1.2)]
-W_EYES = [w for sx in (-1, 1) for w in wires(sx * EX, EZ - 14, 13.8)]
+W_EYES = [w for sx in (-1, 1) for w in wires(sx * EX, EZ - 18, AY - 4)]
 W_MOUTH = wires(-pw + 3, MZ - 12, g['MOUTH_BACK'])
 DK = h2g(box(g['DK_X'] - 12.75, g['DK_X'] + 12.75, 24.5, 93.5, g['DK_Z'], g['DK_Z'] + 1.6) + box(g['DK_X'] - 11, g['DK_X'] + 11, 30, 90, g['DK_Z'] + 1.6, g['DK_Z'] + 4))
 coque, visage, cou, torse = P['tete_coque_BLANC'][0], P['tete_visage_BLANC'][0], P['cou_GRIS'][0], P['torse_BLANC'][0]
@@ -68,12 +77,16 @@ step('etape_4', [mesh(torse_haut, 'ctx', 0.35), mesh(cou, 'gris'), mesh(coque, '
      [cx - 150, cy - 170, HEAD_Z + 70], [-10, YP - 50, HEAD_Z + 20], '4. Verrouille la tête',
      ["Par l'arrière ouvert : une vis M3×40 dans le trou sous l'axe gauche.", "Serre sans forcer : elle ferme le palier, la tête ne peut plus se soulever."])
 D_E = 40
-items = [mesh(visage, 'blanc', 0.5)] + [mesh(e, 'ecran', move=mv(BACK, D_E)) for e in EYES] + [mesh(MOUTH, 'ecran', move=mv(BACK, D_E))]
-items += [mesh(w, 'fil_r' if i % 2 else 'fil_n', move=mv(BACK, D_E)) for i, w in enumerate(W_EYES + W_MOUTH)]
-items += [mesh(arrow(G(sx * EX, 60, EZ), G(sx * EX, 18, EZ)), 'fleche') for sx in (-1, 1)] + [mesh(arrow(G(0, 60, MZ), G(0, 16, MZ)), 'fleche')]
-step('etape_5', items, [cx + 120, cy - 220, HEAD_Z + 120], [0, YP - 20, HEAD_Z + 60], '5. Écrans dans le visage (pièce à part)',
-     ["Visage posé face sur la table. Yeux : USB-C en bas. Bouche : USB-C à droite vu de face.", "Enfonce chaque écran jusqu'au clic des clips.",
-      "Avant : soude 2 fils (rouge 5 V, noir masse) sur chaque écran, 40 cm."])
+FRONT = [0, 1, 0]
+items = [mesh(visage, 'blanc', 0.45), mesh(lun, 'gris', 0.6)] + [mesh(e, 'ecran', move=mv(FRONT, D_E)) for e in EYES] + [mesh(MOUTH, 'ecran', move=mv(FRONT, D_E))]
+items += [mesh(sc, 'laiton', move=mv(BACK, 14)) for sc in SCREWS]
+items += [mesh(w, 'fil_r' if i % 2 else 'fil_n', move=mv(FRONT, D_E)) for i, w in enumerate(W_EYES)]
+items += [mesh(w, 'fil_r' if i % 2 else 'fil_n', move=mv(FRONT, D_E)) for i, w in enumerate(W_MOUTH)]
+items += [mesh(arrow(G(sx * EX, -45, EZ + 30), G(sx * EX, -8, EZ + 30)), 'fleche') for sx in (-1, 1)] + [mesh(arrow(G(0, -45, MZ + 22), G(0, -8, MZ + 22)), 'fleche')]
+step('etape_5', items, [cx + 140, cy + 230, HEAD_Z + 130], [0, YP + 10, HEAD_Z + 60], '5. Écrans dans le visage (pièce à part)',
+     ["Bouche : soude d'abord 2 fils (rouge 5 V, noir masse) sur ses broches VBUS et GND. Yeux : fil étamé enfiché dans les trous VBUS et GND du connecteur du dos, une goutte de colle (jamais BAT).",
+      "Yeux : par l'AVANT, USB-C en bas. Bouche : par l'AVANT aussi, USB-C à droite vu de face. Pousse jusqu'à ce que les entretoises laiton touchent les bras.",
+      "Retourne le visage : 4 vis M2×5 par écran, par l'arrière, en croix, sans forcer (12 vis en tout)."])
 step('etape_6', [mesh(coque, 'blanc', 0.35), mesh(S1, 'servo'), mesh(HORN, 'blanc'), mesh(DK, 'carte', move=mv(BACK, 45)),
                  mesh(arrow(G(g['DK_X'], 150, g['DK_Z'] + 8), G(g['DK_X'], 100, g['DK_Z'] + 8)), 'fleche')],
      [cx - 170, cy - 170, HEAD_Z + 120], [-30, YP - 60, HEAD_Z + 20], '6. Le cerveau',

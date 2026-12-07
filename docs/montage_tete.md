@@ -1,6 +1,6 @@
-# Montage de la tête de Claudy (v1.11)
+# Montage de la tête de Claudy (v1.12b)
 
-Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son palonnier simple, 1 vis M2, 1 vis M3×40, 2 fils de 40 cm par écran, un domino.
+Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son palonnier simple, 1 vis M2 (servo), 12 vis M2×5 (4 par œil, 4 pour la bouche, dans les entretoises laiton), 1 vis M3×40, 4 fils de 40 cm (yeux, enfichés dans le connecteur du dos), 2 fils de 40 cm (bouche), un domino.
 
 ## 1. Prépare le servo de tête
 
@@ -36,9 +36,9 @@ Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son
 
 ![5. Écrans dans le visage (pièce à part)](montage_tete/etape_5.png)
 
-- Visage posé face sur la table. Yeux : USB-C en bas. Bouche : USB-C à droite vu de face.
-- Enfonce chaque écran jusqu'au clic des clips.
-- Avant : soude 2 fils (rouge 5 V, noir masse) sur chaque écran, 40 cm.
+- Bouche : soude d'abord 2 fils (rouge 5 V, noir masse) sur ses broches VBUS et GND. Yeux : fil étamé enfiché dans les trous VBUS et GND du connecteur du dos, une goutte de colle (jamais BAT).
+- Yeux : par l'AVANT, USB-C en bas. Bouche : par l'AVANT aussi, USB-C à droite vu de face. Pousse jusqu'à ce que les entretoises laiton touchent les bras.
+- Retourne le visage : 4 vis M2×5 par écran, par l'arrière, en croix, sans forcer (12 vis en tout).
 
 ## 6. Le cerveau
 
@@ -66,5 +66,5 @@ Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son
 ![Câblage](montage_tete/cablage_tete.png)
 
 - Alimentation en étoile : tout le 5 V et la masse partent du même domino.
-- 2 fils soudés par écran, aucune fiche USB-C dans le visage. Les écrans se parlent sans fil (ESP-NOW).
-- Pour reprogrammer un écran : déclipse le visage, robot débranché, et branche son USB-C.
+- Yeux : fil étamé enfiché dans les trous VBUS et GND du connecteur 2×7 du dos (jamais BAT), rien à souder sur l'œil. Bouche : 2 fils sur VBUS + GND.
+- Pour reprogrammer un écran : robot débranché, puis branche le PC sur son USB-C.

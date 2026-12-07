@@ -28,13 +28,13 @@ def page(title, img, bullets, foot):
 steps = json.load(open(f'{D}/etapes.json'))
 pages = []
 for i, st in enumerate(steps):
-    pages.append(page(st['title'], f"{D}/png/{st['name']}.png", st['text'], f'Claudy v1.11 – montage de la tête – page {i + 1}/{len(steps) + 1}'))
+    pages.append(page(st['title'], f"{D}/png/{st['name']}.png", st['text'], f'Claudy v1.12b – montage de la tête – page {i + 1}/{len(steps) + 1}'))
 pages.append(page('9. Plan de câblage de la tête', f'{D}/png/cablage_tete.png',
     ["Alimentation en étoile : tout le 5 V et toute la masse partent du même domino.",
      "Sur chaque écran : 2 fils soudés (rouge 5 V, noir masse), aucune fiche USB-C dans le visage.",
      "Les écrans se parlent sans fil (ESP-NOW).",
      "Pour reprogrammer un écran : déclipse le visage, robot débranché, et branche l'USB-C."],
-    f'Claudy v1.11 – montage de la tête – page {len(steps) + 1}/{len(steps) + 1}'))
+    f'Claudy v1.12b – montage de la tête – page {len(steps) + 1}/{len(steps) + 1}'))
 out = f'{D}/montage_tete.pdf'
 pages[0].save(out, save_all=True, append_images=pages[1:], resolution=200)
 print(out)
