@@ -433,6 +433,7 @@ head += box(S1_TABTOP, S1_TABTOP + 2.4 + MG['TAB'], YP - MG['D'] / 2 - 1.5, YP -
 LOCK_X, LOCK_Z = -10.0, ZP - 9.0
 head -= cyly(1.7, 38.0, 70.0, LOCK_X, LOCK_Z) + cyly(1.3, 24.0, 38.5, LOCK_X, LOCK_Z)   # passage Ø3,4 ; avant-trou Ø2,6 (vis autotaraudeuse)
 face = head ^ box(-100, 100, -5, SPLIT, -5, HH + 5)
+face -= (upc - box(-100, 100, -5, 14.6, -5, HH + 5)).offset(0.05) if hasattr(upc, 'offset') else upc - box(-100, 100, -5, 14.6, -5, HH + 5)   # v1.12 : morceau de la colonne haute de S1 resté sur le visage (lame de 0,7 au-dessus de la bouche)
 head = head - box(-100, 100, -5, SPLIT, -5, HH + 5)
 inner = head - ring_xz(0, 2.6, SPLIT, HD + 2)                                     # tout ce qui dépasse de la paroi intérieure de la coque
 keep_out = U(*[inner.translate([dx, 0, dz]) for dx in (-0.6, 0, 0.6) for dz in (-0.6, 0, 0.6)])
