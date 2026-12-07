@@ -81,7 +81,7 @@ items += [mesh(w, 'fil_r' if i % 2 else 'fil_n', move=mv(FRONT, D_E)) for i, w i
 items += [mesh(w, 'fil_r' if i % 2 else 'fil_n', move=mv(BACK, D_E)) for i, w in enumerate(W_MOUTH)]
 items += [mesh(arrow(G(sx * EX, -45, EZ + 30), G(sx * EX, -8, EZ + 30)), 'fleche') for sx in (-1, 1)] + [mesh(arrow(G(0, 60, MZ), G(0, 16, MZ)), 'fleche')]
 step('etape_5', items, [cx + 140, cy + 230, HEAD_Z + 130], [0, YP + 10, HEAD_Z + 60], '5. Écrans dans le visage (pièce à part)',
-     ["Soude d'abord 2 fils (rouge 5 V, noir masse) sur chaque écran, 40 cm.",
+     ["Bouche : soude d'abord 2 fils (rouge 5 V, noir masse) sur ses broches VBUS et GND. Yeux : rien à souder, ils prennent les fiches du câble USB-C à 3 sorties.",
       "Yeux : par l'AVANT, USB-C en bas, jusqu'à ce que les 4 entretoises laiton touchent les bras. Retourne le visage, 4 vis M2×5 par l'arrière, en croix, sans forcer.",
       "Bouche : par l'arrière, USB-C à droite vu de face, jusqu'au clic des 4 clips."])
 step('etape_6', [mesh(coque, 'blanc', 0.35), mesh(S1, 'servo'), mesh(HORN, 'blanc'), mesh(DK, 'carte', move=mv(BACK, 45)),

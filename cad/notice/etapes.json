@@ -87,7 +87,7 @@
   ],
   "title": "5. Écrans dans le visage (pièce à part)",
   "text": [
-   "Soude d'abord 2 fils (rouge 5 V, noir masse) sur chaque écran, 40 cm.",
+   "Bouche : soude d'abord 2 fils (rouge 5 V, noir masse) sur ses broches VBUS et GND. Yeux : rien à souder, ils prennent les fiches du câble USB-C à 3 sorties.",
    "Yeux : par l'AVANT, USB-C en bas, jusqu'à ce que les 4 entretoises laiton touchent les bras. Retourne le visage, 4 vis M2×5 par l'arrière, en croix, sans forcer.",
    "Bouche : par l'arrière, USB-C à droite vu de face, jusqu'au clic des 4 clips."
   ]
