@@ -65,6 +65,17 @@
   ],
   "genus": 17
  },
+ "tete_coque_BLANC_pour_visage_v1_12": {
+  "couleur": "blanc",
+  "watertight": true,
+  "volume_cm3": 171.8,
+  "taille_mm": [
+   168.0,
+   132.0,
+   78.0
+  ],
+  "genus": 17
+ },
  "tete_visage_NOIR": {
   "couleur": "noir",
   "watertight": true,

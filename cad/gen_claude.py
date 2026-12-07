@@ -503,6 +503,7 @@ def snap_slits(wall, c):
     return U(*[lbox(wall, c, -TG_T - 0.3, 0.1, SPLIT, SN_TIP + 1, sx * 5.0, sx * 5.0 + sx * SN_SLIT) if sx > 0 else
                lbox(wall, c, -TG_T - 0.3, 0.1, SPLIT, SN_TIP + 1, -5.0 - SN_SLIT, -5.0) for sx in (-1, 1)])
 SNAPS = [('haut', -22.0), ('haut', 22.0), ('bas', 30.0), ('bas', -22.0), ('droite', ZCH), ('gauche', ZCH)]
+head_av = head                                                                    # coque avant les rainures (pour la variante compatible)
 tongue -= keep_out
 for wall, c in SNAPS:
     tongue += snap(wall, c) - keep_out
@@ -515,6 +516,22 @@ face = U(*[c for c in face.decompose() if c.volume() > 50])                     
 head = U(*[c for c in head.decompose() if c.volume() > 50])
 parts['tete_visage_BLANC'] = (head_to_global(face), 'blanc', 'tete')
 parts['tete_coque_BLANC'] = (head_to_global(head), 'blanc', 'tete')
+# v1.12e : variante de coque pour le VISAGE DÉJÀ IMPRIMÉ en v1.12/v1.12b (languette de 6 mm, 6 bossages rigides de 0,5 / 0,35).
+# Même coque que la v1.12d (servo vissé, micros), mais rainures à l'ancienne place. Pour que ça accroche enfin : la paroi est
+# épaissie de 0,2 sur 12 mm autour de chaque bossage (jeu 0,25 → 0,05 : le bord du visage doit plier de 0,45 au lieu de 0,25),
+# rainure ajustée (jeu 0,1) et chanfrein d'entrée contre le pied d'éléphant.
+def snap_old(wall, c, L, h, g=0.0):
+    yc = SPLIT + 3.0; w = 1.4 + h + g; hh = h + g
+    return hull(lbox(wall, c, -0.4, 0.0, yc - w, yc + w, -L / 2 - g, L / 2 + g), lbox(wall, c, hh - 0.01, hh, yc - w + hh, yc + w - hh, -L / 2 - g, L / 2 + g))
+hc = head_av
+for wall, c in SNAPS:
+    h = 0.5 if wall in ('haut', 'bas') else 0.35
+    pad = lbox(wall, c, 0.05, TG_J + 0.01, SPLIT, SPLIT + 7.0, -6.0, 6.0)
+    hc += pad
+    hc -= snap_old(wall, c, 10.0, h, 0.1)
+    hc -= hull(lbox(wall, c, 0.05, 0.75, SPLIT - 0.1, SPLIT + 0.01, -6.0, 6.0), lbox(wall, c, 0.05, 0.06, SPLIT - 0.1, SPLIT + 0.7, -6.0, 6.0))   # chanfrein d'entrée
+hc = U(*[c for c in hc.decompose() if c.volume() > 50])
+parts['tete_coque_BLANC_pour_visage_v1_12'] = (head_to_global(hc), 'blanc', 'tete')
 
 visage = slab_xz(rr(VW, VH, VR), 0, 1.6, VZ)
 rings = M()

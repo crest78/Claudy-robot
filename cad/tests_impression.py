@@ -60,6 +60,7 @@ HZ, SP = HEAD_Z + g['HH'], YP - g['SPLIT']
 cut = box(-36, -8, YP - 40, YP + 5, HZ - 9, HZ + 1)
 save('test11a_bord_visage_BLANC', P['tete_visage_BLANC'][0] ^ cut, trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
 save('test11b_bord_coque_BLANC', P['tete_coque_BLANC'][0] ^ box(-36, -8, YP - 40, SP - 0.01, HZ - 9, HZ + 1), trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+save('test11c_bord_coque_pour_visage_v1_12_BLANC', P['tete_coque_BLANC_pour_visage_v1_12'][0] ^ box(-36, -8, YP - 40, SP - 0.01, HZ - 9, HZ + 1), trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))   # v1.12e : à essayer avec l'ANCIEN test11a (v1.11)
 
 # 12. v1.12 : œil vissé (méthode TamaPoke) : anneau du visage autour de l'œil droit avec ses 4 bras, face avant sur le plateau.
 #     Supports arborescents « sur le plateau uniquement » sous les 4 bras. 4 vis M2×5 dans les entretoises laiton.
