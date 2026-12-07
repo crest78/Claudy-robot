@@ -78,6 +78,20 @@ La bouche est dessinée **dans le style des yeux** : un trait lumineux de la cou
 | `r` | tourner l'image de 180° |
 | `?` | état et liste des animations |
 
+## Les dalles LED WLED (pont)
+
+La bouche peut prévenir les dalles LED (WLED-MM, `192.168.100.124`) de tout ce que fait le visage :
+humeur → preset 1 à 7, animation → preset 31 à 55 (puis retour à l'humeur), scènes et messages de la
+télécommande → presets 11 à 26 (le texte défile). Presets à importer dans WLED : `dalle-led-/wled/presets.json`.
+
+1. Moniteur série (115200), tape une fois : `#wifi NomDeTaBox|motdepasse` (gardé en mémoire).
+2. Si l'adresse des dalles change : `#wled 192.168.x.y` (`#wled off` pour couper).
+3. `?` affiche l'état : Wi-Fi, canal, envois réussis.
+
+**Canal** : connectée à la box, la bouche parle ESP-NOW sur le canal de la box. Depuis la révision 5,
+toutes les cartes sont sur le **canal 11** (`CLAUDY_CANAL_ESPNOW`). Si la box change de canal, il faut le
+changer dans `commun/claudy_messages.h` et tout reflasher : règle la box sur un canal **fixe**.
+
 ## Pour le cerveau
 
 ```cpp

@@ -21,6 +21,7 @@
 //    p parler 4 secondes (pour de faux)   d démo on/off
 //    + / - luminosité   r tourner l'image de 180°   ? état
 //    w / W style suivant / précédent   v<numéro> choisir un style
+//    #wifi Box|motdepasse   #wled 192.168.x.y   dalles LED WLED (pont_wled.h)
 // =====================================================================
 #include <Arduino.h>
 #include <Wire.h>
@@ -31,6 +32,7 @@
 #include "animations_bouche.h"
 #include "parole.h"
 #include "imu_bouche.h"
+#include "pont_wled.h"
 
 Arduino_DataBus* bus = new Arduino_ESP32SPI(PIN_LCD_DC, PIN_LCD_CS, PIN_LCD_SCK, PIN_LCD_MOSI, GFX_NOT_DEFINED);
 Arduino_ST7789* ecran = new Arduino_ST7789(bus, PIN_LCD_RST, ROTATION_ECRAN, true /* ips */,
@@ -42,6 +44,7 @@ AnimateurBouche animateur;
 Parole parole;
 Preferences prefs;
 ImuBouche imu;
+PontWled wled;            // prévient les dalles LED (WLED) de ce que fait le visage
 
 // ---- État ----
 uint8_t humeur = EXPR_NEUTRE;
@@ -87,6 +90,7 @@ void appliquerLuminosite(uint8_t l) {
 void changerHumeur(uint8_t h) {
   if (h >= EXPR_NB) return;
   humeur = h;
+  wled.humeur(h);
 }
 
 void changerStyle(int n) {
@@ -101,6 +105,7 @@ void jouerAnimation(uint8_t a, uint32_t dureeMs = 0) {
   if (a >= ANIM_NB) return;
   derniereAnimId = a; derniereAnimLancee = millis();
   animateur.lancer(a, millis(), dureeMs);
+  wled.animation(a);
   if (a != ANIM_AUCUNE) Serial.printf("Animation : %s\n", NOMS_ANIMS[a]);
 }
 
@@ -109,7 +114,8 @@ void jouerAnimation(uint8_t a, uint32_t dureeMs = 0) {
 // ---------------------------------------------------------------------
 struct Recu {
   uint8_t type;
-  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; ClaudyStyleMsg style; };
+  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; ClaudyStyleMsg style; ClaudyPanneauMsg panneau; };
+  uint8_t taille;
 };
 QueueHandle_t fileRecus;
 
@@ -120,7 +126,11 @@ void surReception(const uint8_t* mac, const uint8_t* d, int n) {
   else if (n == sizeof(ClaudyAnimationMsg) && d[0] == CLAUDY_ANIM_MAGIC) { r.type = 3; memcpy(&r.anim, d, n); }
   else if (n == sizeof(ClaudyParoleMsg) && d[0] == CLAUDY_PAROLE_MAGIC) { r.type = 4; memcpy(&r.parole, d, n); }
   else if (n == sizeof(ClaudyStyleMsg) && d[0] == CLAUDY_STYLE_MAGIC) { r.type = 5; memcpy(&r.style, d, n); }
+  else if (d[0] == CLAUDY_PANNEAU_MAGIC && n >= (int)offsetof(ClaudyPanneauMsg, texte) && n <= (int)sizeof(ClaudyPanneauMsg)) {
+    r.type = 6; memset(&r.panneau, 0, sizeof(r.panneau)); memcpy(&r.panneau, d, n);   // pour les dalles WLED
+  }
   else return;
+  r.taille = n;
   xQueueSend(fileRecus, &r, 0);
 }
 
@@ -185,6 +195,7 @@ void traiterRecus() {
                 else if (v < NB_STYLES) changerStyle(v);
               }
               break;
+      case 6: wled.panneau(r.panneau, r.taille); break;
     }
   }
 }
@@ -295,11 +306,13 @@ void etat() {
   for (int i = 0; i < NB_STYLES; i++) Serial.printf("  v%-2d %s\n", i, STYLES_VISAGE[i].nom);
   Serial.println("Animations :");
   for (int i = 1; i < ANIM_NB; i++) Serial.printf("  a%-2d %s\n", i, NOMS_ANIMS[i]);
+  wled.etat();
 }
 
 void lireClavier() {
   while (Serial.available()) {
     char c = Serial.read();
+    if (c == '#') { wled.commande(Serial.readStringUntil('\n')); continue; }
     const char* H = "nctfseq";
     const char* p = strchr(H, c);
     if (p && c) { demo = false; changerHumeur(p - H); Serial.printf("Humeur : %s\n", NOMS_HUMEURS_BOUCHE[humeur]); continue; }
@@ -405,6 +418,7 @@ void setup() {
   }
 
   fileRecus = xQueueCreate(16, sizeof(Recu));
+  wled.demarrer(prefs);                    // Wi-Fi de la box (si réglé) avant ESP-NOW
   if (claudyEnvoiDemarrer()) {
     esp_now_register_recv_cb(surReception);
     Serial.printf("ESP-NOW pret (canal %d), adresse MAC %s\n", CLAUDY_CANAL_ESPNOW, WiFi.macAddress().c_str());
@@ -420,6 +434,10 @@ void setup() {
 
 void loop() {
   traiterRecus();
+  static bool animAvant = false;           // fin d'animation : les dalles reviennent à l'humeur
+  bool animMaintenant = animateur.active();
+  if (animAvant && !animMaintenant) wled.finAnimation();
+  animAvant = animMaintenant;
   lireClavier();
   gererTactile();
   gererDemo();

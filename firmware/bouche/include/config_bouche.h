@@ -58,3 +58,8 @@
 #define BLABLA_DEMO 1
 #define BLABLA_MIN_S 12
 #define BLABLA_MAX_S 35
+
+// ---- Dalles LED WLED (pont_wled.h) ----
+// Adresse par défaut des dalles ; se change au moniteur série (#wled 192.168.x.y).
+// Le Wi-Fi de la box se règle au moniteur série : #wifi NomDeLaBox|motdepasse
+#define WLED_IP_DEFAUT "192.168.100.124"
