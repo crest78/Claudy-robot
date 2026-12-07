@@ -424,11 +424,24 @@ for sx in (-1, 1):
     gx0, gx1 = (f - 0.01, f + 1.5) if sx > 0 else (f - 1.5, f + 0.01)
     rail -= hull(box(gx0, gx1, DK_Y0 - 1, DK_Y1 + 1, DK_Z - 0.2, DK_Z + 1.8), box(min(f, f + sx * 0.01), max(f, f + sx * 0.01), DK_Y0 - 1, DK_Y1 + 1, DK_Z - 1.7, DK_Z + 3.3))
     head += rail ^ head_solid(0.01)
+# v1.12f : réservation du bouton « bisou » (bouton d'arcade Ø22,4, collerette Ø27,4, 30 mm sous la collerette) sur le dessus,
+# au centre, entre le visage et l'auréole. Rainure circulaire creusée de l'INTÉRIEUR (peau de 0,6 laissée dehors → invisible) :
+# le jour venu, découper le disque au cutter/forêt étagé le long de la rainure. Dessus plat = collerette posée à plat, paroi 2,6.
+BISOU_Y = 43.0
+head -= (cylz(11.9, HH - 2.6 - 0.5, HH - 0.6, 0, BISOU_Y) - cylz(11.2, HH - 3.2, HH, 0, BISOU_Y))
 # colonnes d'angle à aimants pour le dos (collées à la paroi dans les arrondis, imprimées dans l'axe)
 EAR_Y = 50.0                                     # oreilles au milieu des flancs
 MAGS = [(sx * 64, z) for sx in (-1, 1) for z in (20, HH - 20)]
 for x, z in MAGS:
-    head += cyly(7.5, 2.0, HD, x, z) ^ head_solid(0)
+    if z < HH / 2:
+        head += cyly(7.5, 2.0, HD, x, z) ^ head_solid(0)
+    else:
+        # v1.12f : les colonnes du HAUT bloquaient le ruban de l'auréole (bouts du rail juste au-dessus, y 64-76).
+        # Elles s'arrêtent maintenant derrière le rail (début en pente 45° depuis la paroi, imprimable) ; le bout
+        # avant (y < 22) reste dans le visage déjà imprimé.
+        sxm, d = (1 if x > 0 else -1), 7.0 * 0.7071
+        col = cyly(7.5, 2.0, 22.0, x, z) + hull(cyly(7.5, 88.0, HD, x, z), cyly(0.5, 81.0, HD, x + sxm * d, z + d))
+        head += col ^ head_solid(0)
     head -= cyly(MAG_D / 2, HD - MAG_H, HD + 1, x, z)
 # oreilles : trou de câble + 2 aimants de chaque côté
 for sx in (-1, 1):

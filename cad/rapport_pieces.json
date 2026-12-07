@@ -46,7 +46,7 @@
  "tete_visage_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 83.4,
+  "volume_cm3": 83.7,
   "taille_mm": [
    168.0,
    132.0,
@@ -57,24 +57,24 @@
  "tete_coque_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 171.8,
+  "volume_cm3": 149.7,
   "taille_mm": [
    168.0,
    132.0,
    78.0
   ],
-  "genus": 17
+  "genus": 13
  },
  "tete_coque_BLANC_pour_visage_v1_12": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 171.8,
+  "volume_cm3": 149.8,
   "taille_mm": [
    168.0,
    132.0,
    78.0
   ],
-  "genus": 17
+  "genus": 13
  },
  "tete_visage_NOIR": {
   "couleur": "noir",
