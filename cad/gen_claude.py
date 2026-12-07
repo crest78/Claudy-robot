@@ -356,9 +356,32 @@ head -= halo
 for k in range(1, 5):
     o = THIN + 0.42 * k
     head -= (slab_xz(rr(HW - 2 * o, HH - 2 * o, HR - o), 77 + 0.4 * (k - 1), 77 + 0.4 * k, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), 62, 80, ZCH)) ^ box(-72, 72, 60, 80, 100, 140)
-for x in (-58, 58):                                                            # R2 : micros (INMP441) sur les côtés, centre libre pour le NFC
-    for dy in (-4, 4):
-        head -= cylz(1.25, HH - 12, HH + 1, x, 40 + dy)
+# R2 : micros INMP441 (carte ronde Ø14, mesurée par matt) sur les arrondis du dessus, centre libre pour le NFC.
+# v1.12b : la carte glisse par l'AVANT (visage retiré ; l'arrière est barré par le rail de l'auréole) dans 2 rainures (extrudées en y = imprimables sans support), côté SANS puce contre
+# la paroi, trou du micro en face d'un trou Ø2,5 ; la barrette 6 broches dans l'axe avant-arrière (entre les rainures).
+MIC_Y, MIC_TH = 40.0, 25.8                          # centre de la carte (y), angle de la normale (° depuis la verticale)
+MIC_PCB_R, MIC_PCB_T = 7.0, 1.6
+def mic_local():
+    """Repère local : +z = vers l'extérieur, z=0 = surface intérieure au centre ; renvoie (à ajouter, à retirer)."""
+    f = -0.8                                        # face de la carte (la paroi courbe redescend de 0,6 au bord de la carte)
+    g0, g1 = f - MIC_PCB_T - 0.15, f              # rainure
+    add = M()
+    for sx in (-1, 1):
+        xr = (min(sx * 6.3, sx * 9.0), max(sx * 6.3, sx * 9.0))
+        add += hull(box(*xr, -8.0, 5.0, g0 - 1.2, 3.0), box(*xr, -8.0 - (1.2 - g0), -7.99 - (1.2 - g0), 1.2, 3.0))  # rail, départ en biseau 45°
+    add += hull(box(-9, 9, -8.0, 5.0, f, 3.0), box(-9, 9, -9.0, -8.0, 0.2, 3.0))                          # appui plat contre la paroi
+    cut = U(*[box(min(sx * 6.3, sx * 7.25), max(sx * 6.3, sx * 7.25), -(MIC_Y - 28.5), 3.05, g0, g1) for sx in (-1, 1)])   # rainures (butée arrière à y +3,05) ; rien avant y 28,5 (languette du visage)
+    cut += box(-6.3, 6.3, -(MIC_Y - 28.5), 7.3, g0 - 1.3, f)                                                   # passage de la carte et de la puce
+    cut += cylz(1.25, -3.0, 5.0)                                                                       # trou du micro
+    return add, cut
+for sx in (-1, 1):
+    a, c = mic_local()
+    cxz = (sx * (HW / 2 - HR), HH - HR)               # centre de l'arrondi
+    r_in = HR - 2.6
+    px, pz = cxz[0] + sx * r_in * math.sin(math.radians(MIC_TH)), cxz[1] + r_in * math.cos(math.radians(MIC_TH))
+    T = lambda m: m.rotate([0, sx * MIC_TH, 0]).translate([px, MIC_Y, pz])
+    head += T(a) ^ head_solid(0)
+    head -= T(c)
 # fente du cou + colonnes du servo d'inclinaison S1 (glissé par le dos, vissé en x)
 head -= hull(cylz(7.5, -1, 4, 0, YP - 14.5), cylz(7.5, -1, 4, 0, YP + 14.5))
 POST = 5.0

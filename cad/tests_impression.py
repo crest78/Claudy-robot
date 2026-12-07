@@ -78,3 +78,7 @@ save('test13_bouche_vissee_BLANC', P['tete_visage_BLANC'][0] ^ box(-34, 34, YP -
 HV = lambda m: m.mirror([0, 1, 0]).translate([0, YP, HEAD_Z])
 save('test14a_servo_S1_BLANC', P['tete_coque_BLANC'][0] ^ HV(box(4, 22, 20, 62, -1, 56)), trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
 save('test14b_rails_cerveau_BLANC', P['tete_coque_BLANC'][0] ^ HV(box(-60, -26, 20, 42, -1, 18)), trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+
+# 15. v1.12b : logement du micro INMP441 droit (carte ronde Ø14) dans l'arrondi du dessus, imprimé comme la coque.
+#     La carte glisse par l'avant dans ses 2 rainures, côté SANS puce contre la paroi, barrette dans l'axe avant-arrière.
+save('test15_micro_BLANC', P['tete_coque_BLANC'][0] ^ HV(box(45, 68, 20, 47, 114, 134)), trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))

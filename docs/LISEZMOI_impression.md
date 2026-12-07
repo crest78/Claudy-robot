@@ -1,5 +1,7 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.12c (7 déc.) : logement des micros INMP441.** Carte ronde Ø14 (mesure de matt) : elle glisse **par l'avant** (visage retiré) dans 2 rainures sur l'arrondi du dessus, de chaque côté, jusqu'à la butée. Côté **sans puce** contre la paroi, trou du micro en face du trou Ø2,5, barrette dans l'axe avant-arrière. Une goutte de colle si elle glisse. Pièce test : `stl/tests/test15_micro_BLANC.stl` (3,9 g). Tests de la coque : `test14a_servo_S1_BLANC` (logement de S1) et `test14b_rails_cerveau_BLANC` (rails de la DevKitC). Seule `tete_coque_BLANC` change.
+
 **v1.12b (7 déc.) : bouche vissée comme les yeux.** Le test 12 de l'œil vissé est validé. La bouche flottait dans le visage v1.11 (ses broches gênaient les clips) : elle se visse maintenant aussi. Elle entre **par l'avant** (logement ouvert 55,6 × 32,0 à travers le visage noir), USB-C à droite vu de face, et ses **4 entretoises laiton** se posent sur 4 bras ; **4 vis M2×5** par l'arrière. Entretoises lues sur le plan Waveshare et la photo de matt : entraxe 40,75 × 25,00, à 8,7 mm du bord USB-C du PCB et 3,05 mm de l'autre bord. Trous oblongs (±0,5 mm) pour absorber l'incertitude. Bras à 12,3 mm de la vitre (6,7 + PCB 1,6 + entretoises 4), à 0,3 mm des barrettes.
 - Clips de la bouche supprimés. **12 vis M2×5 en tout** (8 yeux + 4 bouche).
 - Mêmes supports que les yeux (arborescents, « sur le plateau uniquement ») sous les 4 bras.
