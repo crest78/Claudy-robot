@@ -288,9 +288,16 @@ head = head_solid(0) - head_solid(2.6)
 VW, VH, VR, VZ = 148.0, 108.0, 34.0, 64.0
 EYE_Z, EYE_X, MOUTH_Z = 80.0, 37.0, 32.0
 head -= slab_xz(rr(VW + 0.3, VH + 0.3, VR), -1, 1.6, VZ)
+# v1.12 : yeux VISSÉS comme le TamaPoke 1.43 de matt (testé sur sa carte). L'œil entre par l'AVANT dans une fenêtre Ø46,4,
+# ses 4 entretoises laiton (M2, 4 mm) se posent sur 4 bras ; 4 vis M2×5 par l'arrière. Cotes lues dans TamaPoke_case_1.43in_AMOLED.3mf :
+# trous à (±16,25 ; −11,5) côté USB-C et (±15,75 ; +11,6) à l'opposé, vitre → bout des entretoises 10,18 mm.
+EYE_GLASS_Y = 1.2                                   # face avant de la vitre : 1,2 en retrait dans la lunette grise (marge ±1 si les entretoises varient)
+EYE_ARM_Y = EYE_GLASS_Y + 10.18                     # appui des entretoises
+EYE_ARM_T = 2.5                                     # épaisseur des bras (vis M2×5 : 2,5 dans le bras + 2,5 dans l'entretoise)
+EYE_HOLES = ((16.25, -11.5), (-16.25, -11.5), (15.75, 11.6), (-15.75, 11.6))   # (dx, dz) ; USB-C en bas
 for sx in (-1, 1):
-    head += cyly(26.0, 2.0, 2.6 + AMOLED_T + 0.6, sx * EYE_X, EYE_Z)
-    head -= cyly(AMOLED_D / 2 + 0.3, 2.6, 20, sx * EYE_X, EYE_Z) + cyly(21.7, -1, 3, sx * EYE_X, EYE_Z)
+    head += cyly(26.0, 2.0, EYE_ARM_Y + EYE_ARM_T, sx * EYE_X, EYE_Z)
+    head -= cyly(AMOLED_D / 2 + 0.2, -1, 20, sx * EYE_X, EYE_Z)
 head += slab_xz(rr(MOUTH['w'] + 6, MOUTH['h'] + 6, 4), 2.0, 14.6, MOUTH_Z)      # v1.9c : profondeur figée à 14,6 (porte la colonne haute du servo S1)
 head -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 1.3), 2.6, 20, MOUTH_Z) + slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
 # v1.5 : clips souples à la place de la colle. Chaque doigt (1,4 mm, libre sur 9 mm) plie de 0,7 mm et
@@ -305,13 +312,21 @@ def clip(r_in, t_half, y_catch, y_base=3.9, t=1.4, ramp=0.95):
     return cut, finger + hook
 def place(m, ang, cx, cz):
     return m.rotate([0, -ang, 0]).translate([cx, 0, cz])
-EYE_BACK = 2.6 + AMOLED_T                       # dos du PCB de l'œil
-EYE_CLIPS = (24.0, 210.0, 316.0)                # angles (repère tête, 0 = +x, 90 = haut) : sur les trous de fixation du PCB, loin des connecteurs
+# bras des yeux : même tracé que les bras du TamaPoke (4,4 de large, parallèles à l'axe de l'USB-C, donc verticaux ici),
+# du trou + 3 mm vers le centre jusque dans la paroi (r 23,2 → 26). Porte-à-faux au-dessus de la fenêtre, comme dans le TamaPoke
+# → supports arborescents « sur le plateau uniquement » sous ces 8 bras (ils passent par la fenêtre de l'œil).
+EYE_ARMS = M()
 for sx in (-1, 1):
-    for ang in EYE_CLIPS:
-        cut, add = clip(AMOLED_D / 2 + 0.3, 3.5, EYE_BACK - 0.45, ramp=1.6)   # 0,15 de précharge ; v1.7b : rampe d'entrée plus douce
-        head -= place(cut, ang, sx * EYE_X, EYE_Z); head += place(add, ang, sx * EYE_X, EYE_Z)
-    head -= box(sx * EYE_X - 7, sx * EYE_X + 7, 6.5, 20, EYE_Z - 27.5, EYE_Z - 20)   # encoche : USB-C de l'œil (en bas) accessible
+    cx = sx * EYE_X
+    for dx, dz in EYE_HOLES:
+        sz = 1 if dz > 0 else -1
+        arm = box(cx + dx - 2.2, cx + dx + 2.2, EYE_ARM_Y, EYE_ARM_Y + EYE_ARM_T, EYE_Z + dz - sz * 3.0, EYE_Z + dz + sz * 9.0) if sz > 0 else \
+              box(cx + dx - 2.2, cx + dx + 2.2, EYE_ARM_Y, EYE_ARM_Y + EYE_ARM_T, EYE_Z + dz - 9.0, EYE_Z + dz + 3.0)
+        arm = (arm ^ cyly(25.9, EYE_ARM_Y - 1, EYE_ARM_Y + EYE_ARM_T + 1, cx, EYE_Z)) - cyly(1.2, EYE_ARM_Y - 1, EYE_ARM_Y + EYE_ARM_T + 1, cx + dx, EYE_Z + dz)
+        EYE_ARMS += arm
+head += EYE_ARMS
+for sx in (-1, 1):
+    head -= box(sx * EYE_X - 7, sx * EYE_X + 7, 5.5, 20, EYE_Z - 27.5, EYE_Z - 20)   # encoche : USB-C de l'œil (en bas) accessible
 MOUTH_BACK = 2.6 + MOUTH['t'] + MOUTH_PCB[2]                                  # dos du PCB de la bouche
 # v1.9e : 4 clips qui accrochent le dos du cadre noir (rebord de 1,2 autour du PCB) à 2,6 + 6,7 de la face. Doigts de 1,2 enracinés
 # à 2,0 (paroi avant de 0,4 sous le visage noir) → 6,9 de long, crochet de 0,7 (0,4 de flexion) ; placés à x ±16, loin des boutons latéraux.
@@ -453,8 +468,8 @@ parts['tete_coque_BLANC'] = (head_to_global(head), 'blanc', 'tete')
 visage = slab_xz(rr(VW, VH, VR), 0, 1.6, VZ)
 rings = M()
 for sx in (-1, 1):
-    visage -= cyly(21.7, -1, 3, sx * EYE_X, EYE_Z)
-    rings += cyly(29, 0, 1.6, sx * EYE_X, EYE_Z) - cyly(21.7, -1, 3, sx * EYE_X, EYE_Z)
+    visage -= cyly(AMOLED_D / 2 + 0.3, -1, 3, sx * EYE_X, EYE_Z)                    # v1.12 : l'œil passe par l'avant à travers la lunette
+    rings += cyly(29, 0, 1.6, sx * EYE_X, EYE_Z) - cyly(AMOLED_D / 2 + 0.3, -1, 3, sx * EYE_X, EYE_Z)
 visage -= slab_xz(rr(MOUTH['gw'] - 2.4, MOUTH['gh'] - 2.4, 1.5), -1, 3, MOUTH_Z)
 visage -= rings
 visage -= cyly(4.0, -1, 3, 0, CAM_Z)                                           # R1
@@ -462,11 +477,6 @@ for x, z in IR: visage -= cyly(2.6, -1, 3, x, z)                              # 
 parts['tete_visage_NOIR'] = (head_to_global(visage), 'noir', 'tete')
 parts['tete_lunettes_GRIS'] = (head_to_global(rings), 'gris', 'tete')
 bouchon = cylz(3.85, 0, 4.2) + cylz(3.95, 0, 0.4)                               # R1 : bouchon noir de l'objectif (à retirer en février)
-# v1.7b : l'œil réel = vitre Ø46 devant, boîtier Ø≈43,5 derrière, PCB Ø41,4 : les crochets (r ≥ 22,6) ne touchaient rien.
-# Une bague noire Ø46,4 × Ø42 × 1,6 se pose derrière l'œil (sur le bord du boîtier) et ce sont les clips qui la retiennent.
-for sx, nm in ((1, 'droite'), (-1, 'gauche')):
-    bague = cyly(AMOLED_D / 2 + 0.2, EYE_BACK - 1.6, EYE_BACK + 0.8, sx * EYE_X, EYE_Z) - cyly(21.0, EYE_BACK - 2, EYE_BACK + 1.8, sx * EYE_X, EYE_Z)   # v1.8 : 2,4 mm validé par matt (bague à 2 encoches)
-    parts[f'bague_oeil_{nm}_NOIR'] = (head_to_global(bague), 'noir', 'tete')
 parts['bouchon_camera_NOIR'] = (bouchon.rotate([90, 0, 0]).translate([0, YP, HEAD_Z + CAM_Z]), 'noir', 'tete')
 
 dos = slab_xz(rr(HW, HH, HR), HD, HD + 3.8, ZCH)

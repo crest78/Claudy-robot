@@ -1,5 +1,11 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.12 (7 déc.) : yeux vissés (méthode TamaPoke).** Les clips des yeux ne tenaient pas : l'œil est maintenant fixé comme dans le TamaPoke 1.43 que matt a déjà monté sur sa carte. L'œil entre **par l'avant** (fenêtre Ø46,4 à travers la lunette grise et le visage noir), ses **4 entretoises laiton** se posent sur 4 bras du visage, et **4 vis M2×5** par l'arrière (en croix, sans forcer). Cotes reprises du 3MF TamaPoke : trous à ±16,25 / −11,5 (côté USB-C, en bas) et ±15,75 / +11,6, vitre → bout des entretoises 10,18 mm. Vitre à 1,2 mm en retrait dans la lunette (marge si les entretoises varient d'1 mm).
+- Plus de clips ni de bague noire pour les yeux (`bague_oeil_*` supprimées). La bouche garde ses 4 clips (test 10c validé).
+- **Supports** : les 8 bras sont en porte-à-faux au-dessus des fenêtres, comme dans le TamaPoke → dans Bambu Studio, supports **arborescents (auto)**, **« Sur le plateau uniquement »** (ils passent par la fenêtre de l'œil et s'enlèvent par devant). Rien d'autre n'en demande.
+- Pièce test : `stl/tests/test12_oeil_visse_BLANC.stl` (7,7 g, un œil, face sur le plateau, mêmes supports). Coupe : `renders/v1_12/oeil_visse_coupe.png`.
+- Pièces qui changent : `tete_visage_BLANC`, `tete_visage_NOIR`, `tete_lunettes_GRIS` (ouvertures des yeux Ø46,6).
+
 **v1.11 (6 déc.) : tête plus simple à monter.** Notice en images : `docs/montage_tete.md` (PDF : `cad/notice/montage_tete.pdf`).
 - **Visage séparé** : `tete_visage_BLANC` (face avant, yeux, bouche, 22 mm de profondeur) se clipse sur `tete_coque_BLANC` par 6 clips et une languette d'emboîtement. Pour le retirer : tournevis plat dans l'encoche du haut ou du bas. Une erreur sur le visage = on réimprime seulement le visage.
 - **Servo S1** : glissé par l'arrière, la patte du bas passe sous une griffe, **une seule vis M2** (patte du haut). Plus de vis de palonnier à serrer à travers le cou.

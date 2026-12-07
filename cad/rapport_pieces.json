@@ -46,13 +46,13 @@
  "tete_visage_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 80.4,
+  "volume_cm3": 81.2,
   "taille_mm": [
    168.0,
    132.0,
    28.0
   ],
-  "genus": 6
+  "genus": 14
  },
  "tete_coque_BLANC": {
   "couleur": "blanc",
@@ -79,33 +79,11 @@
  "tete_lunettes_GRIS": {
   "couleur": "gris",
   "watertight": true,
-  "volume_cm3": 3.7,
+  "volume_cm3": 3.0,
   "taille_mm": [
    132.0,
    58.0,
    1.6
-  ],
-  "genus": 1
- },
- "bague_oeil_droite_NOIR": {
-  "couleur": "noir",
-  "watertight": true,
-  "volume_cm3": 0.7,
-  "taille_mm": [
-   46.4,
-   46.4,
-   2.4
-  ],
-  "genus": 1
- },
- "bague_oeil_gauche_NOIR": {
-  "couleur": "noir",
-  "watertight": true,
-  "volume_cm3": 0.7,
-  "taille_mm": [
-   46.4,
-   46.4,
-   2.4
   ],
   "genus": 1
  },

@@ -1,6 +1,6 @@
-# Montage de la tête de Claudy (v1.11)
+# Montage de la tête de Claudy (v1.12)
 
-Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son palonnier simple, 1 vis M2, 1 vis M3×40, 2 fils de 40 cm par écran, un domino.
+Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son palonnier simple, 1 vis M2 (servo), 8 vis M2×5 (yeux, dans les entretoises laiton), 1 vis M3×40, 2 fils de 40 cm par écran, un domino.
 
 ## 1. Prépare le servo de tête
 
@@ -36,9 +36,9 @@ Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son
 
 ![5. Écrans dans le visage (pièce à part)](montage_tete/etape_5.png)
 
-- Visage posé face sur la table. Yeux : USB-C en bas. Bouche : USB-C à droite vu de face.
-- Enfonce chaque écran jusqu'au clic des clips.
-- Avant : soude 2 fils (rouge 5 V, noir masse) sur chaque écran, 40 cm.
+- Soude d'abord 2 fils (rouge 5 V, noir masse) sur chaque écran, 40 cm.
+- Yeux : par l'AVANT, USB-C en bas, jusqu'à ce que les 4 entretoises laiton touchent les bras. Retourne le visage, 4 vis M2×5 par l'arrière, en croix, sans forcer.
+- Bouche : par l'arrière, USB-C à droite vu de face, jusqu'au clic des 4 clips.
 
 ## 6. Le cerveau
 
