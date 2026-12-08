@@ -39,7 +39,7 @@ S0, S2, S3 : prises sur la PCA voies 0, 2, 3, fil marron côté bord (GND)
 2. `compiler_arduino_cli.bat COM5` (ton port) : compile, envoie et ouvre le moniteur.
 3. Au démarrage, le scan I2C doit afficher `0x40`, puis les servos vont en **position de montage**.
 4. Visse les palonniers / bras **dans cette position** : tête droite, cou face avant, bras le long du corps.
-5. Tape `d` pour la démo (oui, non, coucou, bras levés).
+5. Tape `d` pour la démo (oui, non, coucou, bras levés), ou appuie sur le bouton **BOOT** de la carte.
 
 Commandes : `m` montage, `d` démo, `0 45` (servo 0 à 45°), `v 120` vitesse °/s, `t 2 5` réglage fin de +5° sur S2 (à recopier dans `REGLAGE[]`), `x` relâche tout, `i` scan I2C.
 
