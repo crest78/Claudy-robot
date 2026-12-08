@@ -437,6 +437,7 @@ void loop() {
   static bool animAvant = false;           // fin d'animation : les dalles reviennent à l'humeur
   bool animMaintenant = animateur.active();
   if (animAvant && !animMaintenant) wled.finAnimation();
+  wled.tic();
   animAvant = animMaintenant;
   lireClavier();
   gererTactile();

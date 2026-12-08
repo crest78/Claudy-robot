@@ -21,6 +21,12 @@
 //  canal de la box. Toutes les cartes de Claudy doivent être sur ce canal
 //  (CLAUDY_CANAL_ESPNOW dans claudy_messages.h).
 //
+//  Claudy rend la main : si quelqu'un choisit un autre effet ou un autre
+//  preset dans WLED, la bouche n'envoie plus rien. Elle reprend dès qu'on
+//  relance un preset de Claudy (1-7, 11-16, 21-26, 31-55, 60, 61).
+//  Un message de la télécommande s'affiche MESSAGE_WLED_S secondes, puis
+//  les dalles reviennent à l'humeur.
+//
 //  Les envois HTTP se font dans une tâche à part : l'image de la bouche
 //  ne saccade pas, même si WLED ne répond pas.
 // =====================================================================
@@ -37,6 +43,9 @@
 #define WLED_BASE_ANIMATIONS 30
 #define WLED_PRESET_MESSAGE  (WLED_BASE_SCENES + SCENE_MESSAGE)
 #define WLED_TEXTE_MAX       64
+#ifndef MESSAGE_WLED_S
+#define MESSAGE_WLED_S       30
+#endif
 
 class PontWled {
  public:
@@ -86,9 +95,18 @@ class PontWled {
         memcpy(brut, m.texte, n); brut[n] = 0;
         enAscii(brut, t, sizeof(t));
         demander(WLED_PRESET_MESSAGE, t);
+        finMessage = millis() + MESSAGE_WLED_S * 1000UL;
         break;
       }
       default: demander(WLED_BASE_SCENES + m.scene); break;
+    }
+  }
+
+  // à appeler dans loop() : fin des messages temporaires
+  void tic() {
+    if (finMessage && (int32_t)(millis() - finMessage) >= 0) {
+      finMessage = 0;
+      if (sceneCourante == SCENE_MESSAGE) { sceneCourante = SCENE_VISAGE; revenirHumeur(); }
     }
   }
 
@@ -119,8 +137,9 @@ class PontWled {
       if (WiFi.channel() != CLAUDY_CANAL_ESPNOW)
         Serial.printf("\n  !! canal %d different de CLAUDY_CANAL_ESPNOW (%d) : les yeux ne m'entendront pas", WiFi.channel(), CLAUDY_CANAL_ESPNOW);
     }
-    Serial.printf("\nWLED %s : %u envois ok, %u echecs, dernier preset %d\n",
-                  ip.length() ? ip.c_str() : "(desactive)", nbOk, nbEchecs, dernierPreset);
+    Serial.printf("\nWLED %s : %u envois ok, %u echecs, dernier preset %d%s\n",
+                  ip.length() ? ip.c_str() : "(desactive)", nbOk, nbEchecs, dernierPreset,
+                  enPause ? " -- EN PAUSE (effet choisi a la main dans WLED : relance un preset Claudy)" : "");
   }
 
  private:
@@ -137,6 +156,33 @@ class PontWled {
   uint8_t sceneCourante = SCENE_VISAGE;
   bool animEnCours = false;
   bool humeurEnvoyee = false;
+  uint32_t finMessage = 0;
+  volatile bool enPause = false;     // quelqu'un a pris la main dans WLED
+  uint32_t nbPause = 0;
+
+  static bool presetClaudy(int ps) {
+    return (ps >= 1 && ps <= 7) || (ps >= 11 && ps <= 16) || (ps >= 21 && ps <= 26) ||
+           (ps >= 31 && ps <= 55) || ps == 60 || ps == 61;
+  }
+
+  // Preset affiché par WLED en ce moment (-1 = effet choisi à la main), -2 = pas de réponse
+  int presetActuel() {
+    HTTPClient http;
+    http.setConnectTimeout(800);
+    http.setTimeout(1500);
+    if (!http.begin("http://" + ip + "/json/state")) return -2;
+    int code = http.GET();
+    int ps = -2;
+    if (code == 200) {
+      String r = http.getString();
+      int i = r.indexOf("\"ps\":");
+      ps = i < 0 ? -1 : r.substring(i + 5).toInt();
+      int j = r.indexOf("\"pl\":");             // playlist de Claudy (démo) : on peut y aller
+      if (j >= 0 && presetClaudy(r.substring(j + 5).toInt())) ps = r.substring(j + 5).toInt();
+    }
+    http.end();
+    return ps;
+  }
 
   void revenirHumeur() {
     demander(WLED_BASE_HUMEURS + humeurCourante);
@@ -214,6 +260,11 @@ class PontWled {
       p->attente = false;
       xSemaphoreGive(p->verrou);
 
+      // Claudy rend la main : on n'écrase pas un effet choisi à la main
+      int actuel = p->presetActuel();
+      if (actuel == -2) { p->nbEchecs++; continue; }
+      if (!presetClaudy(actuel)) { p->enPause = true; p->nbPause++; continue; }
+      p->enPause = false;
       bool ok = p->poster("{\"ps\":" + String(preset) + "}");
       if (ok && texte[0]) {
         vTaskDelay(pdMS_TO_TICKS(300));            // le preset se met en place

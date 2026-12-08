@@ -88,6 +88,11 @@ télécommande → presets 11 à 26 (le texte défile). Presets à importer dans
 2. Si l'adresse des dalles change : `#wled 192.168.x.y` (`#wled off` pour couper).
 3. `?` affiche l'état : Wi-Fi, canal, envois réussis.
 
+**Claudy rend la main** : si tu choisis un autre effet ou preset dans WLED, la bouche n'envoie plus rien
+(`?` affiche « EN PAUSE »). Elle reprend dès que tu relances un preset de Claudy (1–7, 11–16, 21–26,
+31–55, 60, 61 — par exemple « Claudy neutre »). Un message de la télécommande reste 30 s, puis retour à
+l'humeur. Les humeurs sont plein écran, sans texte ; la phrase n'apparaît que pendant les animations.
+
 **Canal** : connectée à la box, la bouche parle ESP-NOW sur le canal de la box. Depuis la révision 5,
 toutes les cartes sont sur le **canal 11** (`CLAUDY_CANAL_ESPNOW`). Si la box change de canal, il faut le
 changer dans `commun/claudy_messages.h` et tout reflasher : règle la box sur un canal **fixe**.
