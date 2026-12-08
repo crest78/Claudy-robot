@@ -16,6 +16,7 @@
 //    t 2 5      réglage fin : S2 décalé de +5° (à reporter dans REGLAGE[])
 //    x          relâche tous les servos (plus de couple)
 //    i          scan du bus I2C
+//  Bouton BOOT de la carte (après le démarrage) = démo, sans moniteur série.
 //
 //  Angles de Claudy (limites du firmware/README) :
 //    cou −90..+90, tête −25..+25 (±20 si le cou dépasse 30°), bras −120..+10
@@ -32,6 +33,7 @@
 #define PIN_SCL   9
 #define PIN_S1    4
 #define PCA_ADDR  0x40
+#define PIN_BOOT  0          // bouton BOOT de la carte : lance la démo
 
 // ---- configuration des 4 servos ----
 //                         cou    tête   bras D  bras G
@@ -131,6 +133,7 @@ void scanI2C() {
 
 void setup() {
   Serial.begin(115200);
+  pinMode(PIN_BOOT, INPUT_PULLUP);
   delay(1500);
   Serial.println("\nClaudy - test des servos");
   Wire.begin(PIN_SDA, PIN_SCL, 400000);
@@ -146,6 +149,7 @@ void setup() {
 
 void loop() {
   miseAJour();
+  if (digitalRead(PIN_BOOT) == LOW) { delay(50); if (digitalRead(PIN_BOOT) == LOW) { demo(); while (digitalRead(PIN_BOOT) == LOW) delay(10); } }
   if (!Serial.available()) return;
   String l = Serial.readStringUntil('\n'); l.trim();
   if (!l.length()) return;
