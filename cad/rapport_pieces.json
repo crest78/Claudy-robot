@@ -2,13 +2,13 @@
  "socle_GRIS": {
   "couleur": "gris",
   "watertight": true,
-  "volume_cm3": 114.2,
+  "volume_cm3": 112.6,
   "taille_mm": [
    176.0,
    176.0,
    40.0
   ],
-  "genus": 8
+  "genus": 11
  },
  "socle_fond_GRIS": {
   "couleur": "gris",
@@ -24,13 +24,13 @@
  "torse_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 195.0,
+  "volume_cm3": 204.4,
   "taille_mm": [
    132.0,
    132.0,
    147.0
   ],
-  "genus": 54
+  "genus": 53
  },
  "cou_GRIS": {
   "couleur": "gris",
@@ -57,7 +57,7 @@
  "tete_coque_BLANC": {
   "couleur": "blanc",
   "watertight": true,
-  "volume_cm3": 171.8,
+  "volume_cm3": 171.5,
   "taille_mm": [
    168.0,
    132.0,

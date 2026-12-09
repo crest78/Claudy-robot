@@ -8,7 +8,8 @@
 | [`bouche/`](bouche/) | Waveshare ESP32-S3-Touch-LCD-1.9 | bouche animée dans le style des yeux, synchro avec eux (humeurs, 25 animations, regard), parle avec la voix, tactile ; `.bin` prêt à flasher |
 | [`telecommande/`](telecommande/) | M5StickC Plus2 | télécommande de poche : humeurs, animations, scènes du panneau LED (horloge, aquarium, Pong, messages, fêtes), regard par inclinaison, secouer = tournis, envoi de l'heure, push-to-talk et IR préparés |
 | [`exemple_robot_envoi/`](exemple_robot_envoi/) | n'importe quel ESP32-S3 | télécommande de test du panneau, des yeux et de la bouche |
-| cerveau | ESP32-S3 DevKitC-1 N16R8 (dans la tête) | à venir |
+| [`cerveau_servos/`](cerveau_servos/) | ESP32-S3 DevKitC-1 N16R8 (cerveau, dans la tête) | test des servos : cou S0, tête S1, bras S2/S3 (PCA9685 en I2C), position de montage, démo |
+| cerveau | ESP32-S3 DevKitC-1 N16R8 (dans la tête) | programme complet à venir |
 
 Programme prévu pour les autres ESP32-S3 de Claudy :
 

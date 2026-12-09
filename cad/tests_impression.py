@@ -82,3 +82,10 @@ save('test14b_rails_cerveau_BLANC', P['tete_coque_BLANC'][0] ^ HV(box(-60, -26, 
 # 15. v1.12b : logement du micro INMP441 droit (carte ronde Ø14) dans l'arrondi du dessus, imprimé comme la coque.
 #     La carte glisse par l'avant dans ses 2 rainures, côté SANS puce contre la paroi, barrette dans l'axe avant-arrière.
 save('test15_micro_BLANC', P['tete_coque_BLANC'][0] ^ HV(box(45, 68, 20, 47, 114, 134)), trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+# 16. v1.13 haut du torse (col, tube et pattes du servo S0) → S0 entre par le col, ses pattes se posent sur le tube (2 vis M2),
+#     le cou se pose dessus et tourne sans frotter.
+save('test16_col_S0_BLANC', P['torse_BLANC'][0] ^ box(-70, 70, -70, 70, 160, 200))
+# 17. v1.13 dos du torse : rails du 2ᵉ HP + glissières du 2ᵉ ampli → le HP descend par le haut et se pose, l'ampli glisse dans ses fentes.
+save('test17_hp2_ampli2_BLANC', (P['torse_BLANC'][0] ^ box(-48, 25, -67, -22, 70, 108)) + box(-41, -36, -50, -26, 70, 71.6))   # barrette : garde l'écart des 2 glissières
+# 18. v1.13 façade du torse : glissières du radar LD2450 derrière la fenêtre amincie → la carte se glisse par le bas et tient.
+save('test18_radar_BLANC', P['torse_BLANC'][0] ^ box(-29, 29, 50, 67, 93, 121))
