@@ -71,3 +71,11 @@ save('test12_oeil_visse_BLANC', P['tete_visage_BLANC'][0] ^ cyly(28.5, YP - 20, 
 #     L'écran entre par l'avant, 4 vis M2×5 par l'arrière dans les entretoises laiton. Supports arborescents « sur le plateau uniquement ».
 save('test13_bouche_vissee_BLANC', P['tete_visage_BLANC'][0] ^ box(-34, 34, YP - 17.5, yb, HEAD_Z + g['MOUTH_Z'] - 21, HEAD_Z + g['MOUTH_Z'] + 21),
      trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+
+# 16. v1.13 haut du torse (col, tube et pattes du servo S0) → S0 entre par le col, ses pattes se posent sur le tube (2 vis M2),
+#     le cou se pose dessus et tourne sans frotter.
+save('test16_col_S0_BLANC', P['torse_BLANC'][0] ^ box(-70, 70, -70, 70, 160, 200))
+# 17. v1.13 dos du torse : rails du 2ᵉ HP + glissières du 2ᵉ ampli → le HP descend par le haut et se pose, l'ampli glisse dans ses fentes.
+save('test17_hp2_ampli2_BLANC', (P['torse_BLANC'][0] ^ box(-48, 25, -67, -22, 70, 108)) + box(-41, -36, -50, -26, 70, 71.6))   # barrette : garde l'écart des 2 glissières
+# 18. v1.13 façade du torse : glissières du radar LD2450 derrière la fenêtre amincie → la carte se glisse par le bas et tient.
+save('test18_radar_BLANC', P['torse_BLANC'][0] ^ box(-29, 29, 50, 67, 93, 121))

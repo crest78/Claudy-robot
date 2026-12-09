@@ -86,8 +86,18 @@ for x, y in PIL:                                                               #
 zb0, zb1 = 19, 33
 band = revolve([(r_socle(zb0) - T - 0.05, zb0 - 1.9), (r_socle(zb0) - THIN, zb0), (r_socle(zb1) - THIN, zb1), (r_socle(zb1) - T - 0.05, zb1 + 1.9)])
 socle -= band ^ box(-100, 100, 0, 100, 0, 50)
-# arrière : jack 5 V Ø8 (LED) + USB-C (ESP32)
-socle -= cyly(4.1, -95, -70, x=-22, z=20) + box(14, 30, -95, -70, 15, 24)
+# arrière : alimentation 5 V + USB-C (ESP32). v1.13 (demande de matt) : embase Neutrik powerCON taille D comme le boîtier
+# des dalles (NAC3MPA-1 bleue conseillée en entrée ; même découpe pour toutes les NAC3MP*) : trou Ø24,2 + 4 trous M3 à 19 × 24,
+# collerette 26 × 31. La paroi conique (11°) est mise à plat : lamage vertical dehors (bas à 45° → sans support à l'envers)
+# et plaque de 2,5 mm dedans. Trou en goutte tronquée (cachée par la collerette) → pas de pont à l'envers. Vis M3 + écrous.
+PC_X, PC_Z, PC_Y = -22.0, 20.0, -81.0                       # centre, face d'appui de la collerette
+socle += box(PC_X - 17, PC_X + 17, -88, PC_Y + 2.5, 2.4, Z_SOCLE - 2.9) ^ revolve([(0, 0), (88, 0), (80, Z_SOCLE), (0, Z_SOCLE)])
+socle -= hull(box(PC_X - 15.5, PC_X + 15.5, -95, PC_Y, 3.5, 36.5), box(PC_X - 15.5, PC_X + 15.5, -95, -88.5, -4.0, 36.5))
+socle -= hull(cyly(12.1, -95, -60, x=PC_X, z=PC_Z), box(PC_X - 3.6, PC_X + 3.6, -95, -60, PC_Z - 13.6, PC_Z - 13.5)) + box(PC_X - 14, PC_X + 14, PC_Y + 2.5, -60, 5.0, 35.0)   # trou + place du corps derrière la plaque
+for dx in (-9.5, 9.5):
+    for dz in (-12.0, 12.0):
+        socle -= cyly(1.7, -95, -60, x=PC_X + dx, z=PC_Z + dz)
+socle -= box(14, 30, -95, -70, 15, 24)
 # 4 pattes à aimant pour le couvercle du dessous (biseautées à 45° → sans support à l'envers)
 for i in range(4):
     a = math.radians(90 * i)
@@ -226,7 +236,7 @@ for sx in (-1, 1):
            hull(cylx(2.8, HOUSE_TOP - 0.2, 63.2, 0, ZS), cylx(2.8, HOUSE_TOP - 0.2, 63.2, 0, ZS + 5.3)))
     torso -= pk if sx > 0 else pk.mirror([1, 0, 0])
 # façade : bouton d'arcade Ø24 + fenêtre radar LD2450 amincie à 1 mm
-torso -= cyly(12.1, 50, 70, 0, 82)
+# v1.13 : ancien trou du bouton (Ø24, v1.3) refermé : le bouton « parle-moi » est sur le socle depuis la v1.10
 torso -= cylz(65.0, 100, 120) ^ box(-24, 24, 0, 70, 100, 120)
 for sx in (-1, 1):                                                             # R6 : aimants nœud papillon / écharpe, normale au cône 45°
     zc = 165.0; r = _c0[-1][0] - (zc - _c0[-1][1]); y = math.sqrt(r * r - 144.0)
@@ -255,6 +265,33 @@ rail_t = U(revolve([(rw, LB0 - 1.4), (63.65, LB0 - 1.4 - (63.65 - rw)), (63.65, 
            rz(rf, rf + LIP_T, zt0 - LJ - 0.1, zt0 + LIP))                                       # lèvre
 rail_t -= box(-12, 12, -70, -50, zt0 - LJ - 0.3, LB1 + 3)                                           # dos du torse : départ du ruban et des fils
 torso += rail_t
+# v1.13 (9 déc.) : vraies fixations dans le torse (imprimé debout → tout est vertical ou à 45°, sans support).
+# 2ᵉ HP (Ø39,9, lèvre ≈ 2,5) derrière la grille R7 : 2 rails à rainure verticale, le HP descend par le haut (main par le bas
+# du torse) et sa lèvre se pose sur le fond des rainures (centré sur la grille) ; doigts de 1,2 mm devant la lèvre comme les clips
+# validés du dos de tête (r 20,15 → 18,95).
+HP2_Y = -60.4                                    # face avant de la lèvre (contre la paroi courbe sur les côtés)
+for sx in (-1, 1):
+    r_ = hull(box(18.95, 23.5, -64.5, -55.3, 80.0, 96.0), box(18.95, 23.5, -64.5, -63.4, 70.8, 96.0))   # dessous à 45°
+    r_ -= box(18.0, 20.45, HP2_Y, HP2_Y + 2.5 + 0.3, 80.6, 97.0)              # rainure de la lèvre (fond à z 80,6 → HP centré à z 88)
+    if sx < 0: r_ = r_.mirror([1, 0, 0])
+    torso += r_ ^ torso_out
+# 2ᵉ MAX98357A (HW-792) à gauche du HP (x −38), carte debout dans 2 glissières (fentes 2,0) : connecteur 7 broches en haut,
+# bornier en bas (fils du HP par le dessous, libre). Glissée par le haut, posée sur le fond des fentes (z 86).
+MX2_X, MX2_Z = -38.0, 86.0
+gx0, gx1 = MX2_X - 1.0, MX2_X + 1.0                                            # fente : carte 1,6 + 0,4
+g_out = hull(box(-41, -35, -54, -45.5, MX2_Z - 2, MX2_Z + 21), box(-41, -35, -54, -52.5, MX2_Z - 9, MX2_Z + 21))   # côté paroi, dessous à 45°
+g_out -= box(gx0, gx1, -47.3, -40, MX2_Z, MX2_Z + 30)
+g_in = box(-47, -35, -30.7, -23.5, Z0, MX2_Z + 21)                              # côté intérieur : ailette debout depuis le bas, soudée à la colonne de l'épaule
+g_in -= box(gx0, gx1, -40, -28.9, MX2_Z, MX2_Z + 30)
+torso += (g_out + g_in) ^ torso_out
+# radar LD2450 (15 × 44) derrière la fenêtre amincie de la façade : 2 glissières ouvertes en bas, butée en haut ; la carte se
+# glisse par le bas, antennes vers l'avant, et tient par serrage (fente 1,9 ; un point de colle chaude si elle a du jeu).
+RD_Y0 = 56.8                                                                   # dos de la carte côté intérieur
+for sx in (-1, 1):
+    r_ = hull(box(20.5, 26.5, 54.5, 62.0, 100.5, 119.0), box(20.5, 26.5, 60.0, 62.0, 94.0, 119.0))   # dessous à 45°
+    r_ -= box(19.0, 22.3, RD_Y0, RD_Y0 + 1.9, 80.0, 117.3)                    # fente ouverte en bas, butée à z 117,3
+    if sx < 0: r_ = r_.mirror([1, 0, 0])
+    torso += r_ ^ torso_out
 parts['torse_BLANC'] = (torso, 'blanc', 'tel_quel')
 
 # =================================================================== COU (gris) — disque de rotation + poteau d'inclinaison
@@ -374,6 +411,8 @@ head -= cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP - MG['SHAFT'] - 2.4) + cylx(0.
 brg = hull(box(-15, -5.3, 15, 64, 2.0, 2.1), box(-15, -5.3, 15 + 27.4, 64, 29.9, 30))   # face à 0,3 du poteau : la tête ne peut pas glisser en x
 brg -= cylx(5.3, -16, -4, YP, ZP) + box(-16, -4, YP - 5.3, YP + 5.3, 0, ZP)
 head += brg
+# v1.13 : le fond de la tête bloquait l'axe gauche du cou (Ø10, x −14,5…−5) quand on pose la tête d'aplomb → fond ouvert sous le palier
+head -= box(-16.3, -3.8, YP - 5.6, YP + 5.6, -1, 2.7)
 # ---- réservations pour les évolutions (v1.3)
 CAM_Z = 90.0                                                                   # R1 : objectif caméra entre les yeux
 head -= cyly(4.0, -1, 3, 0, CAM_Z)
