@@ -5,6 +5,7 @@
 - **2ᵉ ampli MAX98357A** à gauche du HP (vu de dos, à x −38) : carte debout dans 2 glissières (fentes 2,0), connecteur 7 broches en haut, bornier en bas. Elle se glisse par le haut.
 - **Radar LD2450** (15 × 44) derrière la fenêtre amincie de la façade : 2 glissières ouvertes en bas, butée en haut. La carte se glisse par le bas, antennes vers l'avant, et tient serrée (un point de colle chaude si elle a du jeu).
 - L'ancien trou Ø24 du bouton au milieu de la poitrine (v1.3) est refermé : le bouton est sur le socle depuis la v1.10.
+- **Tête** : le fond de la coque bloquait l'axe gauche du cou à la pose (défaut depuis la v1.11, invisible dans l'assemblage figé). Fond ouvert sous le palier en U (12,5 × 11,2 mm, côté opposé au servo S1) dans le code. Coque déjà imprimée : découpe ce rectangle au cutter / à la mini-perceuse, depuis le bord de la fente du cou jusque sous le palier.
 - Pièces test (debout, telles quelles) : `test16_col_S0_BLANC` (26 g, col + servo S0), `test17_hp2_ampli2_BLANC` (14 g), `test18_radar_BLANC` (5 g).
 - **Socle** (`socle_GRIS`) : le jack 5 V est remplacé par une **embase powerCON** comme le boîtier des dalles (NAC3MPA-1 bleue en entrée, câble NAC3FCA ; découpe Ø24,2 + 4 vis M3 à 19 × 24, collerette 26 × 31), en bas du dos, à gauche vu de dos. Paroi mise à plat (lamage dehors, plaque de 2,5 mm dedans), trou en goutte cachée par la collerette : toujours sans support, imprimé à l'envers. 4 vis M3×10 + écrous. L'USB-C du cerveau garde son passage.
 

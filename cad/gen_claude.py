@@ -411,6 +411,8 @@ head -= cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP - MG['SHAFT'] - 2.4) + cylx(0.
 brg = hull(box(-15, -5.3, 15, 64, 2.0, 2.1), box(-15, -5.3, 15 + 27.4, 64, 29.9, 30))   # face à 0,3 du poteau : la tête ne peut pas glisser en x
 brg -= cylx(5.3, -16, -4, YP, ZP) + box(-16, -4, YP - 5.3, YP + 5.3, 0, ZP)
 head += brg
+# v1.13 : le fond de la tête bloquait l'axe gauche du cou (Ø10, x −14,5…−5) quand on pose la tête d'aplomb → fond ouvert sous le palier
+head -= box(-16.3, -3.8, YP - 5.6, YP + 5.6, -1, 2.7)
 # ---- réservations pour les évolutions (v1.3)
 CAM_Z = 90.0                                                                   # R1 : objectif caméra entre les yeux
 head -= cyly(4.0, -1, 3, 0, CAM_Z)
