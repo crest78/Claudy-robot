@@ -1,5 +1,13 @@
 # Claude, version imprimable v1 (socle fixe)
 
+**v1.13 (9 déc.) : toute l'électronique a une vraie fixation.** Revue composant par composant avant d'imprimer le torse. Déjà fixés : yeux et bouche (vissés dans le visage), cerveau (rails de la tête), micros (support de la coque, collés), HP + ampli (clips du dos de tête `tete_dos_BLANC`), servos S0/S1/S2/S3, PCA9685 (berceau du socle), bouton « parle-moi » (socle), rubans LED (chambres), jack 5 V et USB-C (dos du socle), caméra (glissière R1 pour une XIAO ESP32-S3 Sense). Ce qui manquait, ajouté dans **`torse_BLANC`** (seule pièce qui change, +9 g, toujours sans support) :
+- **2ᵉ HP** derrière la grille du dos : 2 rails à rainure. Le HP descend par le haut (main par le bas du torse), sa lèvre glisse dans les rainures et se pose au fond, centré sur la grille. Doigts de 1,2 mm devant la lèvre, comme les clips du dos de tête.
+- **2ᵉ ampli MAX98357A** à gauche du HP (vu de dos, à x −38) : carte debout dans 2 glissières (fentes 2,0), connecteur 7 broches en haut, bornier en bas. Elle se glisse par le haut.
+- **Radar LD2450** (15 × 44) derrière la fenêtre amincie de la façade : 2 glissières ouvertes en bas, butée en haut. La carte se glisse par le bas, antennes vers l'avant, et tient serrée (un point de colle chaude si elle a du jeu).
+- L'ancien trou Ø24 du bouton au milieu de la poitrine (v1.3) est refermé : le bouton est sur le socle depuis la v1.10.
+- Pièces test (debout, telles quelles) : `test16_col_S0_BLANC` (26 g, col + servo S0), `test17_hp2_ampli2_BLANC` (14 g), `test18_radar_BLANC` (5 g).
+- Avant le socle : mesure le diamètre du filetage de ton embase jack (trou prévu Ø8,2 pour un jack à écrou M8).
+
 **v1.12b (7 déc.) : bouche vissée comme les yeux.** Le test 12 de l'œil vissé est validé. La bouche flottait dans le visage v1.11 (ses broches gênaient les clips) : elle se visse maintenant aussi. Elle entre **par l'avant** (logement ouvert 55,6 × 32,0 à travers le visage noir), USB-C à droite vu de face, et ses **4 entretoises laiton** se posent sur 4 bras ; **4 vis M2×5** par l'arrière. Entretoises lues sur le plan Waveshare et la photo de matt : entraxe 40,75 × 25,00, à 8,7 mm du bord USB-C du PCB et 3,05 mm de l'autre bord. Trous oblongs (±0,5 mm) pour absorber l'incertitude. Bras à 12,3 mm de la vitre (6,7 + PCB 1,6 + entretoises 4), à 0,3 mm des barrettes.
 - Clips de la bouche supprimés. **12 vis M2×5 en tout** (8 yeux + 4 bouche).
 - Mêmes supports que les yeux (arborescents, « sur le plateau uniquement ») sous les 4 bras.

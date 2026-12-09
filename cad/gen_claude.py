@@ -226,7 +226,7 @@ for sx in (-1, 1):
            hull(cylx(2.8, HOUSE_TOP - 0.2, 63.2, 0, ZS), cylx(2.8, HOUSE_TOP - 0.2, 63.2, 0, ZS + 5.3)))
     torso -= pk if sx > 0 else pk.mirror([1, 0, 0])
 # façade : bouton d'arcade Ø24 + fenêtre radar LD2450 amincie à 1 mm
-torso -= cyly(12.1, 50, 70, 0, 82)
+# v1.13 : ancien trou du bouton (Ø24, v1.3) refermé : le bouton « parle-moi » est sur le socle depuis la v1.10
 torso -= cylz(65.0, 100, 120) ^ box(-24, 24, 0, 70, 100, 120)
 for sx in (-1, 1):                                                             # R6 : aimants nœud papillon / écharpe, normale au cône 45°
     zc = 165.0; r = _c0[-1][0] - (zc - _c0[-1][1]); y = math.sqrt(r * r - 144.0)
@@ -255,6 +255,33 @@ rail_t = U(revolve([(rw, LB0 - 1.4), (63.65, LB0 - 1.4 - (63.65 - rw)), (63.65, 
            rz(rf, rf + LIP_T, zt0 - LJ - 0.1, zt0 + LIP))                                       # lèvre
 rail_t -= box(-12, 12, -70, -50, zt0 - LJ - 0.3, LB1 + 3)                                           # dos du torse : départ du ruban et des fils
 torso += rail_t
+# v1.13 (9 déc.) : vraies fixations dans le torse (imprimé debout → tout est vertical ou à 45°, sans support).
+# 2ᵉ HP (Ø39,9, lèvre ≈ 2,5) derrière la grille R7 : 2 rails à rainure verticale, le HP descend par le haut (main par le bas
+# du torse) et sa lèvre se pose sur le fond des rainures (centré sur la grille) ; doigts de 1,2 mm devant la lèvre comme les clips
+# validés du dos de tête (r 20,15 → 18,95).
+HP2_Y = -60.4                                    # face avant de la lèvre (contre la paroi courbe sur les côtés)
+for sx in (-1, 1):
+    r_ = hull(box(18.95, 23.5, -64.5, -55.3, 80.0, 96.0), box(18.95, 23.5, -64.5, -63.4, 70.8, 96.0))   # dessous à 45°
+    r_ -= box(18.0, 20.45, HP2_Y, HP2_Y + 2.5 + 0.3, 80.6, 97.0)              # rainure de la lèvre (fond à z 80,6 → HP centré à z 88)
+    if sx < 0: r_ = r_.mirror([1, 0, 0])
+    torso += r_ ^ torso_out
+# 2ᵉ MAX98357A (HW-792) à gauche du HP (x −38), carte debout dans 2 glissières (fentes 2,0) : connecteur 7 broches en haut,
+# bornier en bas (fils du HP par le dessous, libre). Glissée par le haut, posée sur le fond des fentes (z 86).
+MX2_X, MX2_Z = -38.0, 86.0
+gx0, gx1 = MX2_X - 1.0, MX2_X + 1.0                                            # fente : carte 1,6 + 0,4
+g_out = hull(box(-41, -35, -54, -45.5, MX2_Z - 2, MX2_Z + 21), box(-41, -35, -54, -52.5, MX2_Z - 9, MX2_Z + 21))   # côté paroi, dessous à 45°
+g_out -= box(gx0, gx1, -47.3, -40, MX2_Z, MX2_Z + 30)
+g_in = box(-47, -35, -30.7, -23.5, Z0, MX2_Z + 21)                              # côté intérieur : ailette debout depuis le bas, soudée à la colonne de l'épaule
+g_in -= box(gx0, gx1, -40, -28.9, MX2_Z, MX2_Z + 30)
+torso += (g_out + g_in) ^ torso_out
+# radar LD2450 (15 × 44) derrière la fenêtre amincie de la façade : 2 glissières ouvertes en bas, butée en haut ; la carte se
+# glisse par le bas, antennes vers l'avant, et tient par serrage (fente 1,9 ; un point de colle chaude si elle a du jeu).
+RD_Y0 = 56.8                                                                   # dos de la carte côté intérieur
+for sx in (-1, 1):
+    r_ = hull(box(20.5, 26.5, 54.5, 62.0, 100.5, 119.0), box(20.5, 26.5, 60.0, 62.0, 94.0, 119.0))   # dessous à 45°
+    r_ -= box(19.0, 22.3, RD_Y0, RD_Y0 + 1.9, 80.0, 117.3)                    # fente ouverte en bas, butée à z 117,3
+    if sx < 0: r_ = r_.mirror([1, 0, 0])
+    torso += r_ ^ torso_out
 parts['torse_BLANC'] = (torso, 'blanc', 'tel_quel')
 
 # =================================================================== COU (gris) — disque de rotation + poteau d'inclinaison
