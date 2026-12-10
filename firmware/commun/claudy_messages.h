@@ -13,7 +13,7 @@
 //   github.com/crest78/dalle-led-    firmware/commun/   (panneau LED)
 // Après une modification, recopie-le dans l'autre dépôt (dalle-led- : outils/synchro_commun.sh)
 // et augmente CLAUDY_MESSAGES_REVISION. Chaque carte l'affiche au démarrage.
-#define CLAUDY_MESSAGES_REVISION 4
+#define CLAUDY_MESSAGES_REVISION 5
 
 #define CLAUDY_MSG_MAGIC    0xC1   // octet de reconnaissance
 #define CLAUDY_MSG_VERSION  1
@@ -295,6 +295,8 @@ struct __attribute__((packed)) ClaudyParoleMsg {
 
 // Canal Wi-Fi utilisé par ESP-NOW. Tous les ESP32 doivent être sur le même.
 // Si la bouche se connecte plus tard à une box Wi-Fi, mettre ici le canal de la box.
+// Révision 5 : canal 11 = celui de la box de matt (la bouche s'y connecte pour
+// prévenir les dalles WLED). Si la box change de canal, changer ici et reflasher tout.
 #ifndef CLAUDY_CANAL_ESPNOW
-#define CLAUDY_CANAL_ESPNOW 1
+#define CLAUDY_CANAL_ESPNOW 11
 #endif
