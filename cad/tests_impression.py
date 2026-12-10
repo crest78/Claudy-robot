@@ -79,3 +79,6 @@ save('test16_col_S0_BLANC', P['torse_BLANC'][0] ^ box(-70, 70, -70, 70, 160, 200
 save('test17_hp2_ampli2_BLANC', (P['torse_BLANC'][0] ^ box(-48, 25, -67, -22, 70, 108)) + box(-41, -36, -50, -26, 70, 71.6))   # barrette : garde l'écart des 2 glissières
 # 18. v1.13 façade du torse : glissières du radar LD2450 derrière la fenêtre amincie → la carte se glisse par le bas et tient.
 save('test18_radar_BLANC', P['torse_BLANC'][0] ^ box(-29, 29, 50, 67, 93, 121))
+# 19. v1.13b embase powerCON : morceau du dos du socle (lamage plat, trou Ø24,2, 4 trous M3), imprimé comme le socle
+#     (dessus sur le plateau) → la collerette de la NAC3MPA-1 se pose à plat et les 4 vis M3 passent.
+save('test19_powercon_GRIS', P['socle_GRIS'][0] ^ box(-46, -3, -92, -66, 0, 40), trimesh.transformations.rotation_matrix(math.radians(180), [1, 0, 0]))
