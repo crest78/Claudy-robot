@@ -1,65 +1,56 @@
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from matplotlib.patches import FancyBboxPatch, Circle
-C={'rouge':'#d62728','noir':'#222','jaune':'#e6b800','vert':'#2ca02c','bleu':'#1f5fd6','blanc':'#bbbbbb'}
-fig,ax=plt.subplots(figsize=(16,11)); ax.set_xlim(0,160); ax.set_ylim(0,110); ax.axis('off')
-ax.text(80,106,"Claudy — câblage du son vers le cerveau (ESP32-S3 DevKitC-1, rangée de gauche, USB en bas)",ha='center',fontsize=15,weight='bold')
-# carte
-ax.add_patch(FancyBboxPatch((8,8),26,90,boxstyle='round,pad=0.5',fc='#1d5e2f',ec='k'))
-ax.text(21,95,"CERVEAU\nDevKitC-1",ha='center',va='top',color='w',fontsize=11,weight='bold')
-ax.add_patch(FancyBboxPatch((15,4),12,6,boxstyle='round,pad=0.3',fc='#999',ec='k')); ax.text(21,7,'USB',ha='center',va='center',fontsize=9)
+from matplotlib.patches import FancyBboxPatch, Rectangle, Circle
+C={'rouge':'#d62728','noir':'#111','blanc':'#f2f2f2','jaune':'#f0c000','vert':'#2ca02c','bleu':'#1f5fd6'}
+fig,ax=plt.subplots(figsize=(15,19)); ax.set_xlim(0,150); ax.set_ylim(-5,190); ax.axis('off')
+ax.text(75,186,"CLAUDY — câblage du SON",ha='center',fontsize=22,weight='bold')
+ax.text(75,181.5,"1 fil = 1 ligne.  Cerveau = ESP32-S3 DevKitC-1 (dans la tête).  Rien d'autre à brancher.",ha='center',fontsize=12,color='#444')
+# ---- carte : rangée de gauche, USB en bas
+X0,YT=6,170
+ax.add_patch(FancyBboxPatch((X0,YT-96),22,98,boxstyle='round,pad=0.6',fc='#1d5e2f',ec='k'))
+ax.text(X0+11,YT+4.5,"CERVEAU\n(vu de dessus, puce en haut)",ha='center',fontsize=10,weight='bold')
+ax.add_patch(Rectangle((X0+6,YT-100),10,6,fc='#aaa',ec='k')); ax.text(X0+11,YT-97,'USB',ha='center',va='center',fontsize=10)
 J1=['3V3','3V3','RST','4','5','6','7','15','16','17','18','8','3','46','9','10','11','12','13','14','5V','GND']
-used={'3V3':('blanc','3,3 V micros'),'15':('jaune','BCLK ampli'),'16':('vert','LRC ampli'),'17':('bleu','DIN ampli'),
-      '12':('jaune','SCK micros'),'13':('vert','WS micros'),'14':('bleu','SD micros'),'GND':('noir','GND micros')}
-busy={'4':'servo S1 (déjà pris)','8':'SDA I2C (déjà pris)','9':'SCL I2C (déjà pris)','3':'ne pas utiliser','46':'ne pas utiliser'}
-Y={}
+mark={'3V3':'blanc','15':'jaune','16':'vert','17':'bleu','12':'jaune','13':'vert','14':'bleu','GND':'noir'}
+seen=set()
 for i,p in enumerate(J1):
-    y=88-i*3.7; Y.setdefault(p,y)
+    y=YT-2-i*4.3
     lab=p if not p.isdigit() else 'GPIO '+p
-    fc='#ffd' if (p in used and (p!='3V3' or i==0) and (p!='GND')) or p=='GND' else '#ddd'
-    ax.add_patch(Circle((32,y),0.9,fc='gold',ec='k'))
-    ax.text(30.5,y,lab,ha='right',va='center',fontsize=9,color='w',weight='bold' if p in used else 'normal')
-    if p in busy: ax.text(10,y,'✗',va='center',fontsize=10,color='#f88',weight='bold')
-def wire(y1,x2,y2,c,lane,lw=2.6):
-    ax.plot([32.9,lane,lane,x2],[y1,y1,y2,y2],color=C[c],lw=lw,solid_capstyle='round')
-def box(x,y,w,h,title,pins,fc):
-    ax.add_patch(FancyBboxPatch((x,y),w,h,boxstyle='round,pad=0.5',fc=fc,ec='k'))
-    ax.text(x+w/2,y+h+2.2,title,ha='center',fontsize=11,weight='bold')
-    P={}
-    for k,p in enumerate(pins):
-        py=y+h-2.5-k*(h-3)/max(1,len(pins)-1) if len(pins)>1 else y+h/2
-        ax.add_patch(Circle((x,py),0.8,fc='gold',ec='k')); ax.text(x+1.6 if p!='L/R' else x+1.6,py,p,va='center',fontsize=9,weight='bold'); P[p]=py
-    return P
-# ampli 1
-A=box(70,62,22,26,"Ampli MAX98357A\n(dos de la tête)",['LRC','BCLK','DIN','GAIN','SD','GND','VIN'],'#f4dcdc')
-wire(Y['16'],70,A['LRC'],'vert',62); wire(Y['15'],70,A['BCLK'],'jaune',60); wire(Y['17'],70,A['DIN'],'bleu',58)
-ax.text(78,A['GAIN'],'← rien',va='center',fontsize=8,color='#777'); ax.text(78,A['SD'],'← rien',va='center',fontsize=8,color='#777')
-# 5V domino
-ax.add_patch(FancyBboxPatch((52,95),16,5,boxstyle='round,pad=0.4',fc='#eee',ec='k')); ax.text(60,97.5,'domino tête\n5 V  |  GND',ha='center',va='center',fontsize=8.5)
-ax.plot([68.5,66,66,70],[98.5,98.5,A['VIN'],A['VIN']],color=C['rouge'],lw=2.6)
-ax.plot([68.5,64.5,64.5,70],[96.5,96.5,A['GND'],A['GND']],color=C['noir'],lw=2.6)
-# HP
-ax.add_patch(Circle((110,75),6,fc='#555',ec='k')); ax.add_patch(Circle((110,75),2.5,fc='#999',ec='k'))
-ax.plot([92.5,104.2],[76,76],color=C['rouge'],lw=2); ax.plot([92.5,104.2],[74,74],color=C['noir'],lw=2)
-ax.text(110,84,'HP 1 (Ø40)',ha='center',fontsize=10,weight='bold')
-ax.text(110,64,"bornier vert de l'ampli :\n+ → + du HP,  − → − du HP",ha='center',fontsize=8.5,color='#333')
-# micros
-for n,(yb,lr,lrc,txt) in enumerate([(33,'L/R','noir','relier à GND (fil noir)'),(6,'L/R','blanc','relier à VDD (fil blanc)')]):
-    M=box(70,yb,22,17,f"Micro INMP441 n°{n+1}\n(côté {'gauche' if n==0 else 'droit'} de la tête)" ,['SCK','WS','SD','L/R','VDD','GND'],'#dde8f6')
-    off=n*1.2
-    wire(Y['12'],70,M['SCK'],'jaune',52-off,2.2); wire(Y['13'],70,M['WS'],'vert',54-off,2.2); wire(Y['14'],70,M['SD'],'bleu',56-off,2.2)
-    wire(Y['3V3'],70,M['VDD'],'blanc',66-off,2.2); wire(Y['GND'],70,M['GND'],'noir',48-off,2.2)
-    ax.text(75,M['L/R'],'→ '+txt,va='center',fontsize=8.5,weight='bold',color='#b00')
-# ampli 2 optionnel
-ax.add_patch(FancyBboxPatch((118,30),36,26,boxstyle='round,pad=0.5',fc='#f7f0e0',ec='#aa8',ls='--'))
-ax.text(136,54,"Option : 2ᵉ ampli + HP 2 (torse)",ha='center',fontsize=10.5,weight='bold')
-ax.text(120,50,"5 fils par le cou, branchés EN PARALLÈLE\nsur l'ampli 1 (mêmes broches) :\n  LRC (vert), BCLK (jaune), DIN (bleu)\n  VIN (rouge, 5 V), GND (noir)\nGAIN et SD : rien\nBornier → HP 2 (+ et −)",va='top',fontsize=9)
-# légende
-ax.add_patch(FancyBboxPatch((106,92),50,13,boxstyle='round,pad=0.4',fc='w',ec='#aaa'))
-ax.text(108,103,'Couleurs (kit Fermerry 26 AWG) :',fontsize=9.5,weight='bold')
-for k,(c,t) in enumerate([('rouge','5 V'),('noir','GND'),('blanc','3,3 V'),('jaune','horloge BCLK / SCK'),('vert','LRC / WS'),('bleu','données DIN / SD')]):
-    xx=108+(k%2)*24; yy=100-(k//2)*3
-    ax.plot([xx,xx+4],[yy,yy],color=C[c],lw=3); ax.text(xx+5,yy,t,va='center',fontsize=8.5)
-ax.text(118,22,"À retenir :\n• micros en 3,3 V, JAMAIS 5 V\n• ampli en 5 V (domino), pas en 3,3 V\n• les 2 micros partagent SCK, WS, SD\n• ✗ = broche déjà prise ou interdite\n  (4 servo S1, 8-9 I2C, 3 et 46)",va='top',fontsize=9.5,
-        bbox=dict(fc='#fff4d6',ec='#cc9',boxstyle='round,pad=0.5'))
-plt.savefig('../../docs/plan_cablage_son.png',dpi=130,bbox_inches='tight')
+    on = p in mark and not (p=='3V3' and '3V3' in seen)
+    seen.add(p)
+    ax.add_patch(Circle((X0+19.5,y),1.1,fc=(C[mark[p]] if on else '#d4b000'),ec='k',lw=1.2 if on else .6))
+    ax.text(X0+17,y,lab,ha='right',va='center',fontsize=10.5,color='w',weight='bold' if on else 'normal')
+    ax.text(X0+1.5,y,f"{i+1}",va='center',fontsize=8,color='#9c9')
+    if on: ax.plot([X0+21,X0+26],[y,y],color=C[mark[p]] if p!='3V3' else '#999',lw=4)
+ax.text(X0+11,YT-106,"Rangée de GAUCHE\n(n° = position depuis le haut)",ha='center',fontsize=9.5,color='#333')
+# ---- tableaux
+def table(y,title,rows,fc,note=None):
+    x=40; w=106; h=6.2*len(rows)+9
+    ax.add_patch(FancyBboxPatch((x,y-h),w,h,boxstyle='round,pad=0.4',fc=fc,ec='#888'))
+    ax.text(x+2,y-3.5,title,fontsize=13.5,weight='bold',va='center')
+    ax.text(x+40,y-8,'Cerveau',fontsize=9.5,color='#555'); ax.text(x+77,y-8,'Module',fontsize=9.5,color='#555'); ax.text(x+4,y-8,'Fil',fontsize=9.5,color='#555')
+    for k,(c,a,b) in enumerate(rows):
+        yy=y-13-k*6.2
+        if c: ax.add_patch(Rectangle((x+2,yy-1.3),20,2.6,fc=C[c],ec='k',lw=.8)); ax.text(x+24,yy,c,va='center',fontsize=10)
+        else: ax.text(x+4,yy,'—',va='center',fontsize=11,color='#888')
+        ax.text(x+40,yy,a,va='center',fontsize=12,weight='bold')
+        ax.text(x+70,yy,'→',va='center',fontsize=14)
+        ax.text(x+77,yy,b,va='center',fontsize=12,weight='bold')
+    if note: ax.text(x+2,y-h-2.8,note,fontsize=10,color='#a00',va='center')
+    return y-h-(7 if note else 4)
+y=172
+y=table(y,"① AMPLI MAX98357A  (dos de la tête)",[
+ ('jaune','GPIO 15  (n°8)','BCLK'),('vert','GPIO 16  (n°9)','LRC'),('bleu','GPIO 17  (n°10)','DIN'),
+ ('rouge','5 V du domino tête','VIN'),('noir','GND du domino tête','GND'),(None,'rien','GAIN'),(None,'rien','SD')],'#fbe7e7',
+ "Noms des broches : sur la face avec la puce. Bornier vert : + → + du HP,  − → − du HP.")
+y=table(y,"② MICRO INMP441 GAUCHE",[
+ ('jaune','GPIO 12  (n°18)','SCK'),('vert','GPIO 13  (n°19)','WS'),('bleu','GPIO 14  (n°20)','SD'),
+ ('blanc','3V3  (n°1)','VDD'),('noir','GND  (n°22)','GND'),('noir','GND du même micro','L/R')],'#e3ecf8')
+y=table(y,"③ MICRO INMP441 DROIT  (mêmes broches que le gauche, sauf L/R)",[
+ ('jaune','GPIO 12  (n°18)','SCK'),('vert','GPIO 13  (n°19)','WS'),('bleu','GPIO 14  (n°20)','SD'),
+ ('blanc','3V3  (n°1)','VDD'),('noir','GND  (n°22)','GND'),('blanc','VDD du même micro','L/R')],'#e3ecf8',
+ "Pour les 2 micros : 2 fils sur la même broche du cerveau (épissure ou Dupont en Y).")
+ax.add_patch(FancyBboxPatch((6,y-14),140,13,boxstyle='round,pad=0.4',fc='#fff4d6',ec='#cc9'))
+ax.text(8,y-3.5,"⚠  Micros en 3,3 V : JAMAIS sur le 5 V.     Ampli en 5 V (domino), pas sur 3V3.",fontsize=11.5,weight='bold',va='center')
+ax.text(8,y-9,"Option 2ᵉ ampli (torse) : mêmes 5 fils que l'ampli ① (BCLK, LRC, DIN, VIN, GND), branchés en parallèle sur l'ampli ①, par le cou.",fontsize=10,va='center')
+plt.savefig('../../docs/plan_cablage_son.png',dpi=120,bbox_inches='tight',pad_inches=0.4)
