@@ -86,17 +86,7 @@ for x, y in PIL:                                                               #
 zb0, zb1 = 19, 33
 band = revolve([(r_socle(zb0) - T - 0.05, zb0 - 1.9), (r_socle(zb0) - THIN, zb0), (r_socle(zb1) - THIN, zb1), (r_socle(zb1) - T - 0.05, zb1 + 1.9)])
 socle -= band ^ box(-100, 100, 0, 100, 0, 50)
-# arrière : alimentation 5 V + USB-C (ESP32). v1.13 (demande de matt) : embase Neutrik powerCON taille D comme le boîtier
-# des dalles (NAC3MPA-1 bleue conseillée en entrée ; même découpe pour toutes les NAC3MP*) : trou Ø24,2 + 4 trous M3 à 19 × 24,
-# collerette 26 × 31. La paroi conique (11°) est mise à plat : lamage vertical dehors (bas à 45° → sans support à l'envers)
-# et plaque de 2,5 mm dedans. Trou en goutte tronquée (cachée par la collerette) → pas de pont à l'envers. Vis M3 + écrous.
-PC_X, PC_Z, PC_Y = -22.0, 20.0, -81.0                       # centre, face d'appui de la collerette
-socle += box(PC_X - 17, PC_X + 17, -88, PC_Y + 2.5, 2.4, Z_SOCLE - 2.9) ^ revolve([(0, 0), (88, 0), (80, Z_SOCLE), (0, Z_SOCLE)])
-socle -= hull(box(PC_X - 15.5, PC_X + 15.5, -95, PC_Y, 3.5, 36.5), box(PC_X - 15.5, PC_X + 15.5, -95, -88.5, -4.0, 36.5))
-socle -= hull(cyly(12.1, -95, -60, x=PC_X, z=PC_Z), box(PC_X - 3.6, PC_X + 3.6, -95, -60, PC_Z - 13.6, PC_Z - 13.5)) + box(PC_X - 14, PC_X + 14, PC_Y + 2.5, -60, 5.0, 35.0)   # trou + place du corps derrière la plaque
-for dx in (-9.5, 9.5):
-    for dz in (-12.0, 12.0):
-        socle -= cyly(1.7, -95, -60, x=PC_X + dx, z=PC_Z + dz)
+# arrière : USB-C (passage de câble)
 socle -= box(14, 30, -95, -70, 15, 24)
 # 4 pattes à aimant pour le couvercle du dessous (biseautées à 45° → sans support à l'envers)
 for i in range(4):
@@ -158,6 +148,28 @@ rh = BT_HOLE / 2; tip = BT_COL / 2 - 1.0                                        
 tear = CS.circle(rh, 256) + CS([[(-rh * math.sqrt(.5), rh * math.sqrt(.5)), (rh * math.sqrt(.5), rh * math.sqrt(.5)),
                                  (rh * math.sqrt(2) - tip, tip), (-(rh * math.sqrt(2) - tip), tip)]])
 socle -= bt_to_socle(tear.extrude(20).translate([0, 0, -15]))
+# v1.13b : embase Neutrik powerCON taille D (NAC3MPA-1, cotes Neutrik BDA 454/710 comme dalle-led- : découpe Ø24,2 ;
+# 4 trous M3 à 19 × 24 ; collerette 26 × 31), posée comme le bouton : son axe suit la pente du socle (11°), donc la
+# collerette est à plat sur la paroi (lamage de 1,7 pour la courbure seulement), plaque de 2,5 derrière.
+# Tournée de 90° (collerette 31 de large × 26 de haut) pour tenir dans les 40 mm du socle et que le corps (Ø24 × 34,
+# incliné de 11° vers le bas) passe au-dessus du fond. À gauche de la patte aimantée arrière (vu de dos).
+PC_R, PC_Z, PC_X = 84.0, 22.0, -24.0
+PC_AZ = 180.0 - math.degrees(math.asin(-PC_X / PC_R))
+def pc_to_socle(m):   # repère embase : +z vers l'extérieur (0 = paroi), +y local = vers le bas, +x = tangent
+    return m.rotate([-(90 - BT_A), 0, 0]).translate([0, r_socle(PC_Z), PC_Z]).rotate([0, 0, PC_AZ])
+PC_W, PC_H, PC_SEAT, PC_PANEL = 31.0, 26.0, 1.7, 2.5
+socle += pc_to_socle(box(-PC_W / 2 - 3, PC_W / 2 + 3, -PC_H / 2 - 3, PC_H / 2 + 3, -(PC_SEAT + PC_PANEL), 0)) ^ socle_out   # plaque
+socle -= pc_to_socle(box(-PC_W / 2 - 0.5, PC_W / 2 + 0.5, -PC_H / 2 - 0.5, PC_H / 2 + 0.5, -PC_SEAT, 10))                 # lamage plat
+rh = 24.2 / 2; tip = PC_H / 2 - 1.0                                              # goutte tronquée, cachée par la collerette
+tear = CS.circle(rh, 256) + CS([[(-rh * math.sqrt(.5), rh * math.sqrt(.5)), (rh * math.sqrt(.5), rh * math.sqrt(.5)),
+                                 (rh * math.sqrt(2) - tip, tip), (-(rh * math.sqrt(2) - tip), tip)]])
+socle -= pc_to_socle(tear.extrude(30).translate([0, 0, -20]))
+for dx in (-12.0, 12.0):
+    for dy in (-9.5, 9.5):
+        socle -= pc_to_socle(cylz(1.7, -20, 10, dx, dy))                        # 4 trous M3 (vis M3×10 + écrous)
+envs_pc = pc_to_socle(U(box(-PC_W / 2, PC_W / 2, -PC_H / 2, PC_H / 2, -PC_SEAT, -PC_SEAT + 3),   # collerette
+                        cylz(12.0, -PC_SEAT - PC_PANEL - 34, -PC_SEAT - PC_PANEL),             # corps + cosses
+                        *[cylz(3.2, -PC_SEAT - PC_PANEL - 2.5, -PC_SEAT - PC_PANEL, dx, dy) for dx in (-12, 12) for dy in (-9.5, 9.5)]))   # écrous
 envs_bt = bt_to_socle(U(cylz(BT_D / 2, -BT_SEAT - BT_LEN - 12, -BT_SEAT),         # corps + cosses + fils coudés (12 mm)
                         cylz(BT_COL / 2, -BT_SEAT, 4)))                          # collerette + capuchon
 parts['socle_GRIS'] = (socle, 'gris', 'retourner')
