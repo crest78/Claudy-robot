@@ -27,7 +27,8 @@ ZS = g['ZS']; MG = g['MG']
 HT = 61.0                         # dessus du boîtier (comme v1.13 : axe et bras inchangés)
 SH_TIP = HT + (MG['E'] - MG['C']) # 64.7
 HB = HT - MG['C']                 # fond du boîtier 32.6
-TT = HT - (MG['C'] - MG['F'] - MG['TAB']); TB = TT - MG['TAB']   # pattes 51.1..53.6
+F_REEL = 18.0                     # mesuré par matt (11 déc.) : dessous du boîtier → dessous des pattes (fiche : 18,5)
+TT = HT - (MG['C'] - F_REEL - MG['TAB']); TB = TT - MG['TAB']   # pattes 50.6..53.1
 W2 = 6.2                          # demi-largeur boîtier
 ZH0, ZH1 = ZS - (MG['B'] - MG['SHAFT']), ZS + MG['SHAFT']        # boîtier en z : ZS-16.9 .. ZS+5.9
 ZT0, ZT1 = ZH0 - (MG['A'] - MG['B']) / 2, ZH1 + (MG['A'] - MG['B']) / 2   # pattes
@@ -127,8 +128,8 @@ def neck_cap():
     c += cylz(23.5, ZT_ + 1.5, ZT_ + 6)                                                 # plateau, bord chanfreiné à 45° (la tête passe à ±25°)
     # creux intérieur en « tente » à 45° : laisse tourner le chapeau au-dessus du boîtier de S0 (r ≤ 18, haut z 182,8)
     # et des têtes de vis des pattes (r ≤ 21,3, z ≤ 179,5) ; plafond à 45° → sans support
-    c -= cylz(23.0 - j, ZT_ - 10, ZT_ - 8.5) + cylz(23.0 - j, ZT_ - 8.5, 191.0, r2=23.0 - j - (191.0 - ZT_ + 8.5))
-    c -= box(-22.0, 22.0, -3.4, 3.4, ZT_ - 10, ZT_ + 4.6) + cylz(5.0, ZT_ - 10, ZT_ + 4.6)   # fente du palonnier double (≤ 43,5 × 6,5)
+    c -= cylz(23.0 - j, ZT_ - 10, ZT_ - 8.0) + cylz(23.0 - j, ZT_ - 8.0, 191.0, r2=23.0 - j - (191.0 - ZT_ + 8.0))
+    c -= box(-22.0, 22.0, -3.4, 3.4, ZT_ - 10, ZT_ + 5.2) + cylz(5.0, ZT_ - 10, ZT_ + 5.2)   # fente du palonnier double (≤ 43,5 × 6,5)
     c -= hull(cylz(5.5, ZT_ - 10, ZT_ + 7, -7, 15.5), cylz(5.5, ZT_ - 10, ZT_ + 7, 7, 15.5))  # passage des câbles 25 × 11
     cou = g['parts']['cou_GRIS'][0]
     c += cou ^ box(-40, 40, -40, 40, DZ + 5, 400)                                       # tige d'inclinaison (cou v1.11)
@@ -137,8 +138,11 @@ def neck_cap():
 
 def neck_servo():
     TAB0 = g['TAB0']; SX0 = g['SX0']; tip = g['SHAFT_TIP0']
-    s0 = box(SX0 - 11.4, SX0 + 11.4, -6.2, 6.2, TAB0 - MG['F'], TAB0 + 7.4) + box(SX0 - 16.25, SX0 + 16.25, -6.2, 6.2, TAB0, TAB0 + 2.5)
-    return s0 + cylz(2.4, TAB0 + 7.4, tip) + box(-20, 20, -2.8, 2.8, tip, tip + 1.6) + cylz(3.8, tip - 2, tip + 1.6)
+    up = MG['F'] - F_REEL + 0.4                     # pattes 0,5 plus bas que la fiche → boîtier et axe 0,5 plus haut ; +0,4 axe plus long (revue)
+    top = TAB0 + 7.4 + MG['F'] - F_REEL
+    s0 = box(SX0 - 11.4, SX0 + 11.4, -6.2, 6.2, TAB0 - F_REEL, top) + box(SX0 - 16.25, SX0 + 16.25, -6.2, 6.2, TAB0, TAB0 + 2.5)
+    tip = tip + up
+    return s0 + cylz(2.4, top, tip) + box(-20, 20, -2.8, 2.8, tip, tip + 1.6) + cylz(3.8, tip - 2, tip + 1.6)
 
 def tm(m):
     mm = m.to_mesh(); return trimesh.Trimesh(np.asarray(mm.vert_properties)[:, :3], np.asarray(mm.tri_verts), process=False)

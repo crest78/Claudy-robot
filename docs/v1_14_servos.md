@@ -40,7 +40,7 @@ Le palier porte le bras, et le servo ne fait que le tourner. Le module est cach�
 - Rien ne retenait le module vers l'extérieur : il y a maintenant un doigt à cliquet. Le jeu en haut de la fenêtre passe à 0,4 mm, à cause du pont.
 - Le palier était trop court : renfort de 6 mm et tourillon plus long (portée 4 à 5 mm). La poche du palonnier est plus profonde (6 mm) et plus large (6,8).
 - Le rail intérieur de l'ampli n'était plus tenu : une nervure le relie maintenant à la paroi, au-dessus des LED.
-- **À mesurer sur un MG90S** : la distance du dessous du boîtier au **dessous des pattes**. Le modèle suppose 18,5 mm, la lecture de la fiche TowerPro. Si c'est 16 mm, l'axe est décalé de 2,5 mm : à vérifier avec le test20 avant le torse.
+- MG90S mesuré par matt : 18,0 mm du dessous du boîtier au dessous des pattes (fiche : 18,5). Les modules et le chapeau sont recalés sur cette valeur.
 
 ## Vérifications faites (`cad/v1_14_servos.py`)
 - Aucune collision entre le torse, les modules, les servos, les bras, le chapeau et S0.
