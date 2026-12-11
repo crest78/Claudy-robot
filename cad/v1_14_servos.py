@@ -20,6 +20,10 @@ code = code[:a] + "pass  # v1.14 : épaules → modules montés par l'extérieur
 _lip = "(RK - 3, ZT - 2.6), (RK - 4.8, ZT + 0.01)"
 assert _lip in code
 code = code.replace(_lip, "(RK - 3, ZT - 2.0), (RK - 1.0, ZT + 0.01)")
+# v1.14b : tube du servo de cou S0 abaissé de 2,5 (boîtier jusqu'à 28,4 au-dessus du fond → reste sous le chapeau)
+_tab = "TAB0 = SHAFT_TIP0 - (MG['E'] - MG['F'])"
+assert _tab in code
+code = code.replace(_tab, _tab + " - 2.5")
 exec(compile(code, 'gen_claude', 'exec'), g)
 globals().update({k: v for k, v in g.items() if not k.startswith('__')})
 import numpy as np, trimesh
@@ -27,7 +31,8 @@ ZS = g['ZS']; MG = g['MG']
 HT = 61.0                         # dessus du boîtier (comme v1.13 : axe et bras inchangés)
 SH_TIP = HT + (MG['E'] - MG['C']) # 64.7
 HB = HT - MG['C']                 # fond du boîtier 32.6
-TT = HT - (MG['C'] - MG['F'] - MG['TAB']); TB = TT - MG['TAB']   # pattes 51.1..53.6
+F_REEL = 18.0                     # mesuré par matt (11 déc.) : dessous du boîtier → dessous des pattes (fiche : 18,5)
+TT = HT - (MG['C'] - F_REEL - MG['TAB']); TB = TT - MG['TAB']   # pattes 50.6..53.1
 W2 = 6.2                          # demi-largeur boîtier
 ZH0, ZH1 = ZS - (MG['B'] - MG['SHAFT']), ZS + MG['SHAFT']        # boîtier en z : ZS-16.9 .. ZS+5.9
 ZT0, ZT1 = ZH0 - (MG['A'] - MG['B']) / 2, ZH1 + (MG['A'] - MG['B']) / 2   # pattes
@@ -45,7 +50,7 @@ skin_zone = torso_out - cylz(63.6, 0, 300)             # coquille r 63.6..66 (zo
 def module():
     """Module d'épaule droit (repère global). Imprimé couché sur le flanc (y = -6 sur le plateau) : sans support."""
     fw = 0.15                                          # jeu dans la fenêtre (bas, côtés)
-    ft = 0.4                                           # jeu en haut : le haut de la fenêtre est un pont de 12,9 mm qui peut fléchir
+    ft = 0.6                                           # jeu en haut : le haut de la fenêtre est un pont de 12,9 mm qui peut fléchir
     HW = 6.25                                          # demi-largeur 6,25 partout (fenêtre 12,9) → imprimé sur le flanc, à plat
     inner = box(55, 72, -HW, HW, WIN_Z0 + fw, WIN_Z1 - ft)
     # peau (dans la fenêtre) + collerette du bas (dépasse de 1,0, recouvre 2 mm sous la fenêtre) en UNE seule pièce
@@ -63,16 +68,19 @@ def module():
     bot_bar = box(HB - 3.0, TT + 0.5, -W, W, WIN_Z0 + fw, ZT0 - 0.3) - box(HB - 4, TB, -2.8, 2.8, WIN_Z0, ZT0)   # fente du câble
     m = U(skin, bp, tp, top_bar, spine, bot_bar)
     m -= box(HB - 4, TB, -2.8, 2.8, WIN_Z0, ZT0)       # fente du câble aussi à travers le dos (sinon le câble est écrasé dans la fenêtre)
+    m -= box(HB - 4, HB + 0.5, -2.5, 2.5, WIN_Z0, ZT0 + 2.4)   # fente et trou du tournevis réunis (trou de serrure, pas de copeau)
     for z in (ZT0 + 2.4, ZT1 - 2.4):                   # vis d'origine MG90S (autotaraudeuses ~2 mm, entraxe 27,7)
         m -= cylx(0.9, TB - 1, TT + 8, 0, z)           # avant-trou Ø1,8
         m -= cylx(2.5, HB - 4, HB + 0.5, 0, z)         # trou Ø5 dans le dos : passage du tournevis
     m -= cylx(12.4, 61.0, 80, 0, ZS)                   # dégagement du tourillon du bras
     # doigt à cliquet sur le dessus : il passe sous le haut de la fenêtre puis claque derrière le renfort (x 60)
     zt = WIN_Z1 - ft
-    m -= box(40, 62, -3.4, 3.4, zt - 2.0, zt - 1.2)                                     # fente sous le doigt (1,2 d'épaisseur)
-    m -= box(40, 62, 3.4, 4.2, zt - 2.0, zt + 1) + box(40, 62, -4.2, -3.4, zt - 2.0, zt + 1)   # fentes sur les côtés
-    m -= box(60.0, 62, -3.5, 3.5, zt - 1.3, zt + 1)                                      # bout du doigt à x 60
-    m += hull(box(57.6, 59.9, -3.4, 3.4, zt - 0.01, zt), box(58.4, 59.9, -3.4, 3.4, zt, zt + 0.8))   # cran : rampe côté entrée, face droite à x 59,9
+    # doigt de 8,25 de large posé côté plateau (y −6,25 → 2,0 ; imprimé sur le flanc, il part du plateau), 1,2 d'épaisseur,
+    # libre sur x 40 → 59,3, fente de 1,2 dessous ; un rail (y 2,8 → 6,25) garde le poteau du haut relié au cadre
+    m -= box(40, 62, -7, 2.0, zt - 2.4, zt - 1.2)                                       # fente sous le doigt
+    m -= box(40, 62, 2.0, 2.8, zt - 2.4, zt + 1)                                        # fente sur le côté
+    m -= box(59.4, 62, -7, 2.0, zt - 1.3, zt + 1)                                       # bout du doigt
+    m += hull(box(55.7, 59.3, -3.4, 2.0, zt - 0.01, zt), box(57.1, 59.3, -3.4, 2.0, zt, zt + 1.4))   # cran 1,4 : rampe 45° à l'entrée, face droite à x 59,3 (0,7 de marge derrière le renfort)
     return U(*[c for c in m.decompose() if c.volume() > 100])   # le copeau au-dessus du trou est retiré
 
 def gabarit():
@@ -106,7 +114,7 @@ def arm_v114():
     s2 = lambda w: hull(cylx(w / 2, 0, 0.01, 0, 0), cylx(w / 2, 0, 0.01, 0, -41))
     a = hull(s2(22).translate([AX, 0, ZS]), s2(22).translate([AX + 7, 0, ZS]), s2(14).translate([AX + 11, 0, ZS]))
     a += cylx(11.95, 61.2, AX + 0.1, 0, ZS)                         # tourillon Ø23,9 qui tourne dans l'alésage Ø24,4 (≈ 4-5 mm de portée)
-    a -= cylx(4.2, 61.1, 67.0, 0, ZS) + box(61.1, 64.3, -3.4, 3.4, ZS - 10.2, ZS)   # palonnier simple raccourci à 10 mm (moyeu jusqu'à 6 mm au-dessus du boîtier)
+    a -= cylx(4.2, 61.1, 67.0, 0, ZS) + box(61.1, 65.5, -3.4, 3.4, ZS - 10.2, ZS)   # palonnier simple raccourci à 10 mm (moyeu jusqu'à 6 mm au-dessus du boîtier)
     a -= cylx(2.4, 60, 90, 0, ZS)
     hand_cav = M.sphere(1.0, 192).scale([7.8, 12.8, 15.8]).translate([AX, 0, ZS - 54])
     return a - hand_cav
@@ -120,15 +128,15 @@ def neck_cap():
     (≤ 43,5 mm, monte et descend librement → aucune charge sur l'axe du servo), passage des câbles 25 × 11,
     tige d'inclinaison v1.11 inchangée au-dessus. Imprimé debout tel quel, sans support."""
     j = 0.15
-    c = cylz(25.0 - j, ZT_ - 8.5, ZT_ - SEAT)                                          # jupe de 6,5 dans le col : empêche le chapeau de basculer
-    c -= cylz(26, ZT_ - 9, ZT_ - 8.0) - cylz(24.35 - j, ZT_ - 9, ZT_ - 8.0, r2=24.85 - j + 0.01)      # chanfrein 0,5 du pied de jupe
+    c = cylz(25.0 - 0.3, ZT_ - 8.5, ZT_ - SEAT)                                         # jupe de 6,5 dans le col (jeu 0,3) : empêche le chapeau de basculer
+    c -= cylz(26, ZT_ - 9, ZT_ - 8.0) - cylz(24.2, ZT_ - 9, ZT_ - 8.0, r2=24.71)      # chanfrein 0,5 du pied de jupe
     c += cylz(25.0 - j, ZT_ - SEAT, ZT_ + 0.85, r2=27.85 - j)                           # cône à 45° qui porte (le plateau ne touche pas le col)
     c += cylz(28.0, ZT_ + 0.85, ZT_ + 1.5) + cylz(28.0, ZT_ + 1.5, ZT_ + 6.0, r2=23.5)
     c += cylz(23.5, ZT_ + 1.5, ZT_ + 6)                                                 # plateau, bord chanfreiné à 45° (la tête passe à ±25°)
     # creux intérieur en « tente » à 45° : laisse tourner le chapeau au-dessus du boîtier de S0 (r ≤ 18, haut z 182,8)
     # et des têtes de vis des pattes (r ≤ 21,3, z ≤ 179,5) ; plafond à 45° → sans support
-    c -= cylz(23.0 - j, ZT_ - 10, ZT_ - 8.5) + cylz(23.0 - j, ZT_ - 8.5, 191.0, r2=23.0 - j - (191.0 - ZT_ + 8.5))
-    c -= box(-22.0, 22.0, -3.4, 3.4, ZT_ - 10, ZT_ + 4.6) + cylz(5.0, ZT_ - 10, ZT_ + 4.6)   # fente du palonnier double (≤ 43,5 × 6,5)
+    c -= cylz(23.0 - j, ZT_ - 10, ZT_ - 8.0) + cylz(23.0 - j, ZT_ - 8.0, 186.5, r2=23.0 - j - (186.5 - ZT_ + 8.0))   # plafond plat à 186,5 → plateau épais sous la tige
+    c -= box(-22.0, 22.0, -3.4, 3.4, ZT_ - 10, ZT_ + 5.2) + cylz(5.0, ZT_ - 10, ZT_ + 5.2)   # fente du palonnier double (≤ 43,5 × 6,5)
     c -= hull(cylz(5.5, ZT_ - 10, ZT_ + 7, -7, 15.5), cylz(5.5, ZT_ - 10, ZT_ + 7, 7, 15.5))  # passage des câbles 25 × 11
     cou = g['parts']['cou_GRIS'][0]
     c += cou ^ box(-40, 40, -40, 40, DZ + 5, 400)                                       # tige d'inclinaison (cou v1.11)
@@ -137,8 +145,11 @@ def neck_cap():
 
 def neck_servo():
     TAB0 = g['TAB0']; SX0 = g['SX0']; tip = g['SHAFT_TIP0']
-    s0 = box(SX0 - 11.4, SX0 + 11.4, -6.2, 6.2, TAB0 - MG['F'], TAB0 + 7.4) + box(SX0 - 16.25, SX0 + 16.25, -6.2, 6.2, TAB0, TAB0 + 2.5)
-    return s0 + cylz(2.4, TAB0 + 7.4, tip) + box(-20, 20, -2.8, 2.8, tip, tip + 1.6) + cylz(3.8, tip - 2, tip + 1.6)
+    up = MG['F'] - F_REEL + 0.4                     # pattes 0,5 plus bas que la fiche → boîtier et axe 0,5 plus haut ; +0,4 axe plus long (revue)
+    top = TAB0 + MG['C'] - F_REEL                   # haut du boîtier (bossage compris, 28,4 au-dessus du fond)
+    s0 = box(SX0 - 11.4, SX0 + 11.4, -6.2, 6.2, TAB0 - F_REEL, top) + box(SX0 - 16.25, SX0 + 16.25, -6.2, 6.2, TAB0, TAB0 + 2.5)
+    tip = TAB0 + (MG['E'] - MG['F']) + up             # bout de l'axe
+    return s0 + cylz(2.4, top, tip) + box(-20, 20, -2.8, 2.8, tip, tip + 1.6) + cylz(3.8, tip - 2, tip + 1.6)
 
 def tm(m):
     mm = m.to_mesh(); return trimesh.Trimesh(np.asarray(mm.vert_properties)[:, :3], np.asarray(mm.tri_verts), process=False)
