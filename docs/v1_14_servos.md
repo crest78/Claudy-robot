@@ -18,14 +18,14 @@ Aucun support. Le torse garde tout le reste de la v1.13 (2ᵉ HP, 2ᵉ ampli, ra
 ## Épaules : un module par côté, monté depuis l'extérieur
 1. Régler le servo au milieu (firmware de test), puis raccourcir le **palonnier simple à 10 mm** de l'axe (2ᵉ trou).
 2. Glisser le MG90S dans le module, l'axe vers l'extérieur, le câble vers le bas dans la fente. Le fixer avec ses **2 vis d'origine** à travers les pattes. Le tournevis passe par les 2 trous Ø5 du dos du module.
-3. Passer le câble par la fenêtre de l'épaule et enfoncer le module **par l'extérieur** jusqu'au **clic** : le doigt du dessus passe sous le haut de la fenêtre puis se bloque derrière le renfort. La collerette du bas vient alors contre le torse. Pour le ressortir, appuyer sur le doigt (par le bas du torse).
+3. Passer le câble par la fenêtre de l'épaule et enfoncer le module **par l'extérieur** jusqu'au **clic** (enfoncer à fond) : le doigt du dessus passe sous le haut de la fenêtre puis se bloque derrière le renfort. La collerette du bas vient alors contre le torse. Pour le ressortir, appuyer sur le doigt (par le bas du torse).
 4. Glisser le palonnier dans le bras, puis emboîter le bras : son **tourillon Ø23,9 tourne dans le trou Ø24,4** du torse, qui sert de palier : 4 à 5 mm de portée dans une paroi renforcée à 6 mm. Visser la vis centrale.
 
 Le palier porte le bras, et le servo ne fait que le tourner. Le module est caché par le bras.
 
 ## Cou : chapeau qui tourne sur le col
 - Le servo S0 se met dans le tube comme avant, par le col qui fait maintenant **Ø50** (au lieu de Ø46,4), avec 2 vis.
-- Le haut du col a un **siège conique à 45°**. Le cône du chapeau s'y pose, se centre tout seul et porte le poids de la tête. Une trace de vaseline aide à tourner.
+- Le haut du col a un **siège conique à 45°**. Le cône du chapeau s'y pose, se centre tout seul et porte le poids de la tête. Mettre de la vaseline sur le cône (obligatoire).
 - Une **jupe de 6,5 mm** descend dans le col pour que le chapeau ne puisse pas basculer quand la tête s'incline vite. Le dessous est creux en forme de tente à 45°, pour passer au-dessus du servo et de ses vis. Le bord du plateau est chanfreiné : la tête s'incline à ±25° avec 0,7 mm de marge, comme en v1.13.
 - Le palonnier double (jusqu'à 43,5 × 6,5 mm) entre dans une **fente** du chapeau. Il peut y monter et descendre librement, donc aucun effort ne passe par l'axe du servo, et sa hauteur exacte n'a pas d'importance.
 - Les câbles de la tête passent par l'ouverture de 25 × 11 mm du chapeau. La tige d'inclinaison et la tête restent identiques.
@@ -41,6 +41,13 @@ Le palier porte le bras, et le servo ne fait que le tourner. Le module est cach�
 - Le palier était trop court : renfort de 6 mm et tourillon plus long (portée 4 à 5 mm). La poche du palonnier est plus profonde (6 mm) et plus large (6,8).
 - Le rail intérieur de l'ampli n'était plus tenu : une nervure le relie maintenant à la paroi, au-dessus des LED.
 - MG90S mesuré par matt : 18,0 mm du dessous du boîtier au dessous des pattes (fiche : 18,5). Les modules et le chapeau sont recalés sur cette valeur.
+
+## 2ᵉ revue par 2 agents (11 déc., MG90S mesuré à 18 mm) et corrections
+- Le haut du boîtier de S0 pouvait aller jusqu'à 28,4 mm (bossage compris) et toucher le chapeau : le tube de S0 est abaissé de 2,5 mm. Le palonnier reste dans la fente.
+- Le cliquet n'avait pas de marge : il fait maintenant 1,4 mm de haut avec 0,7 mm de course derrière le renfort. Le doigt fait 8,25 mm de large et part du plateau, et le jeu en haut de la fenêtre passe à 0,6 mm.
+- Le plateau du chapeau était mince sous la tige d'inclinaison : le plafond intérieur est descendu à 186,5, ce qui donne environ 6,5 mm de matière.
+- La jupe du chapeau a maintenant 0,3 mm de jeu. La poche du palonnier dans le bras va jusqu'à x 65,5. La fente du câble et le trou du tournevis sont réunis.
+- Mettre de la vaseline sur le cône du cou (obligatoire). Le chapeau est posé, pas verrouillé : ne pas soulever Claudy par la tête.
 
 ## Vérifications faites (`cad/v1_14_servos.py`)
 - Aucune collision entre le torse, les modules, les servos, les bras, le chapeau et S0.
