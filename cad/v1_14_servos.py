@@ -44,26 +44,35 @@ skin_zone = torso_out - cylz(63.6, 0, 300)             # coquille r 63.6..66 (zo
 
 def module():
     """Module d'épaule droit (repère global). Imprimé couché sur le flanc (y = -6 sur le plateau) : sans support."""
-    fw = 0.15                                          # jeu dans la fenêtre
+    fw = 0.15                                          # jeu dans la fenêtre (bas, côtés)
+    ft = 0.4                                           # jeu en haut : le haut de la fenêtre est un pont de 12,9 mm qui peut fléchir
     HW = 6.25                                          # demi-largeur 6,25 partout (fenêtre 12,9) → imprimé sur le flanc, à plat
-    inner = box(55, 72, -HW, HW, WIN_Z0 + fw, WIN_Z1 - fw)
+    inner = box(55, 72, -HW, HW, WIN_Z0 + fw, WIN_Z1 - ft)
     # peau (dans la fenêtre) + collerette du bas (dépasse de 1,0, recouvre 2 mm sous la fenêtre) en UNE seule pièce
     fz = box(64.0, 67.0, -HW, HW, WIN_Z0 - 2.0, ZS) - cylx(13.4, 50, 80, 0, ZS)
-    zone = box(63.0, 67.0, -HW, HW, WIN_Z0 - 2.0, WIN_Z1 - fw)
+    zone = box(63.0, 67.0, -HW, HW, WIN_Z0 - 2.0, WIN_Z1 - ft)
     front = (zone - cylz(63.6, 0, 300)) ^ (torso_out + fz)
     front = front - box(60, 70, -10, 10, WIN_Z0 - 3, WIN_Z0 + fw) + ((fz - torso_out) ^ box(60, 70, -10, 10, WIN_Z0 - 3, WIN_Z0 + fw))   # sous la fenêtre : collerette seule, posée sur la peau du torse
     skin = front - cylx(12.2, 50, 80, 0, ZS)
     fl = None
     W = HW
     bp = box(TT, 64.2, -W, W, WIN_Z0 + fw, ZH0 - 0.3)                                   # poteau de la patte du bas
-    tp = box(TT, 61.6, -W, W, ZH1 + 0.3, WIN_Z1 - fw)                                   # poteau de la patte du haut
-    top_bar = box(HB - 3.0, TT + 0.5, -W, W, ZT1 + 0.3, WIN_Z1 - fw)
-    spine = box(HB - 3.0, HB - 0.3, -W, W, WIN_Z0 + fw, WIN_Z1 - fw)
+    tp = box(TT, 61.6, -W, W, ZH1 + 0.3, WIN_Z1 - ft)                                   # poteau de la patte du haut
+    top_bar = box(HB - 3.0, TT + 0.5, -W, W, ZT1 + 0.3, WIN_Z1 - ft)
+    spine = box(HB - 3.0, HB - 0.3, -W, W, WIN_Z0 + fw, WIN_Z1 - ft)
     bot_bar = box(HB - 3.0, TT + 0.5, -W, W, WIN_Z0 + fw, ZT0 - 0.3) - box(HB - 4, TB, -2.8, 2.8, WIN_Z0, ZT0)   # fente du câble
     m = U(skin, bp, tp, top_bar, spine, bot_bar)
-    for z in (ZT0 + 2.4, ZT1 - 2.4):                   # avant-trous des vis d'origine MG90S (entraxe 27,7)
-        m -= cylx(0.8, TB - 1, TT + 8, 0, z)
-    m -= cylx(12.2, 61.7, 80, 0, ZS)                   # alésage du palier (continuité avec le trou Ø24,4 du torse)
+    m -= box(HB - 4, TB, -2.8, 2.8, WIN_Z0, ZT0)       # fente du câble aussi à travers le dos (sinon le câble est écrasé dans la fenêtre)
+    for z in (ZT0 + 2.4, ZT1 - 2.4):                   # vis d'origine MG90S (autotaraudeuses ~2 mm, entraxe 27,7)
+        m -= cylx(0.9, TB - 1, TT + 8, 0, z)           # avant-trou Ø1,8
+        m -= cylx(2.5, HB - 4, HB + 0.5, 0, z)         # trou Ø5 dans le dos : passage du tournevis
+    m -= cylx(12.4, 61.0, 80, 0, ZS)                   # dégagement du tourillon du bras
+    # doigt à cliquet sur le dessus : il passe sous le haut de la fenêtre puis claque derrière le renfort (x 60)
+    zt = WIN_Z1 - ft
+    m -= box(40, 62, -3.4, 3.4, zt - 2.0, zt - 1.2)                                     # fente sous le doigt (1,2 d'épaisseur)
+    m -= box(40, 62, 3.4, 4.2, zt - 2.0, zt + 1) + box(40, 62, -4.2, -3.4, zt - 2.0, zt + 1)   # fentes sur les côtés
+    m -= box(60.0, 62, -3.5, 3.5, zt - 1.3, zt + 1)                                      # bout du doigt à x 60
+    m += hull(box(57.6, 59.9, -3.4, 3.4, zt - 0.01, zt), box(58.4, 59.9, -3.4, 3.4, zt, zt + 0.8))   # cran : rampe côté entrée, face droite à x 59,9
     return U(*[c for c in m.decompose() if c.volume() > 100])   # le copeau au-dessus du trou est retiré
 
 def gabarit():
@@ -76,7 +85,7 @@ def gabarit():
 def torso_cut():
     return g['parts']['torse_BLANC'][0] - window - window.mirror([1, 0, 0])
 
-PAD_R = 61.6                                           # renfort intérieur de l'épaule : paroi 4,4 autour du palier
+PAD_R = 60.0                                           # renfort intérieur de l'épaule : paroi 6 autour du palier
 def torso_v114():
     """Torse v1.14 : sans colonnes d'épaule ; fenêtre (trou Ø24,4 + fente 12,9 vers le bas) dans un renfort de 4,4 mm
     qui sert de palier au tourillon du bras et de guide au module. Dessous du renfort à 45° (imprimé debout, sans support)."""
@@ -86,14 +95,18 @@ def torso_v114():
     for sx in (1, -1):
         p = pad if sx > 0 else pad.mirror([1, 0, 0])
         t += p
+    # le rail intérieur de l'ampli (g_in, x −47..−35) était soudé à la colonne d'épaule v1.13 : nervure vers la paroi,
+    # au-dessus de la bande LED (z > 66) et sous la carte (z < 86), dessous à 45°
+    rib = hull(box(-48.0, -46.5, -28.0, -26.0, 70.0, 84.0), box(-64.5, -63.0, -28.0, -26.0, 84.9, 85.0) + box(-48.0, -46.5, -28.0, -26.0, 84.9, 85.0))
+    t += rib ^ torso_out
     return t - window - window.mirror([1, 0, 0])
 
 def arm_v114():
     AX = 67.5
     s2 = lambda w: hull(cylx(w / 2, 0, 0.01, 0, 0), cylx(w / 2, 0, 0.01, 0, -41))
     a = hull(s2(22).translate([AX, 0, ZS]), s2(22).translate([AX + 7, 0, ZS]), s2(14).translate([AX + 11, 0, ZS]))
-    a += cylx(11.95, 62.0, AX + 0.1, 0, ZS)                         # tourillon Ø23,9 qui tourne dans l'alésage Ø24,4
-    a -= cylx(4.2, 61.9, 66.0, 0, ZS) + box(61.9, 64.3, -3.1, 3.1, ZS - 10.2, ZS)   # palonnier simple raccourci à 10 mm
+    a += cylx(11.95, 61.2, AX + 0.1, 0, ZS)                         # tourillon Ø23,9 qui tourne dans l'alésage Ø24,4 (≈ 4-5 mm de portée)
+    a -= cylx(4.2, 61.1, 67.0, 0, ZS) + box(61.1, 64.3, -3.4, 3.4, ZS - 10.2, ZS)   # palonnier simple raccourci à 10 mm (moyeu jusqu'à 6 mm au-dessus du boîtier)
     a -= cylx(2.4, 60, 90, 0, ZS)
     hand_cav = M.sphere(1.0, 192).scale([7.8, 12.8, 15.8]).translate([AX, 0, ZS - 54])
     return a - hand_cav
@@ -102,19 +115,24 @@ def arm_v114():
 ZT_ = g['ZT']; DZ = g['DISC_Z']
 SEAT = 2.0                                           # siège conique du col : r 25 à z ZT-2 → r 27 à ZT
 def neck_cap():
-    """Chapeau du cou : cône à 45° posé dans le siège du col (palier qui se centre tout seul, porte la tête),
-    plateau Ø56 au ras du col, fente pour le palonnier double (≤ 43 mm, monte et descend librement → aucune
-    charge sur l'axe du servo), passage des câbles 25 × 11, tige d'inclinaison v1.11 inchangée au-dessus.
-    Imprimé debout tel quel : le cône s'élargit vers le haut (45°), sans support."""
+    """Chapeau du cou : cône à 45° posé dans le siège du col (palier qui se centre tout seul et porte la tête),
+    jupe de 6,5 mm dans le col (anti-basculement), plateau Ø56 chanfreiné, fente pour le palonnier double
+    (≤ 43,5 mm, monte et descend librement → aucune charge sur l'axe du servo), passage des câbles 25 × 11,
+    tige d'inclinaison v1.11 inchangée au-dessus. Imprimé debout tel quel, sans support."""
     j = 0.15
-    c = cylz(25.0 - j, ZT_ - SEAT - 1.4, ZT_ - SEAT)                                   # bout de centrage
-    c += cylz(25.0 - j, ZT_ - SEAT, ZT_, r2=27.0 - j)                                   # cône du palier
-    c += cylz(28.0, ZT_, ZT_ + 6)                                                       # plateau (dessus à 193 comme avant)
-    c -= box(-21.5, 21.5, -3.6, 3.6, ZT_ - 5, ZT_ + 4.6) + cylz(5.0, ZT_ - 5, ZT_ + 4.6)   # fente du palonnier double
-    c -= hull(cylz(5.5, ZT_ - 5, ZT_ + 7, -7, 15.5), cylz(5.5, ZT_ - 5, ZT_ + 7, 7, 15.5))  # passage des câbles
+    c = cylz(25.0 - j, ZT_ - 8.5, ZT_ - SEAT)                                          # jupe de 6,5 dans le col : empêche le chapeau de basculer
+    c -= cylz(26, ZT_ - 9, ZT_ - 8.0) - cylz(24.35 - j, ZT_ - 9, ZT_ - 8.0, r2=24.85 - j + 0.01)      # chanfrein 0,5 du pied de jupe
+    c += cylz(25.0 - j, ZT_ - SEAT, ZT_ + 0.85, r2=27.85 - j)                           # cône à 45° qui porte (le plateau ne touche pas le col)
+    c += cylz(28.0, ZT_ + 0.85, ZT_ + 1.5) + cylz(28.0, ZT_ + 1.5, ZT_ + 6.0, r2=23.5)
+    c += cylz(23.5, ZT_ + 1.5, ZT_ + 6)                                                 # plateau, bord chanfreiné à 45° (la tête passe à ±25°)
+    # creux intérieur en « tente » à 45° : laisse tourner le chapeau au-dessus du boîtier de S0 (r ≤ 18, haut z 182,8)
+    # et des têtes de vis des pattes (r ≤ 21,3, z ≤ 179,5) ; plafond à 45° → sans support
+    c -= cylz(23.0 - j, ZT_ - 10, ZT_ - 8.5) + cylz(23.0 - j, ZT_ - 8.5, 191.0, r2=23.0 - j - (191.0 - ZT_ + 8.5))
+    c -= box(-22.0, 22.0, -3.4, 3.4, ZT_ - 10, ZT_ + 4.6) + cylz(5.0, ZT_ - 10, ZT_ + 4.6)   # fente du palonnier double (≤ 43,5 × 6,5)
+    c -= hull(cylz(5.5, ZT_ - 10, ZT_ + 7, -7, 15.5), cylz(5.5, ZT_ - 10, ZT_ + 7, 7, 15.5))  # passage des câbles 25 × 11
     cou = g['parts']['cou_GRIS'][0]
     c += cou ^ box(-40, 40, -40, 40, DZ + 5, 400)                                       # tige d'inclinaison (cou v1.11)
-    c -= cylz(2.6, ZT_ - 5, g['PIV_Z'] + 8)                                             # tournevis → vis du palonnier
+    c -= cylz(2.6, ZT_ - 10, g['PIV_Z'] + 8)                                             # tournevis → vis du palonnier
     return c
 
 def neck_servo():
