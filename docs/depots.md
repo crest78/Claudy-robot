@@ -1,4 +1,4 @@
-# Claudy-robot et dalle-led- : comment les deux dépôts restent d'accord
+# Claudy-robot, dalle-led- et robot-claudy-deplacement : comment les dépôts restent d'accord
 
 **Claudy-robot est le projet principal.** Le panneau LED a son propre dépôt,
 [crest78/dalle-led-](https://github.com/crest78/dalle-led-), mais Claudy-robot sait toujours **quelle version
@@ -17,6 +17,20 @@ exacte** du panneau va avec le robot.
   - PR fusionnée dans dalle-led- → PR ici qui avance le sous-module `panneau/`.
 - **Étiquettes « ça marche »** : `ok-AAAA-MM-JJ` posée dans les deux dépôts quand robot + panneau tournent
   bien ensemble sur la table.
+
+## Le déplacement aussi
+
+[crest78/robot-claudy-deplacement](https://github.com/crest78/robot-claudy-deplacement) (base roulante, SKR,
+Marlin, ESP32 de la base) est le sous-module `deplacement/`, avec exactement les mêmes règles que `panneau/` :
+on modifie dans robot-claudy-deplacement (branche + PR), puis on avance le pointeur ici :
+
+```
+cd deplacement && git pull origin main && cd ..
+git add deplacement && git commit -m "Déplacement : version du JJ/MM"
+```
+
+Sa copie de `firmware/commun/` (avec `claudy_roues.h`) se vérifie avec `outils/verifier_commun.sh`, comme
+celle du panneau.
 
 ## Le panneau est un sous-module
 

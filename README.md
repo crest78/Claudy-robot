@@ -10,6 +10,7 @@ Claudy est un petit robot de bureau expressif, entièrement imprimé en 3D sur u
 - **Feuille de route sur 12 mois** (une évolution par mois, de décembre 2026 à novembre 2027) : <https://claude.ai/artifact/WJkJNurwRy4Et1kgkzJYDJ>
 - Notice d'impression et de montage complète : [docs/LISEZMOI_impression.md](docs/LISEZMOI_impression.md)
 - Écran LED 192x64 (3 dalles) : firmware et support imprimé « creux de vague » dans le dépôt [crest78/dalle-led-](https://github.com/crest78/dalle-led-), rattaché ici en sous-module `panneau/` (voir [docs/depots.md](docs/depots.md))
+- Déplacement (base roulante, SKR Mini E3 sous Marlin, 2 NEMA 17, ESP32 de la base) : dépôt [crest78/robot-claudy-deplacement](https://github.com/crest78/robot-claudy-deplacement), rattaché ici en sous-module `deplacement/`
 
 | Face | Dos | Vue éclatée |
 |---|---|---|

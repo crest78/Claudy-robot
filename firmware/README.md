@@ -3,13 +3,12 @@
 | Dossier | Carte | État |
 |---|---|---|
 | panneau LED | ESP32-S3 DevKitC-1 N16R8 dédié + 3 dalles LED 64x64 HUB75 (192x64) | **déménagé dans son propre dépôt : [crest78/dalle-led-](https://github.com/crest78/dalle-led-)** (firmware, support 3D, plan de câblage) |
-| [`commun/`](commun/) | toutes | `claudy_messages.h` (format ESP-NOW) et `claudy_envoi.h` (envoi côté robot). **Référence** : le dépôt dalle-led- en a une copie identique, à resynchroniser après chaque changement (`CLAUDY_MESSAGES_REVISION`) |
+| [`commun/`](commun/) | toutes | `claudy_messages.h` (format ESP-NOW), `claudy_envoi.h` (envoi côté robot) et `claudy_roues.h` (ordres de déplacement). **Référence** : dalle-led- et robot-claudy-deplacement en ont une copie, à resynchroniser après chaque changement (`CLAUDY_MESSAGES_REVISION`) |
 | [`yeux/`](yeux/) | 2 × Waveshare ESP32-S3-Touch-AMOLED-1.43 | œil animé : clignements, regards, 7 humeurs, tactile, piloté par ESP-NOW ; `.bin` prêts à flasher |
 | [`bouche/`](bouche/) | Waveshare ESP32-S3-Touch-LCD-1.9 | bouche animée dans le style des yeux, synchro avec eux (humeurs, 25 animations, regard), parle avec la voix, tactile ; `.bin` prêt à flasher |
 | [`telecommande/`](telecommande/) | M5StickC Plus2 | télécommande de poche : humeurs, animations, scènes du panneau LED (horloge, aquarium, Pong, messages, fêtes), regard par inclinaison, secouer = tournis, envoi de l'heure, push-to-talk et IR préparés |
 | [`exemple_robot_envoi/`](exemple_robot_envoi/) | n'importe quel ESP32-S3 | télécommande de test du panneau, des yeux et de la bouche |
-| [`roues/`](roues/) | BTT SKR Mini E3 (V2/V3) + 2 NEMA 17, sous Marlin | roues : config Marlin, guide de câblage, courant TMC2209, pilote PC (`claudy_roues.py`) et ESP32 (`claudy_roues_skr.h`) |
-| [`base_roulante/`](base_roulante/) | ESP32 DevKit (ou S3) dans la base roulante | reçoit les ordres de déplacement par ESP-NOW (`commun/claudy_roues.h`) et pilote la SKR |
+| déplacement | BTT SKR Mini E3 V3 + 2 NEMA 17, ESP32 de la base roulante | **dans son propre dépôt : [crest78/robot-claudy-deplacement](https://github.com/crest78/robot-claudy-deplacement)**, rattaché ici en sous-module `deplacement/` (Marlin, câblage, pilote PC, ESP32 ESP-NOW → SKR, pièces de la base). Les ordres ESP-NOW restent dans `commun/claudy_roues.h` |
 | [`cerveau_servos/`](cerveau_servos/) | ESP32-S3 DevKitC-1 N16R8 (cerveau, dans la tête) | test des servos : cou S0, tête S1, bras S2/S3 (PCA9685 en I2C), position de montage, démo |
 | cerveau | ESP32-S3 DevKitC-1 N16R8 (dans la tête) | programme complet à venir |
 

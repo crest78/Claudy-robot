@@ -1,13 +1,23 @@
 #!/bin/sh
-# Vérifie que les messages ESP-NOW communs sont identiques ici et dans le panneau (sous-module panneau/).
-# Avec --copier : recopie la version de Claudy-robot (la référence) dans panneau/.
+# Vérifie que les messages ESP-NOW communs sont identiques ici et dans les sous-modules
+# panneau/ (dalle-led-) et deplacement/ (robot-claudy-deplacement).
+# Avec --copier : recopie la version de Claudy-robot (la référence) dans les sous-modules.
 ICI="$(cd "$(dirname "$0")/.." && pwd)"
-REF="$ICI/firmware/commun"; PAN="$ICI/panneau/firmware/commun"
-[ -f "$PAN/claudy_messages.h" ] || { echo "Sous-module panneau absent : git submodule update --init"; exit 1; }
+REF="$ICI/firmware/commun"
 ok=1
-for f in claudy_messages.h claudy_envoi.h; do
-  if cmp -s "$REF/$f" "$PAN/$f"; then echo "$f : identique"
-  else echo "$f : DIFFÉRENT"; ok=0; [ "$1" = "--copier" ] && cp "$REF/$f" "$PAN/$f" && echo "  -> recopié dans panneau/ (à commiter dans dalle-led-)"; fi
-done
-grep -h "define CLAUDY_MESSAGES_REVISION" "$REF/claudy_messages.h" "$PAN/claudy_messages.h"
+verifier() {   # $1 = sous-module, puis la liste des fichiers
+  SM="$1"; shift; DST="$ICI/$SM/firmware/commun"
+  if [ ! -f "$DST/claudy_messages.h" ]; then
+    echo "Sous-module $SM absent : git submodule update --init"; ok=0; return
+  fi
+  for f in "$@"; do
+    if cmp -s "$REF/$f" "$DST/$f"; then echo "$SM/$f : identique"
+    else echo "$SM/$f : DIFFÉRENT"; ok=0; [ "$ARG" = "--copier" ] && cp "$REF/$f" "$DST/$f" && echo "  -> recopié (à commiter dans le dépôt de $SM)"; fi
+  done
+  grep -h "define CLAUDY_MESSAGES_REVISION" "$DST/claudy_messages.h"
+}
+ARG="$1"
+grep -h "define CLAUDY_MESSAGES_REVISION" "$REF/claudy_messages.h"
+verifier panneau claudy_messages.h claudy_envoi.h
+verifier deplacement claudy_messages.h claudy_envoi.h claudy_roues.h
 [ $ok = 1 ]
