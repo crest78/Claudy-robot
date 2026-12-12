@@ -61,4 +61,4 @@ L'écran baisse après 45 s sans rien faire (le premier appui le rallume seuleme
 
 Avec PlatformIO, il suffit de lancer `pio run -t upload`. Avec arduino-cli, lance `compiler_arduino_cli.bat COM7`. Les deux utilisent le cœur ESP32 2.0.17 (le même que les yeux), M5Unified 0.3.1 et IRremoteESP8266.
 
-Les deux appareils doivent être sur le même canal ESP-NOW (`CLAUDY_CANAL_ESPNOW` = 1, comme les yeux).
+Le canal ESP-NOW se règle tout seul : la télécommande suit le cerveau sur le canal de son Wi-Fi, et les yeux restent avec elle quand le cerveau est éteint (canal 11). Le canal s'affiche en bas de l'écran ; `c` au moniteur série en dit plus.

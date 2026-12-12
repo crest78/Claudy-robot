@@ -182,7 +182,7 @@ cd chemin\vers\Claudy-robot\firmware\yeux\binaires
 | En penchant l'œil, la pupille part vers le haut au lieu du bas | **au clavier, sans recompiler** : `Y` (haut/bas), `X` (gauche/droite), `S` si les axes sont croisés. C'est gardé en mémoire |
 | Il s'endort écran vers le haut au lieu de contre la table | au clavier : `Z` |
 | Le regard part à l'opposé du doigt | au clavier : `U` (gauche/droite) ou `V` (haut/bas) |
-| Les yeux n'obéissent pas au cerveau | Le cerveau et les yeux doivent être sur le même canal Wi-Fi (`CLAUDY_CANAL_ESPNOW`, 1 par défaut) |
+| Les yeux n'obéissent pas au cerveau | Taper `?` : la ligne `[canal]` dit si l'œil suit le cerveau. Les yeux le cherchent tout seuls (1 à 2 s) sur les canaux 1 à 13 : vérifier que le cerveau a aussi la révision 6 des messages |
 
 ## Recompiler
 

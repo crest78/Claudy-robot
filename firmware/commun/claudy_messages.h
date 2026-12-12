@@ -8,12 +8,15 @@
 #pragma once
 #include <stdint.h>
 
-// Ce fichier (et claudy_envoi.h) existe en DEUX exemplaires identiques :
-//   github.com/crest78/Claudy-robot  firmware/commun/   (robot, yeux, télécommande) = la référence
-//   github.com/crest78/dalle-led-    firmware/commun/   (panneau LED)
-// Après une modification, recopie-le dans l'autre dépôt (dalle-led- : outils/synchro_commun.sh)
+// Ce fichier (avec claudy_envoi.h et claudy_canal.h) existe en plusieurs exemplaires identiques :
+//   github.com/crest78/Claudy-robot             firmware/commun/   (robot, yeux, télécommande) = la référence
+//   github.com/crest78/dalle-led-               firmware/commun/   (panneau LED)
+//   github.com/crest78/robot-claudy-deplacement firmware/commun/   (base roulante)
+//   github.com/crest78/claudy-voix              firmware/commun/   (cerveau, partie voix)
+// Après une modification, recopie-le dans les autres dépôts (outils/verifier_commun.sh --copier)
 // et augmente CLAUDY_MESSAGES_REVISION. Chaque carte l'affiche au démarrage.
-#define CLAUDY_MESSAGES_REVISION 5
+// Révision 6 : balise du canal ESP-NOW automatique (ClaudyBaliseMsg, claudy_canal.h).
+#define CLAUDY_MESSAGES_REVISION 6
 
 #define CLAUDY_MSG_MAGIC    0xC1   // octet de reconnaissance
 #define CLAUDY_MSG_VERSION  1
@@ -293,10 +296,39 @@ struct __attribute__((packed)) ClaudyParoleMsg {
   uint8_t parle;        // 1 = en train de parler, 0 = a fini
 };
 
-// Canal Wi-Fi utilisé par ESP-NOW. Tous les ESP32 doivent être sur le même.
-// Si la bouche se connecte plus tard à une box Wi-Fi, mettre ici le canal de la box.
-// Révision 5 : canal 11 = celui de la box de matt (la bouche s'y connecte pour
-// prévenir les dalles WLED). Si la box change de canal, changer ici et reflasher tout.
+// ---------------------------------------------------------------------
+// Balise du canal ESP-NOW automatique (claudy_canal.h). Une carte connectée
+// à un Wi-Fi (le cerveau, la bouche reliée à la box) est une « ancre » : elle
+// l'envoie 20 fois par seconde avec son canal, et les autres cartes viennent
+// sur ce canal. La télécommande l'envoie aussi (ancre = 0) pour qu'on reste
+// avec elle quand il n'y a pas d'ancre.
+// ---------------------------------------------------------------------
+#define CLAUDY_BALISE_MAGIC   0xCC   // (0xCA, 0xCB : roues)
+#define CLAUDY_BALISE_VERSION 1
+
+enum ClaudyRoleBalise : uint8_t {
+  BALISE_CERVEAU = 0,
+  BALISE_BOUCHE,
+  BALISE_TELECOMMANDE,
+  BALISE_YEUX,
+  BALISE_PANNEAU,
+  BALISE_BASE,          // base roulante
+  BALISE_AUTRE,
+};
+
+struct __attribute__((packed)) ClaudyBaliseMsg {
+  uint8_t magic;        // CLAUDY_BALISE_MAGIC
+  uint8_t version;      // CLAUDY_BALISE_VERSION
+  uint8_t role;         // ClaudyRoleBalise de l'envoyeur
+  uint8_t canal;        // canal Wi-Fi de l'envoyeur (1..13)
+  uint8_t ancre;        // 1 = canal imposé par son Wi-Fi : suivez-moi
+  uint16_t numero;      // +1 à chaque balise
+};
+
+// Canal ESP-NOW de repli : celui où tout le monde se retrouve quand aucune
+// ancre n'est en vue (et celui de la box de matt). Depuis la révision 6, il
+// n'est plus nécessaire de le changer quand le cerveau se connecte à un autre
+// Wi-Fi : les cartes qui utilisent claudy_canal.h le suivent toutes seules.
 #ifndef CLAUDY_CANAL_ESPNOW
 #define CLAUDY_CANAL_ESPNOW 11
 #endif

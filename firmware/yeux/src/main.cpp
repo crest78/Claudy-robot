@@ -29,6 +29,7 @@
 #include <Arduino_GFX_Library.h>
 #include "config_oeil.h"
 #include "claudy_envoi.h"
+#include "claudy_canal.h"       // suit le canal du cerveau tout seul
 #include "dessin_oeil.h"
 #include "animations.h"
 #include "capteurs.h"
@@ -322,6 +323,7 @@ struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; Clau
 QueueHandle_t fileRecus;
 
 void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
+  if (claudyCanalRecu(donnees, taille)) return;   // balise du canal ESP-NOW
   Recu r;
   if (taille == sizeof(ClaudyMessage) && donnees[0] == CLAUDY_MSG_MAGIC) {
     r.type = 1; memcpy(&r.msg, donnees, sizeof(ClaudyMessage));
@@ -733,6 +735,7 @@ void lireClavier() {
         else Serial.println("Horloge pas a l'heure");
         Serial.printf("Capteur QMI8658 %d, batterie %.2f V (si une batterie est branchee)\n", imu.ok,
                       analogReadMilliVolts(PIN_BATTERIE) * 3 / 1000.0f);
+        claudyCanalEtat();
         listerAnimations();
         Serial.printf("Style %d : %s. Styles (v<numero>, w suivant, W precedent) :\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
         for (int i = 0; i < NB_STYLES; i++) Serial.printf("  v%-2d %s\n", i, STYLES_VISAGE[i].nom);
@@ -857,7 +860,8 @@ void setup() {
   fileRecus = xQueueCreate(16, sizeof(Recu));
   if (claudyEnvoiDemarrer()) {
     esp_now_register_recv_cb(surReception);
-    Serial.printf("ESP-NOW pret (canal %d), adresse MAC %s\n", CLAUDY_CANAL_ESPNOW,
+    claudyCanalDemarrer(BALISE_YEUX);
+    Serial.printf("ESP-NOW pret (canal %d au depart, puis celui du cerveau), adresse MAC %s\n", CLAUDY_CANAL_ESPNOW,
                   WiFi.macAddress().c_str());
   } else {
     Serial.println("ESP-NOW : echec (l'oeil marche quand meme tout seul)");
