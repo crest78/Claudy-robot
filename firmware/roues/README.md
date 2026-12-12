@@ -33,6 +33,10 @@ La version est écrite sur le circuit, près du nom « SKR MINI E3 ». La grosse
 | V3.0 | STM32G0B1RET6 | `v3` |
 | V3.0.1 | STM32F401RCT6 | `v301` |
 
+Puce illisible sur une V3 ? Compile `v3` (la plus courante) et flashe-la. Si aucun port série
+n'apparaît sur le PC après le démarrage, c'est une V3.0.1 : flashe `v301`. Le chargeur de la
+carte n'est pas touché, on peut reflasher autant qu'on veut.
+
 ## 3. Matériel
 
 - la SKR Mini E3 et une **micro-SD** (pour flasher) ;
@@ -42,7 +46,7 @@ La version est écrite sur le circuit, près du nom « SKR MINI E3 ». La grosse
 - leurs câbles d'origine Creality (6 broches côté moteur, 4 broches XH côté carte) ;
 - une **alim 12 à 24 V** pour la SKR. Pour les essais sur table : l'alim 24 V de l'Ender ou
   de la CR-10S Pro. Le 5 V de Claudy **ne suffit pas** pour les moteurs ;
-- un câble USB (micro-USB sur la V2, USB-C sur la V3) pour le PC ;
+- un câble USB adapté au connecteur de ta carte (micro-USB sur celle de matt) pour le PC ;
 - pour le cerveau : 3 fils (TX, RX, GND).
 
 ## 4. Câblage
