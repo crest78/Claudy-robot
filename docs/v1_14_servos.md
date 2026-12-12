@@ -55,3 +55,8 @@ Le palier porte le bras, et le servo ne fait que le tourner. Le module est cach�
 - Bras libres de −130° à +20°.
 - Toutes les pièces sont étanches, sans support, avec seulement des petits ponts (le haut de la fenêtre fait 13 mm).
 - Génération : `pip install manifold3d==3.2.1` (la version 4.x casse `gen_claude.py`), puis `python3 v1_14_servos.py [modules|bras|torse|test|cou]`. Lancer une pièce par commande, car le lancement complet peut planter avec manifold3d.
+
+## v1.14d (12 déc.) : radar LD2450
+- Les glissières du radar étaient trop serrées (fond à ±22,3, soit 44,6 pour une carte de 44). Le fond est maintenant à ±23 : 46 mm, soit 1 mm de jeu par côté. Un point de colle chaude suffit si la carte bouge.
+- `test21_radar_v1_14d_BLANC` : juste les 2 glissières (z 92 à 121), imprimé debout, pour tester avant de réimprimer le torse.
+- Modules d'épaule : le cliquet ne tient pas assez sur la pièce réelle. Coller le module par points (collerette + bords de la plaque), pas autour du trou rond.

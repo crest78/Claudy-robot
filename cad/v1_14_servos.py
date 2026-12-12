@@ -175,6 +175,8 @@ if __name__ == '__main__':
         out['torse_v1_14_BLANC'] = torso_v114()
     if 'test' in what:                                 # test20 : morceau d'épaule du torse v1.14 (z 82..130), imprimé debout
         out['test20_epaule_v1_14_BLANC'] = torso_v114() ^ box(40, 70, -24, 24, ZS - 30, ZS + 18)
+    if 'radar' in what:                                # test21 : glissières du radar LD2450 élargies (v1.14d), imprimé debout
+        out['test21_radar_v1_14d_BLANC'] = torso_v114() ^ box(-30, 30, 48, 70, 92, 121)
     if 'cou' in what:
         out['cou_chapeau_GRIS'] = neck_cap()
     for n, m in out.items():

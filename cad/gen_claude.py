@@ -301,7 +301,7 @@ torso += (g_out + g_in) ^ torso_out
 RD_Y0 = 56.8                                                                   # dos de la carte côté intérieur
 for sx in (-1, 1):
     r_ = hull(box(20.5, 26.5, 54.5, 62.0, 100.5, 119.0), box(20.5, 26.5, 60.0, 62.0, 94.0, 119.0))   # dessous à 45°
-    r_ -= box(19.0, 22.3, RD_Y0, RD_Y0 + 1.9, 80.0, 117.3)                    # fente ouverte en bas, butée à z 117,3
+    r_ -= box(19.0, 23.0, RD_Y0, RD_Y0 + 1.9, 80.0, 117.3)                    # fente ouverte en bas, butée à z 117,3 ; v1.14d : fond à ±23 (carte 44 → 1 mm de jeu par côté, demandé par matt)
     if sx < 0: r_ = r_.mirror([1, 0, 0])
     torso += r_ ^ torso_out
 parts['torse_BLANC'] = (torso, 'blanc', 'tel_quel')
