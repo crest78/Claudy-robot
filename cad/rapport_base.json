@@ -1,0 +1,76 @@
+{
+ "base_coque_BLANC": {
+  "couleur": "blanc",
+  "watertight": true,
+  "volume_cm3": 343.0,
+  "taille_mm": [
+   242.0,
+   242.0,
+   73.0
+  ],
+  "genus": 34
+ },
+ "base_plateau_GRIS": {
+  "couleur": "gris",
+  "watertight": true,
+  "volume_cm3": 184.0,
+  "taille_mm": [
+   242.0,
+   242.0,
+   5.4
+  ],
+  "genus": 12
+ },
+ "roue_jante_x2_ROUGE": {
+  "couleur": "rouge",
+  "watertight": true,
+  "volume_cm3": 23.6,
+  "taille_mm": [
+   75.0,
+   75.0,
+   16.0
+  ],
+  "genus": 9
+ },
+ "roue_pneu_x2_TPU": {
+  "couleur": "noir",
+  "watertight": true,
+  "volume_cm3": 13.0,
+  "taille_mm": [
+   80.0,
+   80.0,
+   13.8
+  ],
+  "genus": 1
+ },
+ "patin_x2_GRIS": {
+  "couleur": "gris",
+  "watertight": true,
+  "volume_cm3": 2.5,
+  "taille_mm": [
+   25.7,
+   25.7,
+   8.5
+  ],
+  "genus": 0
+ },
+ "_stabilite": {
+  "masse_base_kg": 1.44,
+  "masse_claudy_kg": 0.81,
+  "masse_totale_kg": 2.25,
+  "centre_gravite_mm": [
+   0.0,
+   4.1,
+   118.1
+  ],
+  "hauteur_totale_mm": 425.0,
+  "voie_mm": 203.0,
+  "angle_basculement_cote_deg": 40.7,
+  "angle_basculement_avant_arriere_deg": 40.5,
+  "acceleration_max_sans_basculer_m_s2": 8.4,
+  "couple_par_moteur_Nm": 0.031,
+  "couple_dispo_Nm_environ": 0.2,
+  "pas_par_mm": 12.73,
+  "vitesse_300tr_min_m_s": 1.26
+ }
+}
