@@ -55,3 +55,17 @@ Le palier porte le bras, et le servo ne fait que le tourner. Le module est cach�
 - Bras libres de −130° à +20°.
 - Toutes les pièces sont étanches, sans support, avec seulement des petits ponts (le haut de la fenêtre fait 13 mm).
 - Génération : `pip install manifold3d==3.2.1` (la version 4.x casse `gen_claude.py`), puis `python3 v1_14_servos.py [modules|bras|torse|test|cou]`. Lancer une pièce par commande, car le lancement complet peut planter avec manifold3d.
+
+## v1.14d (12 déc.) : radar LD2450
+- Les glissières du radar étaient trop serrées (fond à ±22,3, soit 44,6 pour une carte de 44). Le fond est maintenant à ±23 : 46 mm, soit 1 mm de jeu par côté. Un point de colle chaude suffit si la carte bouge.
+- Place pour la fiche blanche (10 mm de large, au milieu du petit côté) et son câble qui sort sur le côté : le dos des 2 glissières est ouvert, avec seulement 2 lèvres de 1,5 mm en haut et en bas de la carte. Le câble sort derrière la glissière et se plie vers l'intérieur. La fiche peut être à gauche ou à droite. Un point de colle chaude en haut de la carte la tient contre la façade.
+- `test21_radar_v1_14d_BLANC` : juste les 2 glissières (z 92 à 121), imprimé debout, pour tester avant de réimprimer le torse.
+
+## v1.14e (12 déc.) : module d'épaule qui tient sans colle
+Sur la pièce imprimée, l'ancien module « flottait » : pas de clic, il basculait et rentrait quand on appuyait sur l'axe. Le torse ne change pas, on réimprime seulement les 2 modules.
+- **Butée en haut** : une lèvre de 1 mm se pose sur le torse au-dessus de la fenêtre. Avec la collerette du bas, le module ne peut plus rentrer.
+- **2 clips** : celui du haut a un cran de 1,7 mm (1,3 de prise derrière le renfort), et un 2ᵉ doigt en bas claque derrière la paroi sous la fenêtre (1,25 de prise). Le jeu vers l'extérieur est de 0,3 à 0,7 mm.
+- Fentes sous les doigts : 1,5 et 1,45, avec 1 mm de paroi autour des trous de vis. Fentes de côté de 1,2 pour éviter qu'un pont affaissé soude un doigt.
+- L'avant-trou de la vis du haut s'arrête à x 60,5, pour que la vis ne touche pas le bras.
+- Montage : visser le servo, passer le câble, puis enfoncer le module tout droit jusqu'aux 2 clics (environ 8 N). Pour le ressortir, il faut appuyer sur les 2 doigts depuis l'intérieur du torse.
+- Vérifié (calcul + relecture par un agent indépendant) : montage libre sauf les 2 crans, aucune collision avec le servo, le bras (−130° à +20°) ou le torse, une seule pièce étanche, imprimable sur le flanc sans support (ponts de 21 mm au plus).
