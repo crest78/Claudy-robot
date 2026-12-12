@@ -6,3 +6,7 @@
 	path = deplacement
 	url = https://github.com/crest78/robot-claudy-deplacement.git
 	branch = main
+[submodule "voix"]
+	path = voix
+	url = https://github.com/crest78/claudy-voix.git
+	branch = main

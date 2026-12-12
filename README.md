@@ -10,6 +10,7 @@ Claudy est un petit robot de bureau expressif, entièrement imprimé en 3D sur u
 - **Feuille de route sur 12 mois** (une évolution par mois, de décembre 2026 à novembre 2027) : <https://claude.ai/artifact/WJkJNurwRy4Et1kgkzJYDJ>
 - Notice d'impression et de montage complète : [docs/LISEZMOI_impression.md](docs/LISEZMOI_impression.md)
 - Écran LED 192x64 (3 dalles) : firmware et support imprimé « creux de vague » dans le dépôt [crest78/dalle-led-](https://github.com/crest78/dalle-led-), rattaché ici en sous-module `panneau/` (voir [docs/depots.md](docs/depots.md))
+- **Voix** : Claudy parle tout seul, en direct avec Gemini Live ou Grok (modes 😇 ange / 😈 démon), dépôt [crest78/claudy-voix](https://github.com/crest78/claudy-voix), rattaché ici en sous-module `voix/`
 - Déplacement (base roulante, SKR Mini E3 sous Marlin, 2 NEMA 17, ESP32 de la base) : dépôt [crest78/robot-claudy-deplacement](https://github.com/crest78/robot-claudy-deplacement), rattaché ici en sous-module `deplacement/`
 
 | Face | Dos | Vue éclatée |
@@ -25,7 +26,7 @@ Claudy est un petit robot de bureau expressif, entièrement imprimé en 3D sur u
 | `3mf/` | 7 plateaux prêts à imprimer, en 3MF standard « géométrie seule » (filaments et préréglages à choisir dans Bambu Studio) |
 | `docs/` | Notice détaillée, préréglages Bambu (`reglages_bambu/`), simulation 3D du câblage, visualiseur d'assemblage, concept 3D |
 | `renders/` | Rendus de la v1.4 (`v1_4/`), de la v1.3 (`v1_3/`) et rendus du concept (`concept/`) |
-| `firmware/` | Yeux, télécommande M5Stick et messages ESP-NOW communs (`commun/`). Le panneau LED est dans [dalle-led-](https://github.com/crest78/dalle-led-). Bouche à venir |
+| `firmware/` | Yeux, bouche, télécommande M5Stick et messages ESP-NOW communs (`commun/`). Le panneau LED est dans [dalle-led-](https://github.com/crest78/dalle-led-), la voix du cerveau dans [claudy-voix](https://github.com/crest78/claudy-voix) (`voix/`) |
 
 ### Pages 3D à ouvrir dans le navigateur
 

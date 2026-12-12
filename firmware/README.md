@@ -10,7 +10,8 @@
 | [`exemple_robot_envoi/`](exemple_robot_envoi/) | n'importe quel ESP32-S3 | télécommande de test du panneau, des yeux et de la bouche |
 | déplacement | BTT SKR Mini E3 V3 + 2 NEMA 17, ESP32 de la base roulante | **dans son propre dépôt : [crest78/robot-claudy-deplacement](https://github.com/crest78/robot-claudy-deplacement)**, rattaché ici en sous-module `deplacement/` (Marlin, câblage, pilote PC, ESP32 ESP-NOW → SKR, pièces de la base). Les ordres ESP-NOW restent dans `commun/claudy_roues.h` |
 | [`cerveau_servos/`](cerveau_servos/) | ESP32-S3 DevKitC-1 N16R8 (cerveau, dans la tête) | test des servos : cou S0, tête S1, bras S2/S3 (PCA9685 en I2C), position de montage, démo |
-| cerveau | ESP32-S3 DevKitC-1 N16R8 (dans la tête) | programme complet à venir |
+| voix du cerveau | ESP32-S3 DevKitC-1 N16R8 (dans la tête) | **dans son propre dépôt : [crest78/claudy-voix](https://github.com/crest78/claudy-voix)**, rattaché ici en sous-module `voix/` : Claudy parle en direct avec Gemini Live ou Grok (bouton « parle-moi », micros, ampli, synchro des lèvres, modes ange/démon, portail Wi-Fi). Compilé, pas encore essayé |
+| cerveau | ESP32-S3 DevKitC-1 N16R8 (dans la tête) | programme complet à venir (voix + servos + LED + radar) |
 
 Programme prévu pour les autres ESP32-S3 de Claudy :
 
@@ -18,6 +19,6 @@ Programme prévu pour les autres ESP32-S3 de Claudy :
 - **cerveau** (ESP32-S3 DevKitC-1 dans la tête) : servos via PCA9685, ruban LED (FastLED, limité à 2 A), son I2S (MAX98357A), micros INMP441, bouton, radar LD2450, et le volume de la voix envoyé à la bouche ;
 - **yeux** (2 × ESP32-S3 AMOLED 1.43) : faits, voir [`yeux/`](yeux/). Ils reçoivent leurs ordres par ESP-NOW (même format que le panneau : `commun/claudy_messages.h`).
 
-Prévu ensuite : lecture de sons depuis la carte SD, conversation via l'API Claude en Wi-Fi (micro → texte → Claude → voix) avec plafond de dépenses, voix originale à l'accent bruxellois.
+Prévu ensuite : lecture de sons depuis la carte SD, voix originale à l'accent bruxellois. La conversation en Wi-Fi avec plafond de minutes est faite dans [claudy-voix](https://github.com/crest78/claudy-voix) (Gemini Live ou Grok, en direct).
 
 Limites de mouvement à respecter : cou ±90°, tête ±25° (±20° si le cou dépasse 30°), bras −120°..+10°, environ 240°/s max avec rampe d'accélération.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Vérifie que les messages ESP-NOW communs sont identiques ici et dans les sous-modules
-# panneau/ (dalle-led-) et deplacement/ (robot-claudy-deplacement).
+# panneau/ (dalle-led-), deplacement/ (robot-claudy-deplacement) et voix/ (claudy-voix).
 # Avec --copier : recopie la version de Claudy-robot (la référence) dans les sous-modules.
 ICI="$(cd "$(dirname "$0")/.." && pwd)"
 REF="$ICI/firmware/commun"
@@ -20,4 +20,5 @@ ARG="$1"
 grep -h "define CLAUDY_MESSAGES_REVISION" "$REF/claudy_messages.h"
 verifier panneau claudy_messages.h claudy_envoi.h
 verifier deplacement claudy_messages.h claudy_envoi.h claudy_roues.h
+verifier voix claudy_messages.h claudy_envoi.h
 [ $ok = 1 ]
