@@ -21,8 +21,8 @@ import sys
 import time
 
 # ---- À mesurer sur le robot ------------------------------------------------
-DIAMETRE_ROUE_MM = 60.0     # diamètre extérieur du pneu
-ENTRAXE_MM = 150.0          # distance entre les milieux des 2 pneus
+DIAMETRE_ROUE_MM = 80.0     # diamètre extérieur du pneu (base v2.0 : Ø80)
+ENTRAXE_MM = 203.0          # distance entre les milieux des 2 pneus (base v2.0 : 203)
 MICROPAS = 16               # comme X_MICROSTEPS / Y_MICROSTEPS dans Marlin
 PAS_PAR_TOUR = 200          # NEMA 17 à 1,8°
 # ---- Réglages de conduite --------------------------------------------------

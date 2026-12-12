@@ -34,8 +34,8 @@
 class ClaudyRoues {
 public:
   // À mesurer sur le robot (mêmes valeurs que dans claudy_roues.py)
-  float diametreRoueMm = 60.0f;
-  float entraxeMm      = 150.0f;
+  float diametreRoueMm = 80.0f;    // roues de la base v2.0 (docs/base_roulante.md)
+  float entraxeMm      = 203.0f;   // voie de la base v2.0
   int   micropas       = 16;
   float vitesseMmS     = 80.0f;
   float vitesseRotMmS  = 50.0f;
@@ -92,16 +92,18 @@ public:
     return envoyer(l);
   }
 
-  bool avancer(float cm)  { return roues(cm * 10, cm * 10, vitesseMmS); }
-  bool reculer(float cm)  { return avancer(-cm); }
-  bool tourner(float deg) {                       // sur place, + = gauche
+  // vitesse en mm/s, 0 = valeur par défaut ci-dessus
+  bool avancer(float cm, float v = 0)  { return roues(cm * 10, cm * 10, v > 0 ? v : vitesseMmS); }
+  bool reculer(float cm, float v = 0)  { return avancer(-cm, v); }
+  bool tourner(float deg, float v = 0) {          // sur place, + = gauche
     float arc = PI * entraxeMm * deg / 360.0f;
-    return roues(-arc, arc, vitesseRotMmS);
+    return roues(-arc, arc, v > 0 ? v : vitesseRotMmS);
   }
-  bool virage(float rayonCm, float deg) {         // arc, + = gauche
+  bool virage(float rayonCm, float deg, float v = 0) {   // arc, + = gauche
     float a = fabsf(deg) * PI / 180.0f, r = rayonCm * 10;
     float in = (r - entraxeMm / 2) * a, ex = (r + entraxeMm / 2) * a;
-    return deg > 0 ? roues(in, ex, vitesseMmS) : roues(ex, in, vitesseMmS);
+    if (v <= 0) v = vitesseMmS;
+    return deg > 0 ? roues(in, ex, v) : roues(ex, in, v);
   }
   bool attendre()  { return envoyer("M400", 120000); }   // fin des mouvements
   bool stop()      { return envoyer("M410") && envoyer("G92 X0 Y0"); }

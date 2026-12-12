@@ -73,7 +73,7 @@ def main():
     p.add_argument("carte", choices=CARTES, help="version de la SKR Mini E3 (écrite sur la carte)")
     p.add_argument("--courant-gauche", type=int, default=700, help="mA RMS, moteur de la roue gauche (XM)")
     p.add_argument("--courant-droite", type=int, default=700, help="mA RMS, moteur de la roue droite (YM)")
-    p.add_argument("--diametre-roue", type=float, default=60.0, help="mm, valeur de départ (le pilote la renvoie à chaque connexion)")
+    p.add_argument("--diametre-roue", type=float, default=80.0, help="mm, valeur de départ (le pilote la renvoie à chaque connexion)")
     p.add_argument("--inverser-gauche", action="store_true", help="la roue gauche tourne à l'envers")
     p.add_argument("--inverser-droite", action="store_true", help="la roue droite tourne à l'envers")
     p.add_argument("--dossier", default="build_marlin", help="où télécharger Marlin")
