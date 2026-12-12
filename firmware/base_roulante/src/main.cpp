@@ -15,6 +15,11 @@
 //  Réglages de la base (diamètre des roues, voie) : claudy_roues_skr.h.
 // =====================================================================
 #include <Arduino.h>
+// Inclus ici pour que PlatformIO trouve la bibliothèque WiFi : il ne lit pas
+// les en-têtes de ../commun (claudy_envoi.h) pour chercher les dépendances.
+#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
 #include "claudy_roues.h"
 #include "claudy_roues_skr.h"
 
