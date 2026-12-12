@@ -32,6 +32,20 @@ git add deplacement && git commit -m "Déplacement : version du JJ/MM"
 Sa copie de `firmware/commun/` (avec `claudy_roues.h`) se vérifie avec `outils/verifier_commun.sh`, comme
 celle du panneau.
 
+## La voix aussi
+
+[crest78/claudy-voix](https://github.com/crest78/claudy-voix) (le cerveau qui parle avec Gemini Live ou Grok)
+est le sous-module `voix/`, avec les mêmes règles : on modifie dans claudy-voix (branche + PR), puis on avance
+le pointeur ici :
+
+```
+cd voix && git pull origin main && cd ..
+git add voix && git commit -m "Voix : version du JJ/MM"
+```
+
+Sa copie de `firmware/commun/` se vérifie avec `outils/verifier_commun.sh` (et se met à jour de son côté avec
+`outils/synchro_commun.sh` de claudy-voix).
+
 ## Le panneau est un sous-module
 
 Le dossier `panneau/` de Claudy-robot est un *sous-module* git : c'est dalle-led-, figé sur une version précise.
