@@ -302,6 +302,7 @@ RD_Y0 = 56.8                                                                   #
 for sx in (-1, 1):
     r_ = hull(box(20.5, 26.5, 54.5, 62.0, 100.5, 119.0), box(20.5, 26.5, 60.0, 62.0, 94.0, 119.0))   # dessous à 45°
     r_ -= box(19.0, 23.0, RD_Y0, RD_Y0 + 1.9, 80.0, 117.3)                    # fente ouverte en bas, butée à z 117,3 ; v1.14d : fond à ±23 (carte 44 → 1 mm de jeu par côté, demandé par matt)
+    r_ -= box(19.0, 27.0, 50.0, RD_Y0, 103.8, 115.8)                         # v1.14d : dos de la glissière ouvert entre 2 lèvres de 1,5 mm (fiche blanche 10 mm + câble qui sort sur le côté, picots du connecteur à l'autre bout)
     if sx < 0: r_ = r_.mirror([1, 0, 0])
     torso += r_ ^ torso_out
 parts['torse_BLANC'] = (torso, 'blanc', 'tel_quel')

@@ -58,5 +58,6 @@ Le palier porte le bras, et le servo ne fait que le tourner. Le module est cach�
 
 ## v1.14d (12 déc.) : radar LD2450
 - Les glissières du radar étaient trop serrées (fond à ±22,3, soit 44,6 pour une carte de 44). Le fond est maintenant à ±23 : 46 mm, soit 1 mm de jeu par côté. Un point de colle chaude suffit si la carte bouge.
+- Place pour la fiche blanche (10 mm de large, au milieu du petit côté) et son câble qui sort sur le côté : le dos des 2 glissières est ouvert, avec seulement 2 lèvres de 1,5 mm en haut et en bas de la carte. Le câble sort derrière la glissière et se plie vers l'intérieur. La fiche peut être à gauche ou à droite. Un point de colle chaude en haut de la carte la tient contre la façade.
 - `test21_radar_v1_14d_BLANC` : juste les 2 glissières (z 92 à 121), imprimé debout, pour tester avant de réimprimer le torse.
 - Modules d'épaule : le cliquet ne tient pas assez sur la pièce réelle. Coller le module par points (collerette + bords de la plaque), pas autour du trou rond.
