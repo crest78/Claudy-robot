@@ -5,3 +5,4 @@ __pycache__/
 cad/_apercu_support/
 cad/notice/glb/
 cad/notice/png/
+.pio/

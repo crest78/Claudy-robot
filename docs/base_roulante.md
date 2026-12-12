@@ -56,7 +56,6 @@ Comptez environ 0,55 kg de PLA et 30 g de TPU. Aucune pièce ne demande de suppo
 | 1 | Abaisseur 12-24 V → 5 V **5 A** (XL4015 ou équivalent) : alimente Claudy à la place de l'alimentation murale |
 | 1 | ESP32 (DevKit) |
 | 1 | Interrupteur à bascule KCD1 (découpe 19 × 13) |
-| 2 | Résistances de 100 kΩ (connecteurs TH0 et THB de la SKR, sinon erreur MINTEMP) |
 | 13 | Inserts M3 à chaud (6 pour le plateau, 5 pour la carte, 2 pour les patins) |
 | 8 | Vis M3×8 (moteurs) |
 | 6 | Vis M3×10 (plateau sur la coque) |
@@ -72,12 +71,16 @@ Comptez environ 0,55 kg de PLA et 30 g de TPU. Aucune pièce ne demande de suppo
 2. **Moteurs** : posez chaque moteur sur son berceau, prise vers le haut, et vissez-le contre le flasque par le puits de roue (4 × M3×8). Serrez le collier autour du moteur.
 3. **Roues** : tendez le pneu TPU sur la jante. Glissez l'écrou M3 dans sa fente, côté moteur. Enfilez la roue sur l'arbre en mettant le **méplat face à la vis pointeau**, puis serrez la vis.
 4. **Patins** : vissez-les par l'intérieur (M3×8).
-5. **Électronique** : vissez la SKR (5 × M3×6), le bornier POWER vers l'avant. Branchez le moteur gauche sur **XM**, le moteur droit sur **YM**, et les résistances de 100 kΩ sur TH0 et THB. Posez la batterie à l'avant avec sa sangle, puis l'ESP32 et l'abaisseur à l'arrière avec des colliers.
+5. **Électronique** : vissez la SKR (5 × M3×6), le bornier POWER vers l'avant. Branchez le moteur gauche sur **XM** et le moteur droit sur **YM**. Posez la batterie à l'avant avec sa sangle, puis l'ESP32 et l'abaisseur à l'arrière avec des colliers.
 6. **Câblage** : batterie → interrupteur → bornier POWER de la SKR **et** entrée de l'abaisseur. Sortie 5 V de l'abaisseur → ESP32 et câble jack vers Claudy. Le câble jack sort par le trou du plateau, à l'arrière gauche, et se branche dans l'embase du socle.
 7. **Claudy sur le plateau** : ôtez le fond aimanté du socle et les 4 vis M3×40. Posez le socle sur le tenon du plateau et revissez le torse **par-dessous le plateau** avec les 4 M3×50.
 8. **Fermeture** : posez Claudy et son plateau sur la coque (6 × M3×10, têtes noyées).
 
 Pour redonner à Claudy son socle fixe, il suffit de remettre le fond aimanté et les vis M3×40.
+
+## Programmes
+
+Les programmes de la SKR (Marlin réglé pour la base) et de l'ESP32 sont déjà compilés, prêts à flasher : voir [firmware/base_roues/](../firmware/base_roues/README.md). Avec ce Marlin, les résistances de 100 kΩ ne servent plus.
 
 ## Régénérer ou modifier
 
