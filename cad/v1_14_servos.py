@@ -50,7 +50,7 @@ skin_zone = torso_out - cylz(63.6, 0, 300)             # coquille r 63.6..66 (zo
 def module():
     """Module d'épaule droit (repère global). Imprimé couché sur le flanc (y = -6 sur le plateau) : sans support."""
     fw = 0.15                                          # jeu dans la fenêtre (bas, côtés)
-    ft = 0.6                                           # jeu en haut : le haut de la fenêtre est un pont de 12,9 mm qui peut fléchir
+    ft = 0.4                                           # jeu en haut (v1.14e : 0,4 ; le cran fait 2,0 → 1,6 de prise)
     HW = 6.25                                          # demi-largeur 6,25 partout (fenêtre 12,9) → imprimé sur le flanc, à plat
     inner = box(55, 72, -HW, HW, WIN_Z0 + fw, WIN_Z1 - ft)
     # peau (dans la fenêtre) + collerette du bas (dépasse de 1,0, recouvre 2 mm sous la fenêtre) en UNE seule pièce
@@ -65,22 +65,35 @@ def module():
     tp = box(TT, 61.6, -W, W, ZH1 + 0.3, WIN_Z1 - ft)                                   # poteau de la patte du haut
     top_bar = box(HB - 3.0, TT + 0.5, -W, W, ZT1 + 0.3, WIN_Z1 - ft)
     spine = box(HB - 3.0, HB - 0.3, -W, W, WIN_Z0 + fw, WIN_Z1 - ft)
-    bot_bar = box(HB - 3.0, TT + 0.5, -W, W, WIN_Z0 + fw, ZT0 - 0.3) - box(HB - 4, TB, -2.8, 2.8, WIN_Z0, ZT0)   # fente du câble
+    bot_bar = box(HB - 3.0, TT + 0.5, -W, W, WIN_Z0 + fw, ZT0 - 0.3) - box(HB - 4, 41.0, -2.8, 2.8, WIN_Z0, ZT0)   # fente du câble
     m = U(skin, bp, tp, top_bar, spine, bot_bar)
-    m -= box(HB - 4, TB, -2.8, 2.8, WIN_Z0, ZT0)       # fente du câble aussi à travers le dos (sinon le câble est écrasé dans la fenêtre)
+    # v1.14e : butée du haut (le module ne peut plus basculer vers l'intérieur) : lèvre de 1 mm posée sur la peau du torse
+    # au-dessus de la fenêtre, reliée au module par les coins de la peau autour du trou du tourillon
+    lip = box(63.8, 67.0, -HW, HW, WIN_Z1 - 2.5, WIN_Z1 + 1.5) - (torso_out ^ box(50, 80, -10, 10, WIN_Z1 - ft, 300))
+    m += lip + box(61.0, 64.5, 2.2, HW, ZS + 11.6, WIN_Z1 - ft)   # pont côté +y : poteau du haut → coins de la peau → lèvre (au-dessus du tourillon)
+    m -= box(HB - 4, 41.0, -2.8, 2.8, WIN_Z0, ZT0)     # fente du câble (v1.14e : jusqu'à x 41, le câble sort du boîtier vers x 36) aussi à travers le dos (sinon le câble est écrasé dans la fenêtre)
     m -= box(HB - 4, HB + 0.5, -2.5, 2.5, WIN_Z0, ZT0 + 2.4)   # fente et trou du tournevis réunis (trou de serrure, pas de copeau)
     for z in (ZT0 + 2.4, ZT1 - 2.4):                   # vis d'origine MG90S (autotaraudeuses ~2 mm, entraxe 27,7)
-        m -= cylx(0.9, TB - 1, TT + 8, 0, z)           # avant-trou Ø1,8
+        m -= cylx(0.9, TB - 1, TT + 8 if z < ZS else 60.5, 0, z)   # avant-trou Ø1,8 (celui du haut s'arrête à x 60,5 : la vis ne touche pas le bras)
         m -= cylx(2.5, HB - 4, HB + 0.5, 0, z)         # trou Ø5 dans le dos : passage du tournevis
     m -= cylx(12.4, 61.0, 80, 0, ZS)                   # dégagement du tourillon du bras
     # doigt à cliquet sur le dessus : il passe sous le haut de la fenêtre puis claque derrière le renfort (x 60)
     zt = WIN_Z1 - ft
     # doigt de 8,25 de large posé côté plateau (y −6,25 → 2,0 ; imprimé sur le flanc, il part du plateau), 1,2 d'épaisseur,
-    # libre sur x 40 → 59,3, fente de 1,2 dessous ; un rail (y 2,8 → 6,25) garde le poteau du haut relié au cadre
-    m -= box(40, 62, -7, 2.0, zt - 2.4, zt - 1.2)                                       # fente sous le doigt
-    m -= box(40, 62, 2.0, 2.8, zt - 2.4, zt + 1)                                        # fente sur le côté
+    # libre sur x 40 → 59,6, fente de 1,5 dessous ; un rail (y 3,2 → 6,25) garde le poteau du haut relié au cadre
+    m -= box(40, 62, -7, 2.0, zt - 2.7, zt - 1.2)                                       # fente sous le doigt (1,5 : le doigt plie de 1,3 ; 1 mm de paroi au-dessus de la vis)
+    m -= box(40, 62, 2.0, 3.2, zt - 2.7, zt + 1)                                        # fente sur le côté (1,2 : pas de soudure par affaissement)
     m -= box(59.4, 62, -7, 2.0, zt - 1.3, zt + 1)                                       # bout du doigt
-    m += hull(box(55.7, 59.3, -3.4, 2.0, zt - 0.01, zt), box(57.1, 59.3, -3.4, 2.0, zt, zt + 1.4))   # cran 1,4 : rampe 45° à l'entrée, face droite à x 59,3 (0,7 de marge derrière le renfort)
+    m += hull(box(55.6, 59.3, -HW, 2.0, zt - 0.01, zt), box(57.3, 59.3, -HW, 2.0, zt, zt + 1.7))   # v1.14e : cran 1,7 (1,3 de prise derrière le renfort, 0,4 à 0,7 de jeu), part du plateau
+    # v1.14e : 2ᵉ doigt EN BAS : libre de x 43 à 63,1, son cran descend de 1,6 et claque derrière la
+    # peau du torse (r 63,6) sous la fenêtre ; avec la collerette dehors, la peau est pincée (jeu 0,2 à 0,5)
+    zb = WIN_Z0 + fw
+    # doigt de 8,25 de large côté plateau (y −6,25 → 2,0 : imprimé sur le flanc, il part du plateau) ; un rail (y 2,8 → 6,25)
+    # relie le poteau du bas au cadre (y 3,2 → 6,25)
+    m -= box(43, 63.9, -7, 2.0, zb + 1.2, zb + 2.65)                                    # fente au-dessus du doigt (1,45 ; 1 mm de paroi sous la vis)
+    m -= box(43, 63.9, 2.0, 3.2, zb - 1, zb + 2.65)                                     # fente sur le côté (1,2)
+    m -= box(63.0, 63.9, -7, 2.0, zb - 1, zb + 2.65)                                    # bout du doigt séparé de la peau
+    m += hull(box(59.8, 63.0, -HW, 2.0, zb, zb + 0.01), box(61.2, 63.0, -HW, 2.0, zb - 1.4, zb + 0.01))   # cran 1,4 (1,25 de prise), face à x 63,0 : 0,3 à 0,6 de jeu
     return U(*[c for c in m.decompose() if c.volume() > 100])   # le copeau au-dessus du trou est retiré
 
 def gabarit():
