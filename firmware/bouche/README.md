@@ -63,7 +63,7 @@ La bouche est dessinée **dans le style des yeux** : un trait lumineux de la cou
 |---|---|
 | Écran tout noir mais la carte répond au moniteur série | Le rétroéclairage est peut-être câblé à l'envers sur votre carte : mettre `RETRO_ACTIF_BAS 0` dans `include/config_bouche.h` |
 | Bouche à l'envers | Taper `r` dans le moniteur série : l'image tourne de 180°, et le réglage reste en mémoire |
-| La bouche ne suit pas les yeux | Les yeux doivent avoir la nouvelle version, et tout le monde doit être sur le même canal (`CLAUDY_CANAL_ESPNOW`) |
+| La bouche ne suit pas les yeux | Les yeux doivent avoir la nouvelle version, et tout le monde doit être sur le même canal : `?` sur chaque carte affiche son canal ESP-NOW |
 | Le toucher ne fait rien | Le moniteur série affiche « Tactile : … » au démarrage |
 
 ## Clavier (moniteur série 115200)
@@ -86,16 +86,17 @@ télécommande → presets 11 à 26 (le texte défile). Presets à importer dans
 
 1. Moniteur série (115200), tape une fois : `#wifi NomDeTaBox|motdepasse` (gardé en mémoire).
 2. Si l'adresse des dalles change : `#wled 192.168.x.y` (`#wled off` pour couper).
-3. `?` affiche l'état : Wi-Fi, canal, envois réussis.
+3. `?` affiche l'état : Wi-Fi, canal ESP-NOW, envois réussis.
 
 **Claudy rend la main** : si tu choisis un autre effet ou preset dans WLED, la bouche n'envoie plus rien
 (`?` affiche « EN PAUSE »). Elle reprend dès que tu relances un preset de Claudy (1–7, 11–16, 21–26,
 31–55, 60, 61 — par exemple « Claudy neutre »). Un message de la télécommande reste 30 s, puis retour à
 l'humeur. Les humeurs sont plein écran, sans texte ; la phrase n'apparaît que pendant les animations.
 
-**Canal** : connectée à la box, la bouche parle ESP-NOW sur le canal de la box. Depuis la révision 5,
-toutes les cartes sont sur le **canal 11** (`CLAUDY_CANAL_ESPNOW`). Si la box change de canal, il faut le
-changer dans `commun/claudy_messages.h` et tout reflasher : règle la box sur un canal **fixe**.
+**Canal** : connectée à la box, la bouche parle ESP-NOW sur le canal de la box. Depuis la révision 6,
+elle envoie une balise et les yeux la rejoignent tout seuls sur ce canal, quel qu'il soit
+(`commun/claudy_canal.h`). Plus besoin de régler la box sur le canal 11. Le cerveau doit seulement être
+sur la même box que la bouche.
 
 ## Pour le cerveau
 

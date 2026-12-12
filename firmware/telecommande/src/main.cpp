@@ -32,6 +32,7 @@
 #include <esp_wifi.h>
 #include <Preferences.h>
 #include "claudy_envoi.h"
+#include "claudy_canal.h"       // suit le canal du cerveau tout seul
 #include "styles_visage.h"
 #include "visage.h"
 #include "sons.h"
@@ -237,9 +238,13 @@ static bool envoyerHeure() {
   return true;
 }
 
+// Réception ESP-NOW : seulement les balises du canal (la télécommande ne fait qu'envoyer)
+static void surReception(const uint8_t*, const uint8_t* d, int n) { claudyCanalRecu(d, n); }
+
 static void lireSerie() {
   if (!Serial.available()) return;
   String l = Serial.readStringUntil('\n');
+  if (l.startsWith("c")) { claudyCanalEtat(); return; }
   int a, mo, j, h, mi;
   if (l.length() > 1 && l[0] == 'T' && sscanf(l.c_str() + 1, "%d-%d-%d %d:%d", &a, &mo, &j, &h, &mi) == 5) {
     reglerHeureStick(a, mo, j, h, mi, 0);
@@ -247,7 +252,7 @@ static void lireSerie() {
     Serial.println("Heure reglee et envoyee");
     afficherBandeau("Heure reglee");
   } else {
-    Serial.println("Pour regler l'heure : T2026-12-24 18:30");
+    Serial.println("Pour regler l'heure : T2026-12-24 18:30 ; canal ESP-NOW : c");
   }
 }
 
@@ -544,7 +549,7 @@ static void boutonsBoucle() {
     M5.Display.setBrightness(LUMINOSITE);
     ignorer = true;
   }
-  if (appui) derniereActivite = millis();
+  if (appui) { derniereActivite = millis(); claudyCanalActivite(); }   // l'ordre doit partir sur le bon canal
   if (ignorer) { if (!appui) ignorer = false; return; }
 
   if (M5.BtnB.wasClicked()) changerMode((Mode)((mode + 1) % MODE_NB));
@@ -703,7 +708,8 @@ static void dessiner() {
   ecran.setFont(&fonts::Font0);
   ecran.setTextDatum(bottom_center);
   char pied[32];
-  snprintf(pied, sizeof(pied), espnowOk ? "B : mode   ESP-NOW %lu" : "B : mode   RADIO KO", (unsigned long)messagesEnvoyes);
+  if (espnowOk) snprintf(pied, sizeof(pied), "B: mode  canal %d  %lu", claudyCanalActuel(), (unsigned long)messagesEnvoyes);
+  else snprintf(pied, sizeof(pied), "B : mode   RADIO KO");
   ecran.drawString(pied, 67, 239);
 
   ecran.pushSprite(0, 0);
@@ -746,8 +752,12 @@ void setup() {
 
   heureDepuisCompilation();
   espnowOk = claudyEnvoiDemarrer();
+  if (espnowOk) {
+    esp_now_register_recv_cb(surReception);
+    claudyCanalDemarrer(BALISE_TELECOMMANDE);   // suit le cerveau, et les yeux restent avec elle
+  }
   Serial.printf("Telecommande Claudy %s (messages rev %d), ESP-NOW %s, canal %d, MAC %s\n", VERSION_TELECO, CLAUDY_MESSAGES_REVISION,
-                espnowOk ? "ok" : "ECHEC", CLAUDY_CANAL_ESPNOW, WiFi.macAddress().c_str());
+                espnowOk ? "ok" : "ECHEC", claudyCanalActuel(), WiFi.macAddress().c_str());
   envoyerTeleco(TELECO_BONJOUR);
   envoyerHeure();
 
@@ -772,6 +782,7 @@ void loop() {
   }
 
   boutonsBoucle();
+  if ((mode == MODE_REGARD || mode == MODE_PANNEAU) && millis() - derniereActivite < 2000) claudyCanalActivite();
   if (mode == MODE_REGARD) regardBoucle();
   if (mode == MODE_PANNEAU) manetteBoucle();
   lireSerie();

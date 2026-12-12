@@ -18,7 +18,7 @@ verifier() {   # $1 = sous-module, puis la liste des fichiers
 }
 ARG="$1"
 grep -h "define CLAUDY_MESSAGES_REVISION" "$REF/claudy_messages.h"
-verifier panneau claudy_messages.h claudy_envoi.h
-verifier deplacement claudy_messages.h claudy_envoi.h claudy_roues.h
-verifier voix claudy_messages.h claudy_envoi.h
+verifier panneau claudy_messages.h claudy_envoi.h claudy_canal.h
+verifier deplacement claudy_messages.h claudy_envoi.h claudy_canal.h claudy_roues.h
+verifier voix claudy_messages.h claudy_envoi.h claudy_canal.h
 [ $ok = 1 ]

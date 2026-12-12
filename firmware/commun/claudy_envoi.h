@@ -12,9 +12,9 @@
 //
 //  Les messages partent en diffusion (FF:FF:FF:FF:FF:FF) : pas besoin de
 //  connaître l'adresse MAC du panneau. Toutes les cartes doivent être sur
-//  le même canal Wi-Fi (CLAUDY_CANAL_ESPNOW dans claudy_messages.h).
-//  Si la bouche est connectée à une box Wi-Fi, ESP-NOW utilise le canal de
-//  la box : il faut alors mettre ce canal dans CLAUDY_CANAL_ESPNOW.
+//  le même canal Wi-Fi : au démarrage CLAUDY_CANAL_ESPNOW (claudy_messages.h),
+//  puis claudy_canal.h les fait suivre la carte connectée à un Wi-Fi (le
+//  cerveau, ou la bouche reliée à la box), quel que soit son canal.
 // =====================================================================
 #pragma once
 #include <Arduino.h>

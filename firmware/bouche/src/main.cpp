@@ -29,6 +29,7 @@
 #include <Arduino_GFX_Library.h>
 #include "config_bouche.h"
 #include "claudy_envoi.h"
+#include "claudy_canal.h"       // suit le canal du cerveau (ou mène, si reliée à la box)
 #include "animations_bouche.h"
 #include "parole.h"
 #include "imu_bouche.h"
@@ -120,6 +121,7 @@ struct Recu {
 QueueHandle_t fileRecus;
 
 void surReception(const uint8_t* mac, const uint8_t* d, int n) {
+  if (claudyCanalRecu(d, n)) return;   // balise du canal ESP-NOW
   Recu r;
   if (n == sizeof(ClaudyMessage) && d[0] == CLAUDY_MSG_MAGIC) { r.type = 1; memcpy(&r.msg, d, n); }
   else if (n == sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC) { r.type = 2; memcpy(&r.sync, d, n); }
@@ -307,12 +309,13 @@ void etat() {
   Serial.println("Animations :");
   for (int i = 1; i < ANIM_NB; i++) Serial.printf("  a%-2d %s\n", i, NOMS_ANIMS[i]);
   wled.etat();
+  claudyCanalEtat();
 }
 
 void lireClavier() {
   while (Serial.available()) {
     char c = Serial.read();
-    if (c == '#') { wled.commande(Serial.readStringUntil('\n')); continue; }
+    if (c == '#') { wled.commande(Serial.readStringUntil('\n')); claudyCanal().chercheur = !wled.wifiRegle(); continue; }
     const char* H = "nctfseq";
     const char* p = strchr(H, c);
     if (p && c) { demo = false; changerHumeur(p - H); Serial.printf("Humeur : %s\n", NOMS_HUMEURS_BOUCHE[humeur]); continue; }
@@ -421,7 +424,10 @@ void setup() {
   wled.demarrer(prefs);                    // Wi-Fi de la box (si réglé) avant ESP-NOW
   if (claudyEnvoiDemarrer()) {
     esp_now_register_recv_cb(surReception);
-    Serial.printf("ESP-NOW pret (canal %d), adresse MAC %s\n", CLAUDY_CANAL_ESPNOW, WiFi.macAddress().c_str());
+    // Reliée à la box (WLED) : son canal est celui de la box, elle ne cherche pas
+    // et, une fois connectée, envoie la balise pour que les yeux la suivent.
+    claudyCanalDemarrer(BALISE_BOUCHE, !wled.wifiRegle());
+    Serial.printf("ESP-NOW pret (canal %d), adresse MAC %s\n", claudyCanalActuel(), WiFi.macAddress().c_str());
   } else Serial.println("ESP-NOW : echec (la bouche marche quand meme toute seule)");
 
   forme = formeBouche(EXPR_NEUTRE);

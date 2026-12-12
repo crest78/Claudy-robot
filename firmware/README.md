@@ -3,7 +3,7 @@
 | Dossier | Carte | État |
 |---|---|---|
 | panneau LED | ESP32-S3 DevKitC-1 N16R8 dédié + 3 dalles LED 64x64 HUB75 (192x64) | **déménagé dans son propre dépôt : [crest78/dalle-led-](https://github.com/crest78/dalle-led-)** (firmware, support 3D, plan de câblage) |
-| [`commun/`](commun/) | toutes | `claudy_messages.h` (format ESP-NOW), `claudy_envoi.h` (envoi côté robot) et `claudy_roues.h` (ordres de déplacement). **Référence** : dalle-led- et robot-claudy-deplacement en ont une copie, à resynchroniser après chaque changement (`CLAUDY_MESSAGES_REVISION`) |
+| [`commun/`](commun/) | toutes | `claudy_messages.h` (format ESP-NOW), `claudy_envoi.h` (envoi côté robot), `claudy_canal.h` (canal ESP-NOW automatique : tout le monde suit le cerveau) et `claudy_roues.h` (ordres de déplacement). **Référence** : dalle-led-, robot-claudy-deplacement et claudy-voix en ont une copie, à resynchroniser après chaque changement (`CLAUDY_MESSAGES_REVISION`, `outils/verifier_commun.sh --copier`) |
 | [`yeux/`](yeux/) | 2 × Waveshare ESP32-S3-Touch-AMOLED-1.43 | œil animé : clignements, regards, 7 humeurs, tactile, piloté par ESP-NOW ; `.bin` prêts à flasher |
 | [`bouche/`](bouche/) | Waveshare ESP32-S3-Touch-LCD-1.9 | bouche animée dans le style des yeux, synchro avec eux (humeurs, 25 animations, regard), parle avec la voix, tactile ; `.bin` prêt à flasher |
 | [`telecommande/`](telecommande/) | M5StickC Plus2 | télécommande de poche : humeurs, animations, scènes du panneau LED (horloge, aquarium, Pong, messages, fêtes), regard par inclinaison, secouer = tournis, envoi de l'heure, push-to-talk et IR préparés |

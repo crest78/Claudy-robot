@@ -17,9 +17,10 @@
 //    #wled 192.168.100.124           adresse des dalles WLED
 //    #wled off                       ne plus rien envoyer
 //
-//  ATTENTION au canal : connectée à la box, la bouche parle ESP-NOW sur le
-//  canal de la box. Toutes les cartes de Claudy doivent être sur ce canal
-//  (CLAUDY_CANAL_ESPNOW dans claudy_messages.h).
+//  Le canal : connectée à la box, la bouche parle ESP-NOW sur le canal de la
+//  box. Elle envoie alors la balise de claudy_canal.h et les yeux viennent sur
+//  ce canal tout seuls. Le cerveau doit être sur la même box (sinon, deux
+//  Wi-Fi sur deux canaux : les yeux suivent le premier trouvé).
 //
 //  Claudy rend la main : si quelqu'un choisit un autre effet ou un autre
 //  preset dans WLED, la bouche n'envoie plus rien. Elle reprend dès qu'on
@@ -134,13 +135,13 @@ class PontWled {
     Serial.printf("Wi-Fi %s : %s", ssid.c_str(), WiFi.status() == WL_CONNECTED ? "connecte" : "NON connecte");
     if (WiFi.status() == WL_CONNECTED) {
       Serial.printf(" (%s, canal %d)", WiFi.localIP().toString().c_str(), WiFi.channel());
-      if (WiFi.channel() != CLAUDY_CANAL_ESPNOW)
-        Serial.printf("\n  !! canal %d different de CLAUDY_CANAL_ESPNOW (%d) : les yeux ne m'entendront pas", WiFi.channel(), CLAUDY_CANAL_ESPNOW);
     }
     Serial.printf("\nWLED %s : %u envois ok, %u echecs, dernier preset %d%s\n",
                   ip.length() ? ip.c_str() : "(desactive)", nbOk, nbEchecs, dernierPreset,
                   enPause ? " -- EN PAUSE (effet choisi a la main dans WLED : relance un preset Claudy)" : "");
   }
+
+ bool wifiRegle() const { return ssid.length() > 0; }
 
  private:
   Preferences* prefs = nullptr;
