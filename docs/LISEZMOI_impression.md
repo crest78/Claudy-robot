@@ -43,6 +43,7 @@ Répartition (123 LED sur 144, il en reste 21) :
 - **socle** : **2 arcs de 14 LED** de part et d'autre du bouton « parle-moi » (v1.10) ;
 - **auréole** : **17 LED**, le rail s'arrête au-dessus des colonnes à aimants du dos de tête ;
 - **oreilles** : noyau noir ramené à r 16,2 → **14 LED** par oreille (l'ancien noyau r 17 ne laissait pas la place des LED).
+- **reste (13 déc.)** : **20 des 21 LED** restantes vont sous la base roulante (4 bouts de 5, néons du dessous). Chaîne à part, pilotée par l'ESP32 de la base, pas par le cerveau : voir `deplacement/docs/base_roulante.md`, section « Néons sous la base ».
 
 Pièces qui changent : `tete_coque_BLANC`, `torse_BLANC`, `socle_GRIS` (avec le bouton v1.10), `oreille_droite/gauche_noyau_NOIR`. `tete_dos_BLANC` ne change pas. Pièce test : `stl/tests/test9_chambre_led_BLANC.stl` (arc de 30 mm de la bande du torse, debout tel quel) → à imprimer quand le ruban arrive, avec 4 LED coupées du ruban. Coupes : `renders/v1_9b/coupes_chambres_led.png`.
 

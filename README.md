@@ -4,6 +4,7 @@
 
 Claudy est un petit robot de bureau expressif, entièrement imprimé en 3D sur une Bambu X1C, sans aucun support. Il a deux yeux ronds AMOLED, une bouche-écran, un cerveau ESP32-S3 caché dans la tête, une auréole et des oreilles lumineuses, une tête et des bras motorisés, et il posera bientôt la voix sur tout ça (accent bruxellois garanti).
 
+- **Base roulante (13 décembre 2026, sous-module `deplacement/`)** : moteurs de matt = 2 × Creality 42-34 (600 mA), coque compacte Ø228 avec ailes élargies, jantes « mesh » bicolores à gros voile (centre blanc, voile gris) et pneus TPU étirés, voie **179 mm**. Les **20 LED restantes du ruban des oreilles** deviennent des néons sous la base, pilotés par l'ESP32 de la base (GPIO 4), chaîne séparée de celle du cerveau. Détails : `deplacement/docs/base_roulante.md`.
 - **v1.9b (4 décembre 2026)** : chambres de lumière recalées sur le vrai ruban LED (Tesfish 12 mm) : auréole, oreilles, torse et socle (voir `docs/LISEZMOI_impression.md`).
 - **v1.10 (3 décembre 2026)** : bouton d'arcade « parle-moi » au milieu de l'avant du socle (voir `docs/LISEZMOI_impression.md`).
 - **Version actuelle des pièces : v1.5** (2 décembre 2026), socle fixe. Nouveau : yeux, bouche et haut-parleur tenus par des clips souples, sans colle (3 clips par œil, 4 pour la bouche, 3 pour le HP), et encoche pour l'USB-C des yeux. v1.4 : cerveau ESP32-S3-DevKitC-1 dans la tête, USB-C au dos.
