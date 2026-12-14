@@ -433,7 +433,7 @@ for sx in (-1, 1):
     head += T(a) ^ head_solid(0)
     head -= T(c)
 # fente du cou + colonnes du servo d'inclinaison S1 (glissé par le dos, vissé en x)
-head -= hull(cylz(7.5, -1, 4, 0, YP - 14.5), cylz(7.5, -1, 4, 0, YP + 14.5))
+head -= hull(cylz(7.5, -1, 4, 0, YP - 19.0), cylz(7.5, -1, 4, 0, YP + 19.0))   # v1.15 : fente allongée de 4,5 par bout (tige du cou renforcée, ±26°)
 POST = 5.0
 S1_HOUSE = POST + 2.2; S1_TABTOP = S1_HOUSE + (MG['C'] - MG['F'] - MG['TAB'])
 lowc = hull(box(S1_HOUSE + 2, S1_TABTOP, 15, YP + 6.6, 2.0, 2.1), box(S1_HOUSE + 2, S1_TABTOP, 15 + 13.5, YP + 6.6, ZP - MG['SHAFT'] - 0.01, ZP - MG['SHAFT']))
