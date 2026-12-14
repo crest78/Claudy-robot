@@ -499,16 +499,16 @@ for sx in (-1, 1):
 HEAD_T = lambda m: m.translate([0, -YP, HEAD_Z])                                # tête → global (pivot au-dessus de l'axe)
 # l'avant de la tête doit regarder +y : le repère tête a l'avant en y=0 → on retourne
 def head_to_global(m): return m.mirror([0, 1, 0]).translate([0, YP, HEAD_Z])
-# auréole : rail courbe sous le crâne (17 LED en v1.9b : arrêté au-dessus des colonnes à aimants), flanc avant en escalier à 45° (tête face en bas), ouverte vers l'arrière (v1.16c),
-# lèvre côté avant du ruban
+# auréole : rail courbe sous le crâne (17 LED en v1.9b : arrêté au-dessus des colonnes à aimants), v1.16c : seul le flanc avant reste (escalier à 45°, tête face en bas),
+# canal ouvert côté intérieur
 ob = THIN + LED_GAP + LED_EP; of = ob - LED_PCB - LJ; ow = ob + 1.5; ya, yb = 70 - LED_W / 2, 70 + LED_W / 2
 def shell_xz(o0, o1, y0, y1): return slab_xz(rr(HW - 2 * o0, HH - 2 * o0, HR - o0), y0, y1, ZCH) - slab_xz(rr(HW - 2 * o1, HH - 2 * o1, HR - o1), y0 - 1, y1 + 1, ZCH)
-# v1.16c (demande de matt) : PLUS de flanc arrière. Il faisait un plafond au-dessus de la chambre quand la coque s'imprime
-# face en bas (pont de 4 mm → supports dans Bambu Studio). La chambre est donc OUVERTE vers l'arrière (= le dessus à l'impression) :
-# rien à supporter, et le ruban (adhésif collé sur le rail) se pose par l'arrière de la tête, sans l'enfiler.
-rail_h = U(shell_xz(ob, ow, ya - LJ - 1.4, yb + LJ + 1.4),                                       # dos (rail où l'on colle le ruban)
-           shell_xz(of - LIP_T, of, ya - LJ - 0.1, ya + LIP))                                  # lèvre (pousse depuis le flanc avant)
+# v1.16c (demande de matt, photo de sa coque découpée) : PLUS de rail ni de couvercle. La plaque intérieure (dos du rail) et le flanc
+# arrière fermaient le canal : imprimés en pont, ils demandaient des supports impossibles à retirer. Il ne reste que le flanc avant
+# (escalier 45°, pousse depuis la paroi) : le canal est ouvert côté intérieur, le ruban (LED vers la paroi amincie) se pose dans
+# le canal et tient par quelques points de colle chaude. Imprimable sans aucun support.
 dd = ow - 2.5
+rail_h = M()
 for k in range(8):                                                                                # flanc avant en escalier à 45° (pousse depuis la paroi)
     rail_h += shell_xz(2.5, 2.5 + dd * (k + 1) / 8, ya - LJ - 1.4 - dd + dd * k / 8, ya - LJ - 1.4 - dd + dd * (k + 1) / 8 + 0.01)
 rail_h += shell_xz(2.5, ow, ya - LJ - 1.4, ya - LJ)
