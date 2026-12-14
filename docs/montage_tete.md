@@ -1,6 +1,6 @@
 # Montage de la tête de Claudy (v1.12b)
 
-Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son palonnier simple, 1 vis M2 (servo), 12 vis M2×5 (4 par œil, 4 pour la bouche, dans les entretoises laiton), 1 vis M3×40, 4 fils de 40 cm (yeux, enfichés dans le connecteur du dos), 2 fils de 40 cm (bouche), un domino.
+Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son palonnier simple, 2 vis d'origine du MG90S (servo), 12 vis M2×5 (4 par œil, 4 pour la bouche, dans les entretoises laiton), 1 vis M3×40, 4 fils de 40 cm (yeux, enfichés dans le connecteur du dos), 2 fils de 40 cm (bouche), un domino.
 
 ## 1. Prépare le servo de tête
 
@@ -15,7 +15,7 @@ Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son
 
 - Coque posée sur la table, avant en bas, arrière ouvert vers toi.
 - Glisse S1 par l'arrière : la patte du bas passe sous la griffe jusqu'à la butée.
-- Une seule vis M2 dans la patte du haut (tournevis le long de la tête).
+- Une vis d'origine du MG90S dans la patte du haut, et une dans la patte du bas à travers la griffe (v1.12d). Tournevis court ou embout seul : on vise le long de la tête.
 
 ## 3. Pose la tête sur le cou
 

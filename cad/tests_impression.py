@@ -72,6 +72,16 @@ save('test12_oeil_visse_BLANC', P['tete_visage_BLANC'][0] ^ cyly(28.5, YP - 20, 
 save('test13_bouche_vissee_BLANC', P['tete_visage_BLANC'][0] ^ box(-34, 34, YP - 17.5, yb, HEAD_Z + g['MOUTH_Z'] - 21, HEAD_Z + g['MOUTH_Z'] + 21),
      trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
 
+# 14. v1.12b : coque de tête, imprimée comme la vraie (plan de jonction avec le visage sur le plateau).
+#  a) logement du servo S1 : colonnes, griffe de la patte basse, trou de la vis M2 de la patte haute → S1 glisse par l'arrière.
+#  b) début des 2 rails du cerveau (ESP32-S3-DevKitC-1) : la carte doit glisser dans les rainures sans forcer ni ballotter.
+HV = lambda m: m.mirror([0, 1, 0]).translate([0, YP, HEAD_Z])
+save('test14a_servo_S1_BLANC', P['tete_coque_BLANC'][0] ^ HV(box(4, 22, 20, 62, -1, 56)), trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+save('test14b_rails_cerveau_BLANC', P['tete_coque_BLANC'][0] ^ HV(box(-60, -26, 20, 42, -1, 18)), trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+
+# 15. v1.12b : logement du micro INMP441 droit (carte ronde Ø14) dans l'arrondi du dessus, imprimé comme la coque.
+#     La carte glisse par l'avant dans ses 2 rainures, côté SANS puce contre la paroi, barrette dans l'axe avant-arrière.
+save('test15_micro_BLANC', P['tete_coque_BLANC'][0] ^ HV(box(45, 68, 20, 47, 114, 134)), trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
 # 16. v1.13 haut du torse (col, tube et pattes du servo S0) → S0 entre par le col, ses pattes se posent sur le tube (2 vis M2),
 #     le cou se pose dessus et tourne sans frotter.
 save('test16_col_S0_BLANC', P['torse_BLANC'][0] ^ box(-70, 70, -70, 70, 160, 200))
