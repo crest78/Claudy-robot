@@ -7,7 +7,7 @@ Premier programme du cerveau (ESP32-S3-DevKitC-1 N16R8) : il fait bouger le cou,
 | Servo | Rôle | Emplacement | Branché sur |
 |---|---|---|---|
 | S0 | cou, tourne gauche/droite (±90°) | debout dans le tube « colonne vertébrale » en haut du torse, axe vers le haut, 2 vis M2 par le haut | PCA9685 voie 0 |
-| S1 | tête, oui/non vertical (±25°) | dans la coque de tête v1.12, glissé par l'arrière, 1 vis M2 (voir `docs/montage_tete.md`) | GPIO 4 du cerveau |
+| S1 | tête, oui/non vertical (±25°) | dans la coque de tête v1.12, glissé par l'arrière, 1 vis M2 (voir `docs/montage_tete.md`) | PCA9685 voie 1 (ou GPIO 4 du cerveau : VOIE[1] = -1) |
 | S2 | bras droit (−120..+10°) | couché dans l'épaule droite du torse (oreilles dans les rainures) | PCA9685 voie 2 |
 | S3 | bras gauche (−120..+10°) | pareil, épaule gauche (monté en miroir) | PCA9685 voie 3 |
 

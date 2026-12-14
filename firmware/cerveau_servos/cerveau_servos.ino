@@ -2,7 +2,7 @@
 //  Claudy : TEST DES SERVOS (cerveau ESP32-S3-DevKitC-1 N16R8, dans la tête)
 //
 //   S0 cou (rotation)      -> PCA9685 voie 0   (servo debout dans le torse)
-//   S1 tête (inclinaison)  -> GPIO 4 du cerveau (servo dans la coque de tête)
+//   S1 tête (inclinaison)  -> PCA9685 voie 1   (mettre -1 dans VOIE[] pour le GPIO 4)
 //   S2 bras droit          -> PCA9685 voie 2   (épaule droite du torse)
 //   S3 bras gauche         -> PCA9685 voie 3   (épaule gauche du torse)
 //   PCA9685 en I2C : SDA GPIO 8, SCL GPIO 9, adresse 0x40 (bus partagé plus
@@ -37,7 +37,7 @@
 
 // ---- configuration des 4 servos ----
 //                         cou    tête   bras D  bras G
-const int   VOIE[4]     = {  0,    -1,     2,      3   };   // -1 = sur le GPIO du cerveau
+const int   VOIE[4]     = {  0,     1,     2,      3   };   // -1 = sur le GPIO 4 du cerveau
 const float MINI[4]     = {-90,   -25,  -120,   -120   };
 const float MAXI[4]     = { 90,    25,    10,     10   };
 const float MILIEU[4]   = {  0,     0,   -55,    -55   };   // angle de Claudy quand le servo est à mi-course
