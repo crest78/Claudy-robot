@@ -42,17 +42,18 @@ REN = os.path.join(HERE, '..', 'renders', 'v1_16')
 # ------------------------------------------------------------------ cotes à vérifier au pied à coulisse (voir docs/v1_16_fixation_tete.md)
 # Palonnier SIMPLE du MG90S (celui à un bras). Face « plate » = face extérieure (côté vis centrale), le bras y affleure ;
 # le moyeu dépasse de l'autre côté (côté servo).
-HORN = dict(ARM_T=1.8,      # épaisseur du bras
-            H=4.0,          # hauteur totale (face plate → dessous du moyeu)
-            HUB_D=7.0,      # Ø du moyeu
+HORN = dict(ARM_T=1.35,     # épaisseur du bras (mesuré matt 14/12)
+            H=3.19,         # hauteur totale (mesuré) (face plate → dessous du moyeu)
+            HUB_D=6.92,     # Ø du moyeu (mesuré)
             W0=6.0,         # largeur du bras au niveau du moyeu
             W1=4.0,         # largeur du bras au bout
-            R_TIP=15.5,     # centre → centre de l'arrondi du bout (longueur totale = R_TIP + W1/2)
-            HOLES=(9.0, 14.0))   # trous utilisés pour les 2 vis (distance au centre)
-J = 0.15                    # jeu du logement (par côté)
+            R_TIP=14.0,     # centre → centre de l'arrondi du bout (mesuré : 19,45 hors tout → 16,0 du centre au bout)
+            HOLES=(10.5, 14.0))  # vis : trou du bout 14 « ± » (mesuré), l'autre ≈ 10,5 → avant-trous oblongs ±1,0
+J = 0.25                    # jeu du logement (par côté)
 # Q = palonnier enfoncé à fond sur le servo : dessus des pattes (face côté axe) → face plate du palonnier.
-# Fiche : (C − F − TAB = 28,4 − 18,0 mesuré − 2,5 = 7,9) + H 4,0 + 0,5 (moyeu ↔ boîtier) = 12,4
-Q = 12.4
+# (C − F − TAB = 28,4 − 18,0 mesuré − 2,5 = 7,9) + axe cannelé 3,7 + fond du moyeu 0,6 : c'est le bout de l'axe qui fait butée
+# (moyeu de 3,19 mesuré → 1,3 mm entre le moyeu et le boîtier)
+Q = 7.9 + 3.7 + 0.6
 F_REEL = 18.0               # mesuré par matt (v1.14) : dessous du boîtier → dessous des pattes
 DELTA = 4.5                 # recul du servo avant l'engagement (dégagement axe ↔ moyeu ≥ 1,3)
 
@@ -101,8 +102,8 @@ def neck_cap_v116():
     # plateau : chanfrein plus large (r 28 → PLAT_R), le dessous de la tête et du visage passe à ±25° avec ≈ 2 mm
     c -= cylz(31, ZT_ + 1.5, ZT_ + 6.01) - cylz(28.0, ZT_ + 1.5, ZT_ + 6.01, r2=PLAT_R - 0.01 * (28.0 - PLAT_R) / 4.5)
     c -= horn_outline(X_RB, X_F + 1, J)                           # logement du palonnier (3,0 de profondeur : bras 1,2 sous la face)
-    for r in HORN['HOLES']:                                       # avant-trous Ø1,5 oblongs ±0,6 (vis M2 × 6 : 4,2 dans la tige)
-        c -= hull(cylx(0.75, X_RB - 4.8, X_F + 1, 0, PZ - r - 0.6), cylx(0.75, X_RB - 4.8, X_F + 1, 0, PZ - r + 0.6))
+    for r in HORN['HOLES']:                                       # avant-trous Ø1,5 oblongs ±1,0 (cotes du palonnier approximatives)
+        c -= hull(cylx(0.75, X_RB - 4.8, X_F + 1, 0, PZ - r - 1.0), cylx(0.75, X_RB - 4.8, X_F + 1, 0, PZ - r + 1.0))
     return c
 
 # ------------------------------------------------------------------ coque de tête v1.16 (repère tête)

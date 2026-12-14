@@ -59,3 +59,8 @@ Si le servo force entre les colonnes, si le palonnier ne rentre pas dans son cre
 - Trajets de montage libres : pose de la tête (le moyeu passe à 1,5 mm du bord de la fente), puis glissement du servo par le dos et vers la gauche (son axe passe à 1,5 mm du moyeu).
 - Inclinaison de **−25° à +25°** : au moins **2,2 mm** de jeu avec la nouvelle coque, **1,7 mm** avec une coque v1.15 dont la griffe est coupée. En v1.15, il ne restait que 0,4 mm. Garde ±25° dans le programme, car le contact commence vers ±29°.
 - Changements du cou : avant de la tige aminci en bas, arêtes arrière chanfreinées, bord du plateau plus chanfreiné, canal du tournevis rebouché, broche avant reculée de 1,5 mm.
+
+## v1.16b (14 déc.) : palonnier recalé sur les mesures de matt
+Bras 1,35 d'épaisseur, moyeu Ø6,92 × 3,19, 19,45 hors tout, trou du bout à ~14 du centre. Logement avec 0,25 de jeu, avant-trous
+Ø1,5 oblongs ±1,0 (à 10,5 et 14). Si une vis tombe à côté : percer Ø1,5 à travers le trou du palonnier (ou coller).
+Vérifs refaites : montage et trajet de S1 sans collision, ≥ 1,7 mm à ±25°, pièces étanches.
