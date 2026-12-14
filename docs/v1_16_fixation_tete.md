@@ -64,3 +64,14 @@ Si le servo force entre les colonnes, si le palonnier ne rentre pas dans son cre
 Bras 1,35 d'épaisseur, moyeu Ø6,92 × 3,19, 19,45 hors tout, trou du bout à ~14 du centre. Logement avec 0,25 de jeu, avant-trous
 Ø1,5 oblongs ±1,0 (à 10,5 et 14). Si une vis tombe à côté : percer Ø1,5 à travers le trou du palonnier (ou coller).
 Vérifs refaites : montage et trajet de S1 sans collision, ≥ 1,7 mm à ±25°, pièces étanches.
+
+## v1.16d (14 déc.) : cou verrouillé sur le torse
+But (matt) : un Claudy solide, qui ne se démonte pas quand on le prend par la tête.
+- `cou_chapeau_v1_16d_GRIS` : gorge tout autour de la jupe (plancher plat, plafond à 45°, sans support), jupe prolongée de 2 mm.
+- Col du torse : 3 trous Ø2,5 (droite, gauche, dos) à 4,8 mm sous le haut du col, pour **3 vis M3 × 6**. Le bout de la vis entre
+  dans la gorge : le chapeau tourne librement mais ne peut plus monter (0,2 mm de jeu).
+- Torse déjà imprimé : enfiler `gabarit_percage_col_GRIS` sur le col (encoche = avant), percer Ø2,5 dans les 3 trous.
+  Nouveau torse : `torse_v1_16d_BLANC` (v1.15 + les 3 trous).
+- Montage : chapeau posé (palonnier de S0 dans sa fente), puis visser les 3 vis jusqu'au contact et desserrer d'1/4 de tour.
+- Vérifié : rotation sur 360° sans collision (vis, S0, torse), chapeau bloqué dès 0,25 mm de montée, paroi ≥ 1 mm derrière la gorge.
+  Script : `cad/v1_16d_cou_verrou.py`, coupe : `renders/v1_16/v1_16d_cou_verrou_coupe.png`.
