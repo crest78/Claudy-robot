@@ -122,6 +122,23 @@ def torso_v114():
     t += rib ^ torso_out
     return t - window - window.mirror([1, 0, 0])
 
+# ---------------- v1.15 (13 déc.) : évolutions prévues dès la réimpression
+# MPU6050 (GY-521, 21,2 × 16,4 × 1,6) : carte debout dans 2 glissières, côté droit (x +38), en miroir de la glissière du
+# 2ᵉ ampli (x −38). Couchée sur son grand côté (21 à l'horizontale), rangée de broches EN HAUT (accessible), glissée par
+# le haut et posée sur le fond des fentes (z 86). Écart entre fonds de fentes 21,8 ; point de colle chaude si jeu.
+MPU_X, MPU_Z, MPU_Y0, MPU_W = 38.0, 86.0, -47.3, 21.8
+def mpu_rails():
+    gx0, gx1 = MPU_X - 1.0, MPU_X + 1.0
+    y1 = MPU_Y0 + MPU_W                                                        # fond de la fente intérieure (−25,5)
+    go = hull(box(35, 41, -54, -45.5, MPU_Z - 2, MPU_Z + 17), box(35, 41, -54, -52.5, MPU_Z - 9, MPU_Z + 17))   # côté paroi, dessous à 45°
+    go -= box(gx0, gx1, MPU_Y0, -40, MPU_Z, MPU_Z + 30)
+    gi = box(35, 47, y1 - 1.8, y1 + 5.4, g['Z0'], MPU_Z + 17)                        # côté intérieur : ailette debout depuis le bas (comme côté ampli)
+    gi += hull(box(46.5, 48.0, -28.0, -26.0, 70.0, 84.0), box(63.0, 64.5, -28.0, -26.0, 84.9, 85.0) + box(46.5, 48.0, -28.0, -26.0, 84.9, 85.0))  # nervure vers la paroi
+    gi -= box(gx0, gx1, -40, y1, MPU_Z, MPU_Z + 30)
+    return (go + gi) ^ g['torso_out']
+def torso_v115():
+    return torso_v114() + mpu_rails()
+
 def arm_v114():
     AX = 67.5
     s2 = lambda w: hull(cylx(w / 2, 0, 0.01, 0, 0), cylx(w / 2, 0, 0.01, 0, -41))
@@ -134,6 +151,8 @@ def arm_v114():
 
 # ---------------- chapeau de cou
 ZT_ = g['ZT']; DZ = g['DISC_Z']
+RENFORT = False                                      # v1.15 : tige du cou renforcée (python3 v1_14_servos.py cou15)
+BROCHES_Y = (-8.5, 7.5)                              # 2 vis M3×40 verticales dans la tige (de part et d'autre de l'axe)
 SEAT = 2.0                                           # siège conique du col : r 25 à z ZT-2 → r 27 à ZT
 def neck_cap():
     """Chapeau du cou : cône à 45° posé dans le siège du col (palier qui se centre tout seul et porte la tête),
@@ -153,6 +172,19 @@ def neck_cap():
     c -= hull(cylz(5.5, ZT_ - 10, ZT_ + 7, -7, 15.5), cylz(5.5, ZT_ - 10, ZT_ + 7, 7, 15.5))  # passage des câbles 25 × 11
     cou = g['parts']['cou_GRIS'][0]
     c += cou ^ box(-40, 40, -40, 40, DZ + 5, 400)                                       # tige d'inclinaison (cou v1.11)
+    if RENFORT:                                                                          # v1.15 : tige renforcée (demande de matt)
+        PZ = g['PIV_Z']
+        tige = box(-5, 5, -12.5, 11.5, DZ + 5, PZ + 7)                                   # 10 × 24 au lieu de 10 × 16 (fente de la tête v1.15 allongée : ±26°)
+        tige += hull(box(-5, 5, -12.5, 11.5, DZ + 9, DZ + 9.01), box(-9, 9, -16.5, 11.5, DZ + 5, DZ + 5.01))   # gousset à 45° au pied
+        tige -= hull(cylz(5.5, ZT_ - 10, ZT_ + 7, -7, 15.5), cylz(5.5, ZT_ - 10, ZT_ + 7, 7, 15.5))          # passage des câbles intact
+        tige -= cylz(2.6, DZ + 2, PZ + 8)                                                # tournevis → vis du palonnier de S0
+        tige -= cylx(4.0, 3.0, 6, 0, PZ) + box(3.0, 6, -2.9, 2.9, PZ - 20, PZ)           # palonnier simple de S1 (comme v1.11)
+        tige -= box(3.0, 6, -4.2, 4.2, PZ, PZ + 9) + box(1.6, 6, -2.8, 2.8, PZ - 2.8, PZ + 9)
+        tige -= cylx(2.3, -16, 6, 0, PZ)                                                 # axe passif
+        c += tige
+        for y in BROCHES_Y:                                                              # 2 vis M3×40 = broches d'acier à travers les couches
+            c -= cylz(1.25, ZT_ + 0.5, PZ - 1, 0, y)                                     # avant-trou Ø2,5 (vis autotaraudeuse), finit dans le plateau
+            c -= cylz(2.9, PZ - 1, PZ + 8, 0, y)                                         # lamage Ø5,8 : tête noyée (paroi ≥ 1,1)
     c -= cylz(2.6, ZT_ - 10, g['PIV_Z'] + 8)                                             # tournevis → vis du palonnier
     return c
 
@@ -190,7 +222,12 @@ if __name__ == '__main__':
         out['test20_epaule_v1_14_BLANC'] = torso_v114() ^ box(40, 70, -24, 24, ZS - 30, ZS + 18)
     if 'radar' in what:                                # test21 : glissières du radar LD2450 élargies (v1.14d), imprimé debout
         out['test21_radar_v1_14d_BLANC'] = torso_v114() ^ box(-30, 30, 48, 70, 92, 121)
+    if 'torse15' in what:                              # v1.15 : torse v1.14d + glissière MPU6050
+        out['torse_v1_15_BLANC'] = torso_v115()
     if 'cou' in what:
         out['cou_chapeau_GRIS'] = neck_cap()
+    if 'cou15' in what:
+        RENFORT = True
+        out['cou_chapeau_v1_15_GRIS'] = neck_cap()
     for n, m in out.items():
         tm(place(m)).export(os.path.join(OUT, n + '.stl')); print(n, round(m.volume() / 1000, 1), 'cm3', [round(v, 1) for v in m.bounding_box()])
