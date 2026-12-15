@@ -802,19 +802,22 @@ $("wifiOff").onclick = () => { envoyer("/wifi?ssid=&mdp="); toast("Box oubliée 
 // ---------- état ----------
 let premier = true;
 // Même appli servie par la base OU par le cerveau seul (Claudy sans sa base) :
-// le cerveau répond à /etat avec "pca". Alors : onglet Moteurs seulement, cerveau = cette adresse.
+// le cerveau répond à /etat avec "pca". Alors : onglets Moteurs et Visage (le cerveau envoie lui-même
+// les visages en ESP-NOW), cerveau = cette adresse. Si la base s'allume ensuite, le cerveau la rejoint
+// et l'iPhone retombe sur la base : l'appli se recharge toute seule en version complète.
 let surCerveau = false;
 function modeCerveau() {
+  if (surCerveau) return;
   surCerveau = true; cvAdr = location.host;
-  ["conduire", "figures", "neons", "visage"].forEach(n => document.querySelector(`nav button[data-p="${n}"]`).style.display = "none");
+  ["conduire", "figures", "neons"].forEach(n => document.querySelector(`nav button[data-p="${n}"]`).style.display = "none");
   document.querySelector('nav button[data-p="moteurs"]').click();
-  $("point").className = "point alerte"; $("etatTexte").textContent = "sans base";
+  $("point").className = "point alerte"; $("etatTexte").textContent = "cerveau seul";
   $("cvAdr").value = cvAdr;
 }
 function etat() {
-  if (surCerveau) return;
   fetch("/etat", {cache: "no-store"}).then(r => r.json()).then(e => {
     if ("pca" in e) return modeCerveau();
+    if (surCerveau) return location.reload();          // la base a pris le relais : appli complète
     marquer(true, !!e.skr);
     if (premier) {
       premier = false;
