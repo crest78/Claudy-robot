@@ -16,7 +16,8 @@ La couleur est dans le nom de chaque STL (`stl/v1_18/`, copié dans `1_ACTUEL`).
 | `disque_aimants_x2_GRIS` | Gris | ×2, dents vers le haut |
 | `bras_droit_v1_18_IVOIRE`, `bras_gauche_v1_18_IVOIRE` | Ivoire | face plate (aimants) sur le plateau |
 | `main_droite/gauche_v1_18_ROUGE`, `rivets_x2_ROUGE` | Rouge | face plate sur le plateau |
-| `bouchon_camera_CHARBON` | Charbon | en attendant le support de la caméra |
+| `support_camera_GRIS` | Gris | plaque sur le plateau, fourreau en haut |
+| `rondelles_verrou_x3_GRIS` | Gris | 1,5 mm, sous les 3 vis M3×6 du verrou du cou |
 | Base roulante (dépôt deplacement, v2.2) | coque **Charbon**, plateau/disque/pont/trappe Gris | |
 
 ## Ce qui change (relecture indépendante du 15 déc.)
@@ -68,3 +69,11 @@ Démonter : enlever le bras (il se tire), appuyer sur la languette avec un tourn
 Vérifié (`python3 cad/v1_18_bras.py verif`) : entrée et rotation de 40° du bouchon + servo sans collision (seul le cliquet frotte, 1 mm³), bras de −90° à +90° sans toucher le torse, aucune pièce avec support (plafonds ≤ 9 mm en pont). Rendu : `1_ACTUEL/docs/rendus_v1_18/bras_baionnette.png`.
 
 Aussi : trous IR du visage bouchés (à percer Ø5,2 à x ±50 mm, 24 mm du bas, si un jour on installe l'IR), ancienne fente USB du socle bouchée, passage arrière du cou en haricot (≈ 230 mm² : 4 câbles USB-C + les fils), ouverture du fond de tête 22 mm de large.
+
+## Caméra, verrou du cou et conseils (15 déc. soir)
+
+- **Caméra** (`support_camera_GRIS`, `cad/v1_18_petites_pieces.py`) : décoller la caméra OV3660 de sa carte ESP32-S3-CAM (la nappe reste branchée), la glisser par l'arrière dans le fourreau carré, objectif dans le trou du devant, un point de colle. Le support descend par le haut dans la glissière en U derrière le trou de la caméra (entre les yeux) et se pose au fond (vérifié en 3D : il glisse sans toucher). La carte ESP32-S3-CAM se pose derrière, au bout de la nappe (double-face mousse), son USB-C part avec les autres par le cou.
+- **Verrou du cou** : une `rondelle` de 1,5 mm sous chaque vis M3×6, puis serrer franchement (sans rondelle la vis bute au fond de la gorge avant de serrer et se dévisse).
+- **Soulever Claudy** : par le torse ou sous les bras, **jamais par la tête** (côté droit, la tête pivote sur l'axe du servo S1).
+- **Visage ivoire** : les 8 petits bras des yeux sont à plat (déjà imprimés ainsi sans souci par matt) ; si ça pend, supports arborescents « sur le plateau uniquement ».
+- **Base roulante** : bordure (brim) de 3 mm au plus (la coque fait 247 mm, le plateau du X1C 256).
