@@ -1,0 +1,35 @@
+# Cerveau : page web de test de la PCA9685
+
+Une page web servie par le cerveau (ESP32-S3-DevKitC-1 N16R8) pour tester soi-même les servos, sans recompiler.
+
+## Flasher (une seule fois)
+
+Fichier : `claudy_test_web.bin` (complet, à écrire à l'adresse **0x0**), dans `1_ACTUEL/firmwares/claudy_test_web/`.
+
+**Le plus simple, dans Chrome ou Edge :**
+1. Branche le cerveau sur le PC par l'USB-C marqué **UART**.
+2. Ouvre https://espressif.github.io/esptool-js/ → **Connect** → choisis le port COM → **Connect**.
+3. Flash Address `0x0`, choisis `claudy_test_web.bin` → **Program**. Attends 100 %.
+4. Appuie sur **RST** de la carte.
+
+(Ou avec arduino-cli : `compiler_arduino_cli.bat COM13` dans ce dossier.)
+
+## Utiliser
+
+1. Alim 5 V branchée sur la PCA, GND commun avec le cerveau.
+2. Sur le PC : Wi-Fi **Claudy-test**, mot de passe **claudy1234**.
+3. Ouvre **http://192.168.4.1**.
+4. Au démarrage **rien ne bouge** (servos relâchés). Clique **Activer** ou bouge un curseur.
+5. Gros bouton rouge **STOP** (ou bouton BOOT de la carte) = tout relâché.
+
+Dans la page :
+- 4 cartes (cou, tête, bras droit, bras gauche) : curseur d'angle, ±1/±5, activer/relâcher.
+- **Réglages** de chaque servo : voie PCA, sens, zéro (réglage fin), butées (« butée = ici »). **Appliquer** essaie, **Enregistrer** garde dans la carte.
+- **Vitesse** en °/s (40 par défaut).
+- **Voie libre** : n'importe quelle prise 0-15 en microsecondes (tester un autre servo).
+- **Pour Claude** : « Noter la position actuelle », puis **Copier pour Claude** → colle le texte dans la discussion. Il contient tous les réglages trouvés.
+- **Wi-Fi de la maison** (optionnel) : pour garder Internet ; ensuite http://claudy.local.
+
+Câblage par défaut : I2C SDA GPIO 4 / SCL GPIO 5, PCA 0x40 ; tête voie 0, cou voie 1, bras droit voie 2, bras gauche voie 3 (sens −1).
+
+Le moniteur série (115200) garde les commandes de l'ancien test : `m`, `d`, `x`, `i`, `v 40`, `0 45`.

@@ -1,0 +1,341 @@
+// =====================================================================
+//  Claudy : PAGE WEB DE TEST de la PCA9685 (cerveau ESP32-S3-DevKitC-1 N16R8)
+//
+//  Le cerveau crée son propre Wi-Fi :  « Claudy-test »  mot de passe  claudy1234
+//  -> connecte le PC (ou le téléphone) dessus, puis ouvre  http://192.168.4.1
+//  (optionnel : dans la page, « Wi-Fi de la maison » -> ensuite http://claudy.local)
+//
+//  Câblage (état du 15 déc.) : PCA9685 en I2C  SDA GPIO 4, SCL GPIO 5, adresse 0x40.
+//    servo 0 cou -> voie 1   servo 1 tête -> voie 0   servo 2 bras droit -> voie 2
+//    servo 3 bras gauche -> voie 3 (SENS -1)
+//  Tout se règle dans la page (voie, sens, réglage, butées) et s'enregistre
+//  dans la carte (bouton « Enregistrer »), sans recompiler.
+//
+//  SÉCURITÉ : au démarrage AUCUN servo n'est alimenté en signal (relâchés).
+//  Rien ne bouge tant qu'on n'a pas cliqué sur « Activer » ou bougé un curseur.
+//
+//  Le moniteur série (115200) marche aussi : m, d, x, i, v 40, 0 45 (servo 0 à 45°).
+//
+//  Bibliothèque : « Adafruit PWM Servo Driver Library ». Cœur ESP32 2.0.17.
+// =====================================================================
+#include <Wire.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <Adafruit_PWMServoDriver.h>
+#include "page.h"
+
+#define PIN_SDA   4
+#define PIN_SCL   5
+#define PCA_ADDR  0x40
+#define PIN_BOOT  0                 // bouton BOOT de la carte : tout relâcher
+
+const char* AP_NOM = "Claudy-test";
+const char* AP_MDP = "claudy1234";
+const int   AP_CANAL = 11;          // même canal que la box / l'ESP-NOW de Claudy
+
+// ---------------- configuration des 4 servos (modifiable dans la page) ----
+struct Config {
+  uint32_t version;
+  int8_t   voie[4];
+  int8_t   sens[4];
+  float    reglage[4];               // degrés servo, ajoutés à l'impulsion
+  float    mini[4], maxi[4];         // butées en angle de Claudy
+  float    vitesse;                  // °/s
+};
+const uint32_t CFG_VERSION = 0xC1A0D001;
+const Config DEFAUT = {
+  CFG_VERSION,
+  {  1,    0,    2,    3 },          // cou voie 1, tête voie 0, bras D 2, bras G 3
+  {  1,    1,    1,   -1 },
+  {  0,    0,    0,    0 },
+  {-90,  -25, -120, -120 },
+  { 90,   25,   10,   10 },
+  40
+};
+const float MILIEU[4] = {0, 0, -55, -55};   // angle de Claudy quand le servo est à mi-course
+const char* NOM[4] = {"cou", "tête", "bras droit", "bras gauche"};
+
+Config cfg = DEFAUT;
+Preferences prefs;
+Adafruit_PWMServoDriver pca(PCA_ADDR);
+WebServer serveur(80);
+
+float pos[4] = {0, 0, 0, 0}, cible[4] = {0, 0, 0, 0};
+bool  actif[4] = {false, false, false, false};
+bool  pcaOk = false;
+int   brutUs[16];                    // voie libre : impulsion envoyée (0 = rien)
+String ipMaison = "";
+
+// ---------------- journal (affiché dans la page) ----------------
+String journal[30];
+int journalN = 0;
+uint32_t journalNum = 0;
+void journaliser(const String& s) {
+  Serial.println(s);
+  char t[12]; snprintf(t, sizeof t, "%5lus ", millis() / 1000);
+  journal[journalN % 30] = String(t) + s;
+  journalN++; journalNum++;
+}
+
+// ---------------- servos ----------------
+float limite(int i, float a) {
+  float mn = cfg.mini[i], mx = cfg.maxi[i];
+  if (i == 1 && fabs(cible[0]) > 30) { mn = max(mn, -20.0f); mx = min(mx, 20.0f); }
+  return constrain(a, mn, mx);
+}
+
+// angle de Claudy -> impulsion MG90S (500..2500 µs pour 180°)
+int microsecondes(int i, float a) {
+  float servo = cfg.sens[i] * (a - MILIEU[i]) + cfg.reglage[i];
+  servo = constrain(servo, -90, 90);
+  return 1500 + (int)(servo * 1000.0f / 90.0f);
+}
+
+bool voieOk(int v) { return v >= 0 && v < 16; }
+
+void ecrire(int i) {
+  if (!actif[i] || !voieOk(cfg.voie[i])) return;
+  pca.writeMicroseconds(cfg.voie[i], microsecondes(i, pos[i]));
+}
+
+void relacherServo(int i) {
+  if (voieOk(cfg.voie[i])) pca.setPWM(cfg.voie[i], 0, 4096);
+  actif[i] = false;
+}
+
+void relacherTout() {
+  for (int v = 0; v < 16; v++) { pca.setPWM(v, 0, 4096); brutUs[v] = 0; }
+  for (int i = 0; i < 4; i++) actif[i] = false;
+}
+
+void activerServo(int i) {
+  if (actif[i]) return;
+  actif[i] = true;
+  pos[i] = cible[i];               // position inconnue : le servo y va directement
+  ecrire(i);
+}
+
+void aller(int i, float a) { cible[i] = limite(i, a); activerServo(i); }
+
+bool arrive() {
+  for (int i = 0; i < 4; i++) if (actif[i] && fabs(pos[i] - cible[i]) > 0.5) return false;
+  return true;
+}
+
+void rampe() {                       // toutes les 20 ms, vitesse constante
+  static uint32_t t0 = 0;
+  if (millis() - t0 < 20) return;
+  t0 = millis();
+  float pas = cfg.vitesse * 0.02f;
+  for (int i = 0; i < 4; i++) {
+    if (!actif[i]) continue;
+    float e = cible[i] - pos[i];
+    if (fabs(e) < 0.01f) continue;
+    pos[i] += constrain(e, -pas, pas);
+    ecrire(i);
+  }
+}
+
+// ---------------- démo (sans bloquer la page) ----------------
+struct Pas { int8_t i; float a; };   // i = -1 : attendre l'arrivée
+const Pas DEMO[] = {
+  {0, 0}, {1, 0}, {2, 0}, {3, 0}, {-1, 0},
+  {1, 15}, {-1, 0}, {1, -10}, {-1, 0}, {1, 15}, {-1, 0}, {1, -10}, {-1, 0}, {1, 0},   // oui
+  {0, 40}, {-1, 0}, {0, -40}, {-1, 0}, {0, 40}, {-1, 0}, {0, -40}, {-1, 0}, {0, 0}, {-1, 0}, // non
+  {2, -110}, {-1, 0}, {2, -80}, {-1, 0}, {2, -110}, {-1, 0}, {2, -80}, {-1, 0}, {2, 0}, {-1, 0}, // coucou
+  {2, -120}, {3, -120}, {1, 10}, {-1, 0},                                              // bras levés
+  {0, 0}, {1, 0}, {2, 0}, {3, 0}, {-1, 0}
+};
+const int DEMO_N = sizeof(DEMO) / sizeof(DEMO[0]);
+int demoPas = -1;
+
+void demo() {
+  if (demoPas >= 0) return;
+  demoPas = 0;
+  journaliser("démo : oui, non, coucou, bras levés");
+}
+
+void demoAvance() {
+  while (demoPas >= 0 && demoPas < DEMO_N) {
+    const Pas& p = DEMO[demoPas];
+    if (p.i < 0) { if (!arrive()) return; demoPas++; continue; }
+    aller(p.i, p.a); demoPas++;
+  }
+  if (demoPas >= DEMO_N) { demoPas = -1; journaliser("démo finie"); }
+}
+
+void montage() {
+  demoPas = -1;
+  for (int i = 0; i < 4; i++) aller(i, 0);
+  journaliser("position de montage : cou 0, tête 0, bras le long du corps");
+}
+
+// ---------------- I2C / PCA ----------------
+String scanI2C() {
+  String r = "";
+  for (int a = 1; a < 127; a++) {
+    Wire.beginTransmission(a);
+    if (Wire.endTransmission() == 0) { char b[8]; snprintf(b, sizeof b, " 0x%02X", a); r += b; }
+  }
+  if (!r.length()) r = " rien (vérifie SDA 4 / SCL 5, VCC 3,3 V, GND commun)";
+  journaliser("scan I2C :" + r);
+  Wire.beginTransmission(PCA_ADDR);
+  pcaOk = (Wire.endTransmission() == 0);
+  return r;
+}
+
+void initPCA() {
+  pca.begin();
+  pca.setOscillatorFrequency(27000000);
+  pca.setPWMFreq(50);
+  relacherTout();
+}
+
+// ---------------- configuration enregistrée ----------------
+void chargerConfig() {
+  prefs.begin("claudy", false);
+  Config c;
+  if (prefs.getBytes("cfg", &c, sizeof c) == sizeof c && c.version == CFG_VERSION) { cfg = c; journaliser("réglages enregistrés chargés"); }
+  else journaliser("réglages par défaut");
+  cfg.vitesse = constrain(cfg.vitesse, 5, 240);
+}
+void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
+
+// ---------------- page web ----------------
+String jsonEtat() {
+  String s = "{\"pca\":"; s += pcaOk ? "true" : "false";
+  s += ",\"vitesse\":" + String(cfg.vitesse, 0);
+  s += ",\"demo\":"; s += demoPas >= 0 ? "true" : "false";
+  s += ",\"ip\":\"" + ipMaison + "\"";
+  s += ",\"servos\":[";
+  for (int i = 0; i < 4; i++) {
+    if (i) s += ",";
+    s += "{\"nom\":\"" + String(NOM[i]) + "\",\"voie\":" + cfg.voie[i] + ",\"sens\":" + cfg.sens[i];
+    s += ",\"reglage\":" + String(cfg.reglage[i], 1) + ",\"mini\":" + String(cfg.mini[i], 0) + ",\"maxi\":" + String(cfg.maxi[i], 0);
+    s += ",\"pos\":" + String(pos[i], 1) + ",\"cible\":" + String(cible[i], 1);
+    s += ",\"us\":" + String(microsecondes(i, pos[i]));
+    s += ",\"actif\":"; s += actif[i] ? "true" : "false";
+    s += "}";
+  }
+  s += "],\"brut\":[";
+  for (int v = 0; v < 16; v++) { if (v) s += ","; s += brutUs[v]; }
+  s += "],\"lognum\":" + String(journalNum) + ",\"log\":[";
+  int n = min(journalN, 30);
+  for (int k = 0; k < n; k++) {
+    String l = journal[(journalN - n + k) % 30]; l.replace("\\", "/"); l.replace("\"", "'");
+    if (k) s += ",";
+    s += "\"" + l + "\"";
+  }
+  s += "]}";
+  return s;
+}
+
+float arg(const char* n, float d = 0) { return serveur.hasArg(n) ? serveur.arg(n).toFloat() : d; }
+int servoArg() { int i = (int)arg("i", -1); return (i >= 0 && i < 4) ? i : -1; }
+
+void pageCommande() {
+  String c = serveur.arg("c");
+  int i = servoArg();
+  if (c == "angle" && i >= 0) { demoPas = -1; aller(i, arg("a")); }
+  else if (c == "activer") { if (i >= 0) activerServo(i); else for (int k = 0; k < 4; k++) activerServo(k); journaliser(i >= 0 ? String(NOM[i]) + " activé" : "servos activés"); }
+  else if (c == "relacher") {
+    demoPas = -1;
+    if (i >= 0) { relacherServo(i); journaliser(String(NOM[i]) + " relâché"); }
+    else { relacherTout(); journaliser("TOUT relâché"); }
+  }
+  else if (c == "montage") montage();
+  else if (c == "demo") demo();
+  else if (c == "vitesse") { cfg.vitesse = constrain(arg("v", 40), 5, 240); journaliser("vitesse " + String(cfg.vitesse, 0) + " °/s"); }
+  else if (c == "scan") scanI2C();
+  else if (c == "config" && i >= 0) {
+    int v = (int)arg("voie", cfg.voie[i]);
+    if (v != cfg.voie[i]) { relacherServo(i); cfg.voie[i] = constrain(v, -1, 15); }
+    cfg.sens[i] = arg("sens", cfg.sens[i]) < 0 ? -1 : 1;
+    cfg.reglage[i] = constrain(arg("reglage", cfg.reglage[i]), -45, 45);
+    float mn = constrain(arg("mini", cfg.mini[i]), -180, 180), mx = constrain(arg("maxi", cfg.maxi[i]), -180, 180);
+    if (mn > mx) { float t = mn; mn = mx; mx = t; }
+    cfg.mini[i] = mn; cfg.maxi[i] = mx;
+    cible[i] = limite(i, cible[i]);
+    ecrire(i);
+    journaliser(String(NOM[i]) + " : voie " + cfg.voie[i] + ", sens " + cfg.sens[i] + ", réglage " + String(cfg.reglage[i], 1) +
+        ", butées " + String(cfg.mini[i], 0) + ".." + String(cfg.maxi[i], 0) + " (pas encore enregistré)");
+  }
+  else if (c == "sauver") sauverConfig();
+  else if (c == "defaut") { relacherTout(); cfg = DEFAUT; for (int k = 0; k < 4; k++) cible[k] = 0; sauverConfig(); journaliser("réglages d'usine remis"); }
+  else if (c == "brut") {
+    int v = (int)arg("voie", -1), us = (int)arg("us", 1500);
+    if (voieOk(v)) {
+      us = constrain(us, 500, 2500); brutUs[v] = us;
+      for (int k = 0; k < 4; k++) if (cfg.voie[k] == v) actif[k] = false;   // la voie libre prend la main
+      pca.writeMicroseconds(v, us);
+    }
+  }
+  else if (c == "brutoff") { int v = (int)arg("voie", -1); if (voieOk(v)) { pca.setPWM(v, 0, 4096); brutUs[v] = 0; journaliser("voie " + String(v) + " relâchée"); } }
+  else if (c == "wifi") {
+    prefs.putString("ssid", serveur.arg("ssid")); prefs.putString("mdp", serveur.arg("mdp"));
+    journaliser("Wi-Fi maison enregistré : redémarre la carte (bouton RST)");
+  }
+  else { serveur.send(400, "text/plain", "commande inconnue"); return; }
+  serveur.send(200, "application/json", jsonEtat());
+}
+
+void initWifi() {
+  String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
+  WiFi.mode(WIFI_AP_STA);
+  if (ssid.length()) {
+    WiFi.begin(ssid.c_str(), mdp.c_str());
+    uint32_t t = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t < 10000) delay(200);
+    if (WiFi.status() == WL_CONNECTED) { ipMaison = WiFi.localIP().toString(); journaliser("Wi-Fi maison OK : http://" + ipMaison + "  ou  http://claudy.local"); }
+    else journaliser("Wi-Fi maison « " + ssid + " » introuvable (seul Claudy-test marche)");
+  } else WiFi.mode(WIFI_AP);
+  int canal = WiFi.status() == WL_CONNECTED ? WiFi.channel() : AP_CANAL;
+  WiFi.softAP(AP_NOM, AP_MDP, canal);
+  journaliser(String("Wi-Fi « ") + AP_NOM + " » (mot de passe " + AP_MDP + ") -> http://192.168.4.1");
+  if (MDNS.begin("claudy")) MDNS.addService("http", "tcp", 80);
+  serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); });
+  serveur.on("/etat", [] { serveur.send(200, "application/json", jsonEtat()); });
+  serveur.on("/cmd", pageCommande);
+  serveur.begin();
+}
+
+// ---------------- moniteur série (comme l'ancien firmware) ----------------
+void serie() {
+  if (!Serial.available()) return;
+  String l = Serial.readStringUntil('\n'); l.trim();
+  if (!l.length()) return;
+  char c = l[0];
+  if (c == 'm') montage();
+  else if (c == 'd') demo();
+  else if (c == 'x') { relacherTout(); journaliser("TOUT relâché"); }
+  else if (c == 'i') scanI2C();
+  else if (c == 'v') { cfg.vitesse = constrain(l.substring(1).toFloat(), 5, 240); journaliser("vitesse " + String(cfg.vitesse, 0) + " °/s"); }
+  else if (c >= '0' && c <= '3') { int i = c - '0'; aller(i, l.substring(1).toFloat()); journaliser(String(NOM[i]) + " -> " + String(cible[i], 0) + "°"); }
+  else Serial.println("? commandes : m, d, x, i, v 40, 0 45");
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_BOOT, INPUT_PULLUP);
+  delay(800);
+  journaliser("Claudy - page web de test PCA9685");
+  chargerConfig();
+  Wire.begin(PIN_SDA, PIN_SCL, 100000);
+  scanI2C();
+  initPCA();
+  journaliser(pcaOk ? "PCA9685 OK (0x40). Servos relâchés : rien ne bouge avant un clic." : "PCA9685 ABSENTE en 0x40 !");
+  initWifi();
+}
+
+void loop() {
+  serveur.handleClient();
+  demoAvance();
+  rampe();
+  serie();
+  if (digitalRead(PIN_BOOT) == LOW) {               // BOOT = arrêt d'urgence
+    delay(30);
+    if (digitalRead(PIN_BOOT) == LOW) { demoPas = -1; relacherTout(); journaliser("bouton BOOT : TOUT relâché"); while (digitalRead(PIN_BOOT) == LOW) delay(10); }
+  }
+}
