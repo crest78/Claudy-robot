@@ -255,7 +255,7 @@ void pageCommande() {
     int v = (int)arg("voie", cfg.voie[i]);
     if (v != cfg.voie[i]) { relacherServo(i); cfg.voie[i] = constrain(v, -1, 15); }
     cfg.sens[i] = arg("sens", cfg.sens[i]) < 0 ? -1 : 1;
-    cfg.reglage[i] = constrain(arg("reglage", cfg.reglage[i]), -45, 45);
+    cfg.reglage[i] = constrain(arg("reglage", cfg.reglage[i]), -90, 90);
     float mn = constrain(arg("mini", cfg.mini[i]), -180, 180), mx = constrain(arg("maxi", cfg.maxi[i]), -180, 180);
     if (mn > mx) { float t = mn; mn = mx; mx = t; }
     cfg.mini[i] = mn; cfg.maxi[i] = mx;
