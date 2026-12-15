@@ -1,0 +1,79 @@
+# Claudy v1.18 : la réimpression finale (fin décembre 2026)
+
+Filament de matt (Bambu PLA Matte) : **Blanc Ivoire** (1 kg), **Gris Nardo** (2 kg), **Charbon** (2 kg), **Rouge foncé** (1 kg).
+La couleur est dans le nom de chaque STL (`stl/v1_18/`, copié dans `1_ACTUEL`). Tout s'imprime **sans support**.
+
+| Pièce | Couleur | Remarque |
+|---|---|---|
+| `tete_coque_v1_18_IVOIRE` | Ivoire | face sur le plateau |
+| `tete_visage_v1_18_IVOIRE` + `tete_visage_v1_18_CHARBON` + `tete_lunettes_GRIS` | 3 couleurs | glisser les **3 STL ensemble** dans Bambu Studio → « un seul objet à plusieurs pièces » → face sur le plateau, imprimé d'un coup |
+| `tete_dos_v1_18_IVOIRE` | Ivoire | face extérieure sur le plateau |
+| `oreille_v1_17_x2_ROUGE` | Rouge | ×2 |
+| `torse_v1_18_IVOIRE` | Ivoire | debout |
+| `cou_chapeau_v1_18_GRIS` | Gris | debout |
+| `socle_v1_18_GRIS`, `socle_fond_GRIS` | Gris | à l'envers |
+| `bouchon_epaule_droit_GRIS`, `bouchon_epaule_gauche_GRIS` | Gris | collerette sur le plateau |
+| `disque_aimants_x2_GRIS` | Gris | ×2, dents vers le haut |
+| `bras_droit_v1_18_IVOIRE`, `bras_gauche_v1_18_IVOIRE` | Ivoire | face plate (aimants) sur le plateau |
+| `main_droite/gauche_v1_18_ROUGE`, `rivets_x2_ROUGE` | Rouge | face plate sur le plateau |
+| `support_camera_GRIS` | Gris | plaque sur le plateau, fourreau en haut |
+| `rondelles_verrou_x3_GRIS` | Gris | 1,5 mm, sous les 3 vis M3×6 du verrou du cou |
+| Base roulante (dépôt deplacement, v2.2) | coque **Charbon**, plateau/disque/pont/trappe Gris | |
+
+## Ce qui change (relecture indépendante du 15 déc.)
+
+- **Visage** : celui de `1_ACTUEL` datait d'avant la v1.12d et **ne clipsait pas** dans la coque v1.16c. Le visage v1.18 est à jour (doigts souples) ; l'insert charbon est sans jeu (plus de liseré blanc autour en multicolore).
+- **Socle** : bouton « parle-moi » **supprimé** (demande de matt) → bande LED avant d'un seul arc (**32 LED conseillées**, 33 au plus) ; patte aimantée avant coupée à 45° ; chanfrein 0,5 au bord posé sur le plateau.
+- **Tête** : réserve du bouton « bisou » **supprimée** ; dos du palier du cou à 45° (il pendait sur 20 mm), prolongé jusqu'au fond de la tête pour que la vis de verrou porte : **vis M3×50** (au lieu de M3×40) ; colonnes à aimants du haut retaillées hors du canal LED de l'auréole ; gousset 45° sous la butée de S1 ; colonnes à aimants du haut en vraie pente ; aimants des chapeaux 0,8 plus profonds (peau ≥ 1,2 : pas de tache à travers l'ivoire).
+- **Dos de tête** : chanfrein 0,5 sur le bord posé sur le plateau.
+- **Torse** : l'ancienne découpe du bouton coupait le tube du servo de cou (pont de 22 mm dans le vide) → tube entier.
+- Vérifié après coup : aucun îlot, tête inclinée de −25° à +25° sans collision, pose de la tête et trajet de S1 sans collision, visage × coque 0 mm³.
+- Servos Miuzei MF90 : même gabarit que le MG90S, rien à changer. Les palonniers Emax et les bras fixes ne servent plus (archivés).
+
+## Pas encore fait
+
+- **Support de la caméra** ESP32-S3-CAM (carte 67,6 × 28,1, module OV3660 8,2 × 8,2 sur nappe) : à dessiner quand la carte sera là (mesures : longueur de la nappe, position du connecteur).
+
+## Générer
+
+```
+cd cad
+for p in coque visage visage_noir lunettes visage_aligne dos torse cou socle socle_fond modules bras mains rivets oreille bouchon; do
+  python3 v1_18_finale.py $p; done
+python3 verif_impression.py ../stl/v1_18/*.stl     # surplombs > 47° et îlots
+```
+
+## Retouches du 15 déc. au soir (demandes de matt)
+
+- **Câbles cou → tête par l'ARRIÈRE** : l'ancien passage (devant, 25 × 11) est rebouché ; nouveau passage 17 × 10 derrière la tige du chapeau (`cou_chapeau_v1_18_GRIS`, 2 fiches USB passent) et ouverture 16 × 17 dans le fond de la tête, derrière le palier (bout en pointe à 45°). On ne voit plus les fils de face.
+- **Cerveau 3 mm plus profond** : rails prolongés vers l'avant, les USB-C ne touchent plus le dos.
+- **Dos de tête** : fenêtre USB supprimée. Le petit trou rond Ø8 en bas reste : il laisse passer un câble USB pour flasher le cerveau sans ouvrir le dos.
+- **Torse** : grille, rails et glissière d'ampli du 2ᵉ HP supprimés (Claudy reste en mono).
+
+## Bras v1.18 : épaule à baïonnette + bras aimanté (choix de matt, 15 déc.)
+
+Pièces (`cad/v1_18_bras.py`, une pièce par processus) : `bouchon_epaule_droit_GRIS` + `bouchon_epaule_gauche_GRIS`, `disque_aimants_x2_GRIS` (×2, le même des 2 côtés), `bras_droit/gauche_v1_18_IVOIRE`, `main_droite/gauche_v1_18_ROUGE`, `rivets_x2_ROUGE`. Le torse (`torse_v1_18_IVOIRE`) a un anneau rond à 3 encoches de chaque côté ; plus de fenêtre ni de module à clip.
+
+Montage d'un bras :
+1. Visser le servo (MF90 / MG90S) dans le bouchon avec ses 2 vis d'origine, câble vers le bas.
+2. Passer le câble dans le torse, présenter le bouchon penché de 40° (ergots en face des encoches), l'enfoncer à fond.
+3. Tourner de 40° vers l'avant jusqu'au « clac » (la languette tombe dans son creux, les butées arrêtent).
+4. Mettre le servo au milieu, poser le palonnier simple dans le disque puis visser le disque sur l'axe (vis centrale d'origine).
+5. Coller 3 aimants 6×3 dans le disque et 3 dans le bras (**vérifier qu'ils s'attirent** avant la colle), main et rivet collés.
+6. Poser le bras : il se colle et se centre tout seul sur les 3 dents. Si on force, il saute ou se décroche : le servo ne casse plus.
+
+Démonter : enlever le bras (il se tire), appuyer sur la languette avec un tournevis et tourner de 40° en arrière.
+
+À acheter : rien (12 aimants 6×3 de la commande du 19 déc.). Firmware : garder la course à ±80° et relâcher le servo au repos.
+
+Vérifié (`python3 cad/v1_18_bras.py verif`) : entrée et rotation de 40° du bouchon + servo sans collision (seul le cliquet frotte, 1 mm³), bras de −90° à +90° sans toucher le torse, aucune pièce avec support (plafonds ≤ 9 mm en pont). Rendu : `1_ACTUEL/docs/rendus_v1_18/bras_baionnette.png`.
+
+Aussi : trous IR du visage bouchés (à percer Ø5,2 à x ±50 mm, 24 mm du bas, si un jour on installe l'IR), ancienne fente USB du socle bouchée, passage arrière du cou en haricot (≈ 230 mm² : 4 câbles USB-C + les fils), ouverture du fond de tête 22 mm de large.
+
+## Caméra, verrou du cou et conseils (15 déc. soir)
+
+- **Caméra** (`support_camera_GRIS`, `cad/v1_18_petites_pieces.py`) : décoller la caméra OV3660 de sa carte ESP32-S3-CAM (la nappe reste branchée), la glisser par l'arrière dans le fourreau carré, objectif dans le trou du devant, un point de colle. Le support descend par le haut dans la glissière en U derrière le trou de la caméra (entre les yeux) et se pose au fond (vérifié en 3D : il glisse sans toucher). La carte ESP32-S3-CAM se pose derrière, au bout de la nappe (double-face mousse), son USB-C part avec les autres par le cou.
+- **Verrou du cou** : une `rondelle` de 1,5 mm sous chaque vis M3×6, puis serrer franchement (sans rondelle la vis bute au fond de la gorge avant de serrer et se dévisse).
+- **Soulever Claudy** : par le torse ou sous les bras, **jamais par la tête** (côté droit, la tête pivote sur l'axe du servo S1).
+- **Visage ivoire** : les 8 petits bras des yeux sont à plat (déjà imprimés ainsi sans souci par matt) ; si ça pend, supports arborescents « sur le plateau uniquement ».
+- **Base roulante** : bordure (brim) de 3 mm au plus (la coque fait 247 mm, le plateau du X1C 256).
