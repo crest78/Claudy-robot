@@ -7,26 +7,32 @@
 // =====================================================================
 #pragma once
 #include "dessin_bouche.h"
+#include "voyages.h"
 
 // Mêmes durées que firmware/yeux/src/animations.h
 static const uint16_t DUREES_ANIM[ANIM_NB] = {
   0, 1300, 2600, 1900, 9000, 3200, 5500, 4500, 7000, 5500, 9000, 4500, 3500,
-  12000, 12000, 2800, 6000, 7000, 7000, 7000, 6000, 4500, 4200, 2600, 2600, 1600
+  12000, 12000, 2800, 6000, 7000, 7000, 7000, 6000, 4500, 4200, 2600, 2600, 1600,
+  7000, 9000, 5500, 6000, 3500, 2500, 5000, 6000
 };
 
 static const char* const NOMS_ANIMS[ANIM_NB] = {
   "aucune", "clin d'oeil", "louche", "roule les yeux", "pompette", "tournis",
   "amoureux", "ebloui", "larmes", "colere", "dodo", "regard qui suit", "sursaut",
   "neige", "noel", "hoquet", "arc-en-ciel", "feu d'artifice", "reflechit", "ecoute",
-  "halloween", "boude", "baille", "rire", "eternue", "glitch"
+  "halloween", "boude", "baille", "rire", "eternue", "glitch",
+  "balle", "luciole", "comete", "bisou volant", "question", "exclamation", "heure", "musique"
 };
 
 class AnimateurBouche {
 public:
   static const int NB_PARTICULES = 48;
   ParticuleB parts[NB_PARTICULES];
+  static const int NB_OBJETS = 20;        // objets des voyages (voyages.h) qui passent sur la bouche
+  ParticuleB objets[NB_OBJETS];
+  bool luciolePosee = false;              // la bouche a gobé la luciole : elle brille un moment
 
-  AnimateurBouche() { memset(parts, 0, sizeof(parts)); }
+  AnimateurBouche() { memset(parts, 0, sizeof(parts)); memset(objets, 0, sizeof(objets)); }
 
   uint8_t courante() const { return anim; }
   bool active() const { return anim != ANIM_AUCUNE; }
@@ -48,7 +54,8 @@ public:
 
   // Pendant ces animations la bouche ne parle pas (elle est occupée)
   bool bloqueParole() const {
-    return anim == ANIM_BAILLE || anim == ANIM_ETERNUE || anim == ANIM_AMOUREUX || anim == ANIM_LOUCHE;
+    return anim == ANIM_BAILLE || anim == ANIM_ETERNUE || anim == ANIM_AMOUREUX || anim == ANIM_LOUCHE ||
+           estVoyage(anim) || anim == ANIM_MUSIQUE;
   }
 
   // Modifie l'image (déjà remplie avec l'humeur, le regard...). dt en secondes.
@@ -56,10 +63,13 @@ public:
     majParticules(dt);
     im.particules = parts;
     im.nbParticules = NB_PARTICULES;
+    im.objets = objets;
+    im.nbObjets = 0;
     if (anim == ANIM_AUCUNE) return;
 
     float ta = (float)(t - debut), D = (float)duree;
     if (ta >= D) { anim = ANIM_AUCUNE; return; }
+    if (estVoyage(anim)) im.nbObjets = placerObjets(ta, im);
     float e = lisse(ta / 250.0f) * lisse((D - ta) / 300.0f);
     FormeBouche c = im.forme;
     float dx = 0, dy = 0, ang = 0, vag = 0, freq = im.freqVague, phV = im.phaseVague;
@@ -306,6 +316,109 @@ public:
         }
         break;
 
+      // ---------------- voyages d'un écran à l'autre ----------------
+      case ANIM_BALLE: {
+        float bx, by, br;
+        bool vue = posBalle(ta, bx, by, br);
+        if (vue) dx = bx * 0.25f;                            // la bouche se tourne vers la balle
+        if (ta > BALLE_AVALEE - 1100 && ta < BALLE_AVALEE) {  // « aaah » : grande ouverte
+          float k = lisse((ta - (BALLE_AVALEE - 1100)) / 500.0f);
+          c = formeBouche(EXPR_SURPRIS); c.largeur = 34 + 8 * k; c.ouvHaut = 18 + 22 * k; c.ouvBas = 22 + 26 * k;
+          c.r = im.forme.r; c.v = im.forme.v; c.b = im.forme.b;
+        } else if (ta >= BALLE_AVALEE && ta < BALLE_AVALEE + 1500) {   // gloups ! on mâche
+          float m = fabsf(sinf((ta - BALLE_AVALEE) * 0.011f));
+          c = formeBouche(EXPR_NEUTRE); c.largeur = 58; c.sourire = 4; c.ouvHaut = 3 * m; c.ouvBas = 9 * m; c.rondeur = 0.7f;
+          c.r = im.forme.r; c.v = im.forme.v; c.b = im.forme.b;
+          dy = -3 * m;
+        } else if (ta >= BALLE_AVALEE + 1500) {
+          c = formeBouche(EXPR_CONTENT);
+          if (etape == 0 && ta > BALLE_AVALEE + 1900) {      // un petit rot
+            etape = 1;
+            lacher(PB_ANNEAU, X + 30, Y - 10, 25, -55, 9, 1500, 190, 235, 255);
+            lacher(PB_ANNEAU, X + 44, Y - 22, 30, -45, 6, 1500, 190, 235, 255);
+          }
+        }
+        break;
+      }
+
+      case ANIM_LUCIOLE: {
+        float lx, ly; posLuciole(ta, lx, ly);
+        dx = lx * 0.2f;
+        if (ta < LUCIOLE_POSE - 1000) {
+          c = formeBouche(EXPR_CURIEUX);
+        } else if (ta < LUCIOLE_GOBEE) {                      // elle approche... la bouche s'ouvre doucement
+          float k = lisse((ta - (LUCIOLE_POSE - 1000)) / 1000.0f);
+          c = formeBouche(EXPR_SURPRIS); c.largeur = 40; c.ouvHaut = 8 + 16 * k; c.ouvBas = 12 + 20 * k;
+        } else if (ta < LUCIOLE_GOBEE + 700) {                // CLAC !
+          float m = fabsf(sinf((ta - LUCIOLE_GOBEE) * 0.03f));
+          c = formeBouche(EXPR_FACHE); c.ouvHaut = 10 * m; c.ouvBas = 10 * m; c.largeur = 70;
+          im.modeDents = DENTS_CLAQUENT;
+        } else {                                               // miam : la bouche brille comme une luciole
+          c = formeBouche(EXPR_CONTENT);
+          float g = 0.5f + 0.5f * sinf(ta * 0.012f);
+          c.r = 170 + 60 * g; c.v = 255; c.b = 40 + 60 * g;
+          if (ta > prochain && ta < D - 900) {
+            prochain = ta + 380;
+            lacher(PB_ROND, X + hasard(-50, 50), Y - 10, hasard(-10, 10), hasard(-60, -35), hasard(3, 5), 3000, 200, 255, 90);
+          }
+        }
+        if (ta < LUCIOLE_GOBEE + 700) { c.r = im.forme.r; c.v = im.forme.v; c.b = im.forme.b; }
+        break;
+      }
+
+      case ANIM_COMETE:
+        if (ta < COMETE_BOUCHE + 300) {                       // « ooooh » qui suit la comète
+          c = formeBouche(EXPR_SURPRIS);
+          float cx, cy; posComete(ta, cx, cy); dx = cx * 0.15f;
+        } else {                                               // « waouh ! »
+          c = formeBouche(EXPR_CONTENT);
+          if (ta > prochain) {
+            prochain = ta + 110;
+            lacher(PB_ETINCELLE, X + hasard(-150, 150), Y + hasard(-75, 75), 0, 0, hasard(6, 12), 700, 255, 245, 180);
+          }
+        }
+        c.r = im.forme.r; c.v = im.forme.v; c.b = im.forme.b;
+        break;
+
+      case ANIM_BISOU_VOLANT:
+        if (ta < BISOU_DEPART + 150) {                        // smack !
+          bisou = 1;
+          c = formeBouche(EXPR_SURPRIS); c.largeur = 22; c.ouvHaut = 4; c.ouvBas = 6;
+          c.r = 255; c.v = 70; c.b = 140;
+        } else {
+          c = formeBouche(EXPR_CONTENT); c.r = 255; c.v = 90; c.b = 150;
+        }
+        break;
+
+      // ---------------- icônes ----------------
+      case ANIM_QUESTION:                                      // « hmmm ? »
+        c = formeBouche(EXPR_CURIEUX); c.penche = -24; c.largeur = 54;
+        vag = 3; freq = 2.5f; phV = ta * 0.006f;
+        c.r = im.forme.r; c.v = im.forme.v; c.b = im.forme.b;
+        break;
+
+      case ANIM_EXCLAMATION:                                   // « oh ! »
+        c = formeBouche(EXPR_SURPRIS);
+        if (ta < 300) dy = -6 * (1 - ta / 300.0f);
+        break;
+
+      case ANIM_HEURE:
+        c = formeBouche(EXPR_CONTENT);
+        break;
+
+      case ANIM_MUSIQUE: {                                     // la la la
+        float m = fabsf(sinf(ta * 0.0075f));
+        c = formeBouche(EXPR_CONTENT); c.ouvHaut = 2 + 10 * m; c.ouvBas = 6 + 22 * m; c.largeur = 60 - 18 * m; c.rondeur = 0.6f;
+        c.dents = 0.4f; c.langue = 0.4f;
+        ang = sinf(ta * 0.0045f) * 0.07f;
+        if (ta > prochain && ta < D - 900) {
+          prochain = ta + 420;
+          float r, v, b; teinteB(hasard(0, 1), r, v, b);
+          lacher(PB_NOTE, X + hasard(-30, 30), Y - 20, hasard(-60, 60), -60, hasard(9, 13), 1600, 90 + r * 165, 90 + v * 165, 90 + b * 165);
+        }
+        break;
+      }
+
       case ANIM_GLITCH:
         im.glitch = 0.35f + 0.6f * hasard(0, 1) * e;
         im.graine = (uint32_t)(ta / 60) * 2654435761u;
@@ -341,6 +454,25 @@ private:
   float hasard(float a, float b) {
     alea ^= alea << 13; alea ^= alea >> 17; alea ^= alea << 5;
     return a + (b - a) * ((alea & 0xFFFFFF) / 16777216.0f);
+  }
+
+  // Objets des voyages qui tombent sur la bouche (repère de voyages.h -> pixels)
+  int placerObjets(float ta, const ImageBouche& im) {
+    ObjetVoyage o[NB_OBJETS];
+    int n = objetsVoyage(anim, ta, o, NB_OBJETS), k = 0;
+    for (int i = 0; i < n; i++) {
+      ParticuleB& p = objets[k];
+      p.x = BOUCHE_L / 2.0f + o[i].x * VOY_PX_MM_BOUCHE;
+      p.y = BOUCHE_H / 2.0f + (o[i].y - VOY_BOUCHE_Y) * VOY_PX_MM_BOUCHE;
+      p.taille = o[i].taille * VOY_PX_MM_BOUCHE;
+      if (p.x < -p.taille * 2 || p.x > BOUCHE_L + p.taille * 2 || p.y < -p.taille * 2 || p.y > BOUCHE_H + p.taille * 2) continue;
+      p.actif = true; p.vx = p.vy = 0; p.vie = p.vieMax = 1e9f;
+      p.type = o[i].forme == FV_COEUR ? PB_COEUR : (o[i].forme == FV_ETINCELLE ? PB_ETINCELLE : PB_ROND);
+      p.r = (uint8_t)o[i].r; p.v = (uint8_t)o[i].v; p.b = (uint8_t)o[i].b; p.eclat = o[i].eclat;
+      k++;
+    }
+    (void)im;
+    return k;
   }
 
 public:

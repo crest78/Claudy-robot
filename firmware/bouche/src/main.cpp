@@ -13,6 +13,10 @@
 //    Appui long : un bisou (yeux en cœur).
 //    Glisser le doigt d'un bout à l'autre de la bouche : style de visage
 //    suivant / précédent (commun/styles_visage.h), pour tout le visage.
+//  - Les messages envoyés au panneau LED (appli : « Message qui défile »)
+//    défilent aussi dans la bouche (texte_bouche.h).
+//  - Les objets des voyages (balle, luciole, comète, bisou : voyages.h)
+//    passent des yeux à la bouche, qui les avale.
 //  - Sans les yeux, elle vit sa vie toute seule.
 //
 //  Moniteur série (115200) :
@@ -22,6 +26,7 @@
 //    + / - luminosité   r tourner l'image de 180°   ? état
 //    w / W style suivant / précédent   v<numéro> choisir un style
 //    #wifi Box|motdepasse   #wled 192.168.x.y   dalles LED WLED (pont_wled.h)
+//    #texte Bonjour !   faire défiler un message (comme le message de l'appli)
 // =====================================================================
 #include <Arduino.h>
 #include <Wire.h>
@@ -34,6 +39,7 @@
 #include "parole.h"
 #include "imu_bouche.h"
 #include "pont_wled.h"
+#include "texte_bouche.h"     // messages qui défilent dans la bouche
 
 Arduino_DataBus* bus = new Arduino_ESP32SPI(PIN_LCD_DC, PIN_LCD_CS, PIN_LCD_SCK, PIN_LCD_MOSI, GFX_NOT_DEFINED);
 Arduino_ST7789* ecran = new Arduino_ST7789(bus, PIN_LCD_RST, ROTATION_ECRAN, true /* ips */,
@@ -46,6 +52,10 @@ Parole parole;
 Preferences prefs;
 ImuBouche imu;
 PontWled wled;            // prévient les dalles LED (WLED) de ce que fait le visage
+TexteBouche texte;        // message de l'appli qui défile dans la bouche
+// L'heure (envoyée par la télécommande ou le cerveau), pour l'animation « heure »
+bool heureConnue = false; uint8_t heureH = 0, heureM = 0; uint32_t heureRecueMs = 0;
+bool heureAffichee = false;
 
 // ---- État ----
 uint8_t humeur = EXPR_NEUTRE;
@@ -94,11 +104,11 @@ void changerHumeur(uint8_t h) {
   wled.humeur(h);
 }
 
-void changerStyle(int n) {
+void changerStyle(int n, bool memoriser = true) {
   n %= NB_STYLES; if (n < 0) n += NB_STYLES;
   if (n == styleCourant) return;
   styleCourant = n;
-  prefs.putUChar("style", styleCourant);
+  if (memoriser) prefs.putUChar("style", styleCourant);
   Serial.printf("Style %d : %s\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
 }
 
@@ -115,7 +125,7 @@ void jouerAnimation(uint8_t a, uint32_t dureeMs = 0) {
 // ---------------------------------------------------------------------
 struct Recu {
   uint8_t type;
-  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; ClaudyStyleMsg style; ClaudyPanneauMsg panneau; };
+  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; ClaudyStyleMsg style; ClaudyPanneauMsg panneau; ClaudyHeureMsg heure; };
   uint8_t taille;
 };
 QueueHandle_t fileRecus;
@@ -128,6 +138,7 @@ void surReception(const uint8_t* mac, const uint8_t* d, int n) {
   else if (n == sizeof(ClaudyAnimationMsg) && d[0] == CLAUDY_ANIM_MAGIC) { r.type = 3; memcpy(&r.anim, d, n); }
   else if (n == sizeof(ClaudyParoleMsg) && d[0] == CLAUDY_PAROLE_MAGIC) { r.type = 4; memcpy(&r.parole, d, n); }
   else if (n == sizeof(ClaudyStyleMsg) && d[0] == CLAUDY_STYLE_MAGIC) { r.type = 5; memcpy(&r.style, d, n); }
+  else if (n == sizeof(ClaudyHeureMsg) && d[0] == CLAUDY_HEURE_MAGIC) { r.type = 7; memcpy(&r.heure, d, n); }
   else if (d[0] == CLAUDY_PANNEAU_MAGIC && n >= (int)offsetof(ClaudyPanneauMsg, texte) && n <= (int)sizeof(ClaudyPanneauMsg)) {
     r.type = 6; memset(&r.panneau, 0, sizeof(r.panneau)); memcpy(&r.panneau, d, n);   // pour les dalles WLED
   }
@@ -155,7 +166,7 @@ void appliquerSynchro(const ClaudyYeuxSync& s) {
   synchroVue = true;
   derniereSynchro = millis();
   if (s.expression < EXPR_NB) changerHumeur(s.expression);
-  if (s.style < NB_STYLES) changerStyle(s.style);
+  if (s.style < NB_STYLES) changerStyle(s.style, false);   // (le grand spectacle change souvent de style)
   regardCibleX = s.regardX * SUIT_REGARD_X / 100.0f;
   regardCibleY = s.regardY * SUIT_REGARD_Y / 100.0f;
   inclCibleX = s.inclX;
@@ -197,7 +208,21 @@ void traiterRecus() {
                 else if (v < NB_STYLES) changerStyle(v);
               }
               break;
-      case 6: wled.panneau(r.panneau, r.taille); break;
+      case 6:
+        wled.panneau(r.panneau, r.taille);
+        // un message pour le panneau : la bouche l'écrit aussi
+        if (r.panneau.version == CLAUDY_PANNEAU_VERSION && r.panneau.scene == SCENE_MESSAGE && r.panneau.texte[0]) {
+          r.panneau.texte[CLAUDY_PANNEAU_TEXTE - 1] = 0;
+          texte.afficher(r.panneau.texte, millis());
+          Serial.printf("Message : %s\n", r.panneau.texte);
+        }
+        break;
+      case 7:
+        if (r.heure.version == CLAUDY_HEURE_VERSION) {
+          heureConnue = true; heureH = r.heure.heure; heureM = r.heure.minute;
+          heureRecueMs = millis() - r.heure.seconde * 1000UL;
+        }
+        break;
     }
   }
 }
@@ -315,7 +340,11 @@ void etat() {
 void lireClavier() {
   while (Serial.available()) {
     char c = Serial.read();
-    if (c == '#') { wled.commande(Serial.readStringUntil('\n')); claudyCanal().chercheur = !wled.wifiRegle(); continue; }
+    if (c == '#') {
+      String l = Serial.readStringUntil('\n');
+      if (l.startsWith("texte ")) { texte.afficher(l.c_str() + 6, millis()); continue; }
+      wled.commande(l); claudyCanal().chercheur = !wled.wifiRegle(); continue;
+    }
     const char* H = "nctfseq";
     const char* p = strchr(H, c);
     if (p && c) { demo = false; changerHumeur(p - H); Serial.printf("Humeur : %s\n", NOMS_HUMEURS_BOUCHE[humeur]); continue; }
@@ -377,6 +406,23 @@ void dessinerImage() {
   animateur.appliquer(m, dt, im);
   agrandirBouche(im, ECHELLE_BOUCHE);
   dessin.dessiner(image, im);
+
+  // Animation « heure » : la bouche affiche l'heure (si on la connaît)
+  bool heureVoulue = animateur.courante() == ANIM_HEURE && heureConnue;
+  if (heureVoulue && !heureAffichee) {
+    uint32_t ecoule = (millis() - heureRecueMs) / 60000;
+    int h = (heureH + (heureM + ecoule) / 60) % 24, mi = (heureM + ecoule) % 60;
+    char b[8]; snprintf(b, sizeof b, "%02d:%02d", h, mi);
+    texte.afficherFixe(b, m);
+  }
+  if (!heureVoulue && heureAffichee) texte.arreter();
+  heureAffichee = heureVoulue;
+  // Un message qui défile remplace la bouche le temps de passer
+  if (texte.actif(m)) {
+    float r = im.forme.r, v = im.forme.v, b = im.forme.b;
+    couleurStyle(STYLES_VISAGE[styleCourant].palette, r, v, b);
+    texte.dessiner(image, BOUCHE_L, BOUCHE_H, m, r, v, b);
+  }
   ecran->draw16bitRGBBitmap(0, 0, image, BOUCHE_L, BOUCHE_H);
 }
 

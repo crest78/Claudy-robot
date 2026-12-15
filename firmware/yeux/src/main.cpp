@@ -116,6 +116,10 @@ float regardX = 0, regardY = 0;             // en pixels
 float regardCibleX = 0, regardCibleY = 0;
 bool regardImpose = false;
 uint32_t prochainRegard = 0;
+// Regard imposé (ex. : le radar suit une personne) : de temps en temps un petit
+// coup d'œil ailleurs, puis il revient sur elle, comme quelqu'un de vivant
+float coupOeilX = 0, coupOeilY = 0;
+uint32_t finCoupOeil = 0, prochainCoupOeil = 4000;
 
 uint32_t debutClignement = 0;
 bool clignementEnCours = false;
@@ -124,6 +128,7 @@ uint32_t prochainClignement = 2000;
 uint8_t compteurClignements = 0;
 
 bool demo = DEMO_AU_DEMARRAGE;
+bool spectacle = false;                      // démo lancée exprès (appli, télécommande, touche d) : change aussi de style
 uint32_t prochaineEtapeDemo = 3000;
 int etapeDemo = 0;
 const uint8_t CYCLE_DEMO[] = { EXPR_NEUTRE, EXPR_CONTENT, EXPR_CURIEUX, EXPR_SURPRIS,
@@ -216,11 +221,12 @@ void changerHumeur(uint8_t e) {
 void envoyerSynchro();
 
 // Style du visage : n (0..NB_STYLES-1), gardé en mémoire ; le meneur le transmet
-void changerStyle(int n) {
+// memoriser = false : le mode démo essaie les styles sans changer celui gardé en mémoire
+void changerStyle(int n, bool memoriser = true) {
   n %= NB_STYLES; if (n < 0) n += NB_STYLES;
   if (n == styleCourant) return;
   styleCourant = n;
-  memoire.putUChar("style", styleCourant);
+  if (memoriser) memoire.putUChar("style", styleCourant);
   for (int i = 0; i < NB_BANDES; i++) bandeAllumee[i] = true;
   Serial.printf("Style %d : %s\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
   if (MENEUR) envoyerSynchro();
@@ -230,6 +236,14 @@ void ordreStyle(uint8_t v) {
   if (v == CLAUDY_STYLE_SUIVANT) changerStyle(styleCourant + 1);
   else if (v == CLAUDY_STYLE_PRECEDENT) changerStyle(styleCourant - 1);
   else if (v < NB_STYLES) changerStyle(v);
+}
+
+// Fin du grand spectacle (démo) : on remet le style gardé en mémoire
+void arreterDemo() {
+  if (!demo) return;
+  demo = false;
+  if (spectacle && !suitLeMeneur()) changerStyle(memoire.getUChar("style", 0) % NB_STYLES, false);
+  spectacle = false;
 }
 
 // Lance une animation. dureeDs : 0 = normale, 0xFFFF = en boucle.
@@ -250,13 +264,16 @@ void jouerAnimation(uint8_t a, uint16_t dureeDs = 0) {
 //  Choix des animations : spontanées, surprises rares, tapotements
 // ---------------------------------------------------------------------
 const uint8_t ANIMS_COURANTES[] = { ANIM_CLIN_OEIL, ANIM_ROULE_YEUX, ANIM_REGARD_SUIT, ANIM_LOUCHE,
-                                    ANIM_RIRE, ANIM_HOQUET, ANIM_REGARD_SUIT, ANIM_CLIN_OEIL };
+                                    ANIM_RIRE, ANIM_HOQUET, ANIM_REGARD_SUIT, ANIM_CLIN_OEIL,
+                                    ANIM_QUESTION, ANIM_MUSIQUE, ANIM_BALLE, ANIM_LUCIOLE };
 const uint8_t ANIMS_RARES[] = { ANIM_POMPETTE, ANIM_POMPETTE, ANIM_TOURNIS, ANIM_GLITCH,
                                 ANIM_ARC_EN_CIEL, ANIM_ETERNUE, ANIM_EBLOUI, ANIM_AMOUREUX,
-                                ANIM_FEU_ARTIFICE, ANIM_BOUDE };
+                                ANIM_FEU_ARTIFICE, ANIM_BOUDE, ANIM_COMETE, ANIM_BISOU_VOLANT,
+                                ANIM_HEURE, ANIM_EXCLAMATION };
 const uint8_t ANIMS_HIVER[] = { ANIM_NEIGE, ANIM_NOEL };
 const uint8_t ANIMS_TAPOTEMENT[] = { ANIM_SURSAUT, ANIM_SURSAUT, ANIM_RIRE, ANIM_AMOUREUX,
-                                     ANIM_CLIN_OEIL, ANIM_EBLOUI, ANIM_HOQUET, ANIM_RIRE };
+                                     ANIM_CLIN_OEIL, ANIM_EBLOUI, ANIM_HOQUET, ANIM_RIRE,
+                                     ANIM_EXCLAMATION, ANIM_QUESTION };
 #define CHOISIR(tab) tab[hasardEntier(sizeof(tab))]
 
 int saisonDuJour();
@@ -308,7 +325,7 @@ void geste(uint8_t g) {
     case GESTE_GLISSE_BAS:    jouerAnimation(ANIM_DODO); break;
     case GESTE_GLISSE_GAUCHE:
     case GESTE_GLISSE_DROITE: jouerAnimation(hasardEntier(2) ? ANIM_REGARD_SUIT : ANIM_LOUCHE); break;
-    case GESTE_APPUI_LONG:    jouerAnimation(ANIM_AMOUREUX); break;
+    case GESTE_APPUI_LONG:    jouerAnimation(hasardEntier(2) ? ANIM_AMOUREUX : ANIM_BISOU_VOLANT); break;
     case GESTE_CERCLE:        jouerAnimation(ANIM_TOURNIS); break;
     case GESTE_STYLE_SUIVANT:   changerStyle(styleCourant + 1); jouerAnimation(ANIM_SURSAUT); break;
     case GESTE_STYLE_PRECEDENT: changerStyle(styleCourant - 1); jouerAnimation(ANIM_SURSAUT); break;
@@ -343,13 +360,13 @@ void appliquerMessage(const ClaudyMessage& m) {
   if (m.version != CLAUDY_MSG_VERSION) return;
   if (m.cible != CIBLE_TOUS && m.cible != CIBLE_YEUX) return;
   if (m.expression != EXPR_INCHANGEE && m.expression < EXPR_NB) {
-    demo = false;                       // le cerveau a pris la main
+    arreterDemo();                       // le cerveau a pris la main
     changerHumeur(m.expression);
   }
   switch (m.action) {
     case ACTION_CLIGNER:  cligner(); break;
-    case ACTION_DEMO_ON:  demo = true; prochaineEtapeDemo = millis(); break;
-    case ACTION_DEMO_OFF: demo = false; break;
+    case ACTION_DEMO_ON:  demo = true; spectacle = true; prochaineEtapeDemo = millis(); break;
+    case ACTION_DEMO_OFF: arreterDemo(); break;
     default: break;
   }
   if (m.luminosite) { luminosite = m.luminosite; ecran->setBrightness(luminosite); }
@@ -363,7 +380,7 @@ void appliquerMessage(const ClaudyMessage& m) {
 void appliquerAnimationRecue(const ClaudyAnimationMsg& m) {
   if (m.version != CLAUDY_ANIM_VERSION) return;
   if (m.cible != CIBLE_TOUS && m.cible != CIBLE_YEUX) return;
-  demo = false;
+  arreterDemo();
   if (suitLeMeneur()) return;           // l'œil gauche nous la transmettra, en même temps que lui
   if (m.animation == ANIM_AUCUNE) {
     animateur.arreter(millis());
@@ -403,12 +420,12 @@ void appliquerSynchro(const ClaudyYeuxSync& s) {
   derniereSynchro = millis();
   inclCibleX = s.inclX;
   inclCibleY = s.inclY;
-  if (s.style < NB_STYLES && s.style != styleCourant) changerStyle(s.style);
+  if (s.style < NB_STYLES && s.style != styleCourant) changerStyle(s.style, false);
   if (s.expression < EXPR_NB && s.expression != humeur) changerHumeur(s.expression);
-  if (!regardImpose) {
-    regardCibleX = versPixelsX(s.regardX);
-    regardCibleY = versPixelsY(s.regardY);
-  }
+  // (même avec un regard imposé : l'œil gauche a reçu le même et y ajoute ses coups d'œil)
+  regardCibleX = versPixelsX(s.regardX);
+  regardCibleY = versPixelsY(s.regardY);
+  coupOeilX = coupOeilY = 0;
   if (!premiereSynchro) {
     if (s.animSeq != dernierAnimSeqMeneur) {
       if (s.animation == ANIM_AUCUNE) animateur.arreter(millis());
@@ -426,8 +443,8 @@ void envoyerSynchro() {
   s.magic = CLAUDY_SYNC_MAGIC;
   s.version = CLAUDY_SYNC_VERSION;
   s.expression = humeur;
-  s.regardX = versProtocoleX(regardCibleX);
-  s.regardY = versProtocoleY(regardCibleY);
+  s.regardX = versProtocoleX(regardCibleX + coupOeilX);
+  s.regardY = versProtocoleY(regardCibleY + coupOeilY);
   s.clignements = compteurClignements;
   s.source = OEIL_DROIT ? 1 : 0;
   s.tapotements = compteurTapotements;
@@ -655,6 +672,8 @@ void gererHorloge(uint32_t t) {
   if (t < prochaine) return;
   prochaine = t + 1000;
   maintenant = horloge.lire();
+  animateur.heure = maintenant.valide ? maintenant.heure : -1;
+  animateur.minute = maintenant.valide ? maintenant.minute : -1;
   if (!maintenant.valide) return;
   // Nouvel an : feu d'artifice pendant une minute à minuit pile
   static bool nouvelAnFait = false;
@@ -682,16 +701,16 @@ void lireClavier() {
   while (Serial.available()) {
     char c = Serial.read();
     switch (c) {
-      case 'n': demo = false; changerHumeur(EXPR_NEUTRE);  break;
-      case 'c': demo = false; changerHumeur(EXPR_CONTENT); break;
-      case 't': demo = false; changerHumeur(EXPR_TRISTE);  break;
-      case 'f': demo = false; changerHumeur(EXPR_FACHE);   break;
-      case 's': demo = false; changerHumeur(EXPR_SURPRIS); break;
-      case 'e': demo = false; changerHumeur(EXPR_ENDORMI); break;
-      case 'q': demo = false; changerHumeur(EXPR_CURIEUX); break;
-      case 'a': { demo = false; int n = Serial.parseInt();
+      case 'n': arreterDemo(); changerHumeur(EXPR_NEUTRE);  break;
+      case 'c': arreterDemo(); changerHumeur(EXPR_CONTENT); break;
+      case 't': arreterDemo(); changerHumeur(EXPR_TRISTE);  break;
+      case 'f': arreterDemo(); changerHumeur(EXPR_FACHE);   break;
+      case 's': arreterDemo(); changerHumeur(EXPR_SURPRIS); break;
+      case 'e': arreterDemo(); changerHumeur(EXPR_ENDORMI); break;
+      case 'q': arreterDemo(); changerHumeur(EXPR_CURIEUX); break;
+      case 'a': { arreterDemo(); int n = Serial.parseInt();
                   if (n > 0 && n < ANIM_NB) jouerAnimation((uint8_t)n); else listerAnimations(); break; }
-      case 'r': demo = false; jouerAnimation(animAuHasard()); break;
+      case 'r': arreterDemo(); jouerAnimation(animAuHasard()); break;
       case 'x': animateur.arreter(millis()); if (MENEUR) { animDemandee = ANIM_AUCUNE; animSeq++; animDureeDs = 0; envoyerSynchro(); } break;
       case 'b': cligner(); break;
       case 'm': afficherImu = !afficherImu; break;
@@ -716,7 +735,7 @@ void lireClavier() {
         } else Serial.println("Format : T2026-12-24 18:30");
         break;
       }
-      case 'd': demo = !demo; prochaineEtapeDemo = millis();
+      case 'd': if (demo) arreterDemo(); else { demo = true; spectacle = true; prochaineEtapeDemo = millis(); }
                 Serial.println(demo ? "Demo ON" : "Demo OFF"); break;
       case 'g': regardImpose = true; regardCibleX = -REGARD_MAX_X; regardCibleY = 0; break;
       case 'h': regardImpose = true; regardCibleX =  REGARD_MAX_X; regardCibleY = 0; break;
@@ -751,8 +770,10 @@ void lireClavier() {
 void vieAutonome(uint32_t t) {
   bool suiveur = suitLeMeneur();
 
-  // Démo : une humeur, puis une animation, et ainsi de suite (toutes y passent)
+  // Démo, le « grand spectacle » : une humeur, puis une animation, et ainsi de suite ;
+  // toutes les animations y passent, et le visage change de style toutes les 2 animations
   if (demo && !suiveur && (int32_t)(t - prochaineEtapeDemo) >= 0) {
+    if (spectacle && etapeDemo % 4 == 0 && etapeDemo > 0) changerStyle(styleCourant + 1, false);
     if (etapeDemo % 2 == 0) {
       changerHumeur(CYCLE_DEMO[humeurDemo]);
       humeurDemo = (humeurDemo + 1) % (int)sizeof(CYCLE_DEMO);
@@ -788,6 +809,18 @@ void vieAutonome(uint32_t t) {
     bool lent = (humeur == EXPR_ENDORMI);
     prochainRegard = t + (uint32_t)hasard(lent ? 2500 : 700, lent ? 6000 : 3500);
   }
+
+  // Regard imposé : petits coups d'œil ailleurs de temps en temps
+  if (regardImpose && !suiveur) {
+    if (finCoupOeil && (int32_t)(t - finCoupOeil) >= 0) { coupOeilX = coupOeilY = 0; finCoupOeil = 0; }
+    if (!finCoupOeil && (int32_t)(t - prochainCoupOeil) >= 0) {
+      float a = hasard(0, 6.2832f);
+      coupOeilX = cosf(a) * hasard(25, 55); coupOeilY = sinf(a) * hasard(15, 35);
+      finCoupOeil = t + (uint32_t)hasard(300, 900);
+      prochainCoupOeil = t + (uint32_t)hasard(3000, 8000);
+      if (hasard(0, 1) < 0.35f && !animateur.bloqueClignements()) cligner();
+    }
+  } else if (!suiveur) { coupOeilX = coupOeilY = 0; finCoupOeil = 0; }
 
   // Clignements spontanés
   if (!suiveur && (int32_t)(t - prochainClignement) >= 0) {
@@ -930,8 +963,8 @@ void loop() {
   // Animation : la forme et le regard glissent vers leur cible
   approcheForme(forme, formePour(humeur, COTE), 1 - expf(-dt * 9));
   float kRegard = 1 - expf(-dt * 22);               // saccades rapides
-  regardX = approche(regardX, regardCibleX, kRegard);
-  regardY = approche(regardY, regardCibleY, kRegard);
+  regardX = approche(regardX, regardCibleX + coupOeilX, kRegard);
+  regardY = approche(regardY, regardCibleY + coupOeilY, kRegard);
 
   ImageOeil im;
   imageParDefaut(im);

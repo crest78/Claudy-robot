@@ -28,6 +28,7 @@ enum Schema : uint8_t {
   SCH_CREUX,        // néon : seulement le bord et la pupille s'allument
   SCH_PLEIN,        // disque uni lumineux, cœur plus clair (yeux de robot)
   SCH_INVERSE,      // éclipse : centre clair, iris sombre, bord clair
+  SCH_HUMAIN,       // œil humain réaliste : peau, cils, blanc de l'œil, iris strié
 };
 enum Palette : uint8_t {
   PAL_HUMEUR = 0,   // la couleur change avec l'humeur (comme avant)
@@ -42,6 +43,11 @@ enum Palette : uint8_t {
   PAL_OR,           // jaune or
   PAL_ARC,          // arc-en-ciel qui tourne
   PAL_GLACE,        // bleu glacier
+  PAL_H_BLEU,       // yeux humains : bleu
+  PAL_H_VERT,       //   vert
+  PAL_H_MARRON,     //   marron
+  PAL_H_NOISETTE,   //   noisette (vert-brun, cercle doré autour de la pupille)
+  PAL_H_GRIS,       //   gris
   PAL_NB
 };
 enum Filtre : uint8_t { FIL_AUCUN = 0, FIL_PIXEL, FIL_LED, FIL_CRT };
@@ -52,7 +58,19 @@ enum TraitBouche : uint8_t {
   TB_EGALISEUR,     // barres verticales façon robot qui parle
   TB_POINTILLE,     // perles lumineuses
   TB_CREUX,         // tube néon creux
+  TB_LEVRES,        // vraies lèvres sur fond de peau (styles humains)
 };
+// Teint de la peau autour des yeux et de la bouche (styles humains)
+enum Peau : uint8_t { PEAU_AUCUNE = 0, PEAU_CLAIRE, PEAU_MATE, PEAU_FONCEE, PEAU_DORE };
+inline void couleurPeau(uint8_t p, float& r, float& v, float& b) {
+  switch (p) {
+    case PEAU_CLAIRE: r = 236; v = 198; b = 172; break;
+    case PEAU_MATE:   r = 200; v = 150; b = 110; break;
+    case PEAU_FONCEE: r = 120; v = 80;  b = 58;  break;
+    case PEAU_DORE:   r = 226; v = 176; b = 126; break;
+    default:          r = 0;   v = 0;   b = 0;   break;
+  }
+}
 
 struct StyleVisage {
   const char* nom;
@@ -64,6 +82,7 @@ struct StyleVisage {
   uint8_t filtre;         // Filtre (yeux et bouche)
   uint8_t reflets;        // 1 = petits reflets blancs
   uint8_t bouche;         // TraitBouche
+  uint8_t peau;           // Peau (0 = fond noir, comme avant)
 };
 
 static const StyleVisage STYLES_VISAGE[] = {
@@ -92,6 +111,13 @@ static const StyleVisage STYLES_VISAGE[] = {
   { "Lumignon",        YEUX_LOSANGE, PUP_AUCUNE, 1.0f, SCH_PLEIN,   PAL_OR,     FIL_LED,   0, TB_POINTILLE },
   { "Retro TV",        YEUX_ROND,    PUP_RONDE,  1.0f, SCH_CARTOON, PAL_BLANC,  FIL_CRT,   1, TB_EPAIS },
   { "Bulle",           YEUX_OVALE,   PUP_ANNEAU, 1.0f, SCH_CREUX,   PAL_CYAN,   FIL_AUCUN, 0, TB_POINTILLE },
+  // Visages humains réalistes (originaux, personne en particulier) : peau, cils, lèvres
+  { "Humain bleu",     YEUX_ROND,    PUP_RONDE,  1.0f, SCH_HUMAIN,  PAL_H_BLEU,     FIL_AUCUN, 1, TB_LEVRES, PEAU_CLAIRE },
+  { "Humain vert",     YEUX_ROND,    PUP_RONDE,  1.0f, SCH_HUMAIN,  PAL_H_VERT,     FIL_AUCUN, 1, TB_LEVRES, PEAU_DORE },
+  { "Humain marron",   YEUX_ROND,    PUP_RONDE,  1.0f, SCH_HUMAIN,  PAL_H_MARRON,   FIL_AUCUN, 1, TB_LEVRES, PEAU_MATE },
+  { "Humain noisette", YEUX_ROND,    PUP_RONDE,  1.0f, SCH_HUMAIN,  PAL_H_NOISETTE, FIL_AUCUN, 1, TB_LEVRES, PEAU_FONCEE },
+  { "Humain gris",     YEUX_ROND,    PUP_RONDE,  1.0f, SCH_HUMAIN,  PAL_H_GRIS,     FIL_AUCUN, 1, TB_LEVRES, PEAU_CLAIRE },
+  { "Humain humeur",   YEUX_ROND,    PUP_RONDE,  1.0f, SCH_HUMAIN,  PAL_HUMEUR,     FIL_AUCUN, 1, TB_LEVRES, PEAU_DORE },
 };
 static const int NB_STYLES = sizeof(STYLES_VISAGE) / sizeof(STYLES_VISAGE[0]);
 
@@ -110,6 +136,11 @@ inline void couleurStyle(uint8_t palette, float& r, float& v, float& b) {
     case PAL_ROUGE:  r = 255; v = 40;  b = 35;  break;
     case PAL_OR:     r = 255; v = 205; b = 40;  break;
     case PAL_GLACE:  r = 150; v = 215; b = 255; break;
+    case PAL_H_BLEU:     r = 70;  v = 125; b = 190; break;
+    case PAL_H_VERT:     r = 80;  v = 140; b = 85;  break;
+    case PAL_H_MARRON:   r = 105; v = 62;  b = 30;  break;
+    case PAL_H_NOISETTE: r = 125; v = 115; b = 55;  break;
+    case PAL_H_GRIS:     r = 125; v = 140; b = 150; break;
     default: break;   // PAL_HUMEUR, PAL_ARC
   }
 }
