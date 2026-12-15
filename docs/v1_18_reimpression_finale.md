@@ -89,3 +89,14 @@ Aussi : trous IR du visage bouchés (à percer Ø5,2 à x ±50 mm, 24 mm du bas,
 - **Passants pour colliers** : 8 barrettes sous le plafond du socle (couronne r 44, entre piliers, PCA et prise), pour des
   colliers de 3,6 mm max. Les câbles sont rangés en étoile vers le cou, rien ne pend sur le fond.
 - Vérifié : prise × PCA, × passants, × fond du socle = 0 ; impression sans support (ponts de 5,6 et 4,5 seulement).
+
+## Socle : ESP du corps à la place de la PCA (15 déc., 21 h)
+
+- PCA abandonnée : son berceau est supprimé (`ESP_CORPS = True` dans gen_claude.py).
+- **ESP32 DevKit 30 broches USB-C (CH340)** de matt : carte 51,5 × 28,6, 4 trous d'angle (entraxe ≈ 47,2 × 23,7, lu
+  sur photo : **à vérifier au pied à coulisse avant d'imprimer**). Suspendue sous le plafond, à l'avant, hors du trou
+  central : composants vers le plafond (entretoises 4,5), broches vers le bas (≈ 25 mm libres pour les Dupont).
+- Tenue par **4 tétons fendus à cran** : fond ôté, on pousse la carte vers le haut jusqu'au clic. USB-C vers la droite
+  de Claudy, accessible fond ôté pour le premier flash ; ensuite mises à jour par Wi-Fi.
+- 2 passants avant supprimés (6 restent). Place libre pour 2 Wago et le condensateur 1000 µF sur les côtés.
+- Plan : 1_ACTUEL/docs/rendus_v1_18/socle_esp_corps_plan.png. Vérifié : ESP × socle / fond / XT30 / passants = 0.

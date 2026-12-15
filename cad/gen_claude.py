@@ -107,7 +107,30 @@ PCA_L, PCA_W, PCA_S, PCA_X0 = 62.5, 25.4, 3.5, -31.25
 def pca_to_socle(m): return m.mirror([1, 0, 0]).translate([PCA_L, 0, 0]).rotate([-90, 0, 0]).mirror([0, 1, 0]).translate([PCA_X0, 0, Z_SOCLE - 3])
 pca_add, pca_cut = berceau(PCA_L, PCA_W, PCA_S, 1.6, 8.4, (59.6, 62.0), 63.6, 2.0, lip_ov=1.4, fence_v0=11.0,
                            pads=[(59.6, 62.0, -12.4, -10.8), (59.6, 62.0, 10.8, 12.4)])   # pas de patin au milieu : trou des câbles Ø50
-socle = socle - pca_to_socle(pca_cut) + pca_to_socle(pca_add)
+ESP_CORPS = True   # v1.18c (15 déc., matt) : PCA abandonnée → « ESP du corps » dans le socle, berceau PCA supprimé
+if not ESP_CORPS:
+    socle = socle - pca_to_socle(pca_cut) + pca_to_socle(pca_add)
+# v1.18c : ESP32 DevKit 30 broches USB-C (CH340) de matt, cotes lues sur sa photo à la règle : carte 51,5 × 28,6,
+# 4 trous d'angle (entraxe ≈ 47,2 × 23,7, Ø ≈ 2,8). Suspendue sous le plafond, côté composants vers le plafond
+# (boutons ≤ 4 mm → entretoises de 4,5), broches vers le bas (≈ 25 mm libres pour les Dupont). Tenue par 4 tétons
+# fendus à cran (clipsée par-dessous, fond ôté), à l'avant, hors du trou central. Imprimés avec le socle (à l'envers) :
+# entretoise → téton → cran, sans support. Prise USB-C vers +x (accessible fond ôté, puis mises à jour par Wi-Fi).
+ESP_L, ESP_W, ESP_HX, ESP_HY, ESP_HD = 51.5, 28.6, 47.2, 23.7, 2.8
+ESP_C, ESP_SO = (0.0, 50.0), 4.5
+ZC = Z_SOCLE - 3                                                              # plafond intérieur
+ESP_ZB = ZC - ESP_SO                                                          # dessus de la carte
+def esp_peg(x, y):
+    zt, zb = ESP_ZB, ESP_ZB - 1.6                                             # dessus / dessous de la carte
+    r = ESP_HD / 2 - 0.25
+    m = cylz(2.3, zt, ZC + 0.5, x, y) + cylz(r, zb - 0.05, zt + 0.01, x, y)
+    m += M.cylinder(1.0, r - 0.4, r + 0.35, 64).translate([x, y, zb - 1.0])   # cran : entrée en cône (vers le bas), arrête à plat sous la carte
+    m -= box(x - 0.4, x + 0.4, y - 3, y + 3, zb - 1.5, zt + 2.0)              # fente : les 2 moitiés se serrent pour entrer
+    return m
+esp_x0, esp_y0 = ESP_C
+pegs = U(*[esp_peg(esp_x0 + sx * ESP_HX / 2, esp_y0 + sy * ESP_HY / 2) for sx in (-1, 1) for sy in (-1, 1)])
+socle += pegs
+env_esp = U(box(esp_x0 - ESP_L / 2, esp_x0 + ESP_L / 2, esp_y0 - ESP_W / 2, esp_y0 + ESP_W / 2, ESP_ZB - 1.6 - 25, ESP_ZB),       # carte + Dupont
+            box(esp_x0 + ESP_L / 2, esp_x0 + ESP_L / 2 + 20, esp_y0 - 6, esp_y0 + 6, ESP_ZB - 0.5, ESP_ZB + 3.6))             # fiche USB-C
 # v1.9 : ruban WS2812B 144/m. Chaque zone a une « chambre de lumière » : le ruban se colle (son propre adhésif) sur le dos
 # d'un rail, calé par un rebord et une lèvre de 1,2 mm sur un bord du circuit, à ~3 mm derrière la paroi amincie de 0,6 mm
 # → lueur continue, sans points. La lèvre est toujours du côté qui s'imprime sans support.
@@ -158,7 +181,7 @@ envs_pc = pc_to_socle(box(-XT_H / 2, XT_H / 2, -XT_W / 2, XT_W / 2, -XT_L - 16, 
 # v1.18 (matt : « prévoir de quoi ranger le câblage ») : 8 passants pour colliers (≤ 3,6 mm) sous le plafond du socle,
 # en couronne r 44 entre les piliers, les pattes à aimant, la PCA et la prise XT30. Imprimés avec le socle (à l'envers) :
 # 2 poteaux + une barre (pont de 4,5) ; le collier passe dans le tunnel de 2,2 entre la barre et le plafond.
-TIE_R, TIE_A = 44.0, [22.5 + 45 * i for i in range(8)]
+TIE_R, TIE_A = 44.0, [22.5 + 45 * i for i in range(8) if not (ESP_CORPS and i in (1, 2))]   # v1.18c : 6 (l'ESP prend l'avant)
 def tie_anchor(r, ang):
     zc = Z_SOCLE - 3                                                           # plafond intérieur
     m = box(r - 4.75, r - 2.25, -2, 2, zc - 4.0, zc + 0.5) + box(r + 2.25, r + 4.75, -2, 2, zc - 4.0, zc + 0.5) + box(r - 4.75, r + 4.75, -2, 2, zc - 4.0, zc - 2.2)
