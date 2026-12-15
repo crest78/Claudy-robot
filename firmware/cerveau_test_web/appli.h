@@ -752,7 +752,7 @@ function cvMaj(e) {
   $("rdBinvL").style.display = $("rdBase").checked ? "" : "none";
   const cl = (rd.cibles || []).slice().sort((a, b) => a.y - b.y);
   $("rdInfo").textContent = !rd.ok ? "radar muet" : !cl.length ? "personne en vue" :
-    cl.length + (cl.length > 1 ? " personnes" : " personne") + ", la plus proche à " + (cl[0].y / 100).toFixed(1).replace(".", ",") + " m";
+    cl.length + (cl.length > 1 ? " personnes" : " personne") + ", la plus proche à " + (cl[0].y / 1000).toFixed(1).replace(".", ",") + " m";
   dessinerPresets();
   dessinerRadar(rd);
   rgAff();
@@ -763,16 +763,16 @@ function dessinerRadar(rd) {
   if (!w) return;
   if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
   const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  const ox = w / 2, oy = h - 10, k = (h - 20) / 400;            // 4 m
+  const ox = w / 2, oy = h - 10, k = (h - 20) / 4000;           // le radar donne des mm ; plan jusqu'à 4 m
   g.strokeStyle = "#2c2635"; g.fillStyle = "#6e6680"; g.font = "11px sans-serif"; g.lineWidth = 1;
-  for (let m = 1; m <= 4; m++) { g.beginPath(); g.arc(ox, oy, m * 100 * k, Math.PI * 1.17, Math.PI * 1.83); g.stroke(); g.fillText(m + " m", ox + 4, oy - m * 100 * k + 12); }
-  [-60, 60].forEach(a => { const r = a * Math.PI / 180; g.beginPath(); g.moveTo(ox, oy); g.lineTo(ox + Math.sin(r) * 400 * k, oy - Math.cos(r) * 400 * k); g.stroke(); });
+  for (let m = 1; m <= 4; m++) { g.beginPath(); g.arc(ox, oy, m * 1000 * k, Math.PI * 1.17, Math.PI * 1.83); g.stroke(); g.fillText(m + " m", ox + 4, oy - m * 1000 * k + 12); }
+  [-60, 60].forEach(a => { const r = a * Math.PI / 180; g.beginPath(); g.moveTo(ox, oy); g.lineTo(ox + Math.sin(r) * 4000 * k, oy - Math.cos(r) * 4000 * k); g.stroke(); });
   g.fillStyle = "#fff"; g.beginPath(); g.arc(ox, oy, 6, 0, 7); g.fill();
   (rd.cibles || []).forEach(t => {
     const suivie = rd.suivi && t.n === rd.suivie;
     g.fillStyle = suivie ? "#ff2d6f" : "#00dcff";
     g.beginPath(); g.arc(ox + t.x * k, oy - t.y * k, suivie ? 9 : 7, 0, 7); g.fill();
-    g.fillStyle = "#f3eff7"; g.fillText((t.y / 100).toFixed(1).replace(".", ",") + " m", ox + t.x * k + 11, oy - t.y * k + 4);
+    g.fillStyle = "#f3eff7"; g.fillText((t.y / 1000).toFixed(1).replace(".", ",") + " m", ox + t.x * k + 11, oy - t.y * k + 4);
   });
 }
 // réglage des moteurs (zéro, butées, sens) : envoyé au cerveau, gardé avec « Enregistrer »
