@@ -607,6 +607,10 @@ void initWifi() {
   }
   if (MDNS.begin("claudy")) MDNS.addService("http", "tcp", 80);
   serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", APPLI); });     // appli iPhone
+  serveur.on("/icone.png", [] { serveur.sendHeader("Cache-Control", "max-age=604800"); serveur.send_P(200, "image/png", (const char*)ICONE_PNG, sizeof(ICONE_PNG)); });
+  serveur.on("/manifest.json", [] { serveur.send(200, "application/manifest+json",
+    "{\"name\":\"Claudy\",\"short_name\":\"Claudy\",\"display\":\"standalone\",\"background_color\":\"#0d0b10\","
+    "\"theme_color\":\"#0d0b10\",\"start_url\":\"/\",\"icons\":[{\"src\":\"/icone.png\",\"sizes\":\"180x180\",\"type\":\"image/png\"}]}"); });
   serveur.on("/test", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); }); // page de test complète
   serveur.on("/etat", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
   serveur.on("/cmd", pageCommande);
