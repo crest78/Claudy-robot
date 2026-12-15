@@ -33,6 +33,8 @@
 #include <Preferences.h>
 #include "claudy_envoi.h"
 #include "claudy_canal.h"       // suit le canal du cerveau tout seul
+#define CLAUDY_MAJ_CARTE MAJ_TELECOMMANDE
+#include "claudy_maj.h"         // mise à jour par Wi-Fi (réveillée par l'appli, via le cerveau ou la base)
 #include "styles_visage.h"
 #include "visage.h"
 #include "sons.h"
@@ -247,7 +249,7 @@ static bool envoyerHeure() {
 }
 
 // Réception ESP-NOW : seulement les balises du canal (la télécommande ne fait qu'envoyer)
-static void surReception(const uint8_t*, const uint8_t* d, int n) { claudyCanalRecu(d, n); }
+static void surReception(const uint8_t*, const uint8_t* d, int n) { if (claudyCanalRecu(d, n)) return; claudyMajRecu(d, n); }
 
 static void lireSerie() {
   if (!Serial.available()) return;
@@ -724,6 +726,30 @@ static void dessiner() {
 }
 
 // ---------------------------------------------------------------------
+//  Mise à jour par Wi-Fi : texte + barre de progression
+// ---------------------------------------------------------------------
+void dessinMaj(uint8_t etat, int pct) {
+  auto& d = M5.Display;
+  d.setBrightness(LUMINOSITE);
+  static uint8_t etatAvant = 255;
+  if (etat != etatAvant || etat != MAJ_ECRAN_RECOIT) {
+    etatAvant = etat;
+    d.fillScreen(TFT_BLACK);
+    d.setTextDatum(middle_center);
+    d.setTextSize(2);
+    d.setTextColor(etat == MAJ_ECRAN_ERREUR ? TFT_RED : etat == MAJ_ECRAN_OK ? TFT_GREEN : TFT_CYAN);
+    d.drawString("MISE", 67, 70);
+    d.drawString("A JOUR", 67, 95);
+    d.setTextSize(1);
+    d.drawString(etat == MAJ_ECRAN_CONNEXION ? "connexion Wi-Fi..." : etat == MAJ_ECRAN_PRETE ? "192.168.4.214"
+               : etat == MAJ_ECRAN_RECOIT ? "reception..." : etat == MAJ_ECRAN_OK ? "OK, redemarrage" : "rate", 67, 130);
+    d.drawRect(10, 150, 115, 16, TFT_DARKGREY);
+  }
+  if (etat == MAJ_ECRAN_RECOIT && pct > 0) d.fillRect(12, 152, 111 * pct / 100, 12, TFT_GREEN);
+  if (etat == MAJ_ECRAN_OK) d.fillRect(12, 152, 111, 12, TFT_GREEN);
+}
+
+// ---------------------------------------------------------------------
 void setup() {
   // Garder l'alimentation (HOLD = G4 à l'état haut) : sinon la carte s'éteint
   pinMode(4, OUTPUT);
@@ -759,6 +785,7 @@ void setup() {
   if (!voix) voixMax = 0;
 
   heureDepuisCompilation();
+  claudyMajEcran = dessinMaj;
   espnowOk = claudyEnvoiDemarrer();
   if (espnowOk) {
     esp_now_register_recv_cb(surReception);
@@ -778,6 +805,7 @@ void setup() {
 }
 
 void loop() {
+  if (claudyMajBoucle()) return;           // mode « mise à jour par Wi-Fi »
   M5.update();
   uint32_t t = millis();
 

@@ -27,6 +27,8 @@
 #include <mbedtls/base64.h>
 #include <time.h>
 #include "esp_camera.h"
+#define CLAUDY_MAJ_CARTE MAJ_CAMERA
+#include "src/commun/claudy_maj.h"   // mise à jour par Wi-Fi : /maj (copie de firmware/commun)
 
 // ---------------- Wi-Fi ----------------
 const char* ROBOT_NOM = "Claudy robot";
@@ -241,6 +243,7 @@ void setup() {
   serveur.on("/decris", routeDecris);
   serveur.on("/reglages", routeReglages);
   serveur.on("/etat", [] { cors(); serveur.send(200, "application/json", jsonEtat()); });
+  claudyMajRoutes(serveur);          // mise à jour par Wi-Fi depuis l'appli (onglet 🔄)
   serveur.begin();
 }
 

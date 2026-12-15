@@ -31,6 +31,8 @@
 #include "page.h"
 #include "appli.h"      // l'appli iPhone (onglets Moteurs + Visage) quand Claudy est sans sa base
 #include "src/commun/claudy_envoi.h"   // visages, yeux, panneau (copie de firmware/commun, refaite par compiler_arduino_cli.bat)
+#define CLAUDY_MAJ_CARTE MAJ_CERVEAU
+#include "src/commun/claudy_maj.h"     // mise à jour par Wi-Fi : /maj (et /maj/reveil pour les yeux, la bouche, la télécommande)
 
 #define PIN_SDA   4
 #define PIN_SCL   5
@@ -663,6 +665,7 @@ void initWifi() {
   serveur.on("/cmd", pageCommande);
   routesVisage();
   piecesRoutes();
+  claudyMajRoutes(serveur);          // mise à jour par Wi-Fi depuis l'appli (onglet 🔄)
   serveur.begin();
   // ESP-NOW (même canal que le Wi-Fi : celui de la box, sinon 11) pour faire pivoter la base
   espnowOk = esp_now_init() == ESP_OK;

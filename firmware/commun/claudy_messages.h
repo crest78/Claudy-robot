@@ -18,7 +18,8 @@
 // Révision 6 : balise du canal ESP-NOW automatique (ClaudyBaliseMsg, claudy_canal.h).
 // Révision 7 : 8 animations en plus (voyages d'un écran à l'autre, icônes, heure, musique),
 //              ajoutées à la fin : les anciennes cartes les ignorent simplement.
-#define CLAUDY_MESSAGES_REVISION 7
+// Révision 8 : mise à jour par Wi-Fi (ClaudyMajMsg, claudy_maj.h).
+#define CLAUDY_MESSAGES_REVISION 8
 
 #define CLAUDY_MSG_MAGIC    0xC1   // octet de reconnaissance
 #define CLAUDY_MSG_VERSION  1
@@ -344,3 +345,18 @@ struct __attribute__((packed)) ClaudyBaliseMsg {
 #ifndef CLAUDY_CANAL_ESPNOW
 #define CLAUDY_CANAL_ESPNOW 11
 #endif
+
+// ---------------------------------------------------------------------
+// Mise à jour par Wi-Fi (révision 8, claudy_maj.h) : le cerveau ou la base
+// demande à une carte ESP-NOW (yeux, bouche, télécommande) de rejoindre le
+// Wi-Fi « Claudy robot » pour recevoir son nouveau programme.
+// ---------------------------------------------------------------------
+#define CLAUDY_MAJ_MAGIC   0xCD
+#define CLAUDY_MAJ_VERSION 1
+
+struct __attribute__((packed)) ClaudyMajMsg {
+  uint8_t magic;        // CLAUDY_MAJ_MAGIC
+  uint8_t version;      // CLAUDY_MAJ_VERSION
+  uint8_t carte;        // MAJ_OEIL_GAUCHE, MAJ_OEIL_DROIT, MAJ_BOUCHE, MAJ_TELECOMMANDE (claudy_maj.h)
+  uint8_t reserve;
+};
