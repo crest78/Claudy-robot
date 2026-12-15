@@ -3,7 +3,7 @@
 const char PAGE[] PROGMEM = R"HTML(<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Claudy - test PCA9685</title>
+<title>Claudy - test servos et radar</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:#16181d;color:#e8e8ea}
@@ -52,6 +52,22 @@ table{border-collapse:collapse;font-size:13px;width:100%}td,th{border-bottom:1px
 </div>
 
 <div class="grille" id="servos"></div>
+
+<div class="carte">
+  <h2>📡 Radar LD2450 (façade du torse) <span id="rdOk" class="pastille">?</span></h2>
+  <div class="ligne" style="align-items:flex-start">
+    <canvas id="rdc" width="460" height="260" style="background:#111318;border-radius:8px;max-width:100%"></canvas>
+    <div style="flex:1;min-width:220px">
+      <table id="rdt"></table>
+      <div class="gris" id="rdInfo" style="margin-top:8px"></div>
+      <div class="ligne" style="margin-top:10px">
+        <label><input type="checkbox" id="rdSuivi" onchange="suivi()"> Le cou suit la personne la plus proche</label>
+        <label><input type="checkbox" id="rdInv" onchange="suivi()"> sens inversé</label>
+      </div>
+      <div class="gris">Vue de dessus : Claudy en bas, arcs tous les mètres. x = gauche/droite, y = distance devant, en cm. Le suivi s'arrête avec STOP.</div>
+    </div>
+  </div>
+</div>
 
 <div class="carte">
   <div class="ligne">
@@ -140,6 +156,26 @@ function appliquer(i){cmd('config',`i=${i}&voie=${$('vo'+i).value}&sens=${$('se'
 function butee(i,q){$(q+i).value=Math.round(E.servos[i].pos);appliquer(i)}
 function pas(i,d){cmd('angle',`i=${i}&a=${Math.round(E.servos[i].cible)+d}`)}
 
+function suivi(){cmd('suivi',`on=${rdSuivi.checked?1:0}&inv=${rdInv.checked?1:0}`)}
+function majRadar(r){
+  if(!r)return;
+  rdOk.textContent=r.ok?'radar OK':'radar muet';rdOk.className='pastille '+(r.ok?'ok':'ko');
+  if(document.activeElement!==rdSuivi)rdSuivi.checked=r.suivi;
+  if(document.activeElement!==rdInv)rdInv.checked=r.inv;
+  rdInfo.innerHTML=`RX GPIO ${r.rx} · TX GPIO ${r.tx} · ${r.baud} bauds · ${r.octets_s} octets/s · ${r.trames_s} trames/s<br>`+
+    (r.ok?'Le radar parle. Bouge devant Claudy !':r.octets_s>0?'Des octets arrivent mais pas de trame : la carte essaie une autre vitesse.':
+     'Aucun octet : la carte essaie les broches inversées toutes les 2,5 s. Si ça reste à 0 : vérifie 5 V / GND du radar et le fil TX du radar.');
+  let h='';r.cibles.forEach(c=>{const d=Math.hypot(c.x,c.y)/10,a=Math.atan2(c.x,c.y)*57.3;
+    h+=`<tr><td>${c.n}</td><td>${(c.x/10).toFixed(0)}</td><td>${(c.y/10).toFixed(0)}</td><td>${d.toFixed(0)} cm</td><td>${a.toFixed(0)}°</td><td>${c.v} cm/s</td></tr>`});
+  rdt.innerHTML='<tr><th>#</th><th>x</th><th>y</th><th>distance</th><th>angle</th><th>vitesse</th></tr>'+(h||'<tr><td colspan="6" class="gris">personne</td></tr>');
+  const g=rdc.getContext('2d'),W=rdc.width,H=rdc.height,ox=W/2,oy=H-8,k=(H-16)/6000;
+  g.clearRect(0,0,W,H);g.strokeStyle='#333';g.fillStyle='#777';g.font='11px sans-serif';
+  for(let m=1;m<=6;m++){g.beginPath();g.arc(ox,oy,m*1000*k,-Math.PI/2-1.05,-Math.PI/2+1.05);g.stroke();g.fillText(m+' m',ox+3,oy-m*1000*k+12)}
+  [-60,60].forEach(a=>{g.beginPath();g.moveTo(ox,oy);g.lineTo(ox+Math.sin(a/57.3)*6000*k,oy-Math.cos(a/57.3)*6000*k);g.stroke()});
+  g.fillStyle='#e8e8ea';g.fillRect(ox-6,oy-4,12,8);
+  const col=['#ef5350','#42a5f5','#66bb6a'];
+  r.cibles.forEach(c=>{g.fillStyle=col[c.n-1];g.beginPath();g.arc(ox+c.x*k,oy-c.y*k,8,0,7);g.fill();g.fillStyle='#fff';g.fillText(c.n,ox+c.x*k-3,oy-c.y*k+4)});
+}
 let ancienne='';
 function maj(e){
   const forme=e.servos.map(s=>s.voie+','+s.sens+','+s.reglage+','+s.mini+','+s.maxi).join('|');
@@ -156,6 +192,7 @@ function maj(e){
     const et=$('et'+i);et.textContent=s.actif?'actif':'relâché';et.style.background=s.actif?'#2e7d32':'#555';
   });
   journal.textContent=e.log.join('\n');journal.scrollTop=1e6;
+  majRadar(e.radar);
   majExport();
 }
 function noter(){
@@ -171,6 +208,7 @@ function texteExport(){
     date:new Date().toLocaleString('fr-BE'),pca_ok:E.pca,i2c:'SDA 4 / SCL 5, 0x40',vitesse_deg_s:E.vitesse,
     servos:E.servos.map((s,i)=>({servo:'S'+i,nom:s.nom,voie:s.voie,sens:s.sens,zero_reglage:s.reglage,butee_min:s.mini,butee_max:s.maxi,
       angle_actuel:Math.round(s.pos),us_actuel:s.us,actif:s.actif})),
+    radar:E.radar,
     voies_libres:E.brut.map((u,v)=>u?{voie:v,us:u}:null).filter(x=>x),
     positions_notees:positions,journal:E.log.slice(-15)},null,1);
 }

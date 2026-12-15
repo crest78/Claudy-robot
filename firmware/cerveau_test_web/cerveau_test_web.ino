@@ -9,6 +9,7 @@
 //  Câblage (état du 15 déc.) : PCA9685 en I2C  SDA GPIO 4, SCL GPIO 5, adresse 0x40.
 //    servo 0 cou -> voie 1   servo 1 tête -> voie 0   servo 2 bras droit -> voie 2
 //    servo 3 bras gauche -> voie 3 (SENS -1)
+//  Radar LD2450 : TX radar -> GPIO 10, RX radar <- GPIO 11 (inversion détectée toute seule).
 //  Tout se règle dans la page (voie, sens, réglage, butées) et s'enregistre
 //  dans la carte (bouton « Enregistrer »), sans recompiler.
 //
@@ -204,6 +205,93 @@ void chargerConfig() {
 }
 void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
 
+
+// ---------------- radar LD2450 (façade du torse) ----------------
+// Câble : radar TX (fil blanc) -> GPIO 10, radar RX <- GPIO 11, 5 V, GND.
+// Si rien n'arrive, on essaie tout seul les broches inversées et 115200 bauds.
+// Trame : AA FF 03 00 | 3 cibles × 8 octets | 55 CC   (x, y, vitesse, résolution)
+struct Cible { int16_t x, y, v; uint16_t res; };
+struct ModeRadar { int8_t rx, tx; uint32_t baud; };
+const ModeRadar MODES_RADAR[] = { {10, 11, 256000}, {11, 10, 256000}, {10, 11, 115200}, {11, 10, 115200} };
+const int N_MODES_RADAR = 4;
+int radarMode = 0;
+Cible cibles[3];
+uint8_t trame[30]; int trameN = 0;
+uint32_t radarOctets = 0, radarTrames = 0, radarTrameMs = 0, radarModeMs = 0;
+float octetsS = 0, tramesS = 0;
+bool radarSuivi = false, radarSuiviInv = false;
+
+int16_t ld(uint8_t lo, uint8_t hi) {          // bit 15 = 1 : positif, 0 : négatif
+  uint16_t r = lo | (hi << 8);
+  return (r & 0x8000) ? (int16_t)(r - 0x8000) : -(int16_t)r;
+}
+
+void radarOuvrir(int m) {
+  radarMode = m;
+  Serial1.end();
+  Serial1.setRxBufferSize(1024);
+  Serial1.begin(MODES_RADAR[m].baud, SERIAL_8N1, MODES_RADAR[m].rx, MODES_RADAR[m].tx);
+  trameN = 0; radarModeMs = millis();
+  static int essais = 0;
+  if (essais++ < N_MODES_RADAR) journaliser("radar : écoute sur RX GPIO " + String(MODES_RADAR[m].rx) + ", TX GPIO " + String(MODES_RADAR[m].tx) + ", " + String(MODES_RADAR[m].baud) + " bauds");
+}
+
+void radarTrame() {
+  for (int k = 0; k < 3; k++) {
+    const uint8_t* b = trame + 4 + 8 * k;
+    cibles[k].x = ld(b[0], b[1]); cibles[k].y = ld(b[2], b[3]); cibles[k].v = ld(b[4], b[5]);
+    cibles[k].res = b[6] | (b[7] << 8);
+    if (!cibles[k].res && !(b[0] | b[1] | b[2] | b[3])) cibles[k] = {0, 0, 0, 0};
+  }
+  if (!radarTrames || millis() - radarTrameMs > 3000)
+    journaliser("radar OK : RX GPIO " + String(MODES_RADAR[radarMode].rx) + ", TX GPIO " + String(MODES_RADAR[radarMode].tx) + ", " + String(MODES_RADAR[radarMode].baud) + " bauds");
+  radarTrames++; radarTrameMs = millis();
+}
+
+bool cibleOk(int k) { return cibles[k].y > 0 && millis() - radarTrameMs < 1000; }
+
+void radar() {
+  static const uint8_t ENTETE[4] = {0xAA, 0xFF, 0x03, 0x00};
+  while (Serial1.available()) {
+    uint8_t c = Serial1.read(); radarOctets++;
+    if (trameN < 4) { trameN = (c == ENTETE[trameN]) ? trameN + 1 : (c == 0xAA ? 1 : 0); if (trameN) trame[trameN - 1] = c; continue; }
+    trame[trameN++] = c;
+    if (trameN == 30) { if (trame[28] == 0x55 && trame[29] == 0xCC) radarTrame(); trameN = 0; }
+  }
+  static uint32_t t0 = 0, o0 = 0, n0 = 0;          // débits, chaque seconde
+  if (millis() - t0 >= 1000) { octetsS = radarOctets - o0; tramesS = radarTrames - n0; o0 = radarOctets; n0 = radarTrames; t0 = millis(); }
+  // rien de valable depuis 2,5 s : on essaie le réglage suivant
+  if (millis() - radarTrameMs > 2500 && millis() - radarModeMs > 2500) radarOuvrir((radarMode + 1) % N_MODES_RADAR);
+  // option : le cou suit la cible la plus proche
+  static uint32_t ts = 0;
+  if (radarSuivi && millis() - ts > 200) {
+    ts = millis();
+    int best = -1;
+    for (int k = 0; k < 3; k++) if (cibleOk(k) && (best < 0 || cibles[k].y < cibles[best].y)) best = k;
+    if (best >= 0) {
+      float a = atan2f(cibles[best].x, cibles[best].y) * 57.2958f * (radarSuiviInv ? -1 : 1);
+      if (fabs(a - cible[0]) > 3) aller(0, a);
+    }
+  }
+}
+
+String jsonRadar() {
+  String s = "{\"rx\":" + String(MODES_RADAR[radarMode].rx) + ",\"tx\":" + String(MODES_RADAR[radarMode].tx);
+  s += ",\"baud\":" + String(MODES_RADAR[radarMode].baud) + ",\"octets_s\":" + String(octetsS, 0) + ",\"trames_s\":" + String(tramesS, 0);
+  s += ",\"trames\":" + String(radarTrames) + ",\"ok\":"; s += (millis() - radarTrameMs < 1000 && radarTrames) ? "true" : "false";
+  s += ",\"suivi\":"; s += radarSuivi ? "true" : "false";
+  s += ",\"inv\":"; s += radarSuiviInv ? "true" : "false";
+  s += ",\"cibles\":[";
+  bool premier = true;
+  for (int k = 0; k < 3; k++) {
+    if (!cibleOk(k)) continue;
+    if (!premier) s += ",";
+    premier = false;
+    s += "{\"n\":" + String(k + 1) + ",\"x\":" + cibles[k].x + ",\"y\":" + cibles[k].y + ",\"v\":" + cibles[k].v + "}";
+  }
+  return s + "]}";
+}
+
 void oublierWifi();
 // ---------------- page web ----------------
 String jsonEtat() {
@@ -223,7 +311,8 @@ String jsonEtat() {
   }
   s += "],\"brut\":[";
   for (int v = 0; v < 16; v++) { if (v) s += ","; s += brutUs[v]; }
-  s += "],\"lognum\":" + String(journalNum) + ",\"log\":[";
+  s += "],\"radar\":" + jsonRadar();
+  s += ",\"lognum\":" + String(journalNum) + ",\"log\":[";
   int n = min(journalN, 30);
   for (int k = 0; k < n; k++) {
     String l = journal[(journalN - n + k) % 30]; l.replace("\\", "/"); l.replace("\"", "'");
@@ -245,7 +334,7 @@ void pageCommande() {
   else if (c == "relacher") {
     demoPas = -1;
     if (i >= 0) { relacherServo(i); journaliser(String(NOM[i]) + " relâché"); }
-    else { relacherTout(); journaliser("TOUT relâché"); }
+    else { radarSuivi = false; relacherTout(); journaliser("TOUT relâché"); }
   }
   else if (c == "montage") montage();
   else if (c == "demo") demo();
@@ -275,6 +364,8 @@ void pageCommande() {
     }
   }
   else if (c == "brutoff") { int v = (int)arg("voie", -1); if (voieOk(v)) { pca.setPWM(v, 0, 4096); brutUs[v] = 0; journaliser("voie " + String(v) + " relâchée"); } }
+  else if (c == "suivi") { radarSuivi = arg("on") > 0; radarSuiviInv = arg("inv") > 0; if (radarSuivi) activerServo(0);
+    journaliser(radarSuivi ? "le cou suit la personne la plus proche" : "suivi coupé"); }
   else if (c == "oublierwifi") { serveur.send(200, "application/json", jsonEtat()); oublierWifi(); }
   else if (c == "wifi") {
     prefs.putString("ssid", serveur.arg("ssid")); prefs.putString("mdp", serveur.arg("mdp"));
@@ -347,17 +438,19 @@ void setup() {
   initPCA();
   journaliser(pcaOk ? "PCA9685 OK (0x40). Servos relâchés : rien ne bouge avant un clic." : "PCA9685 ABSENTE en 0x40 !");
   initWifi();
+  radarOuvrir(0);
 }
 
 void loop() {
   serveur.handleClient();
   demoAvance();
   rampe();
+  radar();
   serie();
   if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
     delay(30);
     if (digitalRead(PIN_BOOT) == LOW) {
-      demoPas = -1; relacherTout(); journaliser("bouton BOOT : TOUT relâché");
+      demoPas = -1; radarSuivi = false; relacherTout(); journaliser("bouton BOOT : TOUT relâché");
       uint32_t t = millis();
       while (digitalRead(PIN_BOOT) == LOW) { delay(10); if (millis() - t > 5000) oublierWifi(); }
     }
