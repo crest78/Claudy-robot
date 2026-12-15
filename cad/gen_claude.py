@@ -243,16 +243,8 @@ for sx in (-1, 1):                                                             #
     L = 34.0; dv = [L * math.cos(a) / math.sqrt(2), L * math.sin(a) / math.sqrt(2), -L / math.sqrt(2)]
     torso += hull(pin(-5.6, -0.3, 5.0), pin(-5.6, -0.3, 5.0).translate(dv)) ^ torso_out   # v1.3b : nervure à 45° qui descend se fondre dans la paroi (sinon îlot flottant)
     torso -= pin(-7.0, -0.8, MAG_D / 2)
-# R7 : dos du torse, grille Ø40 + 2 bossages M2 (2ᵉ HP + 2ᵉ MAX98357A)
+# R7 (grille + bossages du 2ᵉ HP) : SUPPRIMÉ en v1.18 (matt : Claudy reste en mono)
 GZ = 88.0
-for i in range(-3, 4):
-    for j in range(-3, 4):
-        if i * i + j * j <= 10:
-            torso -= cyly(1.6, -70, -58, i * 5.5, GZ + j * 5.5)
-for sx in (-1, 1):
-    bz = hull(cyly(3.2, -61, -51, sx * 27, GZ), box(sx * 27 - 0.05, sx * 27 + 0.05, -61, -51, GZ - 4.6, GZ - 4.5))   # bossage en goutte (sans support)
-    torso += bz ^ torso_out
-    torso -= cyly(0.9, -59, -50, sx * 27, GZ)
 # torse : anneau de 50 LED (v1.9b, ruban 12 mm) ; colonnes des épaules rognées au-delà de r 58,8 dans la zone de la bande ; lèvre en bas du ruban
 zt0, zt1 = (LB0 + LB1) / 2 - LED_W / 2, (LB0 + LB1) / 2 + LED_W / 2
 rb = 66 - THIN - LED_GAP - LED_EP; rf = rb + LED_PCB + LJ; rw = rb - 1.5
@@ -264,24 +256,7 @@ rail_t = U(revolve([(rw, LB0 - 1.4), (63.65, LB0 - 1.4 - (63.65 - rw)), (63.65, 
 rail_t -= box(-12, 12, -70, -50, zt0 - LJ - 0.3, LB1 + 3)                                           # dos du torse : départ du ruban et des fils
 torso += rail_t
 # v1.13 (9 déc.) : vraies fixations dans le torse (imprimé debout → tout est vertical ou à 45°, sans support).
-# 2ᵉ HP (Ø39,9, lèvre ≈ 2,5) derrière la grille R7 : 2 rails à rainure verticale, le HP descend par le haut (main par le bas
-# du torse) et sa lèvre se pose sur le fond des rainures (centré sur la grille) ; doigts de 1,2 mm devant la lèvre comme les clips
-# validés du dos de tête (r 20,15 → 18,95).
-HP2_Y = -60.4                                    # face avant de la lèvre (contre la paroi courbe sur les côtés)
-for sx in (-1, 1):
-    r_ = hull(box(18.95, 23.5, -64.5, -55.3, 80.0, 96.0), box(18.95, 23.5, -64.5, -63.4, 70.8, 96.0))   # dessous à 45°
-    r_ -= box(18.0, 20.45, HP2_Y, HP2_Y + 2.5 + 0.3, 80.6, 97.0)              # rainure de la lèvre (fond à z 80,6 → HP centré à z 88)
-    if sx < 0: r_ = r_.mirror([1, 0, 0])
-    torso += r_ ^ torso_out
-# 2ᵉ MAX98357A (HW-792) à gauche du HP (x −38), carte debout dans 2 glissières (fentes 2,0) : connecteur 7 broches en haut,
-# bornier en bas (fils du HP par le dessous, libre). Glissée par le haut, posée sur le fond des fentes (z 86).
-MX2_X, MX2_Z = -38.0, 86.0
-gx0, gx1 = MX2_X - 1.0, MX2_X + 1.0                                            # fente : carte 1,6 + 0,4
-g_out = hull(box(-41, -35, -54, -45.5, MX2_Z - 2, MX2_Z + 21), box(-41, -35, -54, -52.5, MX2_Z - 9, MX2_Z + 21))   # côté paroi, dessous à 45°
-g_out -= box(gx0, gx1, -47.3, -40, MX2_Z, MX2_Z + 30)
-g_in = box(-47, -35, -30.7, -23.5, Z0, MX2_Z + 21)                              # côté intérieur : ailette debout depuis le bas, soudée à la colonne de l'épaule
-g_in -= box(gx0, gx1, -40, -28.9, MX2_Z, MX2_Z + 30)
-torso += (g_out + g_in) ^ torso_out
+# v1.18 : rails du 2ᵉ HP et glissières du 2ᵉ MAX98357A SUPPRIMÉS (mono : un seul HP, dans le dos de la tête)
 # radar LD2450 (15 × 44) derrière la fenêtre amincie de la façade : 2 glissières ouvertes en bas, butée en haut ; la carte se
 # glisse par le bas, antennes vers l'avant, et tient par serrage (fente 1,9 ; un point de colle chaude si elle a du jeu).
 RD_Y0 = 56.8                                                                   # dos de la carte côté intérieur
@@ -455,7 +430,7 @@ for k in range(1, 4):
     head -= (slab_xz(rr(HW - 2 * o, HH - 2 * o, HR - o), TB1 + 0.4 * (k - 1), TB1 + 0.4 * k, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), TB0 - 1, TB1 + 3, ZCH)) ^ box(-55, 55, 70, 100, 100, 140)
 # v1.4 : cerveau ESP32-S3-DevKitC-1 (69 × 25,5) couché au fond de la tête, à gauche, retourné (broches vers le haut).
 # Glissé par l'arrière dans 2 rails à rainure ; les 2 USB-C sortent par une fenêtre du dos → tête testable seule.
-DK_X, DK_Z, DK_Y0, DK_Y1 = -43.0, 12.0, 24.0, 94.0          # axe, dessous du PCB, rails
+DK_X, DK_Z, DK_Y0, DK_Y1 = -43.0, 12.0, 21.0, 94.0          # axe, dessous du PCB, rails (v1.18 : rails 3 mm plus loin vers l'avant, la carte entre plus profond : les USB-C ne touchent plus le dos)
 for sx in (-1, 1):
     f = DK_X + sx * 13.05                                                       # face intérieure du rail (jeu 0,3)
     x0, x1 = (f, f + sx * 3.0) if sx > 0 else (f + sx * 3.0, f)
@@ -607,7 +582,7 @@ def hp_clip(ang):
 for ang in (90.0, 210.0, 330.0):
     cut, add = hp_clip(ang)
     dos = dos - cut + add
-dos -= slab_xz(rr(26.0, 9.0, 3.0).translate([DK_X, 0]), HD - 6, HD + 5, DK_Z - 1.6)            # v1.4 : fenêtre des 2 USB-C de la DevKitC
+# v1.18 : fenêtre des 2 USB-C de la DevKitC SUPPRIMÉE (matt : pas besoin, on ouvre le dos aimanté pour flasher)
 # v1.7 : un seul ampli MAX98357A (HW-792, 19,2 × 17,8) clipsé sur le dos, à droite du HP : 2 fils courts vers le HP.
 # Bornier vers le HP (sous les becs), connecteur 7 broches vers l'extérieur (broches soudées vers le haut).
 MX_L, MX_W, MX_S, MX_X0 = 19.2, 17.8, 3.0, 30.0

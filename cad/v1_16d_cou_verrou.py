@@ -20,7 +20,7 @@ import v1_16_tete_servo as t16
 sys.argv = _argv
 from manifold3d import Manifold as M, CrossSection as CS
 v14, g = t16.v14, t16.g
-box, cylx, cylz = g['box'], g['cylx'], g['cylz']
+box, cylx, cylz, hull = g['box'], g['cylx'], g['cylz'], g['hull']
 ZT = g['ZT']                       # haut du col (187)
 OUT, REN = t16.OUT, t16.REN
 
@@ -61,7 +61,13 @@ Z_JUPE = 176.5                     # jupe prolongée de 2 mm vers le bas (pattes
 def cap_v116d():
     z0 = ZT - 8.5                                                   # bas de la jupe v1.15 (178,5)
     ring = revolve([(22.85, Z_JUPE), (R_JUPE - 0.5, Z_JUPE), (R_JUPE, Z_JUPE + 0.5), (R_JUPE, z0 + 0.6), (22.85, z0 + 0.6)])
-    return t16.frozen(t16.neck_cap_v116() + ring - groove())
+    c = t16.neck_cap_v116() + ring - groove()
+    # v1.18 (matt) : passage des câbles déplacé DEVANT → DERRIÈRE (17 × 10, 2 fiches USB passent) ; l'ancien est rebouché dans le plateau
+    av = hull(cylz(5.5, ZT - 10, ZT + 7, -7, 15.5), cylz(5.5, ZT - 10, ZT + 7, 7, 15.5))
+    plat = cylz(28.0, 186.5, ZT + 1.5) + cylz(28.0, ZT + 1.5, ZT + 6.0, r2=t16.PLAT_R)
+    c += av ^ plat ^ box(-40, 40, -40, 40, 186.5, ZT + 6.0)
+    c -= hull(cylz(5.0, 185.2, ZT + 14, -3.5, -18.0), cylz(5.0, 185.2, ZT + 14, 3.5, -18.0)) - box(-5, 5, -12.5, 0, ZT, ZT + 20)   # r ≤ 23,3 : la gorge et la vis du dos restent intactes
+    return t16.frozen(c)
 
 def torso_v116d():
     return t16.frozen(v14.torso_v115() - holes())

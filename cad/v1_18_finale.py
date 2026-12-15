@@ -61,7 +61,7 @@ if part in VIS:
 if part == 'bouchon':    out['bouchon_camera_CHARBON'] = orient(P['bouchon_camera_NOIR'][0], 'tete')
 if part == 'dos':        out['tete_dos_v1_18_IVOIRE'] = orient(P['tete_dos_BLANC'][0], 'dos')
 if part == 'torse':      out['torse_v1_18_IVOIRE'] = up(c16.torso_v116d())
-if part == 'cou':        out['cou_chapeau_v1_16d_GRIS'] = up(c16.cap_v116d())
+if part == 'cou':        out['cou_chapeau_v1_18_GRIS'] = up(c16.cap_v116d())
 if part == 'socle':      out['socle_v1_18_GRIS'] = orient(P['socle_GRIS'][0], 'retourner')
 if part == 'socle_fond': out['socle_fond_GRIS'] = orient(P['socle_fond_GRIS'][0], 'retourner')
 if part == 'modules':

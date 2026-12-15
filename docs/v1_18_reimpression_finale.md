@@ -10,7 +10,7 @@ La couleur est dans le nom de chaque STL (`stl/v1_18/`, copié dans `1_ACTUEL`).
 | `tete_dos_v1_18_IVOIRE` | Ivoire | face extérieure sur le plateau |
 | `oreille_v1_17_x2_ROUGE` | Rouge | ×2 |
 | `torse_v1_18_IVOIRE` | Ivoire | debout |
-| `cou_chapeau_v1_16d_GRIS` | Gris | debout |
+| `cou_chapeau_v1_18_GRIS` | Gris | debout |
 | `socle_v1_18_GRIS`, `socle_fond_GRIS` | Gris | à l'envers |
 | `module_epaule_*_v1_14e_GRIS` | Gris | |
 | `bras_*_v1_14_IVOIRE` | Ivoire | |
@@ -40,3 +40,10 @@ for p in coque visage visage_noir lunettes visage_aligne dos torse cou socle soc
   python3 v1_18_finale.py $p; done
 python3 verif_impression.py ../stl/v1_18/*.stl     # surplombs > 47° et îlots
 ```
+
+## Retouches du 15 déc. au soir (demandes de matt)
+
+- **Câbles cou → tête par l'ARRIÈRE** : l'ancien passage (devant, 25 × 11) est rebouché ; nouveau passage 17 × 10 derrière la tige du chapeau (`cou_chapeau_v1_18_GRIS`, 2 fiches USB passent) et ouverture 16 × 17 dans le fond de la tête, derrière le palier (bout en pointe à 45°). On ne voit plus les fils de face.
+- **Cerveau 3 mm plus profond** : rails prolongés vers l'avant, les USB-C ne touchent plus le dos.
+- **Dos de tête** : fenêtre USB supprimée. Le petit trou rond Ø8 en bas reste : il laisse passer un câble USB pour flasher le cerveau sans ouvrir le dos.
+- **Torse** : grille, rails et glissière d'ampli du 2ᵉ HP supprimés (Claudy reste en mono).

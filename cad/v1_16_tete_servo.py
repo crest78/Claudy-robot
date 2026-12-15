@@ -115,6 +115,9 @@ GRIFFE = box(X_TAB + MG['TAB'] + 0.1, X_TAB + MG['TAB'] + 2.6, YP - MG['D'] / 2 
 def floor_slot():
     """Fente du fond v1.16 : même largeur (x ±7,5), bouts carrés repoussés (y 24,5..81 au lieu de 25,5..78,5 arrondis)."""
     sl = hull(*[cylz(2.0, -1, 2.7, x, y) for x in (-5.5, 5.5) for y in (26.5, 79.0)])
+    # v1.18 (matt : les fils se voyaient devant) : passage des câbles À L'ARRIÈRE, 16 de large, bout haut en pointe à 45°
+    # (la coque s'imprime face en bas : y monte) ; derrière le palier en U (y > 75), en face du passage arrière du chapeau
+    sl += hull(box(-8, 8, 75.5, 85, -1, 2.7), box(-0.01, 0.01, 75.5, 93, -1, 2.7))
     return sl - g['brg']                                          # le palier en U garde son pied
 
 def head_v116(head=None, slot=True):
