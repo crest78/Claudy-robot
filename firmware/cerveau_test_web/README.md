@@ -42,3 +42,15 @@ La page affiche aussi le radar du torse : plan vu de dessus, jusqu'à 3 personne
 Câblage : radar TX (blanc) → GPIO 10, radar RX (rouge) ← GPIO 11, 5 V, GND. Si rien n'arrive, la carte essaie toute seule les broches inversées puis 115200 bauds (toutes les 2,5 s) : la ligne sous le plan dit ce qu'elle reçoit.
 
 **Mise à jour sans perdre les réglages** : écrire seulement `claudy_test_web_radar_0x10000.bin` à l'adresse **0x10000** (pas 0x0). La mémoire (réglages servos + Wi-Fi maison) reste intacte.
+
+## Moteurs depuis l'appli iPhone (15 déc.)
+
+L'appli iPhone de la base roulante (onglet 🦾 Moteurs) parle directement à cette page (`/etat` et `/cmd` répondent avec `Access-Control-Allow-Origin: *`).
+Nouvelles commandes :
+- `c=stop` : tout s'arrête (démo, preset, suivi), les servos **tiennent** leur position. `c=relacher` (sans `i`) coupe aussi le couple.
+- `c=jouer&p=0..7` : joue un preset. Pendant un preset le suivi radar est en pause, puis reprend.
+- `c=preset&p=0..7&nom=Timide&poses=cou,tete,brasD,brasG;…` (`x` = ce servo ne bouge pas, 8 poses max) ; `poses=` vide = case effacée.
+- Bouger le cou à la main coupe le suivi.
+
+Presets d'usine : Oui, Non, Coucou, Curieux, Tout droit. Ils sont enregistrés dans la carte (clé `presets`), à côté des réglages.
+Mise à jour sans rien perdre : `claudy_test_web_moteurs_0x10000.bin` à l'adresse **0x10000**.
