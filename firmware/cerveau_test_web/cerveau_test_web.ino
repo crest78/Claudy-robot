@@ -3,7 +3,8 @@
 //
 //  Le cerveau crée son propre Wi-Fi :  « Claudy-test »  mot de passe  claudy1234
 //  -> connecte le PC (ou le téléphone) dessus, puis ouvre  http://192.168.4.1
-//  (optionnel : dans la page, « Wi-Fi de la maison » -> ensuite http://claudy.local)
+//  (optionnel : dans la page, « Wi-Fi de la maison » -> ensuite http://claudy.local
+//   ou l'adresse affichée au moniteur série ; BOOT tenu 5 s = oublier ce Wi-Fi)
 //
 //  Câblage (état du 15 déc.) : PCA9685 en I2C  SDA GPIO 4, SCL GPIO 5, adresse 0x40.
 //    servo 0 cou -> voie 1   servo 1 tête -> voie 0   servo 2 bras droit -> voie 2
@@ -29,7 +30,7 @@
 #define PIN_SDA   4
 #define PIN_SCL   5
 #define PCA_ADDR  0x40
-#define PIN_BOOT  0                 // bouton BOOT de la carte : tout relâcher
+#define PIN_BOOT  0                 // bouton BOOT : court = tout relâcher, 5 s = oublier le Wi-Fi maison
 
 const char* AP_NOM = "Claudy-test";
 const char* AP_MDP = "claudy1234";
@@ -203,6 +204,7 @@ void chargerConfig() {
 }
 void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
 
+void oublierWifi();
 // ---------------- page web ----------------
 String jsonEtat() {
   String s = "{\"pca\":"; s += pcaOk ? "true" : "false";
@@ -273,6 +275,7 @@ void pageCommande() {
     }
   }
   else if (c == "brutoff") { int v = (int)arg("voie", -1); if (voieOk(v)) { pca.setPWM(v, 0, 4096); brutUs[v] = 0; journaliser("voie " + String(v) + " relâchée"); } }
+  else if (c == "oublierwifi") { serveur.send(200, "application/json", jsonEtat()); oublierWifi(); }
   else if (c == "wifi") {
     prefs.putString("ssid", serveur.arg("ssid")); prefs.putString("mdp", serveur.arg("mdp"));
     journaliser("Wi-Fi maison enregistré : redémarre la carte (bouton RST)");
@@ -281,17 +284,33 @@ void pageCommande() {
   serveur.send(200, "application/json", jsonEtat());
 }
 
+void oublierWifi() {
+  prefs.remove("ssid"); prefs.remove("mdp");
+  journaliser("Wi-Fi maison oublié : redémarrage, seul Claudy-test restera");
+  delay(500); ESP.restart();
+}
+
 void initWifi() {
   String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
-  WiFi.mode(WIFI_AP_STA);
+  WiFi.setHostname("claudy");
+  int canal = AP_CANAL;
   if (ssid.length()) {
+    WiFi.mode(WIFI_STA);
     WiFi.begin(ssid.c_str(), mdp.c_str());
     uint32_t t = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - t < 10000) delay(200);
-    if (WiFi.status() == WL_CONNECTED) { ipMaison = WiFi.localIP().toString(); journaliser("Wi-Fi maison OK : http://" + ipMaison + "  ou  http://claudy.local"); }
-    else journaliser("Wi-Fi maison « " + ssid + " » introuvable (seul Claudy-test marche)");
-  } else WiFi.mode(WIFI_AP);
-  int canal = WiFi.status() == WL_CONNECTED ? WiFi.channel() : AP_CANAL;
+    while (WiFi.status() != WL_CONNECTED && millis() - t < 15000) delay(200);
+    if (WiFi.status() == WL_CONNECTED) {
+      ipMaison = WiFi.localIP().toString();
+      canal = WiFi.channel();
+      journaliser("Wi-Fi maison OK : http://" + ipMaison + "  ou  http://claudy.local");
+    } else {
+      // échec : on coupe complètement la connexion à la box, sinon elle
+      // change de canal sans arrêt et rend Claudy-test introuvable
+      WiFi.disconnect(true, false);
+      journaliser("Wi-Fi maison « " + ssid + " » refusé ou introuvable : seul Claudy-test marche");
+    }
+  }
+  WiFi.mode(ipMaison.length() ? WIFI_AP_STA : WIFI_AP);
   WiFi.softAP(AP_NOM, AP_MDP, canal);
   journaliser(String("Wi-Fi « ") + AP_NOM + " » (mot de passe " + AP_MDP + ") -> http://192.168.4.1");
   if (MDNS.begin("claudy")) MDNS.addService("http", "tcp", 80);
@@ -311,6 +330,7 @@ void serie() {
   else if (c == 'd') demo();
   else if (c == 'x') { relacherTout(); journaliser("TOUT relâché"); }
   else if (c == 'i') scanI2C();
+  else if (c == 'w') { if (l.indexOf('-') > 0) oublierWifi(); journaliser("Wi-Fi maison : " + (ipMaison.length() ? "http://" + ipMaison : String("non connecté")) + " ; Claudy-test : http://192.168.4.1"); }
   else if (c == 'v') { cfg.vitesse = constrain(l.substring(1).toFloat(), 5, 240); journaliser("vitesse " + String(cfg.vitesse, 0) + " °/s"); }
   else if (c >= '0' && c <= '3') { int i = c - '0'; aller(i, l.substring(1).toFloat()); journaliser(String(NOM[i]) + " -> " + String(cible[i], 0) + "°"); }
   else Serial.println("? commandes : m, d, x, i, v 40, 0 45");
@@ -334,8 +354,12 @@ void loop() {
   demoAvance();
   rampe();
   serie();
-  if (digitalRead(PIN_BOOT) == LOW) {               // BOOT = arrêt d'urgence
+  if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
     delay(30);
-    if (digitalRead(PIN_BOOT) == LOW) { demoPas = -1; relacherTout(); journaliser("bouton BOOT : TOUT relâché"); while (digitalRead(PIN_BOOT) == LOW) delay(10); }
+    if (digitalRead(PIN_BOOT) == LOW) {
+      demoPas = -1; relacherTout(); journaliser("bouton BOOT : TOUT relâché");
+      uint32_t t = millis();
+      while (digitalRead(PIN_BOOT) == LOW) { delay(10); if (millis() - t > 5000) oublierWifi(); }
+    }
   }
 }

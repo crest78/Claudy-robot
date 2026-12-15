@@ -28,7 +28,8 @@ Dans la page :
 - **Vitesse** en °/s (40 par défaut).
 - **Voie libre** : n'importe quelle prise 0-15 en microsecondes (tester un autre servo).
 - **Pour Claude** : « Noter la position actuelle », puis **Copier pour Claude** → colle le texte dans la discussion. Il contient tous les réglages trouvés.
-- **Wi-Fi de la maison** (optionnel) : pour garder Internet ; ensuite http://claudy.local.
+- **Wi-Fi de la maison** (optionnel) : pour garder Internet ; ensuite http://claudy.local ou l'adresse de « claudy » dans la liste des appareils de la box (aussi affichée au moniteur série, commande `w`). Si la box refuse, la carte coupe la connexion et Claudy-test reste là.
+- **Perdu ?** Tiens le bouton **BOOT** de la carte **5 secondes** : le Wi-Fi maison est oublié, la carte redémarre avec seulement Claudy-test.
 
 Câblage par défaut : I2C SDA GPIO 4 / SCL GPIO 5, PCA 0x40 ; tête voie 0, cou voie 1, bras droit voie 2, bras gauche voie 3 (sens −1).
 

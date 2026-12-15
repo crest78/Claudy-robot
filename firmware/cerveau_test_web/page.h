@@ -89,7 +89,9 @@ table{border-collapse:collapse;font-size:13px;width:100%}td,th{border-bottom:1px
 <div class="carte"><details><summary>Wi-Fi de la maison (optionnel)</summary>
   <div class="gris">Pour garder Internet sur le PC : la carte se connecte aussi à ta box. Après redémarrage : http://claudy.local (ou l'adresse affichée dans le journal). Le Wi-Fi « Claudy-test » reste toujours là en secours.</div>
   <div class="ligne"><input id="ssid" placeholder="nom du Wi-Fi"><input id="mdp" type="password" placeholder="mot de passe">
-  <button onclick="cmd('wifi','ssid='+encodeURIComponent(ssid.value)+'&mdp='+encodeURIComponent(mdp.value))">Enregistrer</button></div>
+  <button onclick="cmd('wifi','ssid='+encodeURIComponent(ssid.value)+'&mdp='+encodeURIComponent(mdp.value))">Enregistrer</button>
+  <button onclick="if(confirm('Oublier le Wi-Fi maison et redémarrer ?'))cmd('oublierwifi')">Oublier le Wi-Fi maison</button></div>
+  <div class="gris">Perdu ? Tiens le bouton BOOT de la carte 5 secondes : le Wi-Fi maison est oublié et Claudy-test revient.</div>
 </details></div>
 </main>
 <script>
