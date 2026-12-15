@@ -685,12 +685,46 @@ void passerSurRobot() {
   if (WiFi.status() != WL_CONNECTED) { journaliser("connexion à la base ratée : redémarrage"); delay(300); ESP.restart(); }
   surRobot = true; ipMaison = WiFi.localIP().toString();
   WiFi.setAutoReconnect(true);
-  if (espnowOk) {                     // ESP-NOW : diffusion maintenant par l'interface STA
-    esp_now_del_peer(DIFFUSION);
-    esp_now_peer_info_t pair = {}; memcpy(pair.peer_addr, DIFFUSION, 6); pair.channel = 0; pair.ifidx = WIFI_IF_STA;
-    esp_now_add_peer(&pair);
-  }
+  pairEspnow(WIFI_IF_STA);
   journaliser(String("Wi-Fi « ") + ROBOT_NOM + " » OK : http://" + ipMaison);
+}
+void pairEspnow(wifi_interface_t ifx) {   // ESP-NOW : diffusion par l'interface Wi-Fi active
+  if (!espnowOk) return;
+  esp_now_del_peer(DIFFUSION);
+  esp_now_peer_info_t pair = {}; memcpy(pair.peer_addr, DIFFUSION, 6); pair.channel = 0; pair.ifidx = ifx;
+  esp_now_add_peer(&pair);
+}
+// La base a disparu (éteinte, ou passée sur la box) : sans redémarrer, le cerveau retourne sur la box
+// si elle est enregistrée, sinon recrée son Wi-Fi de secours « Claudy robot ». Il continue ensuite de guetter la base.
+void quitterRobot() {
+  journaliser(String("« ") + ROBOT_NOM + " » de la base perdu : le cerveau reprend la main");
+  surRobot = false; ipMaison = "";
+  WiFi.disconnect(true, false);
+  WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+  String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
+  if (ssid.length()) {
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(ssid.c_str(), mdp.c_str());
+    uint32_t t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) { serveur.handleClient(); delay(50); }
+    if (WiFi.status() == WL_CONNECTED) {
+      ipMaison = WiFi.localIP().toString();
+      pairEspnow(WIFI_IF_STA);
+      journaliser("Wi-Fi maison OK : http://" + ipMaison + "  ou  http://claudy.local");
+      return;
+    }
+    WiFi.disconnect(true, false);
+  }
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAP(AP_NOM, AP_MDP, AP_CANAL);
+  pairEspnow(WIFI_IF_AP);
+  journaliser(String("Wi-Fi de secours « ") + AP_NOM + " » -> http://192.168.4.1");
+}
+void surveillerRobot() {               // sur la base : 20 s sans connexion = elle n'est plus là
+  static uint32_t perdu = 0;
+  if (!surRobot || WiFi.status() == WL_CONNECTED) { perdu = 0; return; }
+  if (!perdu) perdu = millis();
+  if (millis() - perdu > 20000) { perdu = 0; quitterRobot(); }
 }
 void chercherRobot() {
   static uint32_t t = 0;
@@ -713,6 +747,7 @@ void chercherRobot() {
 void loop() {
   serveur.handleClient();
   chercherRobot();
+  surveillerRobot();
   demoAvance();
   presetAvance();
   rampe();
