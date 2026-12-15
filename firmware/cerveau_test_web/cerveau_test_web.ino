@@ -1,7 +1,7 @@
 // =====================================================================
 //  Claudy : PAGE WEB DE TEST de la PCA9685 (cerveau ESP32-S3-DevKitC-1 N16R8)
 //
-//  Le cerveau crée son propre Wi-Fi :  « Claudy-test »  mot de passe  claudy1234
+//  Le cerveau crée son propre Wi-Fi :  « Claudy robot »  mot de passe  claudy1234
 //  -> connecte le PC (ou le téléphone) dessus, puis ouvre  http://192.168.4.1
 //  (optionnel : dans la page, « Wi-Fi de la maison » -> ensuite http://claudy.local
 //   ou l'adresse affichée au moniteur série ; BOOT tenu 5 s = oublier ce Wi-Fi)
@@ -22,21 +22,28 @@
 // =====================================================================
 #include <Wire.h>
 #include <WiFi.h>
+#include <esp_now.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <array>
 #include <Adafruit_PWMServoDriver.h>
 #include "page.h"
+#include "appli.h"      // l'appli iPhone (onglet Moteurs) quand Claudy est sans sa base
 
 #define PIN_SDA   4
 #define PIN_SCL   5
 #define PCA_ADDR  0x40
 #define PIN_BOOT  0                 // bouton BOOT : court = tout relâcher, 5 s = oublier le Wi-Fi maison
 
-const char* AP_NOM = "Claudy-test";
+const char* AP_NOM = "Claudy robot";   // Wi-Fi de secours : même nom que celui de la base
 const char* AP_MDP = "claudy1234";
-const int   AP_CANAL = 11;          // même canal que la box / l'ESP-NOW de Claudy
+const int   AP_CANAL = 11;
+// Wi-Fi unique de Claudy, créé par la base roulante : le cerveau s'y met en premier, à une adresse fixe
+const char* ROBOT_NOM = "Claudy robot";
+const char* ROBOT_MDP = "claudy1234";
+const IPAddress ROBOT_IP(192, 168, 4, 200), ROBOT_PASSERELLE(192, 168, 4, 1), ROBOT_MASQUE(255, 255, 255, 0);
+bool surRobot = false;          // même canal que la box / l'ESP-NOW de Claudy
 
 // ---------------- configuration des 4 servos (modifiable dans la page) ----
 struct Config {
@@ -71,6 +78,31 @@ bool  pcaOk = false;
 int   brutUs[16];                    // voie libre : impulsion envoyée (0 = rien)
 String ipMaison = "";
 bool radarSuivi = false, radarSuiviInv = false;   // le cou suit la personne la plus proche (radar)
+
+// ---------------- base roulante (ESP-NOW) : « cou puis base » ----------------
+// Option : quand la personne sort de la plage du cou (> SEUIL_BASE°), la base tourne
+// lentement sur place vers elle et le cou revient au centre. Coupée par défaut, STOP l'arrête.
+// Message = copie de firmware/commun/claudy_roues.h (ordre ROUES_TOURNER, + = gauche).
+struct __attribute__((packed)) RouesMsg { uint8_t magic, version, ordre, numero; int16_t a, b; uint16_t vitesse; };
+const uint8_t DIFFUSION[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+const float SEUIL_BASE = 50;          // degrés : au-delà, la base aide
+const uint16_t VITESSE_BASE = 60;     // mm/s par roue : ≈ 34 °/s sur place (voie 203 mm)
+bool suiviBase = false, suiviBaseInv = false, espnowOk = false;
+uint32_t baseFinMs = 0;               // la base tourne jusqu'à cette heure : on n'écoute pas le radar
+bool baseTourne() { return baseFinMs && (int32_t)(millis() - baseFinMs) < 0; }
+void roues(uint8_t ordre, int16_t a = 0, uint16_t v = 0) {
+  static uint8_t numero = 0;
+  if (!espnowOk) return;
+  RouesMsg m = {0xCA, 1, ordre, ++numero, a, 0, v};
+  esp_now_send(DIFFUSION, (const uint8_t*)&m, sizeof m);
+}
+void basePivoter(float deg) {         // + = vers la gauche de Claudy
+  deg = constrain(deg, -90, 90);
+  roues(2, (int16_t)lroundf(deg * 10), VITESSE_BASE);
+  baseFinMs = millis() + (uint32_t)(fabs(deg) / 34.0f * 1000) + 1200;
+  if (!baseFinMs) baseFinMs = 1;
+}
+void baseStop() { if (baseFinMs) { roues(0); baseFinMs = 0; } }
 int presetJoue = -1;                 // preset en cours (-1 = aucun)
 
 // ---------------- journal (affiché dans la page) ----------------
@@ -245,7 +277,7 @@ void presetAvance() {
 
 // STOP : plus rien ne bouge (démo, preset, suivi coupés), les servos actifs tiennent leur position
 void stopTout() {
-  demoPas = -1; presetJoue = -1; radarSuivi = false;
+  demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop();
   for (int i = 0; i < 4; i++) cible[i] = pos[i];
 }
 
@@ -355,13 +387,23 @@ void radar() {
   if (millis() - radarTrameMs > 2500 && millis() - radarModeMs > 2500) radarOuvrir((radarMode + 1) % N_MODES_RADAR);
   // option : le cou suit la personne (lissée, verrouillée, avec zone morte)
   static uint32_t ts = 0;
-  if (radarSuivi && millis() - ts > 100) {
+  if (!radarSuivi && baseFinMs) baseStop();
+  if (radarSuivi && baseTourne()) { horsZoneMs = 0; suiviK = -1; }   // la base pivote : le radar tourne avec elle
+  else if (radarSuivi && millis() - ts > 100) {
+    if (baseFinMs) baseFinMs = 0;
     ts = millis();
     if (suiviK >= 0 && millis() - suiviVuMs < 1500) {
       float a = atan2f(sx, sy) * 57.2958f * (radarSuiviInv ? -1 : 1);
       if (fabs(a - cible[0]) > zoneMorte) {           // il faut sortir de la zone morte
         if (!horsZoneMs) horsZoneMs = millis();       // ... pendant 0,6 s d'affilée
-        else if (millis() - horsZoneMs > 600) { aller(0, a); horsZoneMs = 0; }
+        else if (millis() - horsZoneMs > 600) {
+          horsZoneMs = 0;
+          if (suiviBase && fabs(a) > SEUIL_BASE) {      // trop loin pour le cou : la base tourne, le cou revient au centre
+            basePivoter(suiviBaseInv ? -a : a);
+            aller(0, 0);
+            journaliser("la base tourne de " + String(a, 0) + "° vers la personne");
+          } else aller(0, a);
+        }
       } else horsZoneMs = 0;
     } else horsZoneMs = 0;                            // personne : la tête reste où elle est
   }
@@ -373,6 +415,9 @@ String jsonRadar() {
   s += ",\"trames\":" + String(radarTrames) + ",\"ok\":"; s += (millis() - radarTrameMs < 1000 && radarTrames) ? "true" : "false";
   s += ",\"suivi\":"; s += radarSuivi ? "true" : "false";
   s += ",\"inv\":"; s += radarSuiviInv ? "true" : "false";
+  s += ",\"base\":"; s += suiviBase ? "true" : "false";
+  s += ",\"binv\":"; s += suiviBaseInv ? "true" : "false";
+  s += ",\"espnow\":"; s += espnowOk ? "true" : "false";
   s += ",\"zone\":" + String(zoneMorte, 0) + ",\"suivie\":" + String(suiviK + 1);
   s += ",\"cibles\":[";
   bool premier = true;
@@ -468,7 +513,7 @@ void pageCommande() {
   else if (c == "relacher") {
     demoPas = -1;
     if (i >= 0) { relacherServo(i); journaliser(String(NOM[i]) + " relâché"); }
-    else { radarSuivi = false; presetJoue = -1; relacherTout(); journaliser("TOUT relâché"); }
+    else { radarSuivi = false; presetJoue = -1; baseStop(); relacherTout(); journaliser("TOUT relâché"); }
   }
   else if (c == "montage") montage();
   else if (c == "demo") demo();
@@ -499,6 +544,7 @@ void pageCommande() {
   }
   else if (c == "brutoff") { int v = (int)arg("voie", -1); if (voieOk(v)) { pca.setPWM(v, 0, 4096); brutUs[v] = 0; journaliser("voie " + String(v) + " relâchée"); } }
   else if (c == "suivi") { radarSuivi = arg("on") > 0; radarSuiviInv = arg("inv") > 0; zoneMorte = constrain(arg("z", zoneMorte), 2, 30); horsZoneMs = 0;
+    suiviBase = arg("b", suiviBase) > 0; suiviBaseInv = arg("binv", suiviBaseInv) > 0; if (!radarSuivi || !suiviBase) baseStop();
     if (radarSuivi) { activerServo(0); demoPas = -1; } presetJoue = -1;
     journaliser(radarSuivi ? "le cou suit la personne (zone morte " + String(zoneMorte, 0) + "°)" : "suivi coupé"); }
   else if (c == "oublierwifi") { serveur.send(200, "application/json", jsonEtat()); oublierWifi(); }
@@ -512,7 +558,7 @@ void pageCommande() {
 
 void oublierWifi() {
   prefs.remove("ssid"); prefs.remove("mdp");
-  journaliser("Wi-Fi maison oublié : redémarrage, seul Claudy-test restera");
+  journaliser("Wi-Fi maison oublié : redémarrage, seul Claudy robot restera");
   delay(500); ESP.restart();
 }
 
@@ -520,7 +566,23 @@ void initWifi() {
   String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
   WiFi.setHostname("claudy");
   int canal = AP_CANAL;
-  if (ssid.length()) {
+  // 1) le Wi-Fi « Claudy robot » de la base (adresse fixe 192.168.4.200)
+  WiFi.mode(WIFI_STA);
+  WiFi.config(ROBOT_IP, ROBOT_PASSERELLE, ROBOT_MASQUE);
+  WiFi.begin(ROBOT_NOM, ROBOT_MDP);
+  uint32_t t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(200);
+  if (WiFi.status() == WL_CONNECTED) {
+    surRobot = true; ipMaison = WiFi.localIP().toString(); canal = WiFi.channel();
+    WiFi.setAutoReconnect(true);
+    journaliser(String("Wi-Fi « ") + ROBOT_NOM + " » OK : http://" + ipMaison);
+  } else {
+    WiFi.disconnect(true, false);
+    WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);   // box : adresse donnée par la box
+    journaliser(String("pas de Wi-Fi « ") + ROBOT_NOM + " » (base éteinte ?)");
+  }
+  // 2) sinon la box (si enregistrée), 3) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.4.1, page de test sur /test)
+  if (!surRobot && ssid.length()) {
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid.c_str(), mdp.c_str());
     uint32_t t = millis();
@@ -531,19 +593,26 @@ void initWifi() {
       journaliser("Wi-Fi maison OK : http://" + ipMaison + "  ou  http://claudy.local");
     } else {
       // échec : on coupe complètement la connexion à la box, sinon elle
-      // change de canal sans arrêt et rend Claudy-test introuvable
+      // change de canal sans arrêt et rend le Wi-Fi de secours introuvable
       WiFi.disconnect(true, false);
-      journaliser("Wi-Fi maison « " + ssid + " » refusé ou introuvable : seul Claudy-test marche");
+      journaliser("Wi-Fi maison « " + ssid + " » refusé ou introuvable : seul Claudy robot marche");
     }
   }
-  WiFi.mode(ipMaison.length() ? WIFI_AP_STA : WIFI_AP);
-  WiFi.softAP(AP_NOM, AP_MDP, canal);
-  journaliser(String("Wi-Fi « ") + AP_NOM + " » (mot de passe " + AP_MDP + ") -> http://192.168.4.1");
+  if (!surRobot) {
+    WiFi.mode(WIFI_AP_STA);            // STA gardé pour chercher « Claudy robot »
+    WiFi.softAP(AP_NOM, AP_MDP, canal);
+    journaliser(String("Wi-Fi de secours « ") + AP_NOM + " » (mot de passe " + AP_MDP + ") -> http://192.168.4.1");
+  }
   if (MDNS.begin("claudy")) MDNS.addService("http", "tcp", 80);
-  serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); });
+  serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", APPLI); });     // appli iPhone
+  serveur.on("/test", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); }); // page de test complète
   serveur.on("/etat", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
   serveur.on("/cmd", pageCommande);
   serveur.begin();
+  // ESP-NOW (même canal que le Wi-Fi : celui de la box, sinon 11) pour faire pivoter la base
+  espnowOk = esp_now_init() == ESP_OK;
+  if (espnowOk) { esp_now_peer_info_t pair = {}; memcpy(pair.peer_addr, DIFFUSION, 6); pair.channel = 0; pair.ifidx = ipMaison.length() ? WIFI_IF_STA : WIFI_IF_AP; esp_now_add_peer(&pair); }
+  journaliser(espnowOk ? "ESP-NOW prêt (base roulante)" : "ESP-NOW indisponible");
 }
 
 // ---------------- moniteur série (comme l'ancien firmware) ----------------
@@ -556,7 +625,7 @@ void serie() {
   else if (c == 'd') demo();
   else if (c == 'x') { relacherTout(); journaliser("TOUT relâché"); }
   else if (c == 'i') scanI2C();
-  else if (c == 'w') { if (l.indexOf('-') > 0) oublierWifi(); journaliser("Wi-Fi maison : " + (ipMaison.length() ? "http://" + ipMaison : String("non connecté")) + " ; Claudy-test : http://192.168.4.1"); }
+  else if (c == 'w') { if (l.indexOf('-') > 0) oublierWifi(); journaliser("Wi-Fi maison : " + (ipMaison.length() ? "http://" + ipMaison : String("non connecté")) + " ; Claudy robot : http://192.168.4.1"); }
   else if (c == 'v') { cfg.vitesse = constrain(l.substring(1).toFloat(), 5, 240); journaliser("vitesse " + String(cfg.vitesse, 0) + " °/s"); }
   else if (c >= '0' && c <= '3') { int i = c - '0'; aller(i, l.substring(1).toFloat()); journaliser(String(NOM[i]) + " -> " + String(cible[i], 0) + "°"); }
   else Serial.println("? commandes : m, d, x, i, v 40, 0 45");
@@ -577,8 +646,29 @@ void setup() {
   radarOuvrir(0);
 }
 
+// sur le Wi-Fi de secours : toutes les 30 s on regarde si « Claudy robot » est apparu
+// (base allumée après le cerveau) ; si oui et qu'aucun servo n'est tenu, on redémarre pour s'y mettre
+void chercherRobot() {
+  static uint32_t t = 0;
+  if (surRobot || ipMaison.length() || millis() - t < 30000) return;
+  int n = WiFi.scanComplete();
+  if (n == WIFI_SCAN_RUNNING) return;
+  if (n >= 0) {
+    bool vu = false;
+    for (int k = 0; k < n; k++) if (WiFi.SSID(k) == ROBOT_NOM) vu = true;
+    WiFi.scanDelete();
+    t = millis();
+    bool tenu = false; for (int i = 0; i < 4; i++) tenu |= actif[i];
+    if (vu && !tenu) { journaliser(String("« ") + ROBOT_NOM + " » trouvé : redémarrage pour s'y connecter"); delay(300); ESP.restart(); }
+    return;
+  }
+  t = millis();
+  WiFi.scanNetworks(true);
+}
+
 void loop() {
   serveur.handleClient();
+  chercherRobot();
   demoAvance();
   presetAvance();
   rampe();
@@ -587,7 +677,7 @@ void loop() {
   if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
     delay(30);
     if (digitalRead(PIN_BOOT) == LOW) {
-      demoPas = -1; presetJoue = -1; radarSuivi = false; relacherTout(); journaliser("bouton BOOT : TOUT relâché");
+      demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop(); relacherTout(); journaliser("bouton BOOT : TOUT relâché");
       uint32_t t = millis();
       while (digitalRead(PIN_BOOT) == LOW) { delay(10); if (millis() - t > 5000) oublierWifi(); }
     }
