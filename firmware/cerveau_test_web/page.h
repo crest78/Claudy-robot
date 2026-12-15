@@ -61,9 +61,11 @@ table{border-collapse:collapse;font-size:13px;width:100%}td,th{border-bottom:1px
       <table id="rdt"></table>
       <div class="gris" id="rdInfo" style="margin-top:8px"></div>
       <div class="ligne" style="margin-top:10px">
-        <label><input type="checkbox" id="rdSuivi" onchange="suivi()"> Le cou suit la personne la plus proche</label>
+        <label><input type="checkbox" id="rdSuivi" onchange="suivi()"> Le cou suit une personne</label>
         <label><input type="checkbox" id="rdInv" onchange="suivi()"> sens inversé</label>
       </div>
+      <div class="ligne">Zone morte <input type="range" id="rdZ" min="2" max="30" value="8" style="max-width:180px"
+        oninput="rdZt.textContent=this.value" onchange="suivi()"> <b id="rdZt">8</b>° <span class="gris">(plus grand = plus calme)</span></div>
       <div class="gris">Vue de dessus : Claudy en bas, arcs tous les mètres. x = gauche/droite, y = distance devant, en cm. Le suivi s'arrête avec STOP.</div>
     </div>
   </div>
@@ -156,12 +158,13 @@ function appliquer(i){cmd('config',`i=${i}&voie=${$('vo'+i).value}&sens=${$('se'
 function butee(i,q){$(q+i).value=Math.round(E.servos[i].pos);appliquer(i)}
 function pas(i,d){cmd('angle',`i=${i}&a=${Math.round(E.servos[i].cible)+d}`)}
 
-function suivi(){cmd('suivi',`on=${rdSuivi.checked?1:0}&inv=${rdInv.checked?1:0}`)}
+function suivi(){cmd('suivi',`on=${rdSuivi.checked?1:0}&inv=${rdInv.checked?1:0}&z=${rdZ.value}`)}
 function majRadar(r){
   if(!r)return;
   rdOk.textContent=r.ok?'radar OK':'radar muet';rdOk.className='pastille '+(r.ok?'ok':'ko');
   if(document.activeElement!==rdSuivi)rdSuivi.checked=r.suivi;
   if(document.activeElement!==rdInv)rdInv.checked=r.inv;
+  if(document.activeElement!==rdZ){rdZ.value=r.zone;rdZt.textContent=r.zone}
   rdInfo.innerHTML=`RX GPIO ${r.rx} · TX GPIO ${r.tx} · ${r.baud} bauds · ${r.octets_s} octets/s · ${r.trames_s} trames/s<br>`+
     (r.ok?'Le radar parle. Bouge devant Claudy !':r.octets_s>0?'Des octets arrivent mais pas de trame : la carte essaie une autre vitesse.':
      'Aucun octet : la carte essaie les broches inversées toutes les 2,5 s. Si ça reste à 0 : vérifie 5 V / GND du radar et le fil TX du radar.');
@@ -174,7 +177,7 @@ function majRadar(r){
   [-60,60].forEach(a=>{g.beginPath();g.moveTo(ox,oy);g.lineTo(ox+Math.sin(a/57.3)*6000*k,oy-Math.cos(a/57.3)*6000*k);g.stroke()});
   g.fillStyle='#e8e8ea';g.fillRect(ox-6,oy-4,12,8);
   const col=['#ef5350','#42a5f5','#66bb6a'];
-  r.cibles.forEach(c=>{g.fillStyle=col[c.n-1];g.beginPath();g.arc(ox+c.x*k,oy-c.y*k,8,0,7);g.fill();g.fillStyle='#fff';g.fillText(c.n,ox+c.x*k-3,oy-c.y*k+4)});
+  r.cibles.forEach(c=>{g.fillStyle=col[c.n-1];g.beginPath();g.arc(ox+c.x*k,oy-c.y*k,8,0,7);g.fill();if(r.suivi&&c.n==r.suivie){g.strokeStyle='#fff';g.lineWidth=2;g.stroke();g.lineWidth=1}g.fillStyle='#fff';g.fillText(c.n,ox+c.x*k-3,oy-c.y*k+4)});
 }
 let ancienne='';
 function maj(e){

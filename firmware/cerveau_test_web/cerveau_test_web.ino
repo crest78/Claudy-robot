@@ -25,6 +25,7 @@
 #include <WebServer.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
+#include <array>
 #include <Adafruit_PWMServoDriver.h>
 #include "page.h"
 
@@ -69,6 +70,8 @@ bool  actif[4] = {false, false, false, false};
 bool  pcaOk = false;
 int   brutUs[16];                    // voie libre : impulsion envoyée (0 = rien)
 String ipMaison = "";
+bool radarSuivi = false, radarSuiviInv = false;   // le cou suit la personne la plus proche (radar)
+int presetJoue = -1;                 // preset en cours (-1 = aucun)
 
 // ---------------- journal (affiché dans la page) ----------------
 String journal[30];
@@ -155,6 +158,7 @@ int demoPas = -1;
 
 void demo() {
   if (demoPas >= 0) return;
+  presetJoue = -1;
   demoPas = 0;
   journaliser("démo : oui, non, coucou, bras levés");
 }
@@ -169,9 +173,80 @@ void demoAvance() {
 }
 
 void montage() {
-  demoPas = -1;
+  demoPas = -1; presetJoue = -1;
   for (int i = 0; i < 4; i++) aller(i, 0);
   journaliser("position de montage : cou 0, tête 0, bras le long du corps");
+}
+
+// ---------------- presets (positions ou petits mouvements, rejoués d'un bouton) ----------------
+// 8 cases enregistrées dans la carte. Une case = un nom + jusqu'à 8 poses (cou, tête, bras D, bras G).
+// -128 = ce servo ne bouge pas. Entre deux poses : on attend l'arrivée puis 150 ms.
+// Pendant un preset le suivi radar est en pause, il reprend tout seul à la fin. STOP arrête tout.
+const int N_PRESETS = 8, N_POSES = 8;
+const int8_t RIEN = -128;
+struct Preset { char nom[16]; uint8_t n; int8_t a[N_POSES][4]; };
+struct Presets { uint32_t version; Preset p[N_PRESETS]; };
+const uint32_t PRESETS_VERSION = 0xC1A0E001;
+Presets presets;
+int presetPas = 0;
+uint32_t presetAttente = 0;
+bool suiviAvantPreset = false;
+
+void presetsDefaut() {
+  memset(&presets, 0, sizeof presets);
+  presets.version = PRESETS_VERSION;
+  for (int k = 0; k < N_PRESETS; k++) for (int j = 0; j < N_POSES; j++) for (int i = 0; i < 4; i++) presets.p[k].a[j][i] = RIEN;
+  auto mettre = [](int k, const char* nom, std::initializer_list<std::array<int8_t, 4>> poses) {
+    strncpy(presets.p[k].nom, nom, 15);
+    int j = 0;
+    for (auto& q : poses) { if (j >= N_POSES) break; for (int i = 0; i < 4; i++) presets.p[k].a[j][i] = q[i]; j++; }
+    presets.p[k].n = j;
+  };
+  const int8_t R = RIEN;
+  mettre(0, "Oui",       {{R, 15, R, R}, {R, -10, R, R}, {R, 15, R, R}, {R, -10, R, R}, {R, 0, R, R}});
+  mettre(1, "Non",       {{40, R, R, R}, {-40, R, R, R}, {40, R, R, R}, {-40, R, R, R}, {0, R, R, R}});
+  mettre(2, "Coucou",    {{R, R, -110, R}, {R, R, -80, R}, {R, R, -110, R}, {R, R, -80, R}, {R, R, 0, R}});
+  mettre(3, "Curieux",   {{35, 12, R, R}, {-35, 12, R, R}, {0, 0, R, R}});
+  mettre(4, "Tout droit", {{0, 0, 0, 0}});
+}
+
+void chargerPresets() {
+  if (prefs.getBytes("presets", &presets, sizeof presets) == sizeof presets && presets.version == PRESETS_VERSION) {
+    for (int k = 0; k < N_PRESETS; k++) { presets.p[k].nom[15] = 0; presets.p[k].n = min<uint8_t>(presets.p[k].n, N_POSES); }
+  } else presetsDefaut();
+}
+void sauverPresets() { prefs.putBytes("presets", &presets, sizeof presets); }
+
+void finPreset() {
+  if (presetJoue >= 0) journaliser(String("preset « ") + presets.p[presetJoue].nom + " » fini");
+  presetJoue = -1;
+}
+
+void jouerPreset(int k) {
+  if (k < 0 || k >= N_PRESETS || !presets.p[k].n) return;
+  if (presetJoue < 0) suiviAvantPreset = radarSuivi;
+  demoPas = -1; radarSuivi = false;
+  presetJoue = k; presetPas = 0; presetAttente = 0;
+  journaliser(String("preset « ") + presets.p[k].nom + " »");
+}
+
+void presetAvance() {
+  if (presetJoue < 0) return;
+  const Preset& p = presets.p[presetJoue];
+  if (presetPas > 0) {                       // pose précédente : arrivée + petite pause
+    if (!arrive()) return;
+    if (!presetAttente) presetAttente = millis();
+    if (millis() - presetAttente < 150) return;
+  }
+  if (presetPas >= p.n) { finPreset(); radarSuivi = suiviAvantPreset; return; }
+  for (int i = 0; i < 4; i++) if (p.a[presetPas][i] != RIEN) aller(i, p.a[presetPas][i]);
+  presetPas++; presetAttente = 0;
+}
+
+// STOP : plus rien ne bouge (démo, preset, suivi coupés), les servos actifs tiennent leur position
+void stopTout() {
+  demoPas = -1; presetJoue = -1; radarSuivi = false;
+  for (int i = 0; i < 4; i++) cible[i] = pos[i];
 }
 
 // ---------------- I2C / PCA ----------------
@@ -219,7 +294,22 @@ Cible cibles[3];
 uint8_t trame[30]; int trameN = 0;
 uint32_t radarOctets = 0, radarTrames = 0, radarTrameMs = 0, radarModeMs = 0;
 float octetsS = 0, tramesS = 0;
-bool radarSuivi = false, radarSuiviInv = false;
+// suivi : une seule personne verrouillée, position lissée (≈1 s), zone morte en degrés
+int suiviK = -1;
+float sx = 0, sy = 0, zoneMorte = 8;
+uint32_t suiviVuMs = 0, horsZoneMs = 0;
+void suiviTrame() {
+  if (suiviK >= 0 && cibles[suiviK].y <= 0) suiviK = -1;   // perdue
+  if (suiviK < 0) {                                         // on prend la plus proche
+    for (int k = 0; k < 3; k++) if (cibles[k].y > 0 && (suiviK < 0 || cibles[k].y < cibles[suiviK].y)) suiviK = k;
+    if (suiviK < 0) return;
+    sx = cibles[suiviK].x; sy = cibles[suiviK].y;
+  } else {
+    sx += 0.12f * (cibles[suiviK].x - sx);                  // ~11 trames/s : lissage ≈ 0,8 s
+    sy += 0.12f * (cibles[suiviK].y - sy);
+  }
+  suiviVuMs = millis();
+}
 
 int16_t ld(uint8_t lo, uint8_t hi) {          // bit 15 = 1 : positif, 0 : négatif
   uint16_t r = lo | (hi << 8);
@@ -246,6 +336,7 @@ void radarTrame() {
   if (!radarTrames || millis() - radarTrameMs > 3000)
     journaliser("radar OK : RX GPIO " + String(MODES_RADAR[radarMode].rx) + ", TX GPIO " + String(MODES_RADAR[radarMode].tx) + ", " + String(MODES_RADAR[radarMode].baud) + " bauds");
   radarTrames++; radarTrameMs = millis();
+  suiviTrame();
 }
 
 bool cibleOk(int k) { return cibles[k].y > 0 && millis() - radarTrameMs < 1000; }
@@ -262,16 +353,17 @@ void radar() {
   if (millis() - t0 >= 1000) { octetsS = radarOctets - o0; tramesS = radarTrames - n0; o0 = radarOctets; n0 = radarTrames; t0 = millis(); }
   // rien de valable depuis 2,5 s : on essaie le réglage suivant
   if (millis() - radarTrameMs > 2500 && millis() - radarModeMs > 2500) radarOuvrir((radarMode + 1) % N_MODES_RADAR);
-  // option : le cou suit la cible la plus proche
+  // option : le cou suit la personne (lissée, verrouillée, avec zone morte)
   static uint32_t ts = 0;
-  if (radarSuivi && millis() - ts > 200) {
+  if (radarSuivi && millis() - ts > 100) {
     ts = millis();
-    int best = -1;
-    for (int k = 0; k < 3; k++) if (cibleOk(k) && (best < 0 || cibles[k].y < cibles[best].y)) best = k;
-    if (best >= 0) {
-      float a = atan2f(cibles[best].x, cibles[best].y) * 57.2958f * (radarSuiviInv ? -1 : 1);
-      if (fabs(a - cible[0]) > 3) aller(0, a);
-    }
+    if (suiviK >= 0 && millis() - suiviVuMs < 1500) {
+      float a = atan2f(sx, sy) * 57.2958f * (radarSuiviInv ? -1 : 1);
+      if (fabs(a - cible[0]) > zoneMorte) {           // il faut sortir de la zone morte
+        if (!horsZoneMs) horsZoneMs = millis();       // ... pendant 0,6 s d'affilée
+        else if (millis() - horsZoneMs > 600) { aller(0, a); horsZoneMs = 0; }
+      } else horsZoneMs = 0;
+    } else horsZoneMs = 0;                            // personne : la tête reste où elle est
   }
 }
 
@@ -281,6 +373,7 @@ String jsonRadar() {
   s += ",\"trames\":" + String(radarTrames) + ",\"ok\":"; s += (millis() - radarTrameMs < 1000 && radarTrames) ? "true" : "false";
   s += ",\"suivi\":"; s += radarSuivi ? "true" : "false";
   s += ",\"inv\":"; s += radarSuiviInv ? "true" : "false";
+  s += ",\"zone\":" + String(zoneMorte, 0) + ",\"suivie\":" + String(suiviK + 1);
   s += ",\"cibles\":[";
   bool premier = true;
   for (int k = 0; k < 3; k++) {
@@ -299,6 +392,18 @@ String jsonEtat() {
   s += ",\"vitesse\":" + String(cfg.vitesse, 0);
   s += ",\"demo\":"; s += demoPas >= 0 ? "true" : "false";
   s += ",\"ip\":\"" + ipMaison + "\"";
+  s += ",\"joue\":" + String(presetJoue) + ",\"presets\":[";
+  for (int k = 0; k < N_PRESETS; k++) {
+    if (k) s += ",";
+    String nom = presets.p[k].nom; nom.replace("\\", "/"); nom.replace("\"", "'");
+    s += "{\"nom\":\"" + nom + "\",\"poses\":\"";
+    for (int j = 0; j < presets.p[k].n; j++) {
+      if (j) s += ";";
+      for (int i = 0; i < 4; i++) { if (i) s += ","; int8_t a = presets.p[k].a[j][i]; s += a == RIEN ? String("x") : String(a); }
+    }
+    s += "\"}";
+  }
+  s += "]";
   s += ",\"servos\":[";
   for (int i = 0; i < 4; i++) {
     if (i) s += ",";
@@ -327,14 +432,43 @@ float arg(const char* n, float d = 0) { return serveur.hasArg(n) ? serveur.arg(n
 int servoArg() { int i = (int)arg("i", -1); return (i >= 0 && i < 4) ? i : -1; }
 
 void pageCommande() {
+  serveur.sendHeader("Access-Control-Allow-Origin", "*");   // l'appli iPhone (servie par la base) appelle le cerveau
   String c = serveur.arg("c");
   int i = servoArg();
-  if (c == "angle" && i >= 0) { demoPas = -1; aller(i, arg("a")); }
+  if (c == "angle" && i >= 0) {
+    demoPas = -1; presetJoue = -1;
+    if (i == 0 && radarSuivi) { radarSuivi = false; journaliser("cou bougé à la main : suivi coupé"); }
+    aller(i, arg("a"));
+  }
+  else if (c == "stop") { stopTout(); journaliser("STOP : tout s'arrête, les servos tiennent"); }
+  else if (c == "jouer") jouerPreset((int)arg("p", -1));
+  else if (c == "preset") {               // p=0..7, nom=..., poses="cou,tete,brasD,brasG;..." (x = ne bouge pas)
+    int k = (int)arg("p", -1);
+    if (k < 0 || k >= N_PRESETS) { serveur.send(400, "text/plain", "case 0..7"); return; }
+    if (presetJoue == k) presetJoue = -1;
+    Preset q; memset(&q, 0, sizeof q);
+    for (int j = 0; j < N_POSES; j++) for (int m = 0; m < 4; m++) q.a[j][m] = RIEN;
+    strncpy(q.nom, serveur.arg("nom").c_str(), 15);
+    String t = serveur.arg("poses"); t += ";";
+    int j = 0, m = 0; String v = "";
+    for (unsigned int n = 0; n < t.length() && j < N_POSES; n++) {
+      char ch = t[n];
+      if (ch == ',' || ch == ';') {
+        v.trim();
+        if (m < 4) q.a[j][m] = (v.length() && v != "x") ? (int8_t)constrain(v.toInt(), -127, 127) : RIEN;
+        m++; v = "";
+        if (ch == ';') { if (m > 1 || q.a[j][0] != RIEN) j++; m = 0; }
+      } else v += ch;
+    }
+    q.n = j;
+    presets.p[k] = q; sauverPresets();
+    journaliser(q.n ? String("preset ") + (k + 1) + " « " + q.nom + " » enregistré (" + q.n + " poses)" : String("case ") + (k + 1) + " vidée");
+  }
   else if (c == "activer") { if (i >= 0) activerServo(i); else for (int k = 0; k < 4; k++) activerServo(k); journaliser(i >= 0 ? String(NOM[i]) + " activé" : "servos activés"); }
   else if (c == "relacher") {
     demoPas = -1;
     if (i >= 0) { relacherServo(i); journaliser(String(NOM[i]) + " relâché"); }
-    else { radarSuivi = false; relacherTout(); journaliser("TOUT relâché"); }
+    else { radarSuivi = false; presetJoue = -1; relacherTout(); journaliser("TOUT relâché"); }
   }
   else if (c == "montage") montage();
   else if (c == "demo") demo();
@@ -364,8 +498,9 @@ void pageCommande() {
     }
   }
   else if (c == "brutoff") { int v = (int)arg("voie", -1); if (voieOk(v)) { pca.setPWM(v, 0, 4096); brutUs[v] = 0; journaliser("voie " + String(v) + " relâchée"); } }
-  else if (c == "suivi") { radarSuivi = arg("on") > 0; radarSuiviInv = arg("inv") > 0; if (radarSuivi) activerServo(0);
-    journaliser(radarSuivi ? "le cou suit la personne la plus proche" : "suivi coupé"); }
+  else if (c == "suivi") { radarSuivi = arg("on") > 0; radarSuiviInv = arg("inv") > 0; zoneMorte = constrain(arg("z", zoneMorte), 2, 30); horsZoneMs = 0;
+    if (radarSuivi) { activerServo(0); demoPas = -1; } presetJoue = -1;
+    journaliser(radarSuivi ? "le cou suit la personne (zone morte " + String(zoneMorte, 0) + "°)" : "suivi coupé"); }
   else if (c == "oublierwifi") { serveur.send(200, "application/json", jsonEtat()); oublierWifi(); }
   else if (c == "wifi") {
     prefs.putString("ssid", serveur.arg("ssid")); prefs.putString("mdp", serveur.arg("mdp"));
@@ -406,7 +541,7 @@ void initWifi() {
   journaliser(String("Wi-Fi « ") + AP_NOM + " » (mot de passe " + AP_MDP + ") -> http://192.168.4.1");
   if (MDNS.begin("claudy")) MDNS.addService("http", "tcp", 80);
   serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); });
-  serveur.on("/etat", [] { serveur.send(200, "application/json", jsonEtat()); });
+  serveur.on("/etat", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
   serveur.on("/cmd", pageCommande);
   serveur.begin();
 }
@@ -433,6 +568,7 @@ void setup() {
   delay(800);
   journaliser("Claudy - page web de test PCA9685");
   chargerConfig();
+  chargerPresets();
   Wire.begin(PIN_SDA, PIN_SCL, 100000);
   scanI2C();
   initPCA();
@@ -444,13 +580,14 @@ void setup() {
 void loop() {
   serveur.handleClient();
   demoAvance();
+  presetAvance();
   rampe();
   radar();
   serie();
   if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
     delay(30);
     if (digitalRead(PIN_BOOT) == LOW) {
-      demoPas = -1; radarSuivi = false; relacherTout(); journaliser("bouton BOOT : TOUT relâché");
+      demoPas = -1; presetJoue = -1; radarSuivi = false; relacherTout(); journaliser("bouton BOOT : TOUT relâché");
       uint32_t t = millis();
       while (digitalRead(PIN_BOOT) == LOW) { delay(10); if (millis() - t > 5000) oublierWifi(); }
     }
