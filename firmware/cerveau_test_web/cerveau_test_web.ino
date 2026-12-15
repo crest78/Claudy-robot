@@ -277,9 +277,11 @@ void presetAvance() {
 }
 
 // STOP : plus rien ne bouge (démo, preset, suivi coupés), les servos actifs tiennent leur position
+void piecesStop();                   // pieces.h
 void stopTout() {
   demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop();
   for (int i = 0; i < 4; i++) cible[i] = pos[i];
+  piecesStop();                      // le son se tait aussi
 }
 
 // ---------------- I2C / PCA ----------------
@@ -563,6 +565,8 @@ void oublierWifi() {
   delay(500); ESP.restart();
 }
 
+#include "pieces.h"     // pièces du 19 déc. : son, micros, LED par zone, MPU6050
+
 void routesVisage();
 void initWifi() {
   String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
@@ -611,6 +615,7 @@ void initWifi() {
   serveur.on("/etat", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
   serveur.on("/cmd", pageCommande);
   routesVisage();
+  piecesRoutes();
   serveur.begin();
   // ESP-NOW (même canal que le Wi-Fi : celui de la box, sinon 11) pour faire pivoter la base
   espnowOk = esp_now_init() == ESP_OK;
@@ -665,6 +670,7 @@ void setup() {
   Wire.begin(PIN_SDA, PIN_SCL, 100000);
   scanI2C();
   initPCA();
+  piecesDemarrer();
   journaliser(pcaOk ? "PCA9685 OK (0x40). Servos relâchés : rien ne bouge avant un clic." : "PCA9685 ABSENTE en 0x40 !");
   initWifi();
   radarOuvrir(0);
@@ -673,6 +679,7 @@ void setup() {
 // La base a la priorité : si le cerveau a démarré avant elle (Wi-Fi de secours ou box), il regarde
 // toutes les 30 s si le Wi-Fi « Claudy robot » de la base est apparu, et la rejoint sans redémarrer
 // (les servos restent tenus par la PCA). Son propre Wi-Fi de secours porte le même nom : on l'ignore par son adresse.
+void pairEspnow(wifi_interface_t ifx);
 void passerSurRobot() {
   journaliser(String("« ") + ROBOT_NOM + " » de la base trouvé : le cerveau la rejoint");
   WiFi.softAPdisconnect(true);
@@ -753,6 +760,7 @@ void loop() {
   presetAvance();
   rampe();
   radar();
+  piecesBoucle();
   serie();
   if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
     delay(30);
