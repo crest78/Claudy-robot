@@ -77,3 +77,15 @@ Aussi : trous IR du visage bouchés (à percer Ø5,2 à x ±50 mm, 24 mm du bas,
 - **Soulever Claudy** : par le torse ou sous les bras, **jamais par la tête** (côté droit, la tête pivote sur l'axe du servo S1).
 - **Visage ivoire** : les 8 petits bras des yeux sont à plat (déjà imprimés ainsi sans souci par matt) ; si ça pend, supports arborescents « sur le plateau uniquement ».
 - **Base roulante** : bordure (brim) de 3 mm au plus (la coque fait 247 mm, le plateau du X1C 256).
+
+## Socle : prise XT30 et rangement des câbles (15 déc., 20 h)
+
+- **Alimentation tout en XT30** (choix de matt) : la powerCON du socle est remplacée par une **XT30U mâle** (Amass, 15 A),
+  posée debout dans un fourreau 10,6 × 5,6 à l'arrière, à la même place. On l'enfonce par l'extérieur jusqu'à
+  l'épaulement (seules les cosses passent), puis une goutte de colle chaude derrière. Vérifier le boîtier au pied à
+  coulisse à réception (prévu ≈ 10,2 × 5,2).
+- Même prise pour tout : cordon **XT30 femelle** sur la base roulante (à la place de la powerCON) et cordon XT30 femelle
+  sur la Mean Well du bureau. Plus besoin d'adaptateur.
+- **Passants pour colliers** : 8 barrettes sous le plafond du socle (couronne r 44, entre piliers, PCA et prise), pour des
+  colliers de 3,6 mm max. Les câbles sont rangés en étoile vers le cou, rien ne pend sur le fond.
+- Vérifié : prise × PCA, × passants, × fond du socle = 0 ; impression sans support (ponts de 5,6 et 4,5 seulement).

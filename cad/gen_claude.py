@@ -145,19 +145,26 @@ PC_R, PC_Z, PC_X = 84.0, 22.0, -24.0
 PC_AZ = 180.0 - math.degrees(math.asin(-PC_X / PC_R))
 def pc_to_socle(m):   # repère embase : +z vers l'extérieur (0 = paroi), +y local = vers le bas, +x = tangent
     return m.rotate([-(90 - BT_A), 0, 0]).translate([0, r_socle(PC_Z), PC_Z]).rotate([0, 0, PC_AZ])
-PC_W, PC_H, PC_SEAT, PC_PANEL = 31.0, 26.0, 1.7, 2.5
-socle += pc_to_socle(box(-PC_W / 2 - 3, PC_W / 2 + 3, -PC_H / 2 - 3, PC_H / 2 + 3, -(PC_SEAT + PC_PANEL), 0)) ^ socle_out   # plaque
-socle -= pc_to_socle(box(-PC_W / 2 - 0.5, PC_W / 2 + 0.5, -PC_H / 2 - 0.5, PC_H / 2 + 0.5, -PC_SEAT, 10))                 # lamage plat
-rh = 24.2 / 2; tip = PC_H / 2 - 1.0                                              # goutte tronquée, cachée par la collerette
-tear = CS.circle(rh, 256) + CS([[(-rh * math.sqrt(.5), rh * math.sqrt(.5)), (rh * math.sqrt(.5), rh * math.sqrt(.5)),
-                                 (rh * math.sqrt(2) - tip, tip), (-(rh * math.sqrt(2) - tip), tip)]])
-socle -= pc_to_socle(tear.extrude(30).translate([0, 0, -20]))
-for dx in (-12.0, 12.0):
-    for dy in (-9.5, 9.5):
-        socle -= pc_to_socle(cylz(1.7, -20, 10, dx, dy))                        # 4 trous M3 (vis M3×10 + écrous)
-envs_pc = pc_to_socle(U(box(-PC_W / 2, PC_W / 2, -PC_H / 2, PC_H / 2, -PC_SEAT, -PC_SEAT + 3),   # collerette
-                        cylz(12.0, -PC_SEAT - PC_PANEL - 34, -PC_SEAT - PC_PANEL),             # corps + cosses
-                        *[cylz(3.2, -PC_SEAT - PC_PANEL - 2.5, -PC_SEAT - PC_PANEL, dx, dy) for dx in (-12, 12) for dy in (-9.5, 9.5)]))   # écrous
+# v1.18b (15 déc., matt : « on passe tout en XT30 ») : powerCON REMPLACÉE par une XT30U MÂLE (Amass, 15 A, boîtier
+# ≈ 10,2 × 5,2, côté charge) : même prise pour la base roulante et pour la Mean Well du bureau (cordons XT30 femelles).
+# Enfoncée par l'extérieur dans un fourreau 10,6 × 5,6 (affleurante), butée en fond par un épaulement qui ne laisse
+# passer que les cosses (8,4 × 3,8) ; une goutte de colle chaude derrière la tient au débranchement.
+XT_W, XT_H, XT_L = 10.6, 5.6, 11.0      # posée DEBOUT (10,6 vertical) : pont d'impression de 5,6 seulement
+boss_xt = pc_to_socle(box(-XT_H / 2 - 3, XT_H / 2 + 3, -XT_W / 2 - 3, XT_W / 2 + 3, -(XT_L + 1.6), 0))
+socle += hull(boss_xt, boss_xt.translate([0, 0, 20])) ^ socle_out     # bossage monté jusqu'au plafond : aucun surplomb
+socle -= pc_to_socle(box(-XT_H / 2, XT_H / 2, -XT_W / 2, XT_W / 2, -XT_L, 10))                                       # fourreau
+socle -= pc_to_socle(box(-1.9, 1.9, -4.2, 4.2, -XT_L - 10, 0))                                                         # passage cosses
+envs_pc = pc_to_socle(box(-XT_H / 2, XT_H / 2, -XT_W / 2, XT_W / 2, -XT_L - 16, 0))                                  # XT30 + fils
+# v1.18 (matt : « prévoir de quoi ranger le câblage ») : 8 passants pour colliers (≤ 3,6 mm) sous le plafond du socle,
+# en couronne r 44 entre les piliers, les pattes à aimant, la PCA et la prise XT30. Imprimés avec le socle (à l'envers) :
+# 2 poteaux + une barre (pont de 4,5) ; le collier passe dans le tunnel de 2,2 entre la barre et le plafond.
+TIE_R, TIE_A = 44.0, [22.5 + 45 * i for i in range(8)]
+def tie_anchor(r, ang):
+    zc = Z_SOCLE - 3                                                           # plafond intérieur
+    m = box(r - 4.75, r - 2.25, -2, 2, zc - 4.0, zc + 0.5) + box(r + 2.25, r + 4.75, -2, 2, zc - 4.0, zc + 0.5) + box(r - 4.75, r + 4.75, -2, 2, zc - 4.0, zc - 2.2)
+    return m.rotate([0, 0, ang])
+ties = U(*[tie_anchor(TIE_R, a) for a in TIE_A])
+socle += ties
 parts['socle_GRIS'] = (socle, 'gris', 'retourner')
 
 lid = cylz(85.1, 0, 2.4, r2=84.65)                                             # suit la conicité intérieure du socle, jeu 0,3
