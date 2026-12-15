@@ -1,7 +1,7 @@
 // =====================================================================
 //  Claudy : PAGE WEB DE TEST de la PCA9685 (cerveau ESP32-S3-DevKitC-1 N16R8)
 //
-//  Le cerveau crée son propre Wi-Fi :  « Claudy-test »  mot de passe  claudy1234
+//  Le cerveau crée son propre Wi-Fi :  « Claudy robot »  mot de passe  claudy1234
 //  -> connecte le PC (ou le téléphone) dessus, puis ouvre  http://192.168.4.1
 //  (optionnel : dans la page, « Wi-Fi de la maison » -> ensuite http://claudy.local
 //   ou l'adresse affichée au moniteur série ; BOOT tenu 5 s = oublier ce Wi-Fi)
@@ -29,13 +29,14 @@
 #include <array>
 #include <Adafruit_PWMServoDriver.h>
 #include "page.h"
+#include "appli.h"      // l'appli iPhone (onglet Moteurs) quand Claudy est sans sa base
 
 #define PIN_SDA   4
 #define PIN_SCL   5
 #define PCA_ADDR  0x40
 #define PIN_BOOT  0                 // bouton BOOT : court = tout relâcher, 5 s = oublier le Wi-Fi maison
 
-const char* AP_NOM = "Claudy-test";
+const char* AP_NOM = "Claudy robot";   // Wi-Fi de secours : même nom que celui de la base
 const char* AP_MDP = "claudy1234";
 const int   AP_CANAL = 11;
 // Wi-Fi unique de Claudy, créé par la base roulante : le cerveau s'y met en premier, à une adresse fixe
@@ -557,7 +558,7 @@ void pageCommande() {
 
 void oublierWifi() {
   prefs.remove("ssid"); prefs.remove("mdp");
-  journaliser("Wi-Fi maison oublié : redémarrage, seul Claudy-test restera");
+  journaliser("Wi-Fi maison oublié : redémarrage, seul Claudy robot restera");
   delay(500); ESP.restart();
 }
 
@@ -580,7 +581,7 @@ void initWifi() {
     WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);   // box : adresse donnée par la box
     journaliser(String("pas de Wi-Fi « ") + ROBOT_NOM + " » (base éteinte ?)");
   }
-  // 2) sinon la box (si enregistrée), 3) sinon son propre Wi-Fi de secours Claudy-test
+  // 2) sinon la box (si enregistrée), 3) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.4.1, page de test sur /test)
   if (!surRobot && ssid.length()) {
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid.c_str(), mdp.c_str());
@@ -592,9 +593,9 @@ void initWifi() {
       journaliser("Wi-Fi maison OK : http://" + ipMaison + "  ou  http://claudy.local");
     } else {
       // échec : on coupe complètement la connexion à la box, sinon elle
-      // change de canal sans arrêt et rend Claudy-test introuvable
+      // change de canal sans arrêt et rend le Wi-Fi de secours introuvable
       WiFi.disconnect(true, false);
-      journaliser("Wi-Fi maison « " + ssid + " » refusé ou introuvable : seul Claudy-test marche");
+      journaliser("Wi-Fi maison « " + ssid + " » refusé ou introuvable : seul Claudy robot marche");
     }
   }
   if (!surRobot) {
@@ -603,7 +604,8 @@ void initWifi() {
     journaliser(String("Wi-Fi de secours « ") + AP_NOM + " » (mot de passe " + AP_MDP + ") -> http://192.168.4.1");
   }
   if (MDNS.begin("claudy")) MDNS.addService("http", "tcp", 80);
-  serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); });
+  serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", APPLI); });     // appli iPhone
+  serveur.on("/test", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); }); // page de test complète
   serveur.on("/etat", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
   serveur.on("/cmd", pageCommande);
   serveur.begin();
@@ -623,7 +625,7 @@ void serie() {
   else if (c == 'd') demo();
   else if (c == 'x') { relacherTout(); journaliser("TOUT relâché"); }
   else if (c == 'i') scanI2C();
-  else if (c == 'w') { if (l.indexOf('-') > 0) oublierWifi(); journaliser("Wi-Fi maison : " + (ipMaison.length() ? "http://" + ipMaison : String("non connecté")) + " ; Claudy-test : http://192.168.4.1"); }
+  else if (c == 'w') { if (l.indexOf('-') > 0) oublierWifi(); journaliser("Wi-Fi maison : " + (ipMaison.length() ? "http://" + ipMaison : String("non connecté")) + " ; Claudy robot : http://192.168.4.1"); }
   else if (c == 'v') { cfg.vitesse = constrain(l.substring(1).toFloat(), 5, 240); journaliser("vitesse " + String(cfg.vitesse, 0) + " °/s"); }
   else if (c >= '0' && c <= '3') { int i = c - '0'; aller(i, l.substring(1).toFloat()); journaliser(String(NOM[i]) + " -> " + String(cible[i], 0) + "°"); }
   else Serial.println("? commandes : m, d, x, i, v 40, 0 45");

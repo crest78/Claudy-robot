@@ -62,3 +62,5 @@ Option du suivi (`c=suivi&...&b=1`, `binv=1` = sens de la base inversé), coupé
 ### Un seul Wi-Fi « Claudy robot » (15 déc.)
 
 Au démarrage le cerveau essaie d'abord le Wi-Fi **« Claudy robot »** (mot de passe claudy1234) créé par la base roulante, à l'adresse fixe **http://192.168.4.200** (pas de Wi-Fi Claudy-test dans ce cas). Sinon la box enregistrée, sinon son Wi-Fi de secours « Claudy-test » (192.168.4.1) ; dans ce dernier cas il regarde toutes les 30 s si « Claudy robot » est apparu et redémarre pour s'y mettre (seulement si aucun servo n'est tenu). Bin : `claudy_test_web_wifi_robot_0x10000.bin` (0x10000).
+
+**Claudy sans sa base** : si « Claudy robot » de la base n'est pas là (ni la box), le cerveau crée lui-même le Wi-Fi **« Claudy robot »** (claudy1234) et sert l'appli iPhone sur **http://192.168.4.1** (onglet Moteurs seulement : servos, presets, radar). La page de test complète est maintenant sur **/test**. L'appli est une copie (`appli/telecommande.html` → `appli.h` par `appli/generer_appli.py`) de celle de robot-claudy-deplacement.
