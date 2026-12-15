@@ -1,0 +1,332 @@
+// =====================================================================
+//  Claudy : les PIÈCES DU 19 DÉCEMBRE, prêtes avant leur arrivée
+//    - son : 2 amplis MAX98357A en parallèle (tête + torse), I2S
+//    - micros INMP441 (déjà là) : niveau gauche / droite
+//    - LED WS2812B par zone : auréole, torse, socle gauche, socle droit
+//    - MPU6050 (GY-521) dans le torse, sur le même bus I2C que la PCA
+//
+//  Rien de tout ça ne gêne si la pièce n'est pas branchée : la page dit
+//  juste « absent ». Les servos MF90 n'ont besoin de rien de nouveau :
+//  ils se règlent dans « Régler les moteurs » comme les MG90S.
+//
+//  Câblage (docs/cablage_pieces_19dec.md) :
+//    son   : BCLK GPIO 15, LRC GPIO 16, DIN GPIO 17, VIN 5 V, GND
+//    micro : SCK GPIO 12, WS GPIO 13, SD GPIO 14, VDD 3,3 V (L/R : gauche->GND, droit->3,3 V)
+//    LED   : DIN GPIO 18 (fil court vers l'auréole), 5 V + GND de l'alim (pas de l'USB)
+//    MPU   : SDA GPIO 4, SCL GPIO 5 (avec la PCA), VCC 3,3 V, GND, adresse 0x68 (AD0 au GND)
+//
+//  Adresses web (toutes avec Access-Control-Allow-Origin, pour l'appli iPhone) :
+//    /pieces                         état de tout en JSON
+//    /son?c=bip|gamme|coucou|balayage|alarme|court|stop   /son?c=note&f=440&ms=500   /son?c=vol&v=0..100
+//    /micro?on=1                     écoute les micros (niveaux dans /pieces)
+//    /led?z=0..3&e=0..5&c=ff8800     effet + couleur d'une zone (z=-1 : toutes)
+//    /led?lum=0..255   /led?n=17,50,14,14   /led?compte=k (-1 = fin)   /led?sauver=1
+//    /mpu?c=zero  /mpu?c=reagir&on=1
+// =====================================================================
+#pragma once
+#include <driver/i2s.h>
+#include <FastLED.h>
+
+// ------------------------------------------------------------------ SON
+namespace son {
+const int PIN_BCLK = 15, PIN_LRC = 16, PIN_DIN = 17;
+const int TAUX = 22050;
+struct Note { uint16_t f, ms; };
+QueueHandle_t file = nullptr;
+volatile uint8_t volume = 35;            // % (le HP de 3 W tient, mais ça va vite fort)
+volatile bool joue = false, couper = false;
+bool ok = false;
+String dernier = "";
+
+void tache(void*) {
+  static int16_t buf[256 * 2];
+  float phase = 0;
+  for (;;) {
+    Note n;
+    if (xQueueReceive(file, &n, portMAX_DELAY) != pdTRUE) continue;
+    joue = true;
+    uint32_t total = (uint32_t)n.ms * TAUX / 1000, fait = 0, rampe = TAUX / 250;   // 4 ms d'attaque / fin : pas de clic
+    float amp = 32000.0f * (volume / 100.0f) * (volume / 100.0f);
+    while (fait < total && !couper) {
+      uint32_t k = min<uint32_t>(256, total - fait);
+      for (uint32_t i = 0; i < k; i++) {
+        uint32_t t = fait + i;
+        float env = 1;
+        if (t < rampe) env = (float)t / rampe;
+        else if (total - t < rampe) env = (float)(total - t) / rampe;
+        int16_t s = n.f ? (int16_t)(sinf(phase) * amp * env) : 0;
+        phase += 2 * PI * n.f / TAUX; if (phase > 2 * PI) phase -= 2 * PI;
+        buf[2 * i] = buf[2 * i + 1] = s;                // même son sur les 2 voies (amplis en mono)
+      }
+      size_t ecrit;
+      i2s_write(I2S_NUM_0, buf, k * 4, &ecrit, portMAX_DELAY);
+      fait += k;
+    }
+    if (couper) { xQueueReset(file); couper = false; }
+    if (!uxQueueMessagesWaiting(file)) { i2s_zero_dma_buffer(I2S_NUM_0); joue = false; }
+  }
+}
+
+bool demarrer() {
+  i2s_config_t c = {};
+  c.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
+  c.sample_rate = TAUX;
+  c.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
+  c.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
+  c.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+  c.dma_buf_count = 6; c.dma_buf_len = 256;
+  c.tx_desc_auto_clear = true;
+  i2s_pin_config_t p = {};
+  p.mck_io_num = I2S_PIN_NO_CHANGE;
+  p.bck_io_num = PIN_BCLK; p.ws_io_num = PIN_LRC; p.data_out_num = PIN_DIN; p.data_in_num = I2S_PIN_NO_CHANGE;
+  ok = i2s_driver_install(I2S_NUM_0, &c, 0, nullptr) == ESP_OK && i2s_set_pin(I2S_NUM_0, &p) == ESP_OK;
+  if (!ok) return false;
+  i2s_zero_dma_buffer(I2S_NUM_0);
+  file = xQueueCreate(64, sizeof(Note));
+  xTaskCreatePinnedToCore(tache, "son", 4096, nullptr, 2, nullptr, 0);
+  return true;
+}
+void note(uint16_t f, uint16_t ms) { if (ok) { Note n = {f, ms}; xQueueSend(file, &n, 0); } }
+void stop() {
+  if (!ok || !joue) return;
+  couper = true;
+  for (uint32_t t = millis(); couper && millis() - t < 80;) delay(2);   // attend que la tâche ait vidé la file
+}
+void jouer(const String& c) {
+  if (!ok) return;
+  stop();
+  dernier = c;
+  if (c == "bip") note(1000, 300);
+  else if (c == "gamme") { const uint16_t g[] = {523, 587, 659, 698, 784, 880, 988, 1047}; for (uint16_t f : g) { note(f, 220); note(0, 30); } }
+  else if (c == "coucou") { note(784, 140); note(0, 40); note(1047, 140); note(0, 40); note(1319, 320); }   // petit « tadaa » à lui
+  else if (c == "balayage") { for (int f = 150; f <= 6000; f = f * 112 / 100) note(f, 60); }        // du grave à l'aigu : le HP grésille où ?
+  else if (c == "alarme") { for (int i = 0; i < 4; i++) { note(880, 250); note(660, 250); } }
+  else if (c == "court") { note(440, 150); note(0, 100); note(440, 150); }                           // 2 bips graves = test court
+}
+}  // namespace son
+
+// ------------------------------------------------------------------ MICROS (INMP441, déjà achetés)
+namespace micro {
+const int PIN_SCK = 12, PIN_WS = 13, PIN_SD = 14;
+bool on = false, ok = false;
+float niveau[2] = {0, 0};                 // 0..100, gauche / droite
+void allumer(bool v) {
+  if (v == on) return;
+  if (v) {
+    i2s_config_t c = {};
+    c.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX);
+    c.sample_rate = 16000;
+    c.bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT;
+    c.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
+    c.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+    c.dma_buf_count = 4; c.dma_buf_len = 256;
+    i2s_pin_config_t p = {};
+    p.mck_io_num = I2S_PIN_NO_CHANGE;
+    p.bck_io_num = PIN_SCK; p.ws_io_num = PIN_WS; p.data_out_num = I2S_PIN_NO_CHANGE; p.data_in_num = PIN_SD;
+    ok = i2s_driver_install(I2S_NUM_1, &c, 0, nullptr) == ESP_OK && i2s_set_pin(I2S_NUM_1, &p) == ESP_OK;
+    on = ok;
+  } else {
+    i2s_driver_uninstall(I2S_NUM_1); on = false; niveau[0] = niveau[1] = 0;
+  }
+}
+void boucle() {
+  static uint32_t t = 0;
+  if (!on || millis() - t < 80) return;
+  t = millis();
+  static int32_t buf[512];
+  size_t lu = 0;
+  if (i2s_read(I2S_NUM_1, buf, sizeof buf, &lu, 0) != ESP_OK || !lu) return;
+  int n = lu / 8;                          // paires gauche/droite
+  for (int v = 0; v < 2; v++) {
+    double s = 0, m = 0;
+    for (int i = 0; i < n; i++) m += buf[2 * i + v] >> 8;
+    m /= n;                                 // on retire le continu
+    for (int i = 0; i < n; i++) { double x = (buf[2 * i + v] >> 8) - m; s += x * x; }
+    float db = 20 * log10f(sqrtf(s / n) / 8388608.0f + 1e-9f);          // dB sous le maximum
+    float l = constrain((db + 75) * 100 / 60, 0, 100);                   // -75 dB = 0, -15 dB = 100
+    niveau[v] = niveau[v] * 0.5f + l * 0.5f;
+  }
+}
+}  // namespace micro
+
+// ------------------------------------------------------------------ LED PAR ZONE
+namespace led {
+const int PIN = 18, MAX = 150;
+const int NZ = 4;
+const char* NOMS[NZ] = {"Auréole", "Torse", "Socle gauche", "Socle droit"};
+enum { ETEINT, FIXE, RESPIRE, ARC, CHENILLARD, SCINTILLE, NB_EFFETS };
+struct Zone { uint8_t n, effet; uint32_t couleur; };
+struct Reglages { uint32_t version; Zone z[NZ]; uint8_t lum; };
+const uint32_t VERSION = 0xC1A0E001;
+// ordre de la chaîne (README) : cerveau -> auréole -> (cou) -> torse -> socle gauche -> socle droit
+Reglages r = {VERSION, {{17, FIXE, 0x00A0FF}, {50, RESPIRE, 0xFF2D6F}, {14, ARC, 0xFFFFFF}, {14, ARC, 0xFFFFFF}}, 60};
+CRGB leds[MAX];
+int compte = -1;                          // test : seule la LED n° compte s'allume
+bool change = true;
+
+int total() { int t = 0; for (auto& z : r.z) t += z.n; return min(t, MAX); }
+void charger() {
+  Reglages l;
+  if (prefs.getBytes("leds", &l, sizeof l) == sizeof l && l.version == VERSION) r = l;
+}
+void sauver() { prefs.putBytes("leds", &r, sizeof r); journaliser("LED : réglages enregistrés"); }
+void demarrer() {
+  charger();
+  FastLED.addLeds<WS2812B, PIN, GRB>(leds, MAX);
+  FastLED.setMaxPowerInVoltsAndMilliamps(5, 2000);      // 2 A maxi pour tout le ruban
+  FastLED.setBrightness(r.lum);
+  FastLED.clear(true);
+}
+void boucle() {
+  static uint32_t t = 0;
+  if (millis() - t < 25) return;
+  t = millis();
+  bool anime = false;
+  fill_solid(leds, MAX, CRGB::Black);
+  if (compte >= 0) {
+    for (int i = 0; i < total(); i += 10) leds[i] = CRGB(40, 0, 0);    // repères rouges toutes les 10 LED
+    if (compte < MAX) leds[compte] = CRGB(0, 255, 0);
+  } else {
+    int d = 0;
+    for (int k = 0; k < NZ; k++) {
+      Zone& z = r.z[k];
+      CRGB c = CRGB(z.couleur);
+      for (int i = 0; i < z.n && d + i < MAX; i++) {
+        CRGB& p = leds[d + i];
+        switch (z.effet) {
+          case FIXE: p = c; break;
+          case RESPIRE: p = c; p.nscale8(40 + scale8(sin8(millis() / 12), 215)); anime = true; break;
+          case ARC: p = CHSV((millis() / 15) + i * 256 / max<int>(z.n, 1), 255, 255); anime = true; break;
+          case CHENILLARD: { int pos = (millis() / 60) % max<int>(z.n, 1); int e = (i - pos + z.n) % z.n; p = c; p.nscale8(e < 4 ? 255 - e * 60 : 0); anime = true; break; }
+          case SCINTILLE: p = random8() < 20 ? c : CRGB(c).nscale8(25); anime = true; break;
+          default: break;
+        }
+      }
+      d += z.n;
+    }
+  }
+  if (anime || change) { FastLED.setBrightness(r.lum); FastLED.show(); change = false; }
+}
+void eteindre() { for (auto& z : r.z) z.effet = ETEINT; compte = -1; change = true; }
+}  // namespace led
+
+// ------------------------------------------------------------------ MPU6050 (GY-521)
+namespace mpu {
+const uint8_t ADR = 0x68;
+bool ok = false, reagir = false;
+uint8_t id = 0;
+float ax, ay, az, gx, gy, gz;            // g et °/s
+float tangage = 0, roulis = 0;           // degrés (filtre complémentaire), après zéro
+float zt = 0, zr = 0;                    // zéro enregistré
+uint32_t secousses = 0, secousseMs = 0;
+bool couche = false;
+
+bool ecrire(uint8_t reg, uint8_t v) { Wire.beginTransmission(ADR); Wire.write(reg); Wire.write(v); return Wire.endTransmission() == 0; }
+bool chercher() {
+  Wire.beginTransmission(ADR);
+  if (Wire.endTransmission() != 0) { ok = false; return false; }
+  Wire.beginTransmission(ADR); Wire.write(0x75); Wire.endTransmission(false);
+  Wire.requestFrom(ADR, (uint8_t)1); id = Wire.available() ? Wire.read() : 0;    // 0x68 d'origine, 0x70/0x72/0x98 sur les copies : tout va
+  ok = ecrire(0x6B, 0x01) && ecrire(0x1A, 0x03) && ecrire(0x1B, 0x08) && ecrire(0x1C, 0x08);   // réveil, filtre 44 Hz, ±500 °/s, ±4 g
+  if (ok) { prefs.getBytes("mpu0", &zt, sizeof zt); float r0; if (prefs.getBytes("mpu1", &r0, sizeof r0) == sizeof r0) zr = r0;
+    journaliser("MPU6050 trouvé (0x68, puce 0x" + String(id, HEX) + ")"); }
+  return ok;
+}
+void zero() { zt += tangage; zr += roulis; prefs.putBytes("mpu0", &zt, sizeof zt); prefs.putBytes("mpu1", &zr, sizeof zr); journaliser("MPU6050 : zéro enregistré (Claudy droit)"); }
+void boucle() {
+  static uint32_t t = 0, cherche = 0;
+  if (!ok) { if (millis() - cherche > 5000) { cherche = millis(); chercher(); } return; }
+  if (millis() - t < 20) return;
+  float dt = (millis() - t) / 1000.0f; t = millis();
+  Wire.beginTransmission(ADR); Wire.write(0x3B);
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(ADR, (uint8_t)14) != 14) { ok = false; journaliser("MPU6050 perdu"); return; }
+  int16_t v[7]; for (int i = 0; i < 7; i++) { v[i] = Wire.read() << 8; v[i] |= Wire.read(); }
+  ax = v[0] / 8192.0f; ay = v[1] / 8192.0f; az = v[2] / 8192.0f;
+  gx = v[4] / 65.5f; gy = v[5] / 65.5f; gz = v[6] / 65.5f;
+  float ta = atan2f(ax, sqrtf(ay * ay + az * az)) * 57.3f, ra = atan2f(ay, az) * 57.3f;   // angles donnés par la gravité
+  static float ft = ta, fr = ra;
+  ft = 0.96f * (ft + gy * dt) + 0.04f * ta;                                                 // + gyro, sans dérive
+  fr = 0.96f * (fr + gx * dt) + 0.04f * ra;
+  tangage = ft - zt; roulis = fr - zr;
+  float g = sqrtf(ax * ax + ay * ay + az * az);
+  if (fabsf(g - 1) > 0.7f && millis() - secousseMs > 800) {
+    secousses++; secousseMs = millis();
+    if (reagir) claudyEnvoyerAnimation(ANIM_TOURNIS);
+  }
+  bool c = fabsf(tangage) > 55 || fabsf(roulis) > 55;
+  if (c && !couche) { journaliser("MPU6050 : Claudy est couché !"); if (reagir) claudyEnvoyerHumeur(EXPR_SURPRIS); }
+  couche = c;
+}
+}  // namespace mpu
+
+// ------------------------------------------------------------------ branchements avec le programme
+void piecesDemarrer() {
+  journaliser(son::demarrer() ? "son prêt (BCLK 15, LRC 16, DIN 17)" : "son : I2S impossible");
+  led::demarrer();
+  journaliser("LED prêtes sur GPIO 18 (" + String(led::total()) + " LED)");
+  if (!mpu::chercher()) journaliser("MPU6050 absent (normal s'il n'est pas branché)");
+}
+void piecesBoucle() { micro::boucle(); led::boucle(); mpu::boucle(); }
+void piecesStop() { son::stop(); }
+
+String jsonPieces() {
+  String s = "{\"son\":{\"ok\":"; s += son::ok ? "true" : "false";
+  s += ",\"joue\":"; s += son::joue ? "true" : "false";
+  s += ",\"vol\":" + String(son::volume) + "}";
+  s += ",\"micro\":{\"on\":"; s += micro::on ? "true" : "false";
+  s += ",\"g\":" + String(micro::niveau[0], 0) + ",\"d\":" + String(micro::niveau[1], 0) + "}";
+  s += ",\"led\":{\"lum\":" + String(led::r.lum) + ",\"total\":" + String(led::total()) + ",\"compte\":" + String(led::compte) + ",\"zones\":[";
+  for (int k = 0; k < led::NZ; k++) {
+    char c[8]; snprintf(c, sizeof c, "%06lx", (unsigned long)led::r.z[k].couleur);
+    if (k) s += ",";
+    s += "{\"nom\":\"" + String(led::NOMS[k]) + "\",\"n\":" + led::r.z[k].n + ",\"e\":" + led::r.z[k].effet + ",\"c\":\"" + c + "\"}";
+  }
+  s += "]},\"mpu\":{\"ok\":"; s += mpu::ok ? "true" : "false";
+  s += ",\"id\":" + String(mpu::id) + ",\"t\":" + String(mpu::tangage, 1) + ",\"r\":" + String(mpu::roulis, 1);
+  s += ",\"ax\":" + String(mpu::ax, 2) + ",\"ay\":" + String(mpu::ay, 2) + ",\"az\":" + String(mpu::az, 2);
+  s += ",\"gz\":" + String(mpu::gz, 0) + ",\"sec\":" + String(mpu::secousses);
+  s += ",\"couche\":"; s += mpu::couche ? "true" : "false";
+  s += ",\"reagir\":"; s += mpu::reagir ? "true" : "false";
+  s += "}}";
+  return s;
+}
+
+void piecesRepondre() { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonPieces()); }
+void piecesRoutes() {
+  serveur.on("/pieces", piecesRepondre);
+  serveur.on("/son", [] {
+    String c = serveur.arg("c");
+    if (c == "stop") son::stop();
+    else if (c == "vol") son::volume = constrain((int)arg("v", 35), 0, 100);
+    else if (c == "note") { son::stop(); son::note(constrain((int)arg("f", 440), 0, 12000), constrain((int)arg("ms", 300), 10, 5000)); }
+    else son::jouer(c);
+    piecesRepondre();
+  });
+  serveur.on("/micro", [] { micro::allumer(arg("on", 1) > 0); piecesRepondre(); });
+  serveur.on("/led", [] {
+    if (serveur.hasArg("lum")) led::r.lum = constrain((int)arg("lum", 60), 0, 255);
+    if (serveur.hasArg("n")) {                     // n=17,50,14,14
+      String t = serveur.arg("n") + ","; int k = 0, d = 0;
+      for (unsigned int i = 0; i < t.length() && k < led::NZ; i++) if (t[i] == ',') { led::r.z[k++].n = constrain(t.substring(d, i).toInt(), 0, 144); d = i + 1; }
+    }
+    if (serveur.hasArg("z")) {
+      int z = (int)arg("z", -1);
+      for (int k = 0; k < led::NZ; k++) if (z < 0 || z == k) {
+        if (serveur.hasArg("e")) led::r.z[k].effet = constrain((int)arg("e", 1), 0, led::NB_EFFETS - 1);
+        if (serveur.hasArg("c")) led::r.z[k].couleur = strtoul(serveur.arg("c").c_str(), nullptr, 16) & 0xFFFFFF;
+      }
+      led::compte = -1;
+    }
+    if (serveur.hasArg("compte")) led::compte = constrain((int)arg("compte", -1), -1, led::MAX - 1);
+    if (serveur.hasArg("sauver")) led::sauver();
+    led::change = true;
+    piecesRepondre();
+  });
+  serveur.on("/mpu", [] {
+    String c = serveur.arg("c");
+    if (c == "zero" && mpu::ok) mpu::zero();
+    else if (c == "reagir") mpu::reagir = arg("on", 1) > 0;
+    else if (c == "chercher") mpu::chercher();
+    piecesRepondre();
+  });
+}
