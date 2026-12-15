@@ -117,7 +117,7 @@ def floor_slot():
     sl = hull(*[cylz(2.0, -1, 2.7, x, y) for x in (-5.5, 5.5) for y in (26.5, 79.0)])
     # v1.18 (matt : les fils se voyaient devant) : passage des câbles À L'ARRIÈRE, 16 de large, bout haut en pointe à 45°
     # (la coque s'imprime face en bas : y monte) ; derrière le palier en U (y > 75), en face du passage arrière du chapeau
-    sl += hull(box(-8, 8, 75.5, 85, -1, 2.7), box(-0.01, 0.01, 75.5, 93, -1, 2.7))
+    sl += hull(box(-11, 11, 75.5, 84, -1, 2.7), box(-0.01, 0.01, 75.5, 95, -1, 2.7))   # 22 de large (4 câbles USB-C passent)
     return sl - g['brg']                                          # le palier en U garde son pied
 
 def head_v116(head=None, slot=True):

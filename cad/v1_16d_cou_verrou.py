@@ -66,7 +66,12 @@ def cap_v116d():
     av = hull(cylz(5.5, ZT - 10, ZT + 7, -7, 15.5), cylz(5.5, ZT - 10, ZT + 7, 7, 15.5))
     plat = cylz(28.0, 186.5, ZT + 1.5) + cylz(28.0, ZT + 1.5, ZT + 6.0, r2=t16.PLAT_R)
     c += av ^ plat ^ box(-40, 40, -40, 40, 186.5, ZT + 6.0)
-    c -= hull(cylz(5.0, 185.2, ZT + 14, -3.5, -18.0), cylz(5.0, 185.2, ZT + 14, 3.5, -18.0)) - box(-5, 5, -12.5, 0, ZT, ZT + 20)   # r ≤ 23,3 : la gorge et la vis du dos restent intactes
+    # passage en haricot derrière la tige : r 12,8 → 22,8 sur ±38° autour de l'arrière (≈ 230 mm² : 4 câbles USB-C + les fils ;
+    # r ≤ 22,8 : la gorge et la vis du dos restent intactes)
+    H = lambda th: box(-60, 60, 0, 60, 185.2, ZT + 14).rotate([0, 0, th])          # demi-espace à gauche du rayon d'angle th
+    wedge = H(270 - 38) ^ H(270 + 38 - 180)                                         # angles 232° → 308°
+    kid = (cylz(22.8, 185.2, ZT + 14) - cylz(12.8, 185, ZT + 15)) ^ wedge
+    c -= kid - box(-5, 5, -12.5, 0, ZT, ZT + 20)
     return t16.frozen(c)
 
 def torso_v116d():

@@ -12,9 +12,10 @@ La couleur est dans le nom de chaque STL (`stl/v1_18/`, copié dans `1_ACTUEL`).
 | `torse_v1_18_IVOIRE` | Ivoire | debout |
 | `cou_chapeau_v1_18_GRIS` | Gris | debout |
 | `socle_v1_18_GRIS`, `socle_fond_GRIS` | Gris | à l'envers |
-| `module_epaule_*_v1_14e_GRIS` | Gris | |
-| `bras_*_v1_14_IVOIRE` | Ivoire | |
-| `main_*_ROUGE`, `rivets_x2_ROUGE` | Rouge | |
+| `bouchon_epaule_droit_GRIS`, `bouchon_epaule_gauche_GRIS` | Gris | collerette sur le plateau |
+| `disque_aimants_x2_GRIS` | Gris | ×2, dents vers le haut |
+| `bras_droit_v1_18_IVOIRE`, `bras_gauche_v1_18_IVOIRE` | Ivoire | face plate (aimants) sur le plateau |
+| `main_droite/gauche_v1_18_ROUGE`, `rivets_x2_ROUGE` | Rouge | face plate sur le plateau |
 | `bouchon_camera_CHARBON` | Charbon | en attendant le support de la caméra |
 | Base roulante (dépôt deplacement, v2.2) | coque **Charbon**, plateau/disque/pont/trappe Gris | |
 
@@ -47,3 +48,23 @@ python3 verif_impression.py ../stl/v1_18/*.stl     # surplombs > 47° et îlots
 - **Cerveau 3 mm plus profond** : rails prolongés vers l'avant, les USB-C ne touchent plus le dos.
 - **Dos de tête** : fenêtre USB supprimée. Le petit trou rond Ø8 en bas reste : il laisse passer un câble USB pour flasher le cerveau sans ouvrir le dos.
 - **Torse** : grille, rails et glissière d'ampli du 2ᵉ HP supprimés (Claudy reste en mono).
+
+## Bras v1.18 : épaule à baïonnette + bras aimanté (choix de matt, 15 déc.)
+
+Pièces (`cad/v1_18_bras.py`, une pièce par processus) : `bouchon_epaule_droit_GRIS` + `bouchon_epaule_gauche_GRIS`, `disque_aimants_x2_GRIS` (×2, le même des 2 côtés), `bras_droit/gauche_v1_18_IVOIRE`, `main_droite/gauche_v1_18_ROUGE`, `rivets_x2_ROUGE`. Le torse (`torse_v1_18_IVOIRE`) a un anneau rond à 3 encoches de chaque côté ; plus de fenêtre ni de module à clip.
+
+Montage d'un bras :
+1. Visser le servo (MF90 / MG90S) dans le bouchon avec ses 2 vis d'origine, câble vers le bas.
+2. Passer le câble dans le torse, présenter le bouchon penché de 40° (ergots en face des encoches), l'enfoncer à fond.
+3. Tourner de 40° vers l'avant jusqu'au « clac » (la languette tombe dans son creux, les butées arrêtent).
+4. Mettre le servo au milieu, poser le palonnier simple dans le disque puis visser le disque sur l'axe (vis centrale d'origine).
+5. Coller 3 aimants 6×3 dans le disque et 3 dans le bras (**vérifier qu'ils s'attirent** avant la colle), main et rivet collés.
+6. Poser le bras : il se colle et se centre tout seul sur les 3 dents. Si on force, il saute ou se décroche : le servo ne casse plus.
+
+Démonter : enlever le bras (il se tire), appuyer sur la languette avec un tournevis et tourner de 40° en arrière.
+
+À acheter : rien (12 aimants 6×3 de la commande du 19 déc.). Firmware : garder la course à ±80° et relâcher le servo au repos.
+
+Vérifié (`python3 cad/v1_18_bras.py verif`) : entrée et rotation de 40° du bouchon + servo sans collision (seul le cliquet frotte, 1 mm³), bras de −90° à +90° sans toucher le torse, aucune pièce avec support (plafonds ≤ 9 mm en pont). Rendu : `1_ACTUEL/docs/rendus_v1_18/bras_baionnette.png`.
+
+Aussi : trous IR du visage bouchés (à percer Ø5,2 à x ±50 mm, 24 mm du bas, si un jour on installe l'IR), ancienne fente USB du socle bouchée, passage arrière du cou en haricot (≈ 230 mm² : 4 câbles USB-C + les fils), ouverture du fond de tête 22 mm de large.

@@ -60,7 +60,7 @@ if part in VIS:
     os.makedirs(OUT, exist_ok=True); t.export(os.path.join(OUT, '_brut_' + VIS[part][1] + '.stl')); raise SystemExit(part + ' brut ok')
 if part == 'bouchon':    out['bouchon_camera_CHARBON'] = orient(P['bouchon_camera_NOIR'][0], 'tete')
 if part == 'dos':        out['tete_dos_v1_18_IVOIRE'] = orient(P['tete_dos_BLANC'][0], 'dos')
-if part == 'torse':      out['torse_v1_18_IVOIRE'] = up(c16.torso_v116d())
+if part == 'torse':      raise SystemExit('torse : python3 v1_18_bras.py torse (épaules à baïonnette)')
 if part == 'cou':        out['cou_chapeau_v1_18_GRIS'] = up(c16.cap_v116d())
 if part == 'socle':      out['socle_v1_18_GRIS'] = orient(P['socle_GRIS'][0], 'retourner')
 if part == 'socle_fond': out['socle_fond_GRIS'] = orient(P['socle_fond_GRIS'][0], 'retourner')

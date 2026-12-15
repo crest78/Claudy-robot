@@ -87,7 +87,7 @@ zb0, zb1 = 19, 33
 band = revolve([(r_socle(zb0) - T - 0.05, zb0 - 1.9), (r_socle(zb0) - THIN, zb0), (r_socle(zb1) - THIN, zb1), (r_socle(zb1) - T - 0.05, zb1 + 1.9)])
 socle -= band ^ box(-100, 100, 0, 100, 0, 50)
 # arrière : USB-C (passage de câble)
-socle -= box(14, 30, -95, -70, 15, 24)
+# v1.18 : ancienne fente USB-C du socle SUPPRIMÉE (alim par la powerCON)
 # 4 pattes à aimant pour le couvercle du dessous (biseautées à 45° → sans support à l'envers)
 for i in range(4):
     a = math.radians(90 * i)
@@ -401,8 +401,7 @@ lowc = hull(box(S1_HOUSE + 2, S1_TABTOP, 15, YP + 6.6, 2.0, 2.1), box(S1_HOUSE +
 upc = hull(box(S1_HOUSE + 2, S1_TABTOP, 14.5, 14.6, MOUTH_Z + 16.5, MOUTH_Z + 18.9), box(S1_HOUSE + 2, S1_TABTOP, 24.5, YP + 6.6, ZP + MG['B'] - MG['SHAFT'], MOUTH_Z + 18.9))
 head += lowc + upc
 IR = [(-50.0, 24.0), (50.0, 24.0)]                                            # R4 : récepteur IR + LED IR 5 mm
-for x, z in IR:
-    head -= cyly(2.6, -1, 3, x, z)
+# v1.18 : trous IR BOUCHÉS (matt : « je ferai un trou si j'installe » → Ø5,2 à x ±50, 24 mm du bas du visage)
 head -= cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP - MG['SHAFT'] - 2.4) + cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP + MG['B'] - MG['SHAFT'] + 2.4)
 # palier passif côté −x (fente en U ouverte vers le bas)
 brg = hull(box(-15, -5.3, 15, 75, 2.0, 2.1), box(-15, -5.3, 15 + 27.4, 75, 29.9, 30))   # v1.18 : prolongé jusqu'à y 75 (appui de la vis-verrou)   # face à 0,3 du poteau : la tête ne peut pas glisser en x
@@ -567,7 +566,7 @@ for i in range(-3, 4):                                                         #
     for j in range(-3, 4):
         if i * i + j * j <= 10:
             dos -= cyly(1.6, HD - 1, HD + 5, i * 5.5, ZCH + j * 5.5)
-dos -= cyly(4, HD - 1, HD + 5, 0, 12)                                          # passe-câble USB-C de maintenance
+# v1.18 : passe-câble USB Ø8 du dos SUPPRIMÉ (matt : mise à jour par Wi-Fi ; secours USB en ouvrant le dos aimanté)
 # v1.5 : haut-parleur Ø43 (Tyenaza 4 Ω 3 W) tenu sans colle par 3 clips contre la grille.
 # Le crochet a un appui à 45° : il plaque la collerette quelle que soit son épaisseur autour de HP_RIM.
 HP_D, HP_RIM = 40.0, 2.5                        # HP de matt « XLY 4Ω 3W D43 » : Ø39,9 mesuré (v1.7b) ; joint noir + lèvre roulée ≈ 2,5 mm de haut ; cosse entre 2 clips
