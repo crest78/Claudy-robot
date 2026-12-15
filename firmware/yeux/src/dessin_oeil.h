@@ -214,6 +214,12 @@ public:
       if (u < -1.7f) u = -1.7f;
       float h = c + f.haut + f.pente * u + f.courbe * u * u + suitH;
       float b = c + f.bas - f.courbeBas * u * u + suitB;
+      if (humain) {
+        // œil humain : ouverture en amande, moins ronde ; yeux qui sourient = paupière du bas qui remonte un peu
+        h = c + f.haut * 0.72f + f.pente * u + f.courbe * 0.8f * u * u + suitH;
+        b = f.courbeBas >= 0 ? c + f.bas * 0.68f - f.courbeBas * u * u + suitB
+                             : c + fmaxf(f.bas, 60.0f) + 30 * u * u + suitB;
+      }
       if (b < h) b = h;
       hautOuvert[x] = (int16_t)floorf(h); basOuvert[x] = (int16_t)ceilf(b);
       // Clignement : les deux paupières se rejoignent (un peu plus bas que le milieu)
@@ -434,8 +440,8 @@ private:
         bool dans = false;
         int n = icone[1] ? 2 : 1;
         for (int i = 0; i < n && !dans; i++) {
-          float ox = n == 2 ? (i ? 0.25f : -0.25f) : 0;
-          float sx = n == 2 ? 0.62f : 1.0f;
+          float ox = n == 2 ? (i ? 0.31f : -0.31f) : 0;
+          float sx = n == 2 ? 0.56f : 1.0f;
           dans = glyphe(icone[i], (X - ox) / sx, Y / sx);
         }
         return dans ? 2 : 0;
@@ -489,7 +495,7 @@ private:
     ir = R; iv = V; ib = B;
     if (st.palette == PAL_HUMEUR) { ir = R * 0.75f; iv = V * 0.75f; ib = B * 0.75f; }
     noisette = (st.palette == PAL_H_NOISETTE);
-    rH = rI * 0.6f;
+    rH = rI * 0.68f;
     rPH = rPup * 0.62f;
     if (rPH > rH * 0.62f) rPH = rH * 0.62f;
     if (rPH < 12) rPH = 12;

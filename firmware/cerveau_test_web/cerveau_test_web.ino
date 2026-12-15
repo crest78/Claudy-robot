@@ -79,6 +79,7 @@ bool  pcaOk = false;
 int   brutUs[16];                    // voie libre : impulsion envoyée (0 = rien)
 String ipMaison = "";
 bool radarSuivi = false, radarSuiviInv = false;   // le cou suit la personne la plus proche (radar)
+bool visageVivant = true, visageInv = false;       // les yeux suivent la personne (radar), voir visage()
 
 // ---------------- base roulante (ESP-NOW) : « cou puis base » ----------------
 // Option : quand la personne sort de la plage du cou (> SEUIL_BASE°), la base tourne
@@ -417,7 +418,6 @@ void radar() {
 //   quelqu'un arrive après 20 s sans personne -> sursaut puis content
 //   quelqu'un très près (< 35 cm) pendant 1,5 s -> il louche
 //   personne pendant 5 min -> il s'endort (Zzz), réveillé en sursaut par le suivant
-bool visageVivant = true, visageInv = false;
 void visage() {
   static uint32_t t = 0, absentDepuis = 0, presentDepuis = 0, prochainLouche = 0, dernierEnvoi = 0;
   static bool present = false, dort = false, libre = true;

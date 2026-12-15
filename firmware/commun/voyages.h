@@ -79,14 +79,14 @@ static inline void voyCourbe(const PointDate* p, int n, float t, float& x, float
 // revient, puis tombe dans la bouche qui l'avale.
 static inline bool posBalle(float ta, float& x, float& y, float& r) {
   const float E = VOY_OEIL_X;
-  r = 3.4f;
-  if (ta < 700) { x = -E; y = 0; r = 3.4f * voyLisse(ta / 700.0f); return ta > 60; }
+  r = 4.6f;
+  if (ta < 700) { x = -E; y = 0; r = 4.6f * voyLisse(ta / 700.0f); return ta > 60; }
   if (ta < 1900) { voyArc(-E, 0, E, 0, 22, (ta - 700) / 1200.0f, x, y); return true; }
   if (ta < 3100) { voyArc(E, 0, -E * 0.55f, -2, 16, (ta - 1900) / 1200.0f, x, y); return true; }
   if (ta < BALLE_AVALEE) {
     float u = (ta - 3100) / (BALLE_AVALEE - 3100);
     voyArc(-E * 0.55f, -2, 0, VOY_BOUCHE_Y, 14, u, x, y);
-    r = 3.4f * (1 - 0.35f * voyLisse((u - 0.8f) / 0.2f));
+    r = 4.6f * (1 - 0.35f * voyLisse((u - 0.8f) / 0.2f));
     return true;
   }
   return false;     // avalée !
@@ -141,12 +141,12 @@ static inline int objetsVoyage(uint8_t anim, float ta, ObjetVoyage* o, int n) {
       // traînée lumineuse
       for (int i = 6; i >= 1 && k < n - 2; i--) {
         float x, y; posLuciole(ta - i * 55, x, y);
-        o[k++] = { x, y, 0.9f - i * 0.08f, FV_ROND, 180, 255, 60, 0.5f * (1 - i / 7.0f) };
+        o[k++] = { x, y, 1.5f - i * 0.15f, FV_ROND, 180, 255, 60, 0.35f + 0.5f * (1 - i / 7.0f) };
       }
       float x, y; posLuciole(ta, x, y);
       float clign = 0.75f + 0.25f * sinf(ta * 0.018f);
-      o[k++] = { x, y, 2.6f, FV_ROND, 120, 170, 20, 0.45f * clign };          // halo
-      o[k++] = { x, y, 1.3f, FV_ROND, 230, 255, 120, clign };                  // le ventre qui brille
+      o[k++] = { x, y, 2.4f, FV_ROND, 190, 255, 60, clign };                   // le ventre qui brille
+      o[k++] = { x - 0.4f, y - 0.4f, 1.0f, FV_ROND, 255, 255, 215, 1 };        // son cœur tout blanc
       break;
     }
     case ANIM_COMETE: {
@@ -154,7 +154,7 @@ static inline int objetsVoyage(uint8_t anim, float ta, ObjetVoyage* o, int n) {
       for (int i = 13; i >= 1 && k < n - 1; i--) {
         float x, y; posComete(ta - i * 40, x, y);
         float q = 1 - i / 14.0f;
-        o[k++] = { x, y, 0.6f + 2.2f * q, FV_ROND, 255, 110 + 120 * q, 40 + 160 * q * q, q * 0.9f };
+        o[k++] = { x, y, 0.6f + 2.2f * q, FV_ROND, 255, 150 + 100 * q, 60 + 170 * q * q, 0.4f + 0.6f * q };
       }
       float x, y; posComete(ta, x, y);
       o[k++] = { x, y, 3.2f, FV_ETINCELLE, 255, 255, 235, 1 };
