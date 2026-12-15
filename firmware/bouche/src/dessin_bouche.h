@@ -110,6 +110,8 @@ struct ImageBouche {
   const ParticuleB* particules;
   int nbParticules;
   uint8_t style;       // style du visage (styles_visage.h)
+  const ParticuleB* objets;   // objets des voyages (balle, luciole...) dessinés par-dessus tout
+  int nbObjets;
 };
 
 // Agrandit (ou réduit) toute la bouche autour de son centre
@@ -182,8 +184,16 @@ public:
     if (tb == TB_EGALISEUR) {          // robot : barres verticales, sans intérieur ni fossettes
       egaliseur(ouverte, coulR, sombre, clair, arc, im.phase);
       for (int i = 0; i < im.nbParticules; i++) if (im.particules[i].actif) particule(im.particules[i]);
+      for (int i = 0; i < im.nbObjets; i++) particule(im.objets[i]);
       if (im.glitch > 0.01f) glitcher(im.glitch, im.graine);
       filtrer(st.filtre);
+      return;
+    }
+    if (tb == TB_LEVRES) {             // style humain : peau, vraies lèvres
+      levres(im, ouverte, R, V, B, st.peau);
+      for (int i = 0; i < im.nbParticules; i++) if (im.particules[i].actif) particule(im.particules[i]);
+      for (int i = 0; i < im.nbObjets; i++) particule(im.objets[i]);
+      if (im.glitch > 0.01f) glitcher(im.glitch, im.graine);
       return;
     }
     if (ouverte) interieur(im, R, V, B);
@@ -245,8 +255,9 @@ public:
       capsule(ax, ay, bx, by, e * 0.16f + 0.6f, blanc);
     }
 
-    // ---- 5. Particules ----
+    // ---- 5. Particules, puis les objets des voyages ----
     for (int i = 0; i < im.nbParticules; i++) if (im.particules[i].actif) particule(im.particules[i]);
+    for (int i = 0; i < im.nbObjets; i++) particule(im.objets[i]);
 
     // ---- 6. Glitch : lignes décalées ----
     if (im.glitch > 0.01f) glitcher(im.glitch, im.graine);
@@ -480,6 +491,89 @@ private:
           if (d < 1) c = (fabsf(lx) < 1.6f && ty < 0.2f) ? langSombre : lang;
         }
         poser(x, y, c, 1);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  //  Style humain : fond de peau et vraies lèvres (arc de Cupidon,
+  //  lèvre du bas plus charnue avec un reflet), intérieur comme d'habitude
+  // ------------------------------------------------------------------
+  void levres(const ImageBouche& im, bool ouverte, float R, float V, float B, uint8_t typePeau) {
+    float pr, pv, pb; couleurPeau(typePeau ? typePeau : PEAU_CLAIRE, pr, pv, pb);
+    // 1. la peau, un peu plus claire au milieu
+    for (int y = 0; y < H; y++) {
+      float dy = (y - H * 0.5f) / (H * 0.5f);
+      for (int x = 0; x < L; x++) {
+        float dx = (x - L * 0.5f) / (L * 0.5f);
+        float l = eclat * (1.03f - 0.1f * (dx * dx + dy * dy));
+        fb[y * L + x] = rgb(pr * l, pv * l, pb * l);
+      }
+    }
+    // 2. l'intérieur (dents, langue) si la bouche est ouverte
+    if (ouverte) interieur(im, R * 0.6f, V * 0.3f, B * 0.3f);
+    if (im.langueSortie > 0.02f) langueTiree(im.langueSortie, ouverte);
+    // couleur des lèvres : un rose tiré de la peau ; « Humain humeur » : un peu de la couleur de l'humeur
+    float lr = pr * 0.78f + 45, lv = pv * 0.45f + 10, lb = pb * 0.5f + 18;
+    if (styleVisage(im.style).palette == PAL_HUMEUR) { lr = lr * 0.75f + R / eclat * 0.25f; lv = lv * 0.75f + V / eclat * 0.25f; lb = lb * 0.75f + B / eclat * 0.25f; }
+    float e = f.epaisseur * (1 + im.bisou * 0.9f);
+    float eH = 0.9f * e + 6, eB = 1.35f * e + 8;        // épaisseur des lèvres au milieu
+    // boîte englobante
+    float bx0 = 1e9f, by0 = 1e9f, bx1 = -1e9f, by1 = -1e9f;
+    for (int i = 0; i <= 20; i++) {
+      float u = -1 + i / 10.0f, X, Y;
+      point(u, (ouverte ? haut(u) : ligne(u)) - eH, X, Y); bx0 = fminf(bx0, X); bx1 = fmaxf(bx1, X); by0 = fminf(by0, Y); by1 = fmaxf(by1, Y);
+      point(u, (ouverte ? bas(u) : ligne(u)) + eB, X, Y);  bx0 = fminf(bx0, X); bx1 = fmaxf(bx1, X); by0 = fminf(by0, Y); by1 = fmaxf(by1, Y);
+    }
+    int x0 = (int)bx0 - 2, x1 = (int)bx1 + 2, y0 = (int)by0 - 2, y1 = (int)by1 + 2;
+    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > L - 1) x1 = L - 1; if (y1 > H - 1) y1 = H - 1;
+    for (int y = y0; y <= y1; y++) {
+      for (int x = x0; x <= x1; x++) {
+        float wx = x - ox, wy = y - oy;
+        float lx = wx * ca + wy * sa, ly = -wx * sa + wy * ca;
+        float u = lx / f.largeur;
+        if (u <= -1.04f || u >= 1.04f) continue;
+        float uc = u < -1 ? -1 : (u > 1 ? 1 : u);
+        float g2 = powf(fmaxf(0, 1 - uc * uc), 0.55f);
+        // arc de Cupidon : petit creux au milieu de la lèvre du haut, deux bosses à côté
+        float cupidon = 1 - 0.28f * expf(-(uc / 0.09f) * (uc / 0.09f)) + 0.1f * expf(-((fabsf(uc) - 0.2f) / 0.1f) * ((fabsf(uc) - 0.2f) / 0.1f));
+        float hautInt = ouverte ? haut(uc) : ligne(uc), basInt = ouverte ? bas(uc) : ligne(uc);
+        float hautExt = hautInt - eH * g2 * cupidon, basExt = basInt + eB * g2;
+        const float c3[3] = { 0, 0, 0 };
+        (void)c3;
+        float k[3];
+        if (ly > hautExt && ly < hautInt + 1.0f) {            // lèvre du haut, plus sombre, ombrée en bas
+          float t = (ly - hautExt) / fmaxf(1, hautInt - hautExt);
+          float l = eclat * (0.78f - 0.18f * t);
+          k[0] = lr * l; k[1] = lv * l; k[2] = lb * l;
+          float bord = fminf(ly - hautExt, 1.2f);               // bord adouci
+          poser(x, y, k, bord < 1 ? fmaxf(0.2f, bord) : 1);
+        } else if (ly > basInt - 1.0f && ly < basExt) {       // lèvre du bas, charnue, avec un reflet
+          float t = (ly - basInt) / fmaxf(1, basExt - basInt);
+          float l = eclat * (0.92f + 0.12f * (1 - fabsf(t - 0.4f) * 2.5f));
+          k[0] = lr * l; k[1] = lv * l; k[2] = lb * l;
+          float refl = expf(-((t - 0.38f) / 0.12f) * ((t - 0.38f) / 0.12f)) * expf(-(uc / 0.35f) * (uc / 0.35f));
+          for (int j = 0; j < 3; j++) k[j] += (255 * eclat - k[j]) * 0.35f * refl;
+          float bord = fminf(basExt - ly, 1.2f);
+          poser(x, y, k, bord < 1 ? fmaxf(0.2f, bord) : 1);
+        } else if (ly >= basExt && ly < basExt + 7 && fabsf(uc) < 0.6f) {   // ombre sous la lèvre
+          float a = (1 - (ly - basExt) / 7) * 0.22f * (1 - fabsf(uc) / 0.6f);
+          float o[3] = { 0, 0, 0 };
+          poser(x, y, o, a);
+        }
+        // trait entre les lèvres quand la bouche est fermée, et coins plus sombres
+        if (!ouverte && fabsf(ly - ligne(uc)) < 1.6f && fabsf(u) < 1.02f) {
+          float o[3] = { lr * 0.35f * eclat, lv * 0.25f * eclat, lb * 0.28f * eclat };
+          poser(x, y, o, 1);
+        }
+      }
+    }
+    // fossettes discrètes aux coins
+    if (f.fossettes > 0.03f) {
+      for (int cote = -1; cote <= 1; cote += 2) {
+        float ax, ay; point((float)cote * 1.04f, ligne((float)cote) - 2, ax, ay);
+        float o[3] = { pr * 0.7f * eclat, pv * 0.6f * eclat, pb * 0.6f * eclat };
+        capsule(ax, ay - 5, ax + cote * 3, ay + 3, 1.6f, o);
       }
     }
   }

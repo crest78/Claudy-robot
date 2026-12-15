@@ -309,6 +309,7 @@ void chargerConfig() {
   Config c;
   if (prefs.getBytes("cfg", &c, sizeof c) == sizeof c && c.version == CFG_VERSION) { cfg = c; journaliser("réglages enregistrés chargés"); }
   else journaliser("réglages par défaut");
+  visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
 }
 void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
@@ -410,6 +411,46 @@ void radar() {
   }
 }
 
+// ---------------- visage vivant (radar -> yeux) ----------------
+// Les yeux regardent la personne suivie par le radar (même quand le cou ne la suit pas),
+// avec leurs petits coups d'œil ailleurs. Et Claudy réagit :
+//   quelqu'un arrive après 20 s sans personne -> sursaut puis content
+//   quelqu'un très près (< 35 cm) pendant 1,5 s -> il louche
+//   personne pendant 5 min -> il s'endort (Zzz), réveillé en sursaut par le suivant
+bool visageVivant = true, visageInv = false;
+void visage() {
+  static uint32_t t = 0, absentDepuis = 0, presentDepuis = 0, prochainLouche = 0, dernierEnvoi = 0;
+  static bool present = false, dort = false, libre = true;
+  static int8_t dernierX = 0, dernierY = 0;
+  if (!visageVivant || !espnowOk || millis() - t < 150) return;
+  t = millis();
+  bool vu = suiviK >= 0 && millis() - suiviVuMs < 1500 && millis() - radarTrameMs < 1000;
+  if (vu && !present) {                                   // quelqu'un arrive
+    present = true; presentDepuis = millis();
+    if (dort) { claudyEnvoyerAnimation(ANIM_AUCUNE); claudyEnvoyerAnimation(ANIM_SURSAUT); dort = false; journaliser("visage : réveillé !"); }
+    else if (absentDepuis && millis() - absentDepuis > 20000) { claudyEnvoyerAnimation(ANIM_SURSAUT); journaliser("visage : quelqu'un arrive"); }
+  }
+  if (!vu && present) { present = false; absentDepuis = millis(); }
+  if (!absentDepuis) absentDepuis = millis();
+  if (!present) {
+    if (!libre && millis() - absentDepuis > 3000) { claudyRegardLibre(CIBLE_YEUX); libre = true; }
+    if (!dort && millis() - absentDepuis > 300000UL) { claudyEnvoyerAnimation(ANIM_DODO, CLAUDY_ANIM_EN_BOUCLE); dort = true; journaliser("visage : personne depuis 5 min, il s'endort"); }
+    return;
+  }
+  // où est la personne, vue de la tête (le cou a peut-être déjà tourné vers elle)
+  float a = atan2f(sx, sy) * 57.2958f * (radarSuiviInv ? -1 : 1) - pos[0];
+  float x = constrain(a * 2.5f, -100.0f, 100.0f) * (visageInv ? -1 : 1);
+  float y = -15 - 25 * constrain((1500 - sy) / 1200.0f, 0.0f, 1.0f);     // tout près : il lève les yeux
+  int8_t gx = (int8_t)x, gy = (int8_t)y;
+  if (abs(gx - dernierX) > 3 || abs(gy - dernierY) > 3 || millis() - dernierEnvoi > 1000) {
+    claudyEnvoyerRegard(gx, gy, CIBLE_YEUX);
+    dernierX = gx; dernierY = gy; dernierEnvoi = millis(); libre = false;
+  }
+  if (sy < 350 && millis() - presentDepuis > 1500 && millis() > prochainLouche) {
+    claudyEnvoyerAnimation(ANIM_LOUCHE); prochainLouche = millis() + 20000;
+  }
+}
+
 String jsonRadar() {
   String s = "{\"rx\":" + String(MODES_RADAR[radarMode].rx) + ",\"tx\":" + String(MODES_RADAR[radarMode].tx);
   s += ",\"baud\":" + String(MODES_RADAR[radarMode].baud) + ",\"octets_s\":" + String(octetsS, 0) + ",\"trames_s\":" + String(tramesS, 0);
@@ -419,6 +460,8 @@ String jsonRadar() {
   s += ",\"base\":"; s += suiviBase ? "true" : "false";
   s += ",\"binv\":"; s += suiviBaseInv ? "true" : "false";
   s += ",\"espnow\":"; s += espnowOk ? "true" : "false";
+  s += ",\"vivant\":"; s += visageVivant ? "true" : "false";
+  s += ",\"vinv\":"; s += visageInv ? "true" : "false";
   s += ",\"zone\":" + String(zoneMorte, 0) + ",\"suivie\":" + String(suiviK + 1);
   s += ",\"cibles\":[";
   bool premier = true;
@@ -548,6 +591,10 @@ void pageCommande() {
     suiviBase = arg("b", suiviBase) > 0; suiviBaseInv = arg("binv", suiviBaseInv) > 0; if (!radarSuivi || !suiviBase) baseStop();
     if (radarSuivi) { activerServo(0); demoPas = -1; } presetJoue = -1;
     journaliser(radarSuivi ? "le cou suit la personne (zone morte " + String(zoneMorte, 0) + "°)" : "suivi coupé"); }
+  else if (c == "vivant") { visageVivant = arg("on") > 0; visageInv = arg("inv") > 0;
+    prefs.putBool("vivant", visageVivant); prefs.putBool("vinv", visageInv);
+    if (!visageVivant && espnowOk) claudyRegardLibre(CIBLE_YEUX);
+    journaliser(visageVivant ? "les yeux suivent la personne" : "regard libre"); }
   else if (c == "oublierwifi") { serveur.send(200, "application/json", jsonEtat()); oublierWifi(); }
   else if (c == "wifi") {
     prefs.putString("ssid", serveur.arg("ssid")); prefs.putString("mdp", serveur.arg("mdp"));
@@ -753,6 +800,7 @@ void loop() {
   presetAvance();
   rampe();
   radar();
+  visage();
   serie();
   if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
     delay(30);

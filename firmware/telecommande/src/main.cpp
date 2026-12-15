@@ -121,6 +121,14 @@ static const InfoAnim INFOS_ANIMS[ANIM_NB] = {
   { "Rire",        EXPR_CONTENT, PUP_NORMALE },
   { "Eternue",     EXPR_SURPRIS, PUP_NORMALE },
   { "Glitch",      EXPR_SURPRIS, PUP_SPIRALE },
+  { "Balle",       EXPR_SURPRIS, PUP_NORMALE },
+  { "Luciole",     EXPR_CURIEUX, PUP_NORMALE },
+  { "Comete",      EXPR_SURPRIS, PUP_ETOILE },
+  { "Bisou volant",EXPR_CONTENT, PUP_COEUR },
+  { "Question ?",  EXPR_CURIEUX, PUP_NORMALE },
+  { "Exclamation", EXPR_SURPRIS, PUP_NORMALE },
+  { "Heure",       EXPR_NEUTRE,  PUP_NORMALE },
+  { "Musique",     EXPR_CONTENT, PUP_NORMALE },
 };
 
 // ---------------------------------------------------------------------

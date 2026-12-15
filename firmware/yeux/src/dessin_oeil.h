@@ -30,6 +30,7 @@ enum ModeIris : uint8_t {
   IRIS_SPIRALE,    // pompette, tournis
   IRIS_FLOCON,     // hiver, Noël
   IRIS_FENTE,      // pupille fendue (Halloween)
+  IRIS_ICONE,      // un symbole dans l'œil : ? ! ou des chiffres (ImageOeil::icone)
 };
 
 // Petits objets dessinés par-dessus l'œil
@@ -40,6 +41,7 @@ enum TypeParticule : uint8_t {
   P_GOUTTE,        // larme
   P_Z,             // lettre Z du sommeil
   P_ANNEAU,        // cercle creux (écoute)
+  P_NOTE,          // note de musique (croche)
 };
 
 struct Particule {
@@ -73,6 +75,7 @@ struct ImageOeil {
   const Particule* particules;
   int nbParticules;
   uint8_t style;          // style du visage (styles_visage.h)
+  char icone[3];          // IRIS_ICONE : 1 ou 2 caractères parmi « ? ! 0-9 - »
 };
 
 inline void imageParDefaut(ImageOeil& im) {
@@ -162,6 +165,7 @@ public:
     phase = im.phase;
     arcEnCiel = im.arcEnCiel || (st.palette == PAL_ARC && schema == SCH_NORMAL);
     glitch = im.glitch; graine = im.graine;
+    icone[0] = im.icone[0]; icone[1] = im.icone[1]; icone[2] = 0;
 
     // Couleurs (et leur version dans l'ombre de la paupière)
     float R = f.r, V = f.v, B = f.b;
@@ -195,6 +199,10 @@ public:
       }
     }
 
+    // Style humain : peau, iris strié (une fois par image)
+    humain = (schema == SCH_HUMAIN);
+    if (humain) preparerHumain(im, st, R, V, B);
+
     // Paupières : un bord haut et un bord bas par colonne
     // Elles suivent un peu le regard vertical (comme de vraies paupières)
     float suitH = im.regardY * (im.regardY > 0 ? 0.55f : 0.35f);
@@ -207,6 +215,7 @@ public:
       float h = c + f.haut + f.pente * u + f.courbe * u * u + suitH;
       float b = c + f.bas - f.courbeBas * u * u + suitB;
       if (b < h) b = h;
+      hautOuvert[x] = (int16_t)floorf(h); basOuvert[x] = (int16_t)ceilf(b);
       // Clignement : les deux paupières se rejoignent (un peu plus bas que le milieu)
       float m = h + (b - h) * 0.62f;
       float fe = im.fermeture < 0 ? 0 : (im.fermeture > 1 ? 1 : im.fermeture);
@@ -226,8 +235,10 @@ public:
       PartDessin& d = pd[nbP++];
       d.type = p.type; d.x = p.x; d.y = p.y; d.t = p.taille;
       float m = (p.type == P_Z || p.type == P_GOUTTE) ? 2.1f : 1.05f;
+      if (p.type == P_NOTE) m = 2.1f;
       d.y0 = (int)(p.y - p.taille * m) - 1; d.y1 = (int)(p.y + p.taille * m) + 1;
-      d.x0 = (int)(p.x - p.taille * 1.05f) - 1; d.x1 = (int)(p.x + p.taille * 1.05f) + 1;
+      float mx = p.type == P_NOTE ? 1.4f : 1.05f;
+      d.x0 = (int)(p.x - p.taille * mx) - 1; d.x1 = (int)(p.x + p.taille * mx) + 1;
       d.coul = rgb565(p.r * p.eclat, p.v * p.eclat, p.b * p.eclat);
     }
   }
@@ -244,7 +255,7 @@ public:
       int yc = yEcran;
       if (B) { yc = yEcran - yEcran % B + B / 2; if (yc > N - 1) yc = N - 1; }   // une ligne par carré
       int y = retourne ? (N - 1 - yc) : yc;
-      bool a = ligneIris(ligne, y);
+      bool a = humain ? ligneHumaine(ligne, y) : ligneIris(ligne, y);
       if (nbP && ligneParticules(ligne, y)) a = true;
       if (!a) continue;
       allume = true;
@@ -415,8 +426,180 @@ private:
         if (fabsf(r - 0.86f) < 0.045f && b < 0.06f) blanc = true;   // bouts ronds
         return blanc ? 4 : 5;
       }
+      case IRIS_ICONE: {
+        float r2 = nx * nx + ny * ny;
+        if (r2 > 0.94f * 0.94f) return -1;
+        if (r2 > 0.86f * 0.86f) return 1;                // anneau de la couleur de l'humeur
+        float X = rx / echelle, Y = ry / echelle;
+        bool dans = false;
+        int n = icone[1] ? 2 : 1;
+        for (int i = 0; i < n && !dans; i++) {
+          float ox = n == 2 ? (i ? 0.25f : -0.25f) : 0;
+          float sx = n == 2 ? 0.62f : 1.0f;
+          dans = glyphe(icone[i], (X - ox) / sx, Y / sx);
+        }
+        return dans ? 2 : 0;
+      }
       default: return 1;
     }
+  }
+
+  // Distance d'un point (px, py) au segment a-b
+  static float distSeg(float px, float py, float ax, float ay, float bx, float by) {
+    float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    float t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    float ex = px - ax - dx * t, ey = py - ay - dy * t;
+    return sqrtf(ex * ex + ey * ey);
+  }
+
+  // Un symbole dans un carré -1..1 (y vers le bas)
+  static bool glyphe(char c, float x, float y) {
+    const float E = 0.11f;                                // demi-épaisseur du trait
+    switch (c) {
+      case '!':
+        return distSeg(x, y, 0, -0.62f, 0, 0.16f) < E * 1.25f || (x * x + (y - 0.5f) * (y - 0.5f)) < 0.15f * 0.15f;
+      case '?': {
+        float cy = -0.25f, rr = sqrtf(x * x + (y - cy) * (y - cy));
+        float a = atan2Rapide(y - cy, x) * 57.29578f;    // -180..180, -90 = en haut
+        bool arc = fabsf(rr - 0.32f) < E && (a <= 45 || a >= 165);
+        return arc || distSeg(x, y, 0.226f, -0.024f, 0, 0.16f) < E || (x * x + (y - 0.5f) * (y - 0.5f)) < 0.14f * 0.14f;
+      }
+      case '-':
+        return distSeg(x, y, -0.3f, 0, 0.3f, 0) < E;
+      default: break;
+    }
+    if (c < '0' || c > '9') return false;
+    // Afficheur 7 segments arrondi : a (haut) b c (droite) d (bas) e f (gauche) g (milieu)
+    static const uint8_t SEG[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
+    uint8_t m = SEG[c - '0'];
+    const float W = 0.3f, H = 0.62f;
+    const float S[7][4] = { {-W, -H, W, -H}, {W, -H, W, 0}, {W, 0, W, H}, {-W, H, W, H},
+                            {-W, 0, -W, H}, {-W, -H, -W, 0}, {-W, 0, W, 0} };
+    for (int i = 0; i < 7; i++)
+      if ((m >> i) & 1 && distSeg(x, y, S[i][0], S[i][1], S[i][2], S[i][3]) < E * 1.15f) return true;
+    return false;
+  }
+
+  // ------------------------------------------------------------------
+  //  Style humain réaliste
+  // ------------------------------------------------------------------
+  void preparerHumain(const ImageOeil& im, const StyleVisage& st, float R, float V, float B) {
+    couleurPeau(st.peau ? st.peau : PEAU_CLAIRE, pr, pv, pb);
+    ir = R; iv = V; ib = B;
+    if (st.palette == PAL_HUMEUR) { ir = R * 0.75f; iv = V * 0.75f; ib = B * 0.75f; }
+    noisette = (st.palette == PAL_H_NOISETTE);
+    rH = rI * 0.6f;
+    rPH = rPup * 0.62f;
+    if (rPH > rH * 0.62f) rPH = rH * 0.62f;
+    if (rPH < 12) rPH = 12;
+    hr1x = cx - rH * 0.34f; hr1y = cy - rH * 0.36f; hr1 = rH * 0.16f;
+    hr2x = cx + rH * 0.32f; hr2y = cy + rH * 0.30f; hr2 = rH * 0.07f;
+    // stries de l'iris : une valeur par direction, qui bouge un tout petit peu
+    for (int i = 0; i < 128; i++) {
+      float a = i * (6.2831853f / 128);
+      uint32_t h = (uint32_t)i * 2654435761u; h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+      fibre[i] = 0.55f * sinf(a * 23 + sinf(a * 7) * 2.5f) + 0.45f * (((h & 255) / 255.0f) * 2 - 1);
+    }
+    cote = im.cote;
+  }
+
+  static inline float mix(float a, float b, float k) { return a + (b - a) * k; }
+
+  // Couleur d'un pixel de peau (au-dessus / en dessous de l'ouverture de l'œil)
+  inline uint16_t peau(int x, int y, float k = 1) {
+    // un peu plus clair au milieu, plus sombre vers les bords de l'écran
+    float dx = (x - N * 0.5f) / (N * 0.5f), dy = (y - N * 0.5f) / (N * 0.5f);
+    float l = k * (1.04f - 0.16f * (dx * dx + dy * dy));
+    return rgb565(pr * l, pv * l, pb * l);
+  }
+
+  bool ligneHumaine(uint16_t* ligne, int y) {
+    const float c = N / 2.0f;
+    float dyI = y - cy;
+    for (int x = 0; x < N; x++) {
+      int hx = haut[x], bx = bas[x], ho = hautOuvert[x];
+      float u = (x - c) / 150.0f;
+      float versOreille = (cote == 0 ? u : -u);       // > 0 vers l'oreille
+      uint16_t k;
+      if (y < hx) {
+        // Paupière du haut, cils, sourcil
+        int d = hx - y;
+        float lg = 18 + 14 * fmaxf(0, fminf(1, versOreille * 0.8f + 0.4f));   // cils plus longs vers l'extérieur
+        if (bx <= hx + 1) lg *= 0.8f;                                          // yeux fermés : cils vers le bas
+        float pente = cote == 0 ? 0.55f : -0.55f;
+        float s = fmodf(x + d * pente * (1 + versOreille) + 4000, 10.5f);
+        if (d <= 6) k = rgb565(38, 24, 22);                                   // ligne des cils
+        else if (d < lg && s < 2.6f * (1 - d / lg) + 0.9f) k = rgb565(30, 20, 18);   // un cil
+        else {
+          // pli de la paupière, à ~42 px au-dessus du bord (ouvert)
+          float pli = (ho - 42) - y;
+          float ombre = 1.0f;
+          if (d < 36) ombre = 0.86f + 0.14f * d / 36.0f;
+          if (fabsf(pli) < 5) ombre *= 0.8f + 0.04f * fabsf(pli);
+          // sourcil : arc épais, qui suit la pente de la paupière (fâché, triste)
+          float sb = ho - 108 - 22 * (1 - fminf(1, u * u)) - y;
+          float uS = versOreille;
+          if (fabsf(sb) < 13 * (1 - 0.35f * fmaxf(0, uS)) && uS > -1.25f && uS < 1.45f) {
+            float poil = 0.75f + 0.25f * sinf(x * 1.7f + y * 0.9f);
+            k = rgb565(pr * 0.32f * poil, pv * 0.25f * poil, pb * 0.22f * poil);
+          } else k = peau(x, y, ombre);
+        }
+      } else if (y >= bx) {
+        // Paupière du bas
+        int d = y - bx;
+        if (bx <= hx + 1) {                                                   // œil fermé : la ligne des cils
+          k = d < 5 ? rgb565(38, 24, 22) : peau(x, y, d < 20 ? 0.88f + 0.006f * d : 1);
+        } else if (d < 4) k = rgb565(pr * 0.85f + 20, pv * 0.55f, pb * 0.6f);   // bord rosé
+        else if (d < 11 && fmodf(x + 2000 - d * (cote == 0 ? 0.6f : -0.6f), 17) < 1.6f && fabsf(u) < 1.4f)
+          k = rgb565(55, 38, 34);                                             // petits cils du bas
+        else k = peau(x, y, d < 30 ? 0.9f + 0.1f * d / 30.0f : 1);
+      } else {
+        // Blanc de l'œil, iris, pupille
+        float dx = x - cx;
+        float d2 = dx * dx + dyI * dyI;
+        float ombre = 1.0f;
+        int dh = y - hx;
+        if (dh < 34) ombre = 0.55f + 0.45f * dh / 34.0f;                        // ombre de la paupière
+        int db = bx - y;
+        if (db < 8) ombre *= 0.82f + 0.0225f * db;
+        if (d2 < rH * rH) {
+          float d = sqrtf(d2), t = d / rH;
+          if ((x - hr1x) * (x - hr1x) + (y - hr1y) * (y - hr1y) < hr1 * hr1 ||
+              (x - hr2x) * (x - hr2x) + (y - hr2y) * (y - hr2y) < hr2 * hr2) {
+            k = rgb565(250 * fmaxf(ombre, 0.8f), 250 * fmaxf(ombre, 0.8f), 250 * fmaxf(ombre, 0.8f));   // reflet
+          } else if (d < rPH) {
+            k = rgb565(6, 5, 7);
+          } else {
+            int i = (int)((atan2Rapide(dyI, dx) + 3.14159265f) * (128 / 6.2831853f)) & 127;
+            float f = fibre[i] * (0.6f + 0.4f * sinf(t * 9 + i));
+            float l = 0.85f + 0.3f * f;
+            float r = ir, v = iv, b = ib;
+            float tc = (d - rPH) / (rH - rPH);                                 // 0 au bord de la pupille
+            if (tc < 0.3f) {                                                   // collerette plus claire
+              float q = 1 - tc / 0.3f;
+              if (noisette) { r = mix(r, 205, q * 0.8f); v = mix(v, 145, q * 0.8f); b = mix(b, 50, q * 0.8f); }
+              else { r = mix(r, r * 1.45f + 25, q * 0.5f); v = mix(v, v * 1.45f + 25, q * 0.5f); b = mix(b, b * 1.45f + 25, q * 0.5f); }
+            }
+            if (tc < 0.08f) l *= 0.55f + 0.45f * tc / 0.08f;                    // bord de la pupille
+            if (t > 0.86f) l *= 1 - (t - 0.86f) / 0.14f * 0.75f;               // anneau sombre (limbe)
+            l *= ombre;
+            k = rgb565(r * l, v * l, b * l);
+          }
+        } else {
+          // blanc de l'œil : un peu rosé vers le coin du nez, ombré vers les coins
+          float ext = fabsf(u);
+          float l = ombre * (1 - 0.18f * ext * ext);
+          float rose = fmaxf(0, fminf(1, (-versOreille - 0.95f) * 2));
+          float r = mix(242, 225, rose), v = mix(238, 150, rose), b = mix(230, 150, rose);
+          // petit liseré sombre autour de l'iris
+          if (d2 < (rH + 3) * (rH + 3)) l *= 0.7f;
+          k = rgb565(r * l, v * l, b * l);
+        }
+      }
+      poser(ligne, x, k);
+    }
+    return true;
   }
 
   bool ligneParticules(uint16_t* ligne, int y) {
@@ -438,6 +621,12 @@ private:
           case P_ETINCELLE: { float a = sqrtf(fabsf(dx) / t), b = sqrtf(fabsf(dy) / t); dedans = a + b < 1; break; }
           case P_GOUTTE: if (dy >= 0) dedans = dx * dx + dy * dy < t * t;
                          else dedans = dy > -2 * t && fabsf(dx) < t * (1 + dy / (2 * t)); break;
+          case P_NOTE: { float hx = dx + t * 0.35f, hy = dy - t * 0.9f;
+                         float a = (hx * 0.8f + hy * 0.6f) / (t * 0.62f), b = (-hx * 0.6f + hy * 0.8f) / (t * 0.45f);
+                         dedans = a * a + b * b < 1;
+                         if (dx > t * 0.05f && dx < t * 0.3f && dy > -t * 1.6f && dy < t * 0.9f) dedans = true;
+                         if (dy > -t * 1.6f && dy < -t * 1.2f && dx > t * 0.05f && dx < t * 0.05f + (dy + t * 1.6f) * 1.6f + t * 0.4f) dedans = true;
+                         break; }
           case P_Z: { float e = t * 0.24f;
                       if (fabsf(dx) > t || fabsf(dy) > t * 1.0f) break;
                       dedans = fabsf(dy + t * 0.85f) < e || fabsf(dy - t * 0.85f) < e || fabsf(dx + dy) < e * 1.3f; break; }
@@ -458,6 +647,14 @@ private:
   uint16_t coul[6] = {0}, ombre[6] = {0};
   uint16_t arc[64], arcOmbre[64];
   int16_t haut[ECRAN_TAILLE], bas[ECRAN_TAILLE];
+  int16_t hautOuvert[ECRAN_TAILLE], basOuvert[ECRAN_TAILLE];   // avant le clignement
+  // style humain
+  bool humain = false, noisette = false;
+  float pr = 0, pv = 0, pb = 0, ir = 0, iv = 0, ib = 0, rH = 0, rPH = 0;
+  float hr1x = 0, hr1y = 0, hr1 = 0, hr2x = 0, hr2y = 0, hr2 = 0;
+  float fibre[128];
+  int cote = 0;
+  char icone[3] = {0, 0, 0};
   bool retourne = false, arcEnCiel = false;
   uint8_t mode = IRIS_ROND;
   float cosR = 1, sinR = 0, echelle = 1, phase = 0, glitch = 0;

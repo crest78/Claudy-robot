@@ -12,6 +12,7 @@
 // =====================================================================
 #pragma once
 #include "dessin_oeil.h"
+#include "voyages.h"
 
 struct InfoAnim { const char* nom; uint32_t dureeMs; };
 
@@ -42,15 +43,25 @@ static const InfoAnim ANIMS[ANIM_NB] = {
   { "rire",          2600 },
   { "eternue",       2600 },
   { "glitch",        1600 },
+  { "balle",         7000 },
+  { "luciole",       9000 },
+  { "comete",        5500 },
+  { "bisou volant",  6000 },
+  { "question",      3500 },
+  { "exclamation",   2500 },
+  { "heure",         5000 },
+  { "musique",       6000 },
 };
 
 class Animateur {
 public:
-  static const int NB_FIXES = 12;           // particules placées à la main (points qui tournent)
+  static const int NB_FIXES = 20;           // particules placées à la main (points qui tournent)
   static const int NB_PARTICULES = 64;
   Particule parts[NB_PARTICULES];
 
   Animateur() { memset(parts, 0, sizeof(parts)); }
+
+  int heure = -1, minute = -1;               // ANIM_HEURE (mis à jour par main.cpp)
 
   uint8_t courante() const { return anim; }
   bool active() const { return anim != ANIM_AUCUNE; }
@@ -76,7 +87,8 @@ public:
   // Les clignements spontanés gêneraient ces animations
   bool bloqueClignements() const {
     return anim == ANIM_DODO || anim == ANIM_BAILLE || anim == ANIM_CLIN_OEIL ||
-           anim == ANIM_ETERNUE || anim == ANIM_HOQUET;
+           anim == ANIM_ETERNUE || anim == ANIM_HOQUET || estVoyage(anim) ||
+           anim == ANIM_QUESTION || anim == ANIM_EXCLAMATION || anim == ANIM_HEURE;
   }
 
   uint32_t dureeCourante() const { return duree; }
@@ -349,6 +361,102 @@ public:
         }
         break;
 
+      // ---------------- voyages d'un écran à l'autre ----------------
+      case ANIM_BALLE:
+      case ANIM_LUCIOLE:
+      case ANIM_COMETE:
+      case ANIM_BISOU_VOLANT: {
+        dessinerVoyage(ta, cote);
+        float vx, vy;
+        if (regardVoyage(anim, ta, vx, vy)) { regarderMm(vx, vy, cote, gx, gy); regardChange = true; }
+        float ex = cote == 0 ? VOY_OEIL_X : -VOY_OEIL_X;
+        if (anim == ANIM_BALLE) {
+          if (cote == 1 && ta < 1000) { cible = formePour(EXPR_SURPRIS, cote); formeChange = true; }   // elle sort de cet œil !
+          float rebond = cote == 0 ? 1900 : -1;
+          if (rebond > 0) fermeture = 0.7f * bosse(ta, rebond - 120, rebond + 160);
+          if (ta > BALLE_AVALEE - 300 && ta < BALLE_AVALEE + 900) { cible = formePour(EXPR_SURPRIS, cote); formeChange = true; }
+          if (ta > BALLE_AVALEE + 900) { cible = formePour(EXPR_CONTENT, cote); formeChange = true; }
+        } else if (anim == ANIM_LUCIOLE) {
+          cible = formePour(ta < LUCIOLE_GOBEE ? EXPR_CURIEUX : (ta < LUCIOLE_GOBEE + 900 ? EXPR_SURPRIS : EXPR_CONTENT), cote);
+          formeChange = true;
+          float lx, ly; posLuciole(ta, lx, ly);
+          float d = hypotf(lx - ex, ly);
+          if (d < 14 && ta < LUCIOLE_GOBEE) cible.rayonPupille -= 18 * (1 - d / 14);   // ébloui de près
+        } else if (anim == ANIM_COMETE) {
+          float passe = cote == 0 ? 1100 : 2200;
+          fermeture = 0.5f * bosse(ta, passe + 40, passe + 260);
+          cible = formePour(EXPR_SURPRIS, cote); formeChange = true;
+          fermeture = fmaxf(fermeture, bosse(ta, COMETE_BOUCHE + 80, COMETE_BOUCHE + 320));
+          if (ta > COMETE_BOUCHE + 200) {                     // waouh : des étoiles plein les yeux
+            mode = IRIS_ETOILE;
+            cible.r = 255; cible.v = 215; cible.b = 90; cible.rayonIris = 160;
+            im.rotation = ta * 0.0015f;
+            im.echelle = lisse((ta - COMETE_BOUCHE - 200) / 300.0f);
+            gx = 0; gy = 0;
+            if (ta > prochainSpawn) {
+              prochainSpawn = ta + 160;
+              float a = hasard(0, 6.283f), r = hasard(170, 215);
+              lacher(P_ETINCELLE, C + cosf(a) * r, C + sinf(a) * r, 0, 0, hasard(8, 16), 700, 255, 245, 200);
+            }
+          }
+        } else {                                              // bisou volant
+          fermeture = bosse(ta, BISOU_ARRIVEE - 120, BISOU_ARRIVEE + 120);
+          if (ta > BISOU_ARRIVEE) {
+            mode = IRIS_COEUR;
+            cible.r = 255; cible.v = 60; cible.b = 120; cible.haut = -220; cible.bas = 220;
+            cible.courbe = 40; cible.pente = 0; cible.courbeBas = 40; cible.rayonIris = 160; formeChange = true;
+            float s2 = sinf((ta - BISOU_ARRIVEE) * 0.0105f); if (s2 < 0) s2 = 0;
+            im.echelle = lisse((ta - BISOU_ARRIVEE) / 250.0f) * (1 + 0.1f * s2 * s2 * s2 * s2);
+            gx = 0; gy = 0; regardChange = true;
+            if (ta > prochainSpawn && ta < D - 900) {
+              prochainSpawn = ta + 420;
+              lacher(P_COEUR, hasard(90, 376), 440, hasard(-15, 15), -70, hasard(10, 16), 2400, 255, 90, 150);
+            }
+          } else { cible = formePour(EXPR_CONTENT, cote); formeChange = true; }
+        }
+        break;
+      }
+
+      // ---------------- icônes ----------------
+      case ANIM_QUESTION:
+        mode = IRIS_ICONE; im.icone[0] = '?';
+        cible.r = 255; cible.v = 190; cible.b = 40; cible.rayonIris = 160; formeChange = true;
+        im.rotation = sinf(ta * 0.004f) * 0.22f;
+        im.echelle = 0.95f + 0.05f * sinf(ta * 0.006f);
+        gx = 0; gy = 0; regardChange = true;
+        break;
+
+      case ANIM_EXCLAMATION: {
+        mode = IRIS_ICONE; im.icone[0] = '!';
+        cible.r = 255; cible.v = 70; cible.b = 50; cible.rayonIris = 160; formeChange = true;
+        float pop = ta < 400 ? lisse(ta / 250.0f) * (1 + 0.25f * sinf(ta / 400.0f * 3.14159f)) : 1;
+        im.echelle = pop * (1 + 0.04f * sinf(ta * 0.03f));
+        gx = hasard(-2, 2); gy = hasard(-2, 2); regardChange = true;
+        break;
+      }
+
+      case ANIM_HEURE: {
+        mode = IRIS_ICONE;
+        int v = cote == 1 ? heure : minute;            // de face : les heures à gauche, les minutes à droite
+        if (v < 0) { im.icone[0] = '-'; im.icone[1] = '-'; }
+        else { im.icone[0] = (char)('0' + (v / 10) % 10); im.icone[1] = (char)('0' + v % 10); }
+        cible.r = 90; cible.v = 220; cible.b = 255; cible.rayonIris = 160; formeChange = true;
+        im.echelle = lisse(ta / 300.0f);
+        gx = 0; gy = 0; regardChange = true;
+        break;
+      }
+
+      case ANIM_MUSIQUE:
+        cible = formePour(EXPR_CONTENT, cote); formeChange = true;
+        gx = sinf(ta * 0.0045f) * 30; gy = -10 + fabsf(sinf(ta * 0.009f)) * -12; regardChange = true;
+        if (ta > prochainSpawn && ta < D - 1200) {
+          prochainSpawn = ta + 520;
+          float r, v, b; teinte(hasard(0, 1), r, v, b);
+          lacher(P_NOTE, hasard(110, 356), 430, hasard(-20, 20), hasard(-95, -70), hasard(16, 24), 3200,
+                 90 + r * 165, 90 + v * 165, 90 + b * 165);
+        }
+        break;
+
       case ANIM_GLITCH:
         if (ta > prochainSpawn) {
           prochainSpawn = ta + 80;
@@ -387,6 +495,35 @@ private:
   float cibleX = 0, cibleY = 0;
   float glitchNiveau = 0; uint32_t glitchGraine = 1; bool glitchCouleur = false;
   uint32_t alea = 0x12345678;
+
+  // Regarder un point du visage (mm, repère de voyages.h) depuis cet œil
+  static void regarderMm(float x, float y, int cote, float& gx, float& gy) {
+    float ex = cote == 0 ? VOY_OEIL_X : -VOY_OEIL_X;
+    float dx = x - ex, dy = y, n = sqrtf(dx * dx + dy * dy + 12 * 12);
+    gx = 75 * dx / n; gy = 60 * dy / n;
+  }
+
+  // Les objets du voyage qui tombent sur cet œil deviennent des particules fixes
+  void dessinerVoyage(float ta, int cote) {
+    ObjetVoyage o[NB_FIXES];
+    int n = objetsVoyage(anim, ta, o, NB_FIXES);
+    float ex = cote == 0 ? VOY_OEIL_X : -VOY_OEIL_X;
+    const float C = ECRAN_TAILLE / 2.0f;
+    for (int i = 0; i < NB_FIXES; i++) {
+      Particule& p = parts[i];
+      if (i >= n) { p.actif = false; continue; }
+      p.actif = true;
+      p.type = o[i].forme == FV_COEUR ? P_COEUR : (o[i].forme == FV_ETINCELLE ? P_ETINCELLE : P_ROND);
+      p.x = C + (o[i].x - ex) * VOY_PX_MM_OEIL;
+      p.y = C + o[i].y * VOY_PX_MM_OEIL;
+      p.taille = o[i].taille * VOY_PX_MM_OEIL;
+      p.vx = p.vy = 0; p.vie = p.vieMax = 1e9f;
+      p.r = (uint8_t)o[i].r; p.v = (uint8_t)o[i].v; p.b = (uint8_t)o[i].b;
+      p.eclat = o[i].eclat;
+      if (p.x < -p.taille * 2 || p.x > ECRAN_TAILLE + p.taille * 2 || p.y < -p.taille * 2 || p.y > ECRAN_TAILLE + p.taille * 2)
+        p.actif = false;
+    }
+  }
 
   void finir() {
     anim = ANIM_AUCUNE;
@@ -446,6 +583,7 @@ private:
         case P_Z:      p.taille += dt * 6; break;                          // grossit en montant
         case P_ANNEAU: p.taille += dt * 90; break;                         // onde qui s'élargit
         case P_COEUR:  p.vx = sinf(p.vie * 0.004f) * 25; break;            // monte en zigzag
+        case P_NOTE:   p.vx = sinf(p.vie * 0.006f) * 35; break;            // danse en montant
         case P_ROND:
           if (p.vieMax == 1100) { p.vy += 60 * dt; p.vx *= 1 - dt * 1.5f; p.vy *= 1 - dt * 1.5f; } // feu d'artifice
           else if (p.vieMax == 1500) p.taille += dt * 14;                  // fumée qui gonfle

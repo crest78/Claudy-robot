@@ -223,7 +223,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     </div>
     <div class="ligne" style="margin-top:10px">
       <button class="bouton" id="cligne" style="flex:1">😉 Cligner</button>
-      <button class="bouton" id="demo" style="flex:1">🎲 Vit sa vie</button>
+      <button class="bouton" id="demo" style="flex:1">🎪 Grand spectacle</button>
     </div>
     <h2>Animations</h2>
     <div class="puces" id="anims"></div>
@@ -238,7 +238,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     <div class="grille petite" id="scenes"></div>
     <div class="puces" id="fetes" style="margin-top:10px"></div>
     <div class="ligne" style="margin-top:12px">
-      <input class="champ" id="texte" maxlength="63" placeholder="Message qui défile…">
+      <input class="champ" id="texte" maxlength="63" placeholder="Message qui défile (panneau et bouche)…">
       <button class="bouton plein" id="envoyer">Envoyer</button>
     </div>
     <div class="carte" style="margin-top:12px">
@@ -263,6 +263,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <label class="bascule"><input type="checkbox" id="rdBase"><span></span></label></div>
       <div class="inter" id="rdBinvL"><div>Base : sens inversé<small>si la base tourne du mauvais côté</small></div>
         <label class="bascule"><input type="checkbox" id="rdBinv"><span></span></label></div>
+      <div class="inter"><div>Les yeux suivent la personne<small>et il réagit : surprise quand quelqu'un arrive, louche de trop près, dodo quand il est seul</small></div>
+        <label class="bascule"><input type="checkbox" id="rdVivant"><span></span></label></div>
+      <div class="inter" id="rdVinvL"><div>Yeux : sens inversé<small>s'il regarde du mauvais côté</small></div>
+        <label class="bascule"><input type="checkbox" id="rdVinv"><span></span></label></div>
     </div>
     <h2>Presets <span style="text-transform:none;letter-spacing:0">— touche pour jouer</span></h2>
     <div class="grille petite" id="presets"></div>
@@ -538,7 +542,8 @@ HUMEURS.forEach(([n, ic, nom]) => {
 });
 const ANIMS = ["", "😉 Clin d'œil", "🤪 Louche", "🙄 Roule des yeux", "🥴 Pompette", "😵‍💫 Tournis", "😍 Amoureux", "🤩 Ébloui", "😭 Larmes",
   "😡 Colère", "💤 Dodo", "👀 Suit du regard", "😲 Sursaut", "❄️ Neige", "🎄 Noël", "😖 Hoquet", "🌈 Arc-en-ciel", "🎆 Feu d'artifice",
-  "💭 Réfléchit", "👂 Écoute", "🎃 Halloween", "😤 Boude", "🥱 Bâille", "😂 Rire", "🤧 Atchoum", "👾 Glitch"];
+  "💭 Réfléchit", "👂 Écoute", "🎃 Halloween", "😤 Boude", "🥱 Bâille", "😂 Rire", "🤧 Atchoum", "👾 Glitch",
+  "⚽ Balle", "✨ Luciole", "☄️ Comète", "💋 Bisou volant", "❓ Question", "❗ Exclamation", "🕰️ Heure", "🎵 Musique"];
 ANIMS.forEach((nom, n) => {
   if (!n) return;
   const b = document.createElement("button"); b.className = "puce"; b.textContent = nom;
@@ -549,7 +554,8 @@ const b0 = document.createElement("button"); b0.className = "puce"; b0.textConte
 
 const STYLES = ["Claudy", "Néon", "Dessin animé", "Pixel 8 bits", "Matrice LED", "Écran vert", "Terminal ambre", "Robot", "Losange",
   "Pastel", "Bonbon", "Glacier", "Chat de nuit", "Viseur", "Éclipse", "Arc-en-ciel", "Minuit", "Fantôme", "Mosaïque", "Alarme",
-  "Grands yeux", "Lumignon", "Rétro TV", "Bulle"];
+  "Grands yeux", "Lumignon", "Rétro TV", "Bulle",
+  "🧑 Humain bleu", "🧑 Humain vert", "🧑 Humain marron", "🧑 Humain noisette", "🧑 Humain gris", "🧑 Humain humeur"];
 let style = +(localStorage.style || 0);
 function choisirStyle(n) {
   style = (n + STYLES.length) % STYLES.length; localStorage.style = style;
@@ -627,7 +633,7 @@ const ACTIONS = {
   styP: {t: "🎭 Style du visage suivant", f: () => { choisirStyle(style + 1); toast(STYLES[style]); }},
   styM: {t: "🎭 Style du visage précédent", f: () => { choisirStyle(style - 1); toast(STYLES[style]); }},
   cligne: {t: "😉 Cligner", f: () => envoyer("/cligne")},
-  demo: {t: "🎲 Vit sa vie (marche/arrêt)", f: () => $("demo").onclick()},
+  demo: {t: "🎪 Grand spectacle (marche/arrêt)", f: () => $("demo").onclick()},
   animH: {t: "🎰 Animation au hasard", f: () => { const n = 1 + Math.floor(Math.random() * (ANIMS.length - 1)); envoyer("/anim?n=" + n); toast(ANIMS[n]); }},
   rire: {t: "😂 Rire", f: () => envoyer("/anim?n=23")},
   amour: {t: "😍 Amoureux", f: () => envoyer("/anim?n=6")},
@@ -750,6 +756,9 @@ function cvMaj(e) {
   if (document.activeElement !== $("rdBase")) $("rdBase").checked = !!rd.base;
   if (document.activeElement !== $("rdBinv")) $("rdBinv").checked = !!rd.binv;
   $("rdBinvL").style.display = $("rdBase").checked ? "" : "none";
+  if (document.activeElement !== $("rdVivant")) $("rdVivant").checked = !!rd.vivant;
+  if (document.activeElement !== $("rdVinv")) $("rdVinv").checked = !!rd.vinv;
+  $("rdVinvL").style.display = $("rdVivant").checked ? "" : "none";
   const cl = (rd.cibles || []).slice().sort((a, b) => a.y - b.y);
   $("rdInfo").textContent = !rd.ok ? "radar muet" : !cl.length ? "personne en vue" :
     cl.length + (cl.length > 1 ? " personnes" : " personne") + ", la plus proche à " + (cl[0].y / 1000).toFixed(1).replace(".", ",") + " m";
@@ -815,6 +824,11 @@ $("rdSuivi").onchange = $("rdInv").onchange = $("rdBase").onchange = $("rdBinv")
   $("rdBinvL").style.display = $("rdBase").checked ? "" : "none";
   cv("suivi", `on=${$("rdSuivi").checked ? 1 : 0}&inv=${$("rdInv").checked ? 1 : 0}&b=${$("rdBase").checked ? 1 : 0}&binv=${$("rdBinv").checked ? 1 : 0}`);
   toast($("rdSuivi").checked ? "👀 Il te suit du regard" : "Suivi coupé");
+};
+$("rdVivant").onchange = $("rdVinv").onchange = () => {
+  $("rdVinvL").style.display = $("rdVivant").checked ? "" : "none";
+  cv("vivant", `on=${$("rdVivant").checked ? 1 : 0}&inv=${$("rdVinv").checked ? 1 : 0}`);
+  toast($("rdVivant").checked ? "👀 Ses yeux te suivent" : "Regard libre");
 };
 $("cvTenir").onclick = () => { cv("stop"); toast("✋ Servos figés"); };
 $("cvDroit").onclick = () => { cv("montage"); toast("🧍 Tout droit"); };

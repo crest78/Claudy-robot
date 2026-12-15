@@ -16,7 +16,9 @@
 // Après une modification, recopie-le dans les autres dépôts (outils/verifier_commun.sh --copier)
 // et augmente CLAUDY_MESSAGES_REVISION. Chaque carte l'affiche au démarrage.
 // Révision 6 : balise du canal ESP-NOW automatique (ClaudyBaliseMsg, claudy_canal.h).
-#define CLAUDY_MESSAGES_REVISION 6
+// Révision 7 : 8 animations en plus (voyages d'un écran à l'autre, icônes, heure, musique),
+//              ajoutées à la fin : les anciennes cartes les ignorent simplement.
+#define CLAUDY_MESSAGES_REVISION 7
 
 #define CLAUDY_MSG_MAGIC    0xC1   // octet de reconnaissance
 #define CLAUDY_MSG_VERSION  1
@@ -95,6 +97,16 @@ enum ClaudyAnimation : uint8_t {
   ANIM_RIRE,           // rit aux éclats (les yeux sautillent)
   ANIM_ETERNUE,        // a... a... atchoum !
   ANIM_GLITCH,         // écran qui bugue (rare)
+  // --- révision 7 : voyages d'un écran à l'autre (commun/voyages.h) ---
+  ANIM_BALLE,          // une balle sort d'un œil, rebondit d'un œil à l'autre, la bouche l'avale
+  ANIM_LUCIOLE,        // une luciole vole partout sur le visage, les yeux la suivent, la bouche la gobe
+  ANIM_COMETE,         // une comète traverse les deux yeux puis la bouche
+  ANIM_BISOU_VOLANT,   // la bouche envoie un cœur qui monte et se partage entre les deux yeux
+  // --- révision 7 : icônes dans les yeux ---
+  ANIM_QUESTION,       // ? ? (perplexe)
+  ANIM_EXCLAMATION,    // ! ! (alerte, idée)
+  ANIM_HEURE,          // l'heure : les heures dans un œil, les minutes dans l'autre
+  ANIM_MUSIQUE,        // il chantonne : notes de musique
   ANIM_NB
 };
 
