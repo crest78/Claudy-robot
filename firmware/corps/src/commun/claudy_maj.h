@@ -1,0 +1,325 @@
+// =====================================================================
+//  claudy_maj.h — mise à jour PAR WI-FI (OTA) de toutes les cartes de Claudy
+//
+//  Plus besoin du câble USB : on choisit le fichier .bin dans l'appli iPhone
+//  (onglet 🔄 Mise à jour) et elle l'envoie à la carte par le Wi-Fi
+//  « Claudy robot ». Les réglages (NVS) ne sont jamais touchés.
+//
+//  Le fichier à envoyer est celui qui finit par « _0x10000.bin » (le programme
+//  seul). Un fichier « COMPLET_0x0 » est refusé, comme le fichier d'une autre
+//  carte : chaque programme porte son nom (CLAUDY_MAJ_CARTE) et la carte
+//  vérifie que c'est bien le sien avant de redémarrer dessus. En cas de souci
+//  (coupure, mauvais fichier), l'ancien programme reste en place.
+//
+//  Deux façons de s'en servir :
+//
+//  1) Carte qui a déjà un serveur web (cerveau, base, caméra) :
+//       #define CLAUDY_MAJ_CARTE MAJ_CERVEAU     // avant l'include
+//       #include "claudy_maj.h"
+//       claudyMajRoutes(serveur);                // dans setup(), avant serveur.begin()
+//     -> GET  /maj         : {"carte":"cerveau","compile":"...","libre":...}
+//        POST /maj         : envoi du fichier (formulaire, champ « bin »)
+//        GET  /maj/reveil?carte=oeil_gauche : réveille une carte ESP-NOW (ci-dessous)
+//
+//  2) Carte ESP-NOW sans Wi-Fi (yeux, bouche, télécommande) : elle dort côté
+//     Wi-Fi. L'appli demande au cerveau (ou à la base) d'envoyer par ESP-NOW
+//     un ClaudyMajMsg à son nom ; la carte rejoint alors « Claudy robot » à
+//     son adresse fixe (192.168.4.211 à .214), ouvre /maj, et reçoit le
+//     fichier. Sans fichier dans les 10 minutes, elle redémarre normalement.
+//       - au début du callback ESP-NOW :   if (claudyMajRecu(d, n)) return;
+//       - au début de loop() :             if (claudyMajBoucle()) return;
+//       - pour dessiner : claudyMajEcran = [](uint8_t etat, int pct) { ... };
+//     Moniteur série : la commande de chaque carte peut appeler claudyMajDemander().
+// =====================================================================
+#pragma once
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <Update.h>
+#include <esp_ota_ops.h>
+#include <esp_now.h>
+#include "claudy_messages.h"
+
+// Le nom de chaque carte : il est gravé dans son programme et vérifié à la réception.
+// (des #define et pas un enum : le préprocesseur doit pouvoir les comparer)
+#define MAJ_CERVEAU      0
+#define MAJ_BASE         1
+#define MAJ_CAMERA       2
+#define MAJ_OEIL_GAUCHE  3
+#define MAJ_OEIL_DROIT   4
+#define MAJ_BOUCHE       5
+#define MAJ_TELECOMMANDE 6
+#define MAJ_CORPS        7   // ESP32 du socle (servos du corps + radar), toujours sur « Claudy robot »
+#define MAJ_NB_CARTES    8
+#ifndef CLAUDY_MAJ_CARTE
+#error "définir CLAUDY_MAJ_CARTE (ex. MAJ_BOUCHE) avant #include \"claudy_maj.h\""
+#endif
+
+inline const char* claudyNomCarteMaj(uint8_t c) {
+  static const char* const N[] = { "cerveau", "base", "camera", "oeil_gauche", "oeil_droit", "bouche", "telecommande", "corps" };
+  return c < MAJ_NB_CARTES ? N[c] : "?";
+}
+inline int claudyCarteMajParNom(const String& s) {
+  for (int c = 0; c < MAJ_NB_CARTES; c++) if (s == claudyNomCarteMaj(c)) return c;
+  return -1;
+}
+
+// Wi-Fi rejoint par les cartes ESP-NOW pendant une mise à jour (créé par la base, ou par le cerveau seul)
+#define CLAUDY_MAJ_WIFI      "Claudy robot"
+#define CLAUDY_MAJ_MDP       "claudy1234"
+#define CLAUDY_MAJ_DUREE_MS  600000UL      // 10 min sans fichier : on redémarre normalement
+// Adresses fixes : cerveau .200, caméra .201, base .1, corps .215 ; yeux, bouche, télécommande :
+inline IPAddress claudyIpCarteMaj(uint8_t c) {
+  switch (c) {
+    case MAJ_CERVEAU: return IPAddress(192, 168, 4, 200);
+    case MAJ_CAMERA: return IPAddress(192, 168, 4, 201);
+    case MAJ_OEIL_GAUCHE: return IPAddress(192, 168, 4, 211);
+    case MAJ_OEIL_DROIT: return IPAddress(192, 168, 4, 212);
+    case MAJ_BOUCHE: return IPAddress(192, 168, 4, 213);
+    case MAJ_TELECOMMANDE: return IPAddress(192, 168, 4, 214);
+    case MAJ_CORPS: return IPAddress(192, 168, 4, 215);
+    default: return IPAddress(192, 168, 4, 1);
+  }
+}
+
+// Marqueur gravé dans le programme : la carte ne garde un fichier que s'il contient
+// le SIEN (seul le marqueur de cette carte est compilé dans son programme).
+#define CLAUDY_MAJ_TXT_(x) #x
+#define CLAUDY_MAJ_TXT(x) CLAUDY_MAJ_TXT_(x)
+#if CLAUDY_MAJ_CARTE == MAJ_CERVEAU
+#define CLAUDY_MAJ_NOM "cerveau"
+#elif CLAUDY_MAJ_CARTE == MAJ_BASE
+#define CLAUDY_MAJ_NOM "base"
+#elif CLAUDY_MAJ_CARTE == MAJ_CAMERA
+#define CLAUDY_MAJ_NOM "camera"
+#elif CLAUDY_MAJ_CARTE == MAJ_OEIL_GAUCHE
+#define CLAUDY_MAJ_NOM "oeil_gauche"
+#elif CLAUDY_MAJ_CARTE == MAJ_OEIL_DROIT
+#define CLAUDY_MAJ_NOM "oeil_droit"
+#elif CLAUDY_MAJ_CARTE == MAJ_BOUCHE
+#define CLAUDY_MAJ_NOM "bouche"
+#elif CLAUDY_MAJ_CARTE == MAJ_TELECOMMANDE
+#define CLAUDY_MAJ_NOM "telecommande"
+#elif CLAUDY_MAJ_CARTE == MAJ_CORPS
+#define CLAUDY_MAJ_NOM "corps"
+#else
+#error "CLAUDY_MAJ_CARTE inconnue"
+#endif
+inline const char* claudyMajMarqueur() { return "@CLAUDY_CARTE=" CLAUDY_MAJ_NOM "@"; }
+
+// ---------------------------------------------------------------------
+//  Réception du fichier (commune à toutes les cartes)
+// ---------------------------------------------------------------------
+struct ClaudyMajEtat {
+  bool enCours = false, marqueurVu = false;
+  String erreur;
+  size_t recu = 0, attendu = 0;
+  uint8_t idx = 0;               // lettres du marqueur déjà reconnues
+  uint8_t prec = 0;              // octet précédent
+  uint8_t debut[16];             // 16 premiers octets (en-tête du programme)
+  int dernierPct = -1;
+  uint32_t dernierEnvoi = 0;     // millis() du dernier morceau reçu
+};
+inline ClaudyMajEtat& claudyMaj() { static ClaudyMajEtat e; return e; }
+
+// Écran de la carte pendant la mise à jour (facultatif). etat : voir ci-dessous.
+enum { MAJ_ECRAN_CONNEXION = 0, MAJ_ECRAN_PRETE, MAJ_ECRAN_RECOIT, MAJ_ECRAN_OK, MAJ_ECRAN_ERREUR };
+typedef void (*ClaudyMajDessin)(uint8_t etat, int pct);   // pct = -1 : taille inconnue
+inline ClaudyMajDessin& claudyMajEcranRef() { static ClaudyMajDessin f = nullptr; return f; }
+#define claudyMajEcran claudyMajEcranRef()
+inline void claudyMajDessiner(uint8_t etat, int pct) { if (claudyMajEcran) claudyMajEcran(etat, pct); }
+
+inline void claudyMajCors(WebServer& s) {
+  s.sendHeader("Access-Control-Allow-Origin", "*");
+  s.sendHeader("Access-Control-Allow-Headers", "*");
+  s.sendHeader("Cache-Control", "no-store");
+}
+
+inline String claudyMajInfo() {
+  const esp_partition_t* p = esp_ota_get_running_partition();
+  const esp_partition_t* q = esp_ota_get_next_update_partition(nullptr);
+  String s = "{\"carte\":\"";
+  s += CLAUDY_MAJ_NOM;
+  s += "\",\"compile\":\"" __DATE__ " " __TIME__ "\",\"partition\":\"";
+  s += p ? p->label : "?";
+  s += "\",\"libre\":";
+  s += q ? (uint32_t)q->size : 0;
+  s += ",\"rev\":" CLAUDY_MAJ_TXT(CLAUDY_MESSAGES_REVISION) "}";
+  return s;
+}
+
+// Un morceau du fichier arrive (fonction de « upload » du WebServer).
+inline void claudyMajMorceau(WebServer& s) {
+  ClaudyMajEtat& e = claudyMaj();
+  HTTPUpload& u = s.upload();
+  if (u.status == UPLOAD_FILE_START) {
+    e = ClaudyMajEtat();
+    e.enCours = true;
+    e.attendu = s.hasArg("taille") ? (size_t)s.arg("taille").toInt() : 0;
+    Serial.printf("[MAJ] fichier « %s » (%u octets annoncés)\n", u.filename.c_str(), (unsigned)e.attendu);
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) { e.erreur = "pas de place pour la mise à jour"; }
+    claudyMajDessiner(MAJ_ECRAN_RECOIT, 0);
+  } else if (u.status == UPLOAD_FILE_WRITE) {
+    if (e.erreur.length() || !e.enCours) return;
+    const uint8_t* d = u.buf;
+    const char* m = claudyMajMarqueur();
+    size_t lm = strlen(m);
+    for (size_t i = 0; i < u.currentSize; i++) {
+      size_t pos = e.recu + i;
+      uint8_t b = d[i];
+      if (pos < 16) e.debut[pos] = b;
+      // un fichier COMPLET (0x0) a une table des partitions à 0x8000 : refusé
+      if (pos == 0x8001 && e.prec == 0xAA && b == 0x50) e.erreur = "fichier COMPLET_0x0 : envoie le fichier _0x10000.bin";
+      if (!e.marqueurVu) {
+        if (b == (uint8_t)m[e.idx]) { if (++e.idx == lm) e.marqueurVu = true; }
+        else e.idx = (b == (uint8_t)m[0]) ? 1 : 0;
+      }
+      e.prec = b;
+    }
+    if (e.recu == 0 && u.currentSize >= 14) {
+      if (d[0] != 0xE9) e.erreur = "ce n'est pas un programme ESP32 (.bin)";
+      else if ((d[12] | (d[13] << 8)) != CONFIG_IDF_FIRMWARE_CHIP_ID) e.erreur = "programme fait pour une autre puce (ESP32 / ESP32-S3)";
+    }
+    if (!e.erreur.length() && Update.write(u.buf, u.currentSize) != u.currentSize) e.erreur = String("écriture : ") + Update.errorString();
+    e.recu += u.currentSize;
+    e.dernierEnvoi = millis();
+    if (e.erreur.length()) { Update.abort(); Serial.printf("[MAJ] refusé : %s\n", e.erreur.c_str()); claudyMajDessiner(MAJ_ECRAN_ERREUR, 0); return; }
+    int pct = e.attendu ? (int)min<size_t>(99, e.recu * 100 / e.attendu) : -1;
+    if (pct != e.dernierPct) { e.dernierPct = pct; claudyMajDessiner(MAJ_ECRAN_RECOIT, pct); }
+  } else if (u.status == UPLOAD_FILE_END) {
+    if (e.erreur.length()) return;
+    if (!e.marqueurVu) {
+      e.erreur = "ce fichier n'est pas celui de la carte « " CLAUDY_MAJ_NOM " »";
+      Update.abort();
+    } else if (!Update.end(true)) {
+      e.erreur = String("fichier abîmé : ") + Update.errorString();
+    }
+    Serial.printf("[MAJ] %u octets reçus : %s\n", (unsigned)e.recu, e.erreur.length() ? e.erreur.c_str() : "OK");
+    claudyMajDessiner(e.erreur.length() ? MAJ_ECRAN_ERREUR : MAJ_ECRAN_OK, 100);
+  } else if (u.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    e.erreur = "envoi interrompu";
+    claudyMajDessiner(MAJ_ECRAN_ERREUR, 0);
+  }
+}
+
+// Fin de l'envoi : réponse à l'appli, puis redémarrage sur le nouveau programme.
+inline void claudyMajFin(WebServer& s) {
+  ClaudyMajEtat& e = claudyMaj();
+  claudyMajCors(s);
+  if (!e.enCours) e.erreur = "aucun fichier reçu";
+  bool ok = !e.erreur.length();
+  String r = String("{\"ok\":") + (ok ? "true" : "false") + ",\"carte\":\"" CLAUDY_MAJ_NOM "\",\"octets\":" + String(e.recu) + ",\"erreur\":\"" + e.erreur + "\"}";
+  s.send(ok ? 200 : 400, "application/json", r);
+  e.enCours = false;
+  if (ok) {
+    Serial.println("[MAJ] redémarrage sur le nouveau programme");
+    delay(600);
+    ESP.restart();
+  }
+}
+
+// Envoi par ESP-NOW de l'ordre « rejoins Claudy robot pour ta mise à jour » (5 fois, pour être sûr).
+inline bool claudyMajReveiller(uint8_t carte) {
+  ClaudyMajMsg m = {};
+  m.magic = CLAUDY_MAJ_MAGIC; m.version = CLAUDY_MAJ_VERSION; m.carte = carte;
+  static const uint8_t TOUS[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+  bool ok = false;
+  for (int i = 0; i < 5; i++) { ok |= esp_now_send(TOUS, (const uint8_t*)&m, sizeof(m)) == ESP_OK; delay(40); }
+  return ok;
+}
+
+// Cartes avec serveur web (cerveau, base, caméra) : ajoute /maj et /maj/reveil.
+inline void claudyMajRoutes(WebServer& s) {
+  s.on("/maj", HTTP_GET, [&s] { claudyMajCors(s); s.send(200, "application/json", claudyMajInfo()); });
+  s.on("/maj", HTTP_OPTIONS, [&s] { claudyMajCors(s); s.send(204); });
+  s.on("/maj", HTTP_POST, [&s] { claudyMajFin(s); }, [&s] { claudyMajMorceau(s); });
+  s.on("/maj/reveil", HTTP_GET, [&s] {
+    claudyMajCors(s);
+    int c = claudyCarteMajParNom(s.arg("carte"));
+    if (c < MAJ_OEIL_GAUCHE || c == MAJ_CORPS) { s.send(400, "application/json", "{\"ok\":false,\"erreur\":\"carte inconnue\"}"); return; }
+    bool ok = claudyMajReveiller(c);
+    Serial.printf("[MAJ] réveil de « %s » par ESP-NOW : %s\n", claudyNomCarteMaj(c), ok ? "envoyé" : "ÉCHEC");
+    s.send(ok ? 200 : 503, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false,\"erreur\":\"ESP-NOW indisponible\"}");
+  });
+}
+
+// ---------------------------------------------------------------------
+//  Cartes ESP-NOW (yeux, bouche, télécommande) : mode « mise à jour »
+// ---------------------------------------------------------------------
+struct ClaudyMajStation {
+  volatile bool demande = false;
+  bool active = false;
+  uint32_t debut = 0;
+  WebServer* srv = nullptr;
+};
+inline ClaudyMajStation& claudyMajSt() { static ClaudyMajStation s; return s; }
+
+inline void claudyMajDemander() { claudyMajSt().demande = true; }
+
+// Au tout début du callback ESP-NOW : true = c'était un ordre de mise à jour.
+inline bool claudyMajRecu(const uint8_t* d, int n) {
+  if (n != (int)sizeof(ClaudyMajMsg) || d[0] != CLAUDY_MAJ_MAGIC) return false;
+  const ClaudyMajMsg* m = (const ClaudyMajMsg*)d;
+  if (m->version == CLAUDY_MAJ_VERSION && m->carte == CLAUDY_MAJ_CARTE) claudyMajSt().demande = true;
+  return true;
+}
+
+// À appeler au début de loop() : true = mode mise à jour, le reste de loop() ne doit pas tourner.
+inline bool claudyMajBoucle() {
+  ClaudyMajStation& st = claudyMajSt();
+  if (!st.active && !st.demande) return false;
+  if (!st.active) {
+    st.active = true;
+    st.debut = millis();
+    Serial.printf("[MAJ] mode mise à jour : je rejoins « %s » en %s\n", CLAUDY_MAJ_WIFI,
+                  claudyIpCarteMaj(CLAUDY_MAJ_CARTE).toString().c_str());
+    claudyMajDessiner(MAJ_ECRAN_CONNEXION, 0);
+    uint8_t canal = WiFi.channel();
+    WiFi.disconnect(false, false);   // la bouche peut être sur la box : on passe sur Claudy robot
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);
+    WiFi.config(claudyIpCarteMaj(CLAUDY_MAJ_CARTE), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+    WiFi.begin(CLAUDY_MAJ_WIFI, CLAUDY_MAJ_MDP, canal);
+    uint32_t t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 12000) delay(100);
+    if (WiFi.status() != WL_CONNECTED) {            // sur un autre canal ? on cherche partout
+      WiFi.disconnect(false, false);
+      WiFi.begin(CLAUDY_MAJ_WIFI, CLAUDY_MAJ_MDP);
+      t0 = millis();
+      while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(100);
+    }
+    if (WiFi.status() != WL_CONNECTED) {
+      Serial.println("[MAJ] « Claudy robot » introuvable : redémarrage normal");
+      claudyMajDessiner(MAJ_ECRAN_ERREUR, 0);
+      delay(3000);
+      ESP.restart();
+    }
+    st.srv = new WebServer(80);
+    WebServer& s = *st.srv;
+    s.on("/", HTTP_GET, [&s] { claudyMajCors(s); s.send(200, "application/json", claudyMajInfo()); });
+    s.on("/maj", HTTP_GET, [&s] { claudyMajCors(s); s.send(200, "application/json", claudyMajInfo()); });
+    s.on("/maj", HTTP_OPTIONS, [&s] { claudyMajCors(s); s.send(204); });
+    s.on("/maj", HTTP_POST, [&s] { claudyMajFin(s); }, [&s] { claudyMajMorceau(s); });
+    s.on("/maj/annuler", HTTP_GET, [&s] { claudyMajCors(s); s.send(200, "application/json", "{\"ok\":true}"); delay(300); ESP.restart(); });
+    s.begin();
+    Serial.printf("[MAJ] prête : http://%s/maj (canal %d)\n", WiFi.localIP().toString().c_str(), WiFi.channel());
+    claudyMajDessiner(MAJ_ECRAN_PRETE, 0);
+  }
+  st.srv->handleClient();
+  ClaudyMajEtat& e = claudyMaj();
+  uint32_t calme = millis() - max(st.debut, e.dernierEnvoi);
+  if (!e.enCours && calme > CLAUDY_MAJ_DUREE_MS) {
+    Serial.println("[MAJ] rien reçu en 10 min : redémarrage normal");
+    ESP.restart();
+  }
+  if (e.enCours && e.dernierEnvoi && millis() - e.dernierEnvoi > 20000) {   // envoi coupé en route
+    Update.abort();
+    Serial.println("[MAJ] envoi coupé : l'ancien programme reste, redémarrage");
+    claudyMajDessiner(MAJ_ECRAN_ERREUR, 0);
+    delay(2000);
+    ESP.restart();
+  }
+  delay(2);
+  return true;
+}

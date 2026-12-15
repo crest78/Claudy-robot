@@ -6,10 +6,13 @@
 //  (optionnel : dans la page, « Wi-Fi de la maison » -> ensuite http://claudy.local
 //   ou l'adresse affichée au moniteur série ; BOOT tenu 5 s = oublier ce Wi-Fi)
 //
-//  Câblage (état du 15 déc.) : PCA9685 en I2C  SDA GPIO 4, SCL GPIO 5, adresse 0x40.
-//    servo 0 cou -> voie 1   servo 1 tête -> voie 0   servo 2 bras droit -> voie 2
-//    servo 3 bras gauche -> voie 3 (SENS -1)
-//  Radar LD2450 : TX radar -> GPIO 10, RX radar <- GPIO 11 (inversion détectée toute seule).
+//  Câblage (16 déc. : la PCA9685 est remplacée par l'ESP DU CORPS, firmware/corps) :
+//    voies 0..7 = sorties de l'ESP du corps (socle), commandées par ESP-NOW :
+//      cou S0 -> voie 0 (GPIO 25 du corps), bras droit S2 -> voie 2 (GPIO 32), bras gauche S3 -> voie 3 (GPIO 33)
+//    voie 8 = GPIO 4 du cerveau : servo de la TÊTE S1, branché directement dans la tête
+//  Radar LD2450 : sur l'ESP du corps (il renvoie les trames) ; encore lu ici s'il est
+//  branché sur le cerveau (TX radar -> GPIO 10, RX radar <- GPIO 11).
+//  Dans le cou ne passent plus que le 5 V et la masse.
 //  Tout se règle dans la page (voie, sens, réglage, butées) et s'enregistre
 //  dans la carte (bouton « Enregistrer »), sans recompiler.
 //
@@ -18,7 +21,7 @@
 //
 //  Le moniteur série (115200) marche aussi : m, d, x, i, v 40, 0 45 (servo 0 à 45°).
 //
-//  Bibliothèque : « Adafruit PWM Servo Driver Library ». Cœur ESP32 2.0.17.
+//  Cœur ESP32 2.0.17, bibliothèque FastLED 3.7.8 (LED de l'auréole).
 // =====================================================================
 #include <Wire.h>
 #include <WiFi.h>
@@ -27,16 +30,17 @@
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <array>
-#include <Adafruit_PWMServoDriver.h>
 #include "page.h"
 #include "appli.h"      // l'appli iPhone (onglets Moteurs + Visage) quand Claudy est sans sa base
 #include "src/commun/claudy_envoi.h"   // visages, yeux, panneau (copie de firmware/commun, refaite par compiler_arduino_cli.bat)
+#include "src/commun/claudy_corps.h"    // servos du corps et radar par ESP-NOW (ESP du socle)
 #define CLAUDY_MAJ_CARTE MAJ_CERVEAU
 #include "src/commun/claudy_maj.h"     // mise à jour par Wi-Fi : /maj (et /maj/reveil pour les yeux, la bouche, la télécommande)
 
-#define PIN_SDA   4
-#define PIN_SCL   5
-#define PCA_ADDR  0x40
+#define PIN_TETE  4                 // servo de la tête, en direct (voie 8)
+#define VOIE_TETE 8                 // voies 0..7 = ESP du corps, 8 = GPIO 4 du cerveau
+#define NB_VOIES  9
+#define LEDC_TETE 0                 // canal LEDC du servo de la tête (50 Hz, 14 bits)
 #define PIN_BOOT  0                 // bouton BOOT : court = tout relâcher, 5 s = oublier le Wi-Fi maison
 
 const char* AP_NOM = "Claudy robot";   // Wi-Fi de secours : même nom que celui de la base
@@ -60,7 +64,7 @@ struct Config {
 const uint32_t CFG_VERSION = 0xC1A0D001;
 const Config DEFAUT = {
   CFG_VERSION,
-  {  1,    0,    2,    3 },          // cou voie 1, tête voie 0, bras D 2, bras G 3
+  {  0,    8,    2,    3 },          // cou voie 0, tête voie 8 (cerveau), bras D 2, bras G 3
   {  1,    1,    1,   -1 },
   {  0,    0,    0,    0 },
   {-90,  -25, -120, -120 },
@@ -72,13 +76,16 @@ const char* NOM[4] = {"cou", "tête", "bras droit", "bras gauche"};
 
 Config cfg = DEFAUT;
 Preferences prefs;
-Adafruit_PWMServoDriver pca(PCA_ADDR);
 WebServer serveur(80);
 
 float pos[4] = {0, 0, 0, 0}, cible[4] = {0, 0, 0, 0};
 bool  actif[4] = {false, false, false, false};
-bool  pcaOk = false;
-int   brutUs[16];                    // voie libre : impulsion envoyée (0 = rien)
+bool  pcaOk = false;                 // = ESP du corps entendu depuis moins de 1,5 s (nom gardé pour l'appli)
+int   brutUs[NB_VOIES];              // voie libre : impulsion envoyée (0 = rien)
+uint16_t sortieUs[NB_VOIES];         // ce que chaque voie reçoit (0 = relâchée)
+bool  corpsChange = true;
+volatile uint32_t corpsVuMs = 0;     // dernier état reçu de l'ESP du corps
+ClaudyCorpsMsg corpsEtat = {};
 String ipMaison = "";
 bool radarSuivi = false, radarSuiviInv = false;   // le cou suit la personne la plus proche (radar)
 bool visageVivant = true, visageInv = false;       // les yeux suivent la personne (radar), voir visage()
@@ -134,20 +141,40 @@ int microsecondes(int i, float a) {
   return 1500 + (int)(servo * 1000.0f / 90.0f);
 }
 
-bool voieOk(int v) { return v >= 0 && v < 16; }
+bool voieOk(int v) { return v >= 0 && v < NB_VOIES; }
+
+// Sorties : voie 8 = GPIO 4 du cerveau (tête), voies 0..7 = ESP du corps (envoyées par corpsEnvoi())
+void sortie(int v, int us) {
+  if (!voieOk(v)) return;
+  us = us ? constrain(us, 500, 2500) : 0;
+  if (sortieUs[v] == us) return;
+  sortieUs[v] = us;
+  if (v == VOIE_TETE) ledcWrite(LEDC_TETE, us ? (uint32_t)us * 16384UL / 20000UL : 0);   // 0 = plus d'impulsion
+  else corpsChange = true;
+}
+void corpsEnvoi() {                  // dès qu'une voie change (au plus 50 fois/s), et 5 fois/s quoi qu'il arrive
+  static uint32_t t = 0;
+  if (!espnowOk) return;
+  uint32_t dt = millis() - t;
+  if (!(corpsChange && dt >= 20) && dt < 200) return;
+  ClaudyServosMsg m = {CLAUDY_SERVOS_MAGIC, CLAUDY_CORPS_VERSION, {}};
+  for (int v = 0; v < CLAUDY_CORPS_NB_VOIES; v++) m.us[v] = sortieUs[v];
+  esp_now_send(DIFFUSION, (const uint8_t*)&m, sizeof m);
+  corpsChange = false; t = millis();
+}
 
 void ecrire(int i) {
   if (!actif[i] || !voieOk(cfg.voie[i])) return;
-  pca.writeMicroseconds(cfg.voie[i], microsecondes(i, pos[i]));
+  sortie(cfg.voie[i], microsecondes(i, pos[i]));
 }
 
 void relacherServo(int i) {
-  if (voieOk(cfg.voie[i])) pca.setPWM(cfg.voie[i], 0, 4096);
+  sortie(cfg.voie[i], 0);
   actif[i] = false;
 }
 
 void relacherTout() {
-  for (int v = 0; v < 16; v++) { pca.setPWM(v, 0, 4096); brutUs[v] = 0; }
+  for (int v = 0; v < NB_VOIES; v++) { sortie(v, 0); brutUs[v] = 0; }
   for (int i = 0; i < 4; i++) actif[i] = false;
 }
 
@@ -287,25 +314,44 @@ void stopTout() {
   piecesStop();                      // le son se tait aussi
 }
 
-// ---------------- I2C / PCA ----------------
+// ---------------- ESP du corps (remplace la PCA9685) ----------------
+// « scan » de la page : dit si l'ESP du corps répond, et ce qu'il voit.
 String scanI2C() {
-  String r = "";
-  for (int a = 1; a < 127; a++) {
-    Wire.beginTransmission(a);
-    if (Wire.endTransmission() == 0) { char b[8]; snprintf(b, sizeof b, " 0x%02X", a); r += b; }
+  String r;
+  if (!corpsVuMs) r = "ESP du corps jamais entendu (allumé ? sur « Claudy robot » ? LED bleue ?)";
+  else if (!pcaOk) r = "ESP du corps perdu depuis " + String((millis() - corpsVuMs) / 1000) + " s";
+  else {
+    r = "ESP du corps OK (allumé depuis " + String(corpsEtat.secondes) + " s, " + String(corpsEtat.servosRecus) + " ordres/s)";
+    r += corpsEtat.radarRx ? ", radar OK (RX " + String(corpsEtat.radarRx) + ", " + String(corpsEtat.radarTramesS) + " trames/s)" : ", radar pas trouvé";
   }
-  if (!r.length()) r = " rien (vérifie SDA 4 / SCL 5, VCC 3,3 V, GND commun)";
-  journaliser("scan I2C :" + r);
-  Wire.beginTransmission(PCA_ADDR);
-  pcaOk = (Wire.endTransmission() == 0);
+  journaliser(r);
   return r;
 }
 
-void initPCA() {
-  pca.begin();
-  pca.setOscillatorFrequency(27000000);
-  pca.setPWMFreq(50);
+void initPCA() {                     // servo de la tête en direct sur le cerveau
+  ledcSetup(LEDC_TETE, 50, 14);
+  ledcAttachPin(PIN_TETE, LEDC_TETE);
+  ledcWrite(LEDC_TETE, 0);
   relacherTout();
+}
+
+// Réception ESP-NOW (tâche Wi-Fi) : état du corps et trames radar, traitées dans loop()
+volatile bool radarDistant = false;
+uint8_t trameDistante[30];
+void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
+  if (n == (int)sizeof(ClaudyCorpsMsg) && d[0] == CLAUDY_CORPS_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
+    memcpy(&corpsEtat, d, sizeof corpsEtat); corpsVuMs = millis();
+  } else if (n == (int)sizeof(ClaudyRadarMsg) && d[0] == CLAUDY_RADAR_MAGIC && d[1] == CLAUDY_CORPS_VERSION && !radarDistant) {
+    memcpy(trameDistante, ((const ClaudyRadarMsg*)d)->trame, 30); radarDistant = true;
+  }
+}
+void corpsSurveiller() {
+  bool ok = corpsVuMs && millis() - corpsVuMs < 1500;
+  if (ok != pcaOk) {
+    pcaOk = ok;
+    journaliser(ok ? "ESP du corps OK : les servos du corps répondent" : "ESP du corps PERDU : cou et bras gardent leur position");
+    if (ok) corpsChange = true;      // il vient (re)démarrer : on lui redonne tout de suite les positions
+  }
 }
 
 // ---------------- configuration enregistrée ----------------
@@ -314,6 +360,12 @@ void chargerConfig() {
   Config c;
   if (prefs.getBytes("cfg", &c, sizeof c) == sizeof c && c.version == CFG_VERSION) { cfg = c; journaliser("réglages enregistrés chargés"); }
   else journaliser("réglages par défaut");
+  if (!prefs.getBool("corps1", false)) {   // une seule fois : la PCA est remplacée par l'ESP du corps
+    if (cfg.voie[1] == 1 || cfg.voie[1] == 0) cfg.voie[1] = VOIE_TETE;   // tête : GPIO 4 du cerveau
+    for (int i = 0; i < 4; i++) if (cfg.voie[i] > 8) cfg.voie[i] = -1;
+    prefs.putBytes("cfg", &cfg, sizeof cfg); prefs.putBool("corps1", true);
+    journaliser("réglages passés à l'ESP du corps : tête sur GPIO 4 (voie 8), cou voie " + String(cfg.voie[0]));
+  }
   visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
 }
@@ -365,6 +417,7 @@ void radarOuvrir(int m) {
   if (essais++ < N_MODES_RADAR) journaliser("radar : écoute sur RX GPIO " + String(MODES_RADAR[m].rx) + ", TX GPIO " + String(MODES_RADAR[m].tx) + ", " + String(MODES_RADAR[m].baud) + " bauds");
 }
 
+bool radarDuCorps = false;           // true : les trames viennent de l'ESP du corps
 void radarTrame() {
   for (int k = 0; k < 3; k++) {
     const uint8_t* b = trame + 4 + 8 * k;
@@ -372,7 +425,8 @@ void radarTrame() {
     cibles[k].res = b[6] | (b[7] << 8);
     if (!cibles[k].res && !(b[0] | b[1] | b[2] | b[3])) cibles[k] = {0, 0, 0, 0};
   }
-  if (!radarTrames || millis() - radarTrameMs > 3000)
+  if (radarDuCorps && (!radarTrames || millis() - radarTrameMs > 3000)) journaliser("radar OK (par l'ESP du corps)");
+  else if (!radarTrames || millis() - radarTrameMs > 3000)
     journaliser("radar OK : RX GPIO " + String(MODES_RADAR[radarMode].rx) + ", TX GPIO " + String(MODES_RADAR[radarMode].tx) + ", " + String(MODES_RADAR[radarMode].baud) + " bauds");
   radarTrames++; radarTrameMs = millis();
   suiviTrame();
@@ -382,6 +436,10 @@ bool cibleOk(int k) { return cibles[k].y > 0 && millis() - radarTrameMs < 1000; 
 
 void radar() {
   static const uint8_t ENTETE[4] = {0xAA, 0xFF, 0x03, 0x00};
+  if (radarDistant) {                // trame envoyée par l'ESP du corps
+    memcpy(trame, trameDistante, 30); radarDistant = false; radarDuCorps = true;
+    radarOctets += 30; radarTrame(); trameN = 0;
+  }
   while (Serial1.available()) {
     uint8_t c = Serial1.read(); radarOctets++;
     if (trameN < 4) { trameN = (c == ENTETE[trameN]) ? trameN + 1 : (c == 0xAA ? 1 : 0); if (trameN) trame[trameN - 1] = c; continue; }
@@ -456,8 +514,10 @@ void visage() {
 }
 
 String jsonRadar() {
-  String s = "{\"rx\":" + String(MODES_RADAR[radarMode].rx) + ",\"tx\":" + String(MODES_RADAR[radarMode].tx);
-  s += ",\"baud\":" + String(MODES_RADAR[radarMode].baud) + ",\"octets_s\":" + String(octetsS, 0) + ",\"trames_s\":" + String(tramesS, 0);
+  bool c = radarDuCorps && corpsEtat.radarRx;   // radar sur l'ESP du corps : ses broches à lui
+  String s = "{\"rx\":" + String(c ? corpsEtat.radarRx : MODES_RADAR[radarMode].rx) + ",\"tx\":" + String(c ? corpsEtat.radarTx : MODES_RADAR[radarMode].tx);
+  s += ",\"corps\":"; s += radarDuCorps ? "true" : "false";
+  s += ",\"baud\":" + String(c ? corpsEtat.radarBaud : MODES_RADAR[radarMode].baud) + ",\"octets_s\":" + String(octetsS, 0) + ",\"trames_s\":" + String(tramesS, 0);
   s += ",\"trames\":" + String(radarTrames) + ",\"ok\":"; s += (millis() - radarTrameMs < 1000 && radarTrames) ? "true" : "false";
   s += ",\"suivi\":"; s += radarSuivi ? "true" : "false";
   s += ",\"inv\":"; s += radarSuiviInv ? "true" : "false";
@@ -481,7 +541,10 @@ String jsonRadar() {
 void oublierWifi();
 // ---------------- page web ----------------
 String jsonEtat() {
-  String s = "{\"pca\":"; s += pcaOk ? "true" : "false";
+  String s = "{\"pca\":"; s += pcaOk ? "true" : "false";      // = ESP du corps OK
+  s += ",\"corps\":{\"ok\":"; s += pcaOk ? "true" : "false";
+  s += ",\"vu_s\":" + String(corpsVuMs ? (millis() - corpsVuMs) / 1000 : -1) + ",\"ordres_s\":" + String(corpsEtat.servosRecus);
+  s += ",\"radar_rx\":" + String(corpsEtat.radarRx) + ",\"radar_trames_s\":" + String(corpsEtat.radarTramesS) + "}";
   s += ",\"vitesse\":" + String(cfg.vitesse, 0);
   s += ",\"demo\":"; s += demoPas >= 0 ? "true" : "false";
   s += ",\"ip\":\"" + ipMaison + "\"";
@@ -508,7 +571,7 @@ String jsonEtat() {
     s += "}";
   }
   s += "],\"brut\":[";
-  for (int v = 0; v < 16; v++) { if (v) s += ","; s += brutUs[v]; }
+  for (int v = 0; v < NB_VOIES; v++) { if (v) s += ","; s += brutUs[v]; }
   s += "],\"radar\":" + jsonRadar();
   s += ",\"lognum\":" + String(journalNum) + ",\"log\":[";
   int n = min(journalN, 30);
@@ -569,7 +632,7 @@ void pageCommande() {
   else if (c == "scan") scanI2C();
   else if (c == "config" && i >= 0) {
     int v = (int)arg("voie", cfg.voie[i]);
-    if (v != cfg.voie[i]) { relacherServo(i); cfg.voie[i] = constrain(v, -1, 15); }
+    if (v != cfg.voie[i]) { relacherServo(i); cfg.voie[i] = constrain(v, -1, NB_VOIES - 1); }
     cfg.sens[i] = arg("sens", cfg.sens[i]) < 0 ? -1 : 1;
     cfg.reglage[i] = constrain(arg("reglage", cfg.reglage[i]), -90, 90);
     float mn = constrain(arg("mini", cfg.mini[i]), -180, 180), mx = constrain(arg("maxi", cfg.maxi[i]), -180, 180);
@@ -587,10 +650,10 @@ void pageCommande() {
     if (voieOk(v)) {
       us = constrain(us, 500, 2500); brutUs[v] = us;
       for (int k = 0; k < 4; k++) if (cfg.voie[k] == v) actif[k] = false;   // la voie libre prend la main
-      pca.writeMicroseconds(v, us);
+      sortie(v, us);
     }
   }
-  else if (c == "brutoff") { int v = (int)arg("voie", -1); if (voieOk(v)) { pca.setPWM(v, 0, 4096); brutUs[v] = 0; journaliser("voie " + String(v) + " relâchée"); } }
+  else if (c == "brutoff") { int v = (int)arg("voie", -1); if (voieOk(v)) { sortie(v, 0); brutUs[v] = 0; journaliser("voie " + String(v) + " relâchée"); } }
   else if (c == "suivi") { radarSuivi = arg("on") > 0; radarSuiviInv = arg("inv") > 0; zoneMorte = constrain(arg("z", zoneMorte), 2, 30); horsZoneMs = 0;
     suiviBase = arg("b", suiviBase) > 0; suiviBaseInv = arg("binv", suiviBaseInv) > 0; if (!radarSuivi || !suiviBase) baseStop();
     if (radarSuivi) { activerServo(0); demoPas = -1; } presetJoue = -1;
@@ -669,6 +732,7 @@ void initWifi() {
   serveur.begin();
   // ESP-NOW (même canal que le Wi-Fi : celui de la box, sinon 11) pour faire pivoter la base
   espnowOk = esp_now_init() == ESP_OK;
+  if (espnowOk) esp_now_register_recv_cb(recuEspnow);
   if (espnowOk) { esp_now_peer_info_t pair = {}; memcpy(pair.peer_addr, DIFFUSION, 6); pair.channel = 0; pair.ifidx = ipMaison.length() ? WIFI_IF_STA : WIFI_IF_AP; esp_now_add_peer(&pair); }
   journaliser(espnowOk ? "ESP-NOW prêt (base roulante)" : "ESP-NOW indisponible");
 }
@@ -717,11 +781,9 @@ void setup() {
   journaliser("Claudy - page web de test PCA9685");
   chargerConfig();
   chargerPresets();
-  Wire.begin(PIN_SDA, PIN_SCL, 100000);
-  scanI2C();
   initPCA();
   piecesDemarrer();
-  journaliser(pcaOk ? "PCA9685 OK (0x40). Servos relâchés : rien ne bouge avant un clic." : "PCA9685 ABSENTE en 0x40 !");
+  journaliser("Servos relâchés : rien ne bouge avant un clic. Tête sur GPIO 4, cou et bras sur l'ESP du corps.");
   initWifi();
   radarOuvrir(0);
 }
@@ -775,6 +837,7 @@ void quitterRobot() {
   WiFi.softAP(AP_NOM, AP_MDP, canal);
   journaliser(String("Wi-Fi de secours « ") + AP_NOM + " » -> http://192.168.4.1");
   espnowOk = esp_now_init() == ESP_OK;
+  if (espnowOk) esp_now_register_recv_cb(recuEspnow);
   pairEspnow(ipMaison.length() ? WIFI_IF_STA : WIFI_IF_AP);
   journaliser(espnowOk ? "ESP-NOW prêt" : "ESP-NOW indisponible");
 }
@@ -809,6 +872,8 @@ void loop() {
   demoAvance();
   presetAvance();
   rampe();
+  corpsSurveiller();
+  corpsEnvoi();
   radar();
   visage();
   piecesBoucle();
