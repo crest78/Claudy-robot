@@ -13,7 +13,7 @@
 //    son   : BCLK GPIO 15, LRC GPIO 16, DIN GPIO 17, VIN 5 V, GND
 //    micro : SCK GPIO 12, WS GPIO 13, SD GPIO 14, VDD 3,3 V (L/R : gauche->GND, droit->3,3 V)
 //    LED   : DIN GPIO 18 (fil court vers l'auréole), 5 V + GND de l'alim (pas de l'USB)
-//    MPU   : SDA GPIO 4, SCL GPIO 5 (avec la PCA), VCC 3,3 V, GND, adresse 0x68 (AD0 au GND)
+//    MPU   : désormais sur l'ESP du corps (SDA 21, SCL 22), VCC 3,3 V, GND, adresse 0x68 — pas encore programmé
 //
 //  Adresses web (toutes avec Access-Control-Allow-Origin, pour l'appli iPhone) :
 //    /pieces                         état de tout en JSON
@@ -223,6 +223,9 @@ bool couche = false;
 
 bool ecrire(uint8_t reg, uint8_t v) { Wire.beginTransmission(ADR); Wire.write(reg); Wire.write(v); return Wire.endTransmission() == 0; }
 bool chercher() {
+  ok = false;
+  return false;                      // 16 déc. : plus d'I2C sur le cerveau (GPIO 4 = servo de la tête) ;
+                                     // le MPU6050 ira sur l'ESP du corps (SDA 21 / SCL 22), programmé à son arrivée
   Wire.beginTransmission(ADR);
   if (Wire.endTransmission() != 0) { ok = false; return false; }
   Wire.beginTransmission(ADR); Wire.write(0x75); Wire.endTransmission(false);

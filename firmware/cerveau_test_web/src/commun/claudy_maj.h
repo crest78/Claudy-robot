@@ -49,13 +49,14 @@
 #define MAJ_OEIL_DROIT   4
 #define MAJ_BOUCHE       5
 #define MAJ_TELECOMMANDE 6
-#define MAJ_NB_CARTES    7
+#define MAJ_CORPS        7   // ESP32 du socle (servos du corps + radar), toujours sur « Claudy robot »
+#define MAJ_NB_CARTES    8
 #ifndef CLAUDY_MAJ_CARTE
 #error "définir CLAUDY_MAJ_CARTE (ex. MAJ_BOUCHE) avant #include \"claudy_maj.h\""
 #endif
 
 inline const char* claudyNomCarteMaj(uint8_t c) {
-  static const char* const N[] = { "cerveau", "base", "camera", "oeil_gauche", "oeil_droit", "bouche", "telecommande" };
+  static const char* const N[] = { "cerveau", "base", "camera", "oeil_gauche", "oeil_droit", "bouche", "telecommande", "corps" };
   return c < MAJ_NB_CARTES ? N[c] : "?";
 }
 inline int claudyCarteMajParNom(const String& s) {
@@ -67,7 +68,7 @@ inline int claudyCarteMajParNom(const String& s) {
 #define CLAUDY_MAJ_WIFI      "Claudy robot"
 #define CLAUDY_MAJ_MDP       "claudy1234"
 #define CLAUDY_MAJ_DUREE_MS  600000UL      // 10 min sans fichier : on redémarre normalement
-// Adresses fixes : cerveau .200, caméra .201, base .1 ; yeux, bouche, télécommande :
+// Adresses fixes : cerveau .200, caméra .201, base .1, corps .215 ; yeux, bouche, télécommande :
 inline IPAddress claudyIpCarteMaj(uint8_t c) {
   switch (c) {
     case MAJ_CERVEAU: return IPAddress(192, 168, 4, 200);
@@ -76,6 +77,7 @@ inline IPAddress claudyIpCarteMaj(uint8_t c) {
     case MAJ_OEIL_DROIT: return IPAddress(192, 168, 4, 212);
     case MAJ_BOUCHE: return IPAddress(192, 168, 4, 213);
     case MAJ_TELECOMMANDE: return IPAddress(192, 168, 4, 214);
+    case MAJ_CORPS: return IPAddress(192, 168, 4, 215);
     default: return IPAddress(192, 168, 4, 1);
   }
 }
@@ -98,6 +100,8 @@ inline IPAddress claudyIpCarteMaj(uint8_t c) {
 #define CLAUDY_MAJ_NOM "bouche"
 #elif CLAUDY_MAJ_CARTE == MAJ_TELECOMMANDE
 #define CLAUDY_MAJ_NOM "telecommande"
+#elif CLAUDY_MAJ_CARTE == MAJ_CORPS
+#define CLAUDY_MAJ_NOM "corps"
 #else
 #error "CLAUDY_MAJ_CARTE inconnue"
 #endif
@@ -233,7 +237,7 @@ inline void claudyMajRoutes(WebServer& s) {
   s.on("/maj/reveil", HTTP_GET, [&s] {
     claudyMajCors(s);
     int c = claudyCarteMajParNom(s.arg("carte"));
-    if (c < MAJ_OEIL_GAUCHE) { s.send(400, "application/json", "{\"ok\":false,\"erreur\":\"carte inconnue\"}"); return; }
+    if (c < MAJ_OEIL_GAUCHE || c == MAJ_CORPS) { s.send(400, "application/json", "{\"ok\":false,\"erreur\":\"carte inconnue\"}"); return; }
     bool ok = claudyMajReveiller(c);
     Serial.printf("[MAJ] réveil de « %s » par ESP-NOW : %s\n", claudyNomCarteMaj(c), ok ? "envoyé" : "ÉCHEC");
     s.send(ok ? 200 : 503, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false,\"erreur\":\"ESP-NOW indisponible\"}");

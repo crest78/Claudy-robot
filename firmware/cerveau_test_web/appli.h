@@ -413,7 +413,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <div class="ligne"><select class="champ" id="majCarte">
         <option value="cerveau">🧠 Cerveau</option><option value="base">🛞 Base roulante</option><option value="camera">📷 Caméra</option>
         <option value="oeil_gauche">👁️ Œil gauche</option><option value="oeil_droit">👁️ Œil droit</option>
-        <option value="bouche">👄 Bouche</option><option value="telecommande">🎮 Télécommande</option></select>
+        <option value="bouche">👄 Bouche</option><option value="telecommande">🎮 Télécommande</option><option value="corps">🦾 Corps (socle)</option></select>
         <button class="bouton plein" id="majGo">Envoyer</button></div>
       <div style="height:10px;background:var(--carte2);border-radius:6px;margin-top:10px;overflow:hidden"><div id="majBarre" style="height:100%;width:0;background:var(--rose);transition:width .2s"></div></div>
       <p class="note" id="majInfo">Yeux, bouche et télécommande : allumés, ils rejoignent « Claudy robot » tout seuls le temps de la mise à jour.</p>
@@ -1051,7 +1051,7 @@ $("ledKfin").onclick = () => pc("/led?compte=-1");
 // MPU6050 : niveau à bulle
 function mpuMaj(m) {
   const fr = v => v.toFixed(1).replace(".", ",");
-  $("mpuInfo").textContent = !m.ok ? "MPU6050 absent (SDA 4, SCL 5, VCC 3,3 V, GND ?)" :
+  $("mpuInfo").textContent = !m.ok ? "MPU6050 absent (il ira sur l'ESP du corps : SDA 21, SCL 22)" :
     `Penché avant/arrière ${fr(m.t)}° · côté ${fr(m.r)}° · secousses ${m.sec}` + (m.couche ? " · COUCHÉ !" : "");
   if (document.activeElement !== $("mpuReagir")) $("mpuReagir").checked = m.reagir;
   const c = $("mpuBulle"), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w) return;
@@ -1116,6 +1116,7 @@ function majAdr(c) {
   if (MAJ_ESPNOW[c]) return MAJ_ESPNOW[c];
   if (c === "cerveau") return cvAdr;
   if (c === "camera") return camAdr;
+  if (c === "corps") return "192.168.4.215";              // ESP du corps, toujours sur « Claudy robot »
   return surCerveau ? "192.168.4.1" : location.host;               // la base
 }
 function majUrl(c, q) { return "http://" + majAdr(c).replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
@@ -1125,7 +1126,7 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
 $("majFichier").onchange = () => {
   const f = $("majFichier").files[0]; if (!f) return;
   const n = f.name.toLowerCase();
-  const c = ["oeil_gauche", "oeil_droit", "bouche", "telecommande", "camera", "base", "cerveau"].find(k => n.includes(k));
+  const c = ["oeil_gauche", "oeil_droit", "bouche", "telecommande", "camera", "base", "cerveau", "corps"].find(k => n.includes(k));
   if (c) $("majCarte").value = c;
   if (/complet|0x0\b|0x0\./.test(n)) majTxt("⚠️ Ce fichier est un « COMPLET 0x0 » (pour le câble USB). Prends le fichier …_0x10000.bin.");
   else majTxt(`${f.name} (${Math.round(f.size / 1024)} Ko) → ${$("majCarte").selectedOptions[0].text}`);
