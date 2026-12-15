@@ -75,7 +75,7 @@ parts = {}      # nom → (manifold en position d'assemblage, couleur, transform
 # =================================================================== SOCLE (gris)
 Z_SOCLE = 40.0
 def r_socle(z): return 88 - 8 * z / Z_SOCLE
-socle = revolve([(0, 0), (88, 0), (80, Z_SOCLE), (0, Z_SOCLE)])
+socle = revolve([(0, 0), (88, 0), (80.1, Z_SOCLE - 0.5), (79.6, Z_SOCLE), (0, Z_SOCLE)])   # v1.18 : chanfrein 0,5 (bord posé sur le plateau)
 socle -= revolve([(0, -1), (88 - T, -1), (r_socle(Z_SOCLE - 3) - T, Z_SOCLE - 3), (0, Z_SOCLE - 3)])
 socle -= cylz(25, Z_SOCLE - 4, Z_SOCLE + 1)                                    # passage des câbles
 PIL = [(54 * math.cos(math.radians(45 + 90 * i)), 54 * math.sin(math.radians(45 + 90 * i))) for i in range(4)]
@@ -92,7 +92,9 @@ socle -= box(14, 30, -95, -70, 15, 24)
 for i in range(4):
     a = math.radians(90 * i)
     pad = hull(box(70, 86.5, -5, 5, 2.4, 5.5), box(86, 86.5, -5, 5, 2.4, 22)).rotate([0, 0, 90 * i])
-    if i == 1: pad -= box(-100, 100, 0, 100, 16.5, 50)                         # v1.3b : sous le chanfrein de la bande LED (îlot flottant)
+    if i == 1:                                                                 # v1.3b : sous le chanfrein de la bande LED (îlot flottant)
+        # v1.18 : coupe en pente 45° (z < x − 65,5) en plus de z < 16,5 → plus de plafond plat à l'envers (le bouton cachait ça)
+        pad -= (box(60, 100, -10, 10, 16.5, 50) + hull(box(60, 60.01, -10, 10, -5.5, 50), box(99.99, 100, -10, 10, 34.5, 50))).rotate([0, 0, 90])
     socle += pad ^ revolve([(0, 0), (88 - 0.5, 0), (80, Z_SOCLE), (0, Z_SOCLE)])
     socle -= cylz(MAG_D / 2, 2.3, 2.4 + MAG_H + 0.7, 76 * math.cos(a), 76 * math.sin(a))   # aimant collé au fond + 0,6 de l'aimant du couvercle
 socle -= band ^ box(-100, 100, 0, 100, 0, 50)                                   # la patte avant ne doit pas boucher la bande LED
@@ -131,23 +133,9 @@ socle += rail_s
 # Dans le secteur |x| < BT_X : intérieur vidé (patte aimant avant, rail LED v1.9 éventuels) puis paroi pleine rétablie ;
 # lamage plat Ø28 profond de 1,2 (la collerette s'y pose à plat malgré la courbure) + plaque intérieure → panneau BT_PANEL
 # à l'endroit des clips ; trou en goutte tronquée (sans support, pointe cachée sous la collerette).
-BT_D, BT_COL, BT_LEN = 22.4, 27.4, 30.0      # mesures de matt
-BT_HOLE, BT_PANEL, BT_SEAT = 22.8, 2.4, 1.2   # Ø du trou, épaisseur à l'endroit des clips, profondeur du lamage
-BT_Z, BT_X = 22.0, 17.0                       # hauteur du centre ; demi-largeur du secteur sans LED
-BT_A = math.degrees(math.atan(8 / Z_SOCLE))   # inclinaison de la paroi (11,3°)
-def bt_to_socle(m):   # repère bouton : axe +z = vers l'extérieur (s = 0 sur la paroi), +y local = vers le bas
-    return m.rotate([-(90 - BT_A), 0, 0]).translate([0, r_socle(BT_Z), BT_Z])
-socle_out = revolve([(0, 0), (88, 0), (80, Z_SOCLE), (0, Z_SOCLE)])
-socle_in = revolve([(0, -1), (88 - T, -1), (r_socle(Z_SOCLE - 3) - T, Z_SOCLE - 3), (0, Z_SOCLE - 3)])
-bt_sect = box(-BT_X, BT_X, 40, 100, 0, Z_SOCLE - 3)
-socle -= socle_in ^ bt_sect                                                     # vide l'intérieur du secteur
-socle += (socle_out - socle_in) ^ bt_sect                                       # paroi pleine (pas de bande LED ici)
-socle += bt_to_socle(cylz(BT_X, -(BT_SEAT + BT_PANEL), 0)) ^ socle_out           # plaque intérieure
-socle -= bt_to_socle(cylz(BT_COL / 2 + 0.3, -BT_SEAT, 10))                      # lamage de la collerette
-rh = BT_HOLE / 2; tip = BT_COL / 2 - 1.0                                        # goutte : tangentes à 45°, tronquée à 12,7
-tear = CS.circle(rh, 256) + CS([[(-rh * math.sqrt(.5), rh * math.sqrt(.5)), (rh * math.sqrt(.5), rh * math.sqrt(.5)),
-                                 (rh * math.sqrt(2) - tip, tip), (-(rh * math.sqrt(2) - tip), tip)]])
-socle -= bt_to_socle(tear.extrude(20).translate([0, 0, -15]))
+# v1.18 (15 déc., matt : « ça fait jouet ») : bouton « parle-moi » SUPPRIMÉ → la bande LED avant redevient un seul arc continu.
+BT_A = math.degrees(math.atan(8 / Z_SOCLE))   # inclinaison de la paroi (11,3°), sert à l'embase powerCON
+socle_out = revolve([(0, 0), (88, 0), (80.1, Z_SOCLE - 0.5), (79.6, Z_SOCLE), (0, Z_SOCLE)])
 # v1.13b : embase Neutrik powerCON taille D (NAC3MPA-1, cotes Neutrik BDA 454/710 comme dalle-led- : découpe Ø24,2 ;
 # 4 trous M3 à 19 × 24 ; collerette 26 × 31), posée comme le bouton : son axe suit la pente du socle (11°), donc la
 # collerette est à plat sur la paroi (lamage de 1,7 pour la courbure seulement), plaque de 2,5 derrière.
@@ -170,8 +158,6 @@ for dx in (-12.0, 12.0):
 envs_pc = pc_to_socle(U(box(-PC_W / 2, PC_W / 2, -PC_H / 2, PC_H / 2, -PC_SEAT, -PC_SEAT + 3),   # collerette
                         cylz(12.0, -PC_SEAT - PC_PANEL - 34, -PC_SEAT - PC_PANEL),             # corps + cosses
                         *[cylz(3.2, -PC_SEAT - PC_PANEL - 2.5, -PC_SEAT - PC_PANEL, dx, dy) for dx in (-12, 12) for dy in (-9.5, 9.5)]))   # écrous
-envs_bt = bt_to_socle(U(cylz(BT_D / 2, -BT_SEAT - BT_LEN - 12, -BT_SEAT),         # corps + cosses + fils coudés (12 mm)
-                        cylz(BT_COL / 2, -BT_SEAT, 4)))                          # collerette + capuchon
 parts['socle_GRIS'] = (socle, 'gris', 'retourner')
 
 lid = cylz(85.1, 0, 2.4, r2=84.65)                                             # suit la conicité intérieure du socle, jeu 0,3
@@ -249,7 +235,7 @@ for sx in (-1, 1):
     torso -= pk if sx > 0 else pk.mirror([1, 0, 0])
 # façade : bouton d'arcade Ø24 + fenêtre radar LD2450 amincie à 1 mm
 # v1.13 : ancien trou du bouton (Ø24, v1.3) refermé : le bouton « parle-moi » est sur le socle depuis la v1.10
-torso -= cylz(65.0, 100, 120) ^ box(-24, 24, 0, 70, 100, 120)
+torso -= (cylz(65.0, 100, 120) - cylz(58.0, 99, 121)) ^ box(-24, 24, 0, 70, 100, 120)   # v1.18 : paroi seule (r > 58), le tube de S0 reste entier
 for sx in (-1, 1):                                                             # R6 : aimants nœud papillon / écharpe, normale au cône 45°
     zc = 165.0; r = _c0[-1][0] - (zc - _c0[-1][1]); y = math.sqrt(r * r - 144.0)
     a = math.atan2(y, sx * 12.0)
@@ -337,7 +323,7 @@ head = head_solid(0) - head_solid(2.6)
 # face noire (insert) + logements écrans
 VW, VH, VR, VZ = 148.0, 108.0, 34.0, 64.0
 EYE_Z, EYE_X, MOUTH_Z = 80.0, 37.0, 32.0
-head -= slab_xz(rr(VW + 0.3, VH + 0.3, VR), -1, 1.6, VZ)
+head -= slab_xz(rr(VW, VH, VR), -1, 1.6, VZ)   # v1.18 : sans jeu (visage 3 couleurs imprimé d'un coup → plus de liseré)
 # v1.12 : yeux VISSÉS comme le TamaPoke 1.43 de matt (testé sur sa carte). L'œil entre par l'AVANT dans une fenêtre Ø46,4,
 # ses 4 entretoises laiton (M2, 4 mm) se posent sur 4 bras ; 4 vis M2×5 par l'arrière. Cotes lues dans TamaPoke_case_1.43in_AMOLED.3mf :
 # trous à (±16,25 ; −11,5) côté USB-C et (±15,75 ; +11,6) à l'opposé, vitre → bout des entretoises 10,18 mm.
@@ -445,7 +431,7 @@ for x, z in IR:
 head -= cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP - MG['SHAFT'] - 2.4) + cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP + MG['B'] - MG['SHAFT'] + 2.4)
 # palier passif côté −x (fente en U ouverte vers le bas)
 brg = hull(box(-15, -5.3, 15, 64, 2.0, 2.1), box(-15, -5.3, 15 + 27.4, 64, 29.9, 30))   # face à 0,3 du poteau : la tête ne peut pas glisser en x
-brg -= cylx(5.3, -16, -4, YP, ZP) + box(-16, -4, YP - 5.3, YP + 5.3, 0, ZP)
+brg -= cylx(5.3, -16, -4, YP, ZP) + hull(box(-16, -4, YP - 5.3, YP + 5.3, ZP - 0.01, ZP), box(-16, -4, YP - 5.3, YP + 5.3 + ZP, 0, 0.01))   # v1.18 : dos du U à 45° sous l'axe (sans support)
 head += brg
 # v1.13 : le fond de la tête bloquait l'axe gauche du cou (Ø10, x −14,5…−5) quand on pose la tête d'aplomb → fond ouvert sous le palier
 head -= box(-16.3, -3.8, YP - 5.6, YP + 5.6, -1, 2.7)
@@ -459,7 +445,7 @@ rails -= box(-9.6, 9.6, 2.5, 13.5, CAM_Z - 8.8, CAM_Z + 10)                    #
 head += rails
 for sx in (-1, 1):                                                             # R3 : 2 aimants sous le dessus du crâne (chapeaux)
     head += hull(cylz(5.0, HH - 7.0, HH - 1.0, sx * 40, 30), box(sx * 40 - 0.05, sx * 40 + 0.05, 22.9, 23.0, HH - 7.0, HH - 1.0)) ^ head_solid(0.01)   # goutte vers l'avant (sans support)
-    head -= cylz(MAG_D / 2, HH - 0.8 - MAG_H - 3, HH - 0.8, sx * 40, 30)
+    head -= cylz(MAG_D / 2, HH - 1.6 - MAG_H - 2.2, HH - 1.6, sx * 40, 30)   # v1.18 : peau ≥ 1,2 au-dessus de l'aimant
 # R5 : bande amincie à 1,2 mm derrière l'auréole (feuille de cuivre tactile), plafond en escalier 45°
 TB0, TB1 = 80.0, 91.0
 head -= (slab_xz(rr(HW - 2.4, HH - 2.4, HR - 1.2), TB0, TB1, ZCH) - slab_xz(rr(HW - 5.4, HH - 5.4, HR - 2.7), TB0 - 1, TB1 + 3, ZCH)) ^ box(-55, 55, 70, 100, 100, 140)
@@ -478,8 +464,7 @@ for sx in (-1, 1):
     head += rail ^ head_solid(0.01)
 # v1.12f (repris en v1.15) : réservation du bouton « bisou » (Ø22,4) au centre du dessus : rainure creusée de l'INTÉRIEUR,
 # peau de 0,6 dehors (invisible) ; le jour venu, découper le disque au cutter / forêt étagé.
-BISOU_Y = 43.0
-head -= (cylz(11.9, HH - 2.6 - 0.5, HH - 0.6, 0, BISOU_Y) - cylz(11.2, HH - 3.2, HH, 0, BISOU_Y))
+# v1.18 : réserve du bouton « bisou » SUPPRIMÉE (matt : « ça fait jouet »).
 # colonnes d'angle à aimants pour le dos (collées à la paroi dans les arrondis, imprimées dans l'axe)
 EAR_Y = 50.0                                     # oreilles au milieu des flancs
 MAGS = [(sx * 64, z) for sx in (-1, 1) for z in (20, HH - 20)]
@@ -490,7 +475,7 @@ for x, z in MAGS:
         # v1.12f (repris en v1.15) : les colonnes du HAUT bloquaient le ruban de l'auréole (bouts du rail juste au-dessus,
         # y 64-76). Elles s'arrêtent derrière le rail (début en pente 45° depuis la paroi) ; le bout avant (y < 22) reste dans le visage.
         sxm, d = (1 if x > 0 else -1), 7.0 * 0.7071
-        col = cyly(7.5, 2.0, 22.0, x, z) + hull(cyly(7.5, 88.0, HD, x, z), cyly(0.5, 81.0, HD, x + sxm * d, z + d))
+        col = cyly(7.5, 2.0, 22.0, x, z) + hull(cyly(7.5, 88.0, HD, x, z), cyly(0.5, 72.0, HD, x + sxm * d, z + d))   # v1.18 : pente < 45°
         head += col ^ head_solid(0)
     head -= cyly(MAG_D / 2, HD - MAG_H, HD + 1, x, z)
 # oreilles : trou de câble + 2 aimants de chaque côté
@@ -527,6 +512,8 @@ S1T0, S1T1 = ZP - MG['SHAFT'] - (MG['A'] - MG['B']) / 2, ZP - MG['SHAFT']       
 head += box(S1_TABTOP + 0.2 + MG['TAB'], S1_TABTOP + 2.4 + MG['TAB'], YP - MG['D'] / 2 - 1.5, YP + MG['D'] / 2 - 2.0, S1T0 - 1.6, S1T1 - 0.1)   # griffe
 head += box(S1_HOUSE + 2, S1_TABTOP + 2.4 + MG['TAB'], YP - MG['D'] / 2 - 1.5, YP + MG['D'] / 2 - 2.0, S1T0 - 1.6, S1T0 - 0.2)   # pont sous la patte
 head += box(S1_TABTOP, S1_TABTOP + 2.4 + MG['TAB'], YP - MG['D'] / 2 - 1.5, YP - MG['D'] / 2 - 0.1, S1T0 - 1.6, S1T1 - 0.1)       # butée avant
+_yb, _w = YP - MG['D'] / 2 - 1.5, 2.4 + MG['TAB']                                    # v1.18 : gousset 45° sous la butée et le pont (sans support)
+head += hull(box(S1_TABTOP, S1_TABTOP + _w, _yb, _yb + 0.01, S1T0 - 1.6, S1T1 - 0.1), box(S1_TABTOP - 0.01, S1_TABTOP, _yb - _w, _yb, S1T0 - 1.6, S1T1 - 0.1))
 # S1 : verrou du palier gauche (1 vis M3×40 par l'arrière, sous l'axe du cou) → la tête ne peut plus se soulever
 LOCK_X, LOCK_Z = -10.0, ZP - 9.0
 head -= cyly(1.7, 38.0, 70.0, LOCK_X, LOCK_Z) + cyly(1.3, 24.0, 38.5, LOCK_X, LOCK_Z)   # passage Ø3,4 ; avant-trou Ø2,6 (vis autotaraudeuse)
@@ -595,7 +582,7 @@ parts['tete_lunettes_GRIS'] = (head_to_global(rings), 'gris', 'tete')
 bouchon = cylz(3.85, 0, 4.2) + cylz(3.95, 0, 0.4)                               # R1 : bouchon noir de l'objectif (à retirer en février)
 parts['bouchon_camera_NOIR'] = (bouchon.rotate([90, 0, 0]).translate([0, YP, HEAD_Z + CAM_Z]), 'noir', 'tete')
 
-dos = slab_xz(rr(HW, HH, HR), HD, HD + 3.8, ZCH)
+dos = hull(slab_xz(rr(HW, HH, HR), HD, HD + 3.3, ZCH), slab_xz(rr(HW - 1.0, HH - 1.0, HR - 0.5), HD + 3.3, HD + 3.8, ZCH))   # v1.18 : chanfrein 0,5 (bord posé sur le plateau)
 dos += slab_xz(rr(HW - 5.6, HH - 5.6, HR - 2.8), HD - 5, HD + 0.1, ZCH) - slab_xz(rr(HW - 9.6, HH - 9.6, HR - 4.8), HD - 6, HD + 1, ZCH)
 for x, z in MAGS:
     dos -= slab_xz(rr(HW - 5.6, HH - 5.6, HR - 2.8), HD - 5.1, HD + 0.1, ZCH) ^ cyly(9.0, HD - 6, HD + 0.2, x, z)   # dégagement de la lèvre
@@ -732,7 +719,6 @@ envs['PCA'] = pca_to_socle(U(box(0, PCA_L, PCA_S, tp, -PCA_W / 2, PCA_W / 2), bo
 tm_ = MX_S + 1.6                                                                # MAX : carte + bornier + Dupont debout
 envs['MAX'] = max_to_dos(U(box(0, MX_L, MX_S, tm_, -MX_W / 2, MX_W / 2), box(15.4, 18.8, tm_, tm_ + 17, -8.0, 8.0), box(-0.6, 6.6, tm_, tm_ + 10, -5, 5)))
 envs['MAX'] = head_to_global(envs['MAX'])
-envs['BOUTON'] = envs_bt
 mh, mw = MOUTH['h'] / 2, MOUTH['w'] / 2                                         # bouche : cadre, PCB, barrettes et broches au dos
 pw, ph = MOUTH_PCB[0] / 2, MOUTH_PCB[1] / 2; yf = MOUTH_GLASS_Y + MOUTH['t']
 envs['BOUCHE'] = head_to_global(U(slab_xz(rr(MOUTH['w'], MOUTH['h'], 1.0), MOUTH_GLASS_Y, yf, MOUTH_Z),
@@ -747,7 +733,6 @@ pairs = [('torse_BLANC', 'S0'), ('torse_BLANC', 'S2'), ('torse_BLANC', 'S3'), ('
          ('socle_GRIS', 'torse_BLANC'), ('tete_coque_BLANC', 'torse_BLANC'), ('tete_coque_BLANC', 'oreille_droite_noyau_NOIR'),
          ('bras_droit_BLANC', 'main_droite_ROUGE'), ('socle_GRIS', 'socle_fond_GRIS'),
          ('socle_GRIS', 'PCA'), ('socle_fond_GRIS', 'PCA'), ('torse_BLANC', 'PCA'), ('tete_dos_BLANC', 'MAX'), ('tete_coque_BLANC', 'MAX'),
-         ('socle_GRIS', 'BOUTON'), ('socle_fond_GRIS', 'BOUTON'), ('PCA', 'BOUTON'),
          ('tete_visage_BLANC', 'BOUCHE'), ('S1', 'BOUCHE'), ('tete_visage_BLANC', 'S1'), ('tete_visage_BLANC', 'tete_coque_BLANC')]
 for a, b in pairs:
     A = parts[a][0] if a in parts else envs[a]; B = parts[b][0] if b in parts else envs[b]
