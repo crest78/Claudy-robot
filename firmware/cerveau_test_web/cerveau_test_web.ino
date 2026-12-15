@@ -29,7 +29,8 @@
 #include <array>
 #include <Adafruit_PWMServoDriver.h>
 #include "page.h"
-#include "appli.h"      // l'appli iPhone (onglet Moteurs) quand Claudy est sans sa base
+#include "appli.h"      // l'appli iPhone (onglets Moteurs + Visage) quand Claudy est sans sa base
+#include "src/commun/claudy_envoi.h"   // visages, yeux, panneau (copie de firmware/commun, refaite par compiler_arduino_cli.bat)
 
 #define PIN_SDA   4
 #define PIN_SCL   5
@@ -608,11 +609,33 @@ void initWifi() {
   serveur.on("/test", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); }); // page de test complète
   serveur.on("/etat", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
   serveur.on("/cmd", pageCommande);
+  routesVisage();
   serveur.begin();
   // ESP-NOW (même canal que le Wi-Fi : celui de la box, sinon 11) pour faire pivoter la base
   espnowOk = esp_now_init() == ESP_OK;
   if (espnowOk) { esp_now_peer_info_t pair = {}; memcpy(pair.peer_addr, DIFFUSION, 6); pair.channel = 0; pair.ifidx = ipMaison.length() ? WIFI_IF_STA : WIFI_IF_AP; esp_now_add_peer(&pair); }
   journaliser(espnowOk ? "ESP-NOW prêt (base roulante)" : "ESP-NOW indisponible");
+}
+
+// ---------------- visage sans la base : mêmes routes que l'appli servie par la base ----------------
+void visageOk() { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "text/plain", "ok"); }
+void routesVisage() {
+  serveur.on("/humeur", [] { claudyEnvoyerHumeur((ClaudyExpression)(int)arg("n", 0)); visageOk(); });
+  serveur.on("/anim", [] { claudyEnvoyerAnimation((uint8_t)arg("n", 0)); visageOk(); });
+  serveur.on("/style", [] { claudyEnvoyerStyle((uint8_t)arg("n", CLAUDY_STYLE_SUIVANT)); visageOk(); });
+  serveur.on("/cligne", [] { claudyEnvoyerAction(ACTION_CLIGNER); visageOk(); });
+  serveur.on("/demo", [] { claudyEnvoyerAction(arg("on", 1) ? ACTION_DEMO_ON : ACTION_DEMO_OFF); visageOk(); });
+  serveur.on("/regard", [] {
+    if (arg("libre", 0)) claudyRegardLibre();
+    else claudyEnvoyerRegard((int8_t)constrain((int)arg("x", 0), -100, 100), (int8_t)constrain((int)arg("y", 0), -100, 100));
+    visageOk();
+  });
+  serveur.on("/feu", [] { claudyEnvoyerAnimation(ANIM_SURSAUT); visageOk(); });
+  serveur.on("/scene", [] { claudyEnvoyerScene((uint8_t)arg("n", SCENE_AUTO), (uint8_t)arg("p", 0)); visageOk(); });
+  serveur.on("/texte", [] { claudyEnvoyerTexte(serveur.arg("t").c_str()); visageOk(); });
+  serveur.on("/panlum", [] { claudyEnvoyerLuminosite((uint8_t)constrain((int)arg("l", 128), 1, 255)); visageOk(); });
+  // ordres de la base (conduire, figures, néons) : rien à faire sans elle
+  for (const char* r : {"/j", "/stop", "/libre", "/figure", "/neons"}) serveur.on(r, visageOk);
 }
 
 // ---------------- moniteur série (comme l'ancien firmware) ----------------
@@ -646,20 +669,40 @@ void setup() {
   radarOuvrir(0);
 }
 
-// sur le Wi-Fi de secours : toutes les 30 s on regarde si « Claudy robot » est apparu
-// (base allumée après le cerveau) ; si oui et qu'aucun servo n'est tenu, on redémarre pour s'y mettre
+// La base a la priorité : si le cerveau a démarré avant elle (Wi-Fi de secours ou box), il regarde
+// toutes les 30 s si le Wi-Fi « Claudy robot » de la base est apparu, et la rejoint sans redémarrer
+// (les servos restent tenus par la PCA). Son propre Wi-Fi de secours porte le même nom : on l'ignore par son adresse.
+void passerSurRobot() {
+  journaliser(String("« ") + ROBOT_NOM + " » de la base trouvé : le cerveau la rejoint");
+  WiFi.softAPdisconnect(true);
+  WiFi.disconnect(false, false);
+  WiFi.mode(WIFI_STA);
+  WiFi.config(ROBOT_IP, ROBOT_PASSERELLE, ROBOT_MASQUE);
+  WiFi.begin(ROBOT_NOM, ROBOT_MDP);
+  uint32_t t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) { serveur.handleClient(); delay(50); }
+  if (WiFi.status() != WL_CONNECTED) { journaliser("connexion à la base ratée : redémarrage"); delay(300); ESP.restart(); }
+  surRobot = true; ipMaison = WiFi.localIP().toString();
+  WiFi.setAutoReconnect(true);
+  if (espnowOk) {                     // ESP-NOW : diffusion maintenant par l'interface STA
+    esp_now_del_peer(DIFFUSION);
+    esp_now_peer_info_t pair = {}; memcpy(pair.peer_addr, DIFFUSION, 6); pair.channel = 0; pair.ifidx = WIFI_IF_STA;
+    esp_now_add_peer(&pair);
+  }
+  journaliser(String("Wi-Fi « ") + ROBOT_NOM + " » OK : http://" + ipMaison);
+}
 void chercherRobot() {
   static uint32_t t = 0;
-  if (surRobot || ipMaison.length() || millis() - t < 30000) return;
+  if (surRobot || millis() - t < 30000) return;
   int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return;
   if (n >= 0) {
     bool vu = false;
-    for (int k = 0; k < n; k++) if (WiFi.SSID(k) == ROBOT_NOM) vu = true;
+    String moi = WiFi.softAPmacAddress();
+    for (int k = 0; k < n; k++) if (WiFi.SSID(k) == ROBOT_NOM && !WiFi.BSSIDstr(k).equalsIgnoreCase(moi)) vu = true;
     WiFi.scanDelete();
     t = millis();
-    bool tenu = false; for (int i = 0; i < 4; i++) tenu |= actif[i];
-    if (vu && !tenu) { journaliser(String("« ") + ROBOT_NOM + " » trouvé : redémarrage pour s'y connecter"); delay(300); ESP.restart(); }
+    if (vu) passerSurRobot();
     return;
   }
   t = millis();

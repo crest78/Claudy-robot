@@ -7,6 +7,9 @@ rem ====================================================================
 setlocal
 cd /d "%~dp0"
 set PORT=%1
+rem messages ESP-NOW partagés (visages) : copie fraîche de firmware\commun
+copy /Y ..\commun\claudy_envoi.h src\commun\ >nul
+copy /Y ..\commun\claudy_messages.h src\commun\ >nul
 set URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
 arduino-cli core update-index --additional-urls %URL%
 arduino-cli core install esp32:esp32@2.0.17 --additional-urls %URL% || exit /b 1
