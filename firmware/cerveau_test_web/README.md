@@ -54,3 +54,7 @@ Nouvelles commandes :
 
 Presets d'usine : Oui, Non, Coucou, Curieux, Tout droit. Ils sont enregistrés dans la carte (clé `presets`), à côté des réglages.
 Mise à jour sans rien perdre : `claudy_test_web_moteurs_0x10000.bin` à l'adresse **0x10000**.
+
+### Cou puis base (15 déc.)
+
+Option du suivi (`c=suivi&...&b=1`, `binv=1` = sens de la base inversé), coupée par défaut : si la personne est à plus de 50° sur le côté, le cerveau envoie à la base un ordre ESP-NOW « tourner sur place » (`ClaudyRouesMsg`, ordre `ROUES_TOURNER`, 60 mm/s ≈ 34 °/s, 90° max) et le cou revient au centre. Pendant la rotation le radar est ignoré. STOP, relâcher, BOOT, un preset ou la fin du suivi envoient `ROUES_STOP`. Bin : `claudy_test_web_base_suit_0x10000.bin` (0x10000).

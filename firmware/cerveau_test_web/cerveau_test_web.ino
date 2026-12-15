@@ -22,6 +22,7 @@
 // =====================================================================
 #include <Wire.h>
 #include <WiFi.h>
+#include <esp_now.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
@@ -71,6 +72,31 @@ bool  pcaOk = false;
 int   brutUs[16];                    // voie libre : impulsion envoyée (0 = rien)
 String ipMaison = "";
 bool radarSuivi = false, radarSuiviInv = false;   // le cou suit la personne la plus proche (radar)
+
+// ---------------- base roulante (ESP-NOW) : « cou puis base » ----------------
+// Option : quand la personne sort de la plage du cou (> SEUIL_BASE°), la base tourne
+// lentement sur place vers elle et le cou revient au centre. Coupée par défaut, STOP l'arrête.
+// Message = copie de firmware/commun/claudy_roues.h (ordre ROUES_TOURNER, + = gauche).
+struct __attribute__((packed)) RouesMsg { uint8_t magic, version, ordre, numero; int16_t a, b; uint16_t vitesse; };
+const uint8_t DIFFUSION[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+const float SEUIL_BASE = 50;          // degrés : au-delà, la base aide
+const uint16_t VITESSE_BASE = 60;     // mm/s par roue : ≈ 34 °/s sur place (voie 203 mm)
+bool suiviBase = false, suiviBaseInv = false, espnowOk = false;
+uint32_t baseFinMs = 0;               // la base tourne jusqu'à cette heure : on n'écoute pas le radar
+bool baseTourne() { return baseFinMs && (int32_t)(millis() - baseFinMs) < 0; }
+void roues(uint8_t ordre, int16_t a = 0, uint16_t v = 0) {
+  static uint8_t numero = 0;
+  if (!espnowOk) return;
+  RouesMsg m = {0xCA, 1, ordre, ++numero, a, 0, v};
+  esp_now_send(DIFFUSION, (const uint8_t*)&m, sizeof m);
+}
+void basePivoter(float deg) {         // + = vers la gauche de Claudy
+  deg = constrain(deg, -90, 90);
+  roues(2, (int16_t)lroundf(deg * 10), VITESSE_BASE);
+  baseFinMs = millis() + (uint32_t)(fabs(deg) / 34.0f * 1000) + 1200;
+  if (!baseFinMs) baseFinMs = 1;
+}
+void baseStop() { if (baseFinMs) { roues(0); baseFinMs = 0; } }
 int presetJoue = -1;                 // preset en cours (-1 = aucun)
 
 // ---------------- journal (affiché dans la page) ----------------
@@ -245,7 +271,7 @@ void presetAvance() {
 
 // STOP : plus rien ne bouge (démo, preset, suivi coupés), les servos actifs tiennent leur position
 void stopTout() {
-  demoPas = -1; presetJoue = -1; radarSuivi = false;
+  demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop();
   for (int i = 0; i < 4; i++) cible[i] = pos[i];
 }
 
@@ -355,13 +381,23 @@ void radar() {
   if (millis() - radarTrameMs > 2500 && millis() - radarModeMs > 2500) radarOuvrir((radarMode + 1) % N_MODES_RADAR);
   // option : le cou suit la personne (lissée, verrouillée, avec zone morte)
   static uint32_t ts = 0;
-  if (radarSuivi && millis() - ts > 100) {
+  if (!radarSuivi && baseFinMs) baseStop();
+  if (radarSuivi && baseTourne()) { horsZoneMs = 0; suiviK = -1; }   // la base pivote : le radar tourne avec elle
+  else if (radarSuivi && millis() - ts > 100) {
+    if (baseFinMs) baseFinMs = 0;
     ts = millis();
     if (suiviK >= 0 && millis() - suiviVuMs < 1500) {
       float a = atan2f(sx, sy) * 57.2958f * (radarSuiviInv ? -1 : 1);
       if (fabs(a - cible[0]) > zoneMorte) {           // il faut sortir de la zone morte
         if (!horsZoneMs) horsZoneMs = millis();       // ... pendant 0,6 s d'affilée
-        else if (millis() - horsZoneMs > 600) { aller(0, a); horsZoneMs = 0; }
+        else if (millis() - horsZoneMs > 600) {
+          horsZoneMs = 0;
+          if (suiviBase && fabs(a) > SEUIL_BASE) {      // trop loin pour le cou : la base tourne, le cou revient au centre
+            basePivoter(suiviBaseInv ? -a : a);
+            aller(0, 0);
+            journaliser("la base tourne de " + String(a, 0) + "° vers la personne");
+          } else aller(0, a);
+        }
       } else horsZoneMs = 0;
     } else horsZoneMs = 0;                            // personne : la tête reste où elle est
   }
@@ -373,6 +409,9 @@ String jsonRadar() {
   s += ",\"trames\":" + String(radarTrames) + ",\"ok\":"; s += (millis() - radarTrameMs < 1000 && radarTrames) ? "true" : "false";
   s += ",\"suivi\":"; s += radarSuivi ? "true" : "false";
   s += ",\"inv\":"; s += radarSuiviInv ? "true" : "false";
+  s += ",\"base\":"; s += suiviBase ? "true" : "false";
+  s += ",\"binv\":"; s += suiviBaseInv ? "true" : "false";
+  s += ",\"espnow\":"; s += espnowOk ? "true" : "false";
   s += ",\"zone\":" + String(zoneMorte, 0) + ",\"suivie\":" + String(suiviK + 1);
   s += ",\"cibles\":[";
   bool premier = true;
@@ -468,7 +507,7 @@ void pageCommande() {
   else if (c == "relacher") {
     demoPas = -1;
     if (i >= 0) { relacherServo(i); journaliser(String(NOM[i]) + " relâché"); }
-    else { radarSuivi = false; presetJoue = -1; relacherTout(); journaliser("TOUT relâché"); }
+    else { radarSuivi = false; presetJoue = -1; baseStop(); relacherTout(); journaliser("TOUT relâché"); }
   }
   else if (c == "montage") montage();
   else if (c == "demo") demo();
@@ -499,6 +538,7 @@ void pageCommande() {
   }
   else if (c == "brutoff") { int v = (int)arg("voie", -1); if (voieOk(v)) { pca.setPWM(v, 0, 4096); brutUs[v] = 0; journaliser("voie " + String(v) + " relâchée"); } }
   else if (c == "suivi") { radarSuivi = arg("on") > 0; radarSuiviInv = arg("inv") > 0; zoneMorte = constrain(arg("z", zoneMorte), 2, 30); horsZoneMs = 0;
+    suiviBase = arg("b", suiviBase) > 0; suiviBaseInv = arg("binv", suiviBaseInv) > 0; if (!radarSuivi || !suiviBase) baseStop();
     if (radarSuivi) { activerServo(0); demoPas = -1; } presetJoue = -1;
     journaliser(radarSuivi ? "le cou suit la personne (zone morte " + String(zoneMorte, 0) + "°)" : "suivi coupé"); }
   else if (c == "oublierwifi") { serveur.send(200, "application/json", jsonEtat()); oublierWifi(); }
@@ -544,6 +584,10 @@ void initWifi() {
   serveur.on("/etat", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
   serveur.on("/cmd", pageCommande);
   serveur.begin();
+  // ESP-NOW (même canal que le Wi-Fi : celui de la box, sinon 11) pour faire pivoter la base
+  espnowOk = esp_now_init() == ESP_OK;
+  if (espnowOk) { esp_now_peer_info_t pair = {}; memcpy(pair.peer_addr, DIFFUSION, 6); pair.channel = 0; pair.ifidx = ipMaison.length() ? WIFI_IF_STA : WIFI_IF_AP; esp_now_add_peer(&pair); }
+  journaliser(espnowOk ? "ESP-NOW prêt (base roulante)" : "ESP-NOW indisponible");
 }
 
 // ---------------- moniteur série (comme l'ancien firmware) ----------------
@@ -587,7 +631,7 @@ void loop() {
   if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
     delay(30);
     if (digitalRead(PIN_BOOT) == LOW) {
-      demoPas = -1; presetJoue = -1; radarSuivi = false; relacherTout(); journaliser("bouton BOOT : TOUT relâché");
+      demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop(); relacherTout(); journaliser("bouton BOOT : TOUT relâché");
       uint32_t t = millis();
       while (digitalRead(PIN_BOOT) == LOW) { delay(10); if (millis() - t > 5000) oublierWifi(); }
     }
