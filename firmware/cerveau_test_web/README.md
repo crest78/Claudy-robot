@@ -68,3 +68,7 @@ Au démarrage le cerveau essaie d'abord le Wi-Fi **« Claudy robot »** (mot de 
 **La base a la priorité** : si le cerveau a démarré avant elle (sur son Wi-Fi de secours ou sur la box), il cherche toutes les 30 s le Wi-Fi « Claudy robot » de la base et la rejoint sans redémarrer (servos tenus). L'appli ouverte sur l'iPhone se recharge alors toute seule en version complète.
 
 Compiler avec `compiler_arduino_cli.bat` : il recopie `claudy_envoi.h` et `claudy_messages.h` de `firmware/commun` dans `src/commun`.
+
+## Pièces du 19 déc. (son, micros, LED par zone, MPU6050) — pas encore testé
+
+`pieces.h` : 2 MAX98357A (BCLK 15, LRC 16, DIN 17), micros INMP441 (12/13/14), ruban WS2812B sur GPIO 18 (auréole 17, torse 50, socle 14 + 14, 2 A maxi), MPU6050 en 0x68 sur le bus de la PCA (4/5). Tout se pilote dans l'appli, onglet 🧩 Pièces (`/pieces`, `/son`, `/micro`, `/led`, `/mpu`). Une pièce absente ne gêne rien. Bin : `claudy_test_web_pieces_0x10000.bin` à **0x10000**. Câblage et test pas à pas : `docs/pieces_19dec.md`.

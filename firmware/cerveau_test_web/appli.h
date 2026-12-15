@@ -142,6 +142,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   background:#2a2433;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:9;white-space:nowrap}
 .toast.vu{opacity:1;transform:translateX(-50%) translateY(0)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.niveau{height:12px;border-radius:6px;background:var(--ligne);overflow:hidden;flex:1}
+.niveau div{height:100%;width:0;background:linear-gradient(90deg,var(--vert),var(--orange) 70%,#e33);transition:width .1s}
+.zone{display:grid;grid-template-columns:1fr 56px 110px 44px;gap:8px;align-items:center;padding:6px 0}
+.zone select,.zone input{background:var(--carte2);color:var(--texte);border:0;border-radius:10px;padding:8px;font:inherit;font-size:14px;min-width:0}
+.zone input[type=color]{padding:2px;height:38px}
 </style>
 </head>
 <body>
@@ -311,6 +316,88 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     </div>
   </section>
 
+  <!-- ============ PIÈCES du 19 déc. : son, LED, équilibre, obstacles, caméra ============ -->
+  <section class="page" id="p-pieces">
+    <div class="puces" id="pcChoix" style="margin-top:10px">
+      <button class="puce choisi" data-pc="son">🔊 Son</button><button class="puce" data-pc="led">💡 LED</button>
+      <button class="puce" data-pc="mpu">🧭 Équilibre</button><button class="puce" data-pc="obst">🚧 Obstacles</button>
+      <button class="puce" data-pc="cam">📷 Caméra</button>
+    </div>
+    <div class="pc" id="pc-son">
+      <h2>Son (amplis MAX98357A)</h2>
+      <div class="carte">
+        <p class="note" id="sonEtat" style="margin-top:0">…</p>
+        <div class="reglage"><label for="sonVol">Volume</label><input type="range" id="sonVol" min="0" max="100" value="35"><output id="sonVolO">35 %</output></div>
+        <div class="grille petite" id="sonTuiles"></div>
+        <div class="reglage" style="margin-top:8px"><label for="sonF">Note</label><input type="range" id="sonF" min="100" max="4000" step="10" value="440"><output id="sonFO">440 Hz</output></div>
+        <button class="bouton" id="sonNote" style="width:100%">▶︎ Jouer cette note 1 s</button>
+      </div>
+      <h2>Micros (INMP441)</h2>
+      <div class="carte">
+        <div class="inter"><div>Écouter<small>parle ou tape dans tes mains : les barres bougent</small></div>
+          <label class="bascule"><input type="checkbox" id="micOn"><span></span></label></div>
+        <div class="reglage"><label>Gauche</label><div class="niveau"><div id="micG"></div></div></div>
+        <div class="reglage"><label>Droite</label><div class="niveau"><div id="micD"></div></div></div>
+      </div>
+    </div>
+    <div class="pc" id="pc-led" hidden>
+      <h2>LED par zone</h2>
+      <div class="carte">
+        <div id="ledZones"></div>
+        <div class="reglage"><label for="ledLum">Luminosité</label><input type="range" id="ledLum" min="0" max="255" value="60"><output id="ledLumO">24 %</output></div>
+        <div class="ligne" style="margin-top:6px">
+          <button class="bouton" id="ledOff" style="flex:1">⚫ Tout éteindre</button>
+          <button class="bouton plein" id="ledSauver" style="flex:1">Enregistrer</button>
+        </div>
+        <p class="note">Le chiffre = nombre de LED de la zone, dans l'ordre de la chaîne : auréole → torse → socle gauche → socle droit.</p>
+      </div>
+      <h2>Trouver les LED</h2>
+      <div class="carte">
+        <div class="reglage"><label for="ledK">LED n°</label><input type="range" id="ledK" min="0" max="94" value="0"><output id="ledKO">0</output></div>
+        <div class="ligne"><button class="bouton" id="ledKm" style="flex:1">−1</button><button class="bouton" id="ledKp" style="flex:1">+1</button>
+          <button class="bouton" id="ledKfin" style="flex:2">Fin du test</button></div>
+        <p class="note">Une seule LED verte (n° choisi), des repères rouges toutes les 10 : sert à compter les LED de chaque zone.</p>
+      </div>
+    </div>
+    <div class="pc" id="pc-mpu" hidden>
+      <h2>Équilibre (MPU6050 du torse)</h2>
+      <div class="carte">
+        <canvas id="mpuBulle" style="width:100%;height:190px;display:block;border-radius:12px;background:#0f0c13"></canvas>
+        <p class="note" id="mpuInfo">…</p>
+        <div class="inter"><div>Réagir<small>secoué : yeux qui tournent ; couché : surpris</small></div>
+          <label class="bascule"><input type="checkbox" id="mpuReagir"><span></span></label></div>
+        <button class="bouton" id="mpuZero" style="width:100%;margin-top:6px">📏 Claudy est droit : zéro ici</button>
+      </div>
+    </div>
+    <div class="pc" id="pc-obst" hidden>
+      <h2>Obstacles (VL53L5CX de la base)</h2>
+      <div class="carte">
+        <canvas id="obGrille" style="width:100%;aspect-ratio:1;display:block;border-radius:12px;background:#0f0c13"></canvas>
+        <p class="note" id="obInfo">…</p>
+        <div class="inter"><div>Frein auto<small>ne peut plus avancer vers un obstacle proche (carré du milieu)</small></div>
+          <label class="bascule"><input type="checkbox" id="obFrein"><span></span></label></div>
+        <div class="reglage"><label for="obSeuil">Distance</label><input type="range" id="obSeuil" min="80" max="800" step="10" value="200"><output id="obSeuilO">20 cm</output></div>
+      </div>
+    </div>
+    <div class="pc" id="pc-cam" hidden>
+      <h2>Caméra</h2>
+      <div class="carte">
+        <img id="camImg" alt="" style="width:100%;min-height:120px;border-radius:12px;background:#000;display:block">
+        <input class="champ" id="camQ" style="width:100%;margin-top:10px" placeholder="Question (vide = « Qu'est-ce que tu vois ? »)">
+        <button class="bouton plein" id="camDecris" style="width:100%;margin-top:8px">🤔 Qu'est-ce que tu vois ?</button>
+        <p id="camRep" style="font-size:15px;margin:10px 2px 0">—</p>
+        <p class="note" id="camInfo">…</p>
+      </div>
+      <h2>Adresse de la caméra</h2>
+      <div class="carte">
+        <div class="ligne"><input class="champ" id="camAdr" placeholder="192.168.4.201" autocomplete="off" autocapitalize="off">
+          <button class="bouton plein" id="camAdrOk">OK</button></div>
+        <p class="note">Sur « Claudy robot » : 192.168.4.201. Clé API, plafond par jour et Wi-Fi de la box : page de la caméra (bouton ci-dessous).</p>
+        <button class="bouton" id="camPage" style="width:100%;margin-top:6px">⚙️ Ouvrir les réglages de la caméra</button>
+      </div>
+    </div>
+  </section>
+
   <!-- ============ RÉGLAGES ============ -->
   <section class="page" id="p-reglages">
     <h2>Connexion</h2>
@@ -342,6 +429,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   <button data-p="neons"><span>💡</span>Néons</button>
   <button data-p="visage"><span>🤖</span>Visage</button>
   <button data-p="moteurs"><span>🦾</span>Moteurs</button>
+  <button data-p="pieces"><span>🧩</span>Pièces</button>
   <button data-p="reglages"><span>⚙️</span>Réglages</button>
 </nav>
 <div class="toast" id="toast"></div>
@@ -372,6 +460,7 @@ $("onglets").addEventListener("click", e => {
   document.querySelectorAll(".page").forEach(x => x.classList.toggle("active", x.id === "p-" + b.dataset.p));
   if (b.dataset.p === "reglages") etat();
   if (b.dataset.p === "moteurs") cvEtat();
+  if (b.dataset.p === "pieces") pcBoucle();
 });
 
 // ---------- STOP ----------
@@ -867,6 +956,132 @@ $("wifiOk").onclick = () => {
   toast("Redémarrage… rouvre claudy-base.local");
 };
 $("wifiOff").onclick = () => { envoyer("/wifi?ssid=&mdp="); toast("Box oubliée : Wi-Fi « Claudy robot »"); };
+
+// ---------- pièces du 19 déc. : son, micros, LED, MPU6050 (cerveau), obstacles (base), caméra ----------
+let pcVue = "son", pcT = null, pcD = null;
+function pcGet(url) { const c = new AbortController(); setTimeout(() => c.abort(), 2500); return fetch(url, {cache: "no-store", signal: c.signal}).then(r => r.ok ? r.json() : Promise.reject()); }
+function pc(chemin) { return pcGet(cvUrl(chemin)).then(e => { pcMaj(e); return e; }).catch(() => { $("sonEtat").textContent = $("mpuInfo").textContent = "Cerveau injoignable (" + cvAdr + ") : adresse dans l'onglet Moteurs"; }); }
+document.querySelectorAll("#pcChoix .puce").forEach(b => b.onclick = () => {
+  pcVue = b.dataset.pc;
+  document.querySelectorAll("#pcChoix .puce").forEach(x => x.classList.toggle("choisi", x === b));
+  document.querySelectorAll("#p-pieces .pc").forEach(x => x.hidden = x.id !== "pc-" + pcVue);
+  pcBoucle();
+});
+function pcBoucle() {
+  clearTimeout(pcT);
+  if (!$("p-pieces").classList.contains("active")) return;
+  let p;
+  if (pcVue === "obst") p = surCerveau ? Promise.resolve($("obInfo").textContent = "Base absente : le capteur est sur la base roulante.") : pcGet("/obstacle").then(obMaj).catch(() => $("obInfo").textContent = "Base injoignable");
+  else if (pcVue === "cam") p = camEtat();
+  else p = pc("/pieces");
+  Promise.resolve(p).finally(() => { pcT = setTimeout(pcBoucle, pcVue === "mpu" || (pcVue === "son" && $("micOn").checked) ? 150 : pcVue === "cam" ? 1200 : 700); });
+}
+function pcMaj(e) {
+  if (!e || !e.son) return;
+  pcD = e;
+  $("sonEtat").textContent = e.son.ok ? (e.son.joue ? "🔊 ça joue…" : "Prêt. Rien ? Vérifie VIN 5 V, GND, BCLK 15, LRC 16, DIN 17.") : "Son : I2S pas démarré";
+  if (document.activeElement !== $("sonVol")) { $("sonVol").value = e.son.vol; cSonVol.maj(); }
+  if (document.activeElement !== $("micOn")) $("micOn").checked = e.micro.on;
+  $("micG").style.width = e.micro.g + "%"; $("micD").style.width = e.micro.d + "%";
+  ledMaj(e.led);
+  mpuMaj(e.mpu);
+}
+// son
+const cSonVol = curseur("sonVol", v => v + " %", (v, fin) => fin && pc("/son?c=vol&v=" + v));
+const cSonF = curseur("sonF", v => v + " Hz");
+[["bip", "🔔", "Bip"], ["court", "🎯", "2 bips"], ["gamme", "🎵", "Gamme"], ["coucou", "👋", "Tadaa"], ["balayage", "📈", "Grave → aigu"], ["alarme", "🚨", "Alarme"], ["stop", "⏹", "Stop"]]
+  .forEach(([c, i, n]) => { const b = document.createElement("button"); b.className = "tuile"; b.innerHTML = `<i>${i}</i>${n}`; b.onclick = () => pc("/son?c=" + c); $("sonTuiles").appendChild(b); });
+$("sonNote").onclick = () => pc(`/son?c=note&f=${$("sonF").value}&ms=1000`);
+$("micOn").onchange = () => pc("/micro?on=" + ($("micOn").checked ? 1 : 0)).then(pcBoucle);
+// LED
+const EFFETS = ["Éteint", "Fixe", "Respire", "Arc-en-ciel", "Chenillard", "Scintille"];
+const cLedLum = curseur("ledLum", v => Math.round(v / 2.55) + " %", (v, fin) => fin && pc("/led?lum=" + v));
+const cLedK = curseur("ledK", v => v, (v, fin) => fin && pc("/led?compte=" + v));
+function ledMaj(l) {
+  const z = $("ledZones");
+  if (!z.children.length) l.zones.forEach((zo, k) => {
+    const d = document.createElement("div"); d.className = "zone";
+    d.innerHTML = `<b style="font-size:14px">${zo.nom}</b><input type="number" min="0" max="144" inputmode="numeric"><select>${EFFETS.map((e, i) => `<option value="${i}">${e}</option>`).join("")}</select><input type="color">`;
+    const [n, s, c] = d.querySelectorAll("input[type=number],select,input[type=color]");
+    s.onchange = () => pc(`/led?z=${k}&e=${s.value}`);
+    c.onchange = () => pc(`/led?z=${k}&c=${c.value.slice(1)}${s.value === "0" ? "&e=1" : ""}`);
+    n.onchange = () => pc("/led?n=" + [...z.querySelectorAll("input[type=number]")].map(x => x.value || 0).join(","));
+    z.appendChild(d);
+  });
+  [...z.children].forEach((d, k) => {
+    const zo = l.zones[k], [n, s, c] = d.querySelectorAll("input[type=number],select,input[type=color]");
+    if (document.activeElement !== n) n.value = zo.n;
+    if (document.activeElement !== s) s.value = zo.e;
+    if (document.activeElement !== c) c.value = "#" + zo.c;
+  });
+  if (document.activeElement !== $("ledLum")) { $("ledLum").value = l.lum; cLedLum.maj(); }
+  $("ledK").max = Math.max(0, l.total - 1); cLedK.maj();
+}
+$("ledOff").onclick = () => pc("/led?z=-1&e=0");
+$("ledSauver").onclick = () => pc("/led?sauver=1").then(e => e && toast("💾 LED enregistrées dans le cerveau"));
+$("ledKm").onclick = () => { $("ledK").value = Math.max(0, $("ledK").value - 1); cLedK.maj(); pc("/led?compte=" + $("ledK").value); };
+$("ledKp").onclick = () => { $("ledK").value = +$("ledK").value + 1; cLedK.maj(); pc("/led?compte=" + $("ledK").value); };
+$("ledKfin").onclick = () => pc("/led?compte=-1");
+// MPU6050 : niveau à bulle
+function mpuMaj(m) {
+  const fr = v => v.toFixed(1).replace(".", ",");
+  $("mpuInfo").textContent = !m.ok ? "MPU6050 absent (SDA 4, SCL 5, VCC 3,3 V, GND ?)" :
+    `Penché avant/arrière ${fr(m.t)}° · côté ${fr(m.r)}° · secousses ${m.sec}` + (m.couche ? " · COUCHÉ !" : "");
+  if (document.activeElement !== $("mpuReagir")) $("mpuReagir").checked = m.reagir;
+  const c = $("mpuBulle"), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w) return;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const ox = w / 2, oy = h / 2, R = h / 2 - 10, k = R / 45;
+  g.strokeStyle = "#2c2635"; [15, 30, 45].forEach(a => { g.beginPath(); g.arc(ox, oy, a * k, 0, 7); g.stroke(); });
+  g.beginPath(); g.moveTo(ox - R, oy); g.lineTo(ox + R, oy); g.moveTo(ox, oy - R); g.lineTo(ox, oy + R); g.stroke();
+  if (!m.ok) return;
+  const x = Math.max(-45, Math.min(45, m.r)) * k, y = Math.max(-45, Math.min(45, m.t)) * k;
+  g.fillStyle = m.couche ? "#e33" : Math.hypot(m.t, m.r) < 3 ? "#3ce08a" : "#00dcff";
+  g.beginPath(); g.arc(ox + x, oy - y, 13, 0, 7); g.fill();
+}
+$("mpuZero").onclick = () => pc("/mpu?c=zero").then(e => e && toast("📏 Zéro enregistré"));
+$("mpuReagir").onchange = () => pc("/mpu?c=reagir&on=" + ($("mpuReagir").checked ? 1 : 0));
+// VL53L5CX : grille 8 × 8 (proche = rouge, loin = bleu)
+const cObSeuil = curseur("obSeuil", v => v / 10 + " cm", (v, fin) => fin && pcGet("/obstacle?seuil=" + v).then(obMaj));
+function obMaj(o) {
+  $("obInfo").textContent = !o.ok ? "Capteur : " + o.etat : (o.bloque ? "⛔ Obstacle devant : la base n'avance plus. " : "") +
+    "Le plus proche au milieu : " + (o.milieu < 9999 ? (o.milieu / 10).toFixed(0) + " cm" : "rien");
+  if (document.activeElement !== $("obFrein")) $("obFrein").checked = o.frein;
+  if (document.activeElement !== $("obSeuil")) { $("obSeuil").value = o.seuil; cObSeuil.maj(); }
+  const c = $("obGrille"), dpr = devicePixelRatio || 1, w = c.clientWidth; if (!w) return;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = w * dpr; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, w);
+  const t = w / 8; g.font = Math.round(t / 3.6) + "px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  (o.d || []).forEach((v, i) => {
+    const x = (i % 8) * t, y = Math.floor(i / 8) * t;
+    const p = v < 0 ? -1 : Math.min(1, v / 2000);
+    g.fillStyle = p < 0 ? "#1a1620" : `hsl(${p * 220},85%,${50 - p * 15}%)`;
+    g.fillRect(x + 1, y + 1, t - 2, t - 2);
+    if (v >= 0) { g.fillStyle = "#fff"; g.fillText((v / 10).toFixed(0), x + t / 2, y + t / 2); }
+  });
+  g.strokeStyle = o.bloque ? "#e33" : "#fff"; g.lineWidth = 2; g.strokeRect(2 * t, 2 * t, 4 * t, 4 * t);
+}
+$("obFrein").onchange = () => pcGet("/obstacle?frein=" + ($("obFrein").checked ? 1 : 0)).then(obMaj).then(() => toast($("obFrein").checked ? "🚧 Frein auto en marche" : "Frein auto coupé"));
+// caméra
+let camAdr = localStorage.camAdr || "192.168.4.201", camOcc = false;
+function camUrl(q) { return "http://" + camAdr.replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
+function camEtat() {
+  if (!camOcc) $("camImg").src = camUrl("/photo?" + Date.now());
+  return pcGet(camUrl("/etat")).then(e => {
+    $("camInfo").textContent = (e.cam ? "Caméra OK" : "Caméra muette (nappe ?)") + ` · ${e.reseau} · Internet ${e.internet ? "oui" : "non (Claude ne peut pas voir)"}` +
+      ` · clé ${e.cle ? "OK" : "manquante"} · ${e.appels}/${e.max} photos aujourd'hui`;
+  }).catch(() => $("camInfo").textContent = "Caméra injoignable (" + camAdr + ")");
+}
+$("camDecris").onclick = () => {
+  if (camOcc) return; camOcc = true; $("camRep").textContent = "🤔 Claudy regarde…";
+  const q = $("camQ").value.trim();
+  fetch(camUrl("/decris" + (q ? "?q=" + encodeURIComponent(q) : "")), {cache: "no-store"}).then(r => r.json())
+    .then(j => { $("camRep").textContent = j.texte; }).catch(() => $("camRep").textContent = "Caméra injoignable")
+    .finally(() => { camOcc = false; camEtat(); });
+};
+$("camAdr").value = camAdr;
+$("camAdrOk").onclick = () => { camAdr = $("camAdr").value.trim() || "192.168.4.201"; localStorage.camAdr = camAdr; camEtat(); toast("Adresse de la caméra : " + camAdr); };
+$("camPage").onclick = () => window.open(camUrl("/"), "_blank");
 
 // ---------- état ----------
 let premier = true;
