@@ -563,6 +563,7 @@ void oublierWifi() {
   delay(500); ESP.restart();
 }
 
+void routesVisage();
 void initWifi() {
   String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
   WiFi.setHostname("claudy");

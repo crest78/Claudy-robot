@@ -251,6 +251,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     </div>
     <h2>Radar</h2>
     <div class="carte">
+      <canvas id="rdPlan" style="width:100%;height:190px;display:block;border-radius:12px;background:#0f0c13"></canvas>
       <div class="inter"><div>Le cou suit la personne la plus proche<small id="rdInfo">—</small></div>
         <label class="bascule"><input type="checkbox" id="rdSuivi"><span></span></label></div>
       <div class="inter"><div>Sens inversé<small>s'il tourne la tête du mauvais côté</small></div>
@@ -282,6 +283,22 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <button class="bouton plein" id="psSauver" style="flex:1">Enregistrer</button>
         <button class="bouton" id="psEffacer">Effacer la case</button>
       </div>
+    </div>
+    <h2>Régler les moteurs</h2>
+    <div class="carte">
+      <p class="note" style="margin-top:0">Choisis un moteur, mets-le droit avec « Zéro », cherche ses butées avec le curseur « Bouger » puis « butée = ici ». Enregistrer garde tout dans le cerveau.</p>
+      <div class="puces" id="rgServos"></div>
+      <div class="reglage"><label>Zéro</label><button class="bouton" data-z="-5">−5</button><button class="bouton" data-z="-1">−1</button>
+        <output id="rgZero" style="flex:1;text-align:center">0</output><button class="bouton" data-z="1">+1</button><button class="bouton" data-z="5">+5</button></div>
+      <div class="reglage"><label>Butée min</label><output id="rgMin" style="flex:1;text-align:center">—</output><button class="bouton" id="rgMinIci">butée = ici</button></div>
+      <div class="reglage"><label>Butée max</label><output id="rgMax" style="flex:1;text-align:center">—</output><button class="bouton" id="rgMaxIci">butée = ici</button></div>
+      <div class="inter"><div>Sens inversé<small>s'il tourne à l'envers</small></div>
+        <label class="bascule"><input type="checkbox" id="rgSens"><span></span></label></div>
+      <div class="ligne" style="margin-top:6px">
+        <button class="bouton" id="rgLibre" style="flex:1">↔︎ Libérer les butées</button>
+        <button class="bouton plein" id="rgSauver" style="flex:1">Enregistrer</button>
+      </div>
+      <p class="note" id="rgInfo"></p>
     </div>
     <h2>Adresse du cerveau</h2>
     <div class="carte">
@@ -734,7 +751,56 @@ function cvMaj(e) {
   $("rdInfo").textContent = !rd.ok ? "radar muet" : !cl.length ? "personne en vue" :
     cl.length + (cl.length > 1 ? " personnes" : " personne") + ", la plus proche à " + (cl[0].y / 100).toFixed(1).replace(".", ",") + " m";
   dessinerPresets();
+  dessinerRadar(rd);
+  rgAff();
 }
+// plan du radar vu de dessus : Claudy en bas, arcs tous les mètres (jusqu'à 4 m), la personne suivie en rose
+function dessinerRadar(rd) {
+  const c = $("rdPlan"), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (!w) return;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const ox = w / 2, oy = h - 10, k = (h - 20) / 400;            // 4 m
+  g.strokeStyle = "#2c2635"; g.fillStyle = "#6e6680"; g.font = "11px sans-serif"; g.lineWidth = 1;
+  for (let m = 1; m <= 4; m++) { g.beginPath(); g.arc(ox, oy, m * 100 * k, Math.PI * 1.17, Math.PI * 1.83); g.stroke(); g.fillText(m + " m", ox + 4, oy - m * 100 * k + 12); }
+  [-60, 60].forEach(a => { const r = a * Math.PI / 180; g.beginPath(); g.moveTo(ox, oy); g.lineTo(ox + Math.sin(r) * 400 * k, oy - Math.cos(r) * 400 * k); g.stroke(); });
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(ox, oy, 6, 0, 7); g.fill();
+  (rd.cibles || []).forEach(t => {
+    const suivie = rd.suivi && t.n === rd.suivie;
+    g.fillStyle = suivie ? "#ff2d6f" : "#00dcff";
+    g.beginPath(); g.arc(ox + t.x * k, oy - t.y * k, suivie ? 9 : 7, 0, 7); g.fill();
+    g.fillStyle = "#f3eff7"; g.fillText((t.y / 100).toFixed(1).replace(".", ",") + " m", ox + t.x * k + 11, oy - t.y * k + 4);
+  });
+}
+// réglage des moteurs (zéro, butées, sens) : envoyé au cerveau, gardé avec « Enregistrer »
+let rgI = 0;
+SERVOS.forEach((nom, i) => {
+  const b = document.createElement("button"); b.className = "puce" + (i ? "" : " choisi"); b.textContent = nom;
+  b.onclick = () => { rgI = i; document.querySelectorAll("#rgServos .puce").forEach((p, j) => p.classList.toggle("choisi", j === i)); rgAff(); };
+  $("rgServos").appendChild(b);
+});
+function rgS() { return cvDernier && cvDernier.servos && cvDernier.servos[rgI]; }
+function rgAff() {
+  const s = rgS(); if (!s) return;
+  $("rgZero").textContent = s.reglage + "°"; $("rgMin").textContent = s.mini + "°"; $("rgMax").textContent = s.maxi + "°";
+  if (document.activeElement !== $("rgSens")) $("rgSens").checked = s.sens < 0;
+  $("rgInfo").textContent = `${SERVOS[rgI]} : prise ${s.voie} de la PCA, position ${Math.round(s.cible)}°` + (s.actif ? "" : " (relâché)");
+}
+function rgEnvoyer(m) {
+  const s = rgS(); if (!s) return toast("Cerveau injoignable");
+  const v = Object.assign({reglage: s.reglage, mini: s.mini, maxi: s.maxi, sens: s.sens}, m);
+  cv("config", `i=${rgI}&reglage=${v.reglage}&mini=${v.mini}&maxi=${v.maxi}&sens=${v.sens}`).then(() => cv("activer", "i=" + rgI));
+}
+document.querySelectorAll("[data-z]").forEach(b => b.onclick = () => {     // le moteur va à 0° et on corrige jusqu'à ce qu'il soit droit
+  const s = rgS(); if (!s) return;
+  rgEnvoyer({reglage: Math.round((s.reglage + +b.dataset.z) * 10) / 10});
+  if (Math.round(s.cible) !== 0) cv("angle", `i=${rgI}&a=0`);
+});
+$("rgMinIci").onclick = () => { const s = rgS(); if (s) { rgEnvoyer({mini: Math.round(s.cible)}); toast("Butée min = " + Math.round(s.cible) + "°"); } };
+$("rgMaxIci").onclick = () => { const s = rgS(); if (s) { rgEnvoyer({maxi: Math.round(s.cible)}); toast("Butée max = " + Math.round(s.cible) + "°"); } };
+$("rgSens").onchange = () => rgEnvoyer({sens: $("rgSens").checked ? -1 : 1});
+$("rgLibre").onclick = () => { rgEnvoyer({mini: -120, maxi: 120}); toast("⚠️ Butées libres : va doucement"); };
+$("rgSauver").onclick = () => cv("sauver").then(e => e && toast("💾 Réglages enregistrés dans le cerveau"));
 let cvTimer = null;
 function cvEtat() {
   if (!$("p-moteurs").classList.contains("active")) { cvTimer = null; return; }
