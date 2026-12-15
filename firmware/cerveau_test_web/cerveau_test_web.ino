@@ -220,6 +220,22 @@ uint8_t trame[30]; int trameN = 0;
 uint32_t radarOctets = 0, radarTrames = 0, radarTrameMs = 0, radarModeMs = 0;
 float octetsS = 0, tramesS = 0;
 bool radarSuivi = false, radarSuiviInv = false;
+// suivi : une seule personne verrouillée, position lissée (≈1 s), zone morte en degrés
+int suiviK = -1;
+float sx = 0, sy = 0, zoneMorte = 8;
+uint32_t suiviVuMs = 0, horsZoneMs = 0;
+void suiviTrame() {
+  if (suiviK >= 0 && cibles[suiviK].y <= 0) suiviK = -1;   // perdue
+  if (suiviK < 0) {                                         // on prend la plus proche
+    for (int k = 0; k < 3; k++) if (cibles[k].y > 0 && (suiviK < 0 || cibles[k].y < cibles[suiviK].y)) suiviK = k;
+    if (suiviK < 0) return;
+    sx = cibles[suiviK].x; sy = cibles[suiviK].y;
+  } else {
+    sx += 0.12f * (cibles[suiviK].x - sx);                  // ~11 trames/s : lissage ≈ 0,8 s
+    sy += 0.12f * (cibles[suiviK].y - sy);
+  }
+  suiviVuMs = millis();
+}
 
 int16_t ld(uint8_t lo, uint8_t hi) {          // bit 15 = 1 : positif, 0 : négatif
   uint16_t r = lo | (hi << 8);
@@ -246,6 +262,7 @@ void radarTrame() {
   if (!radarTrames || millis() - radarTrameMs > 3000)
     journaliser("radar OK : RX GPIO " + String(MODES_RADAR[radarMode].rx) + ", TX GPIO " + String(MODES_RADAR[radarMode].tx) + ", " + String(MODES_RADAR[radarMode].baud) + " bauds");
   radarTrames++; radarTrameMs = millis();
+  suiviTrame();
 }
 
 bool cibleOk(int k) { return cibles[k].y > 0 && millis() - radarTrameMs < 1000; }
@@ -262,16 +279,17 @@ void radar() {
   if (millis() - t0 >= 1000) { octetsS = radarOctets - o0; tramesS = radarTrames - n0; o0 = radarOctets; n0 = radarTrames; t0 = millis(); }
   // rien de valable depuis 2,5 s : on essaie le réglage suivant
   if (millis() - radarTrameMs > 2500 && millis() - radarModeMs > 2500) radarOuvrir((radarMode + 1) % N_MODES_RADAR);
-  // option : le cou suit la cible la plus proche
+  // option : le cou suit la personne (lissée, verrouillée, avec zone morte)
   static uint32_t ts = 0;
-  if (radarSuivi && millis() - ts > 200) {
+  if (radarSuivi && millis() - ts > 100) {
     ts = millis();
-    int best = -1;
-    for (int k = 0; k < 3; k++) if (cibleOk(k) && (best < 0 || cibles[k].y < cibles[best].y)) best = k;
-    if (best >= 0) {
-      float a = atan2f(cibles[best].x, cibles[best].y) * 57.2958f * (radarSuiviInv ? -1 : 1);
-      if (fabs(a - cible[0]) > 3) aller(0, a);
-    }
+    if (suiviK >= 0 && millis() - suiviVuMs < 1500) {
+      float a = atan2f(sx, sy) * 57.2958f * (radarSuiviInv ? -1 : 1);
+      if (fabs(a - cible[0]) > zoneMorte) {           // il faut sortir de la zone morte
+        if (!horsZoneMs) horsZoneMs = millis();       // ... pendant 0,6 s d'affilée
+        else if (millis() - horsZoneMs > 600) { aller(0, a); horsZoneMs = 0; }
+      } else horsZoneMs = 0;
+    } else horsZoneMs = 0;                            // personne : la tête reste où elle est
   }
 }
 
@@ -281,6 +299,7 @@ String jsonRadar() {
   s += ",\"trames\":" + String(radarTrames) + ",\"ok\":"; s += (millis() - radarTrameMs < 1000 && radarTrames) ? "true" : "false";
   s += ",\"suivi\":"; s += radarSuivi ? "true" : "false";
   s += ",\"inv\":"; s += radarSuiviInv ? "true" : "false";
+  s += ",\"zone\":" + String(zoneMorte, 0) + ",\"suivie\":" + String(suiviK + 1);
   s += ",\"cibles\":[";
   bool premier = true;
   for (int k = 0; k < 3; k++) {
@@ -364,8 +383,8 @@ void pageCommande() {
     }
   }
   else if (c == "brutoff") { int v = (int)arg("voie", -1); if (voieOk(v)) { pca.setPWM(v, 0, 4096); brutUs[v] = 0; journaliser("voie " + String(v) + " relâchée"); } }
-  else if (c == "suivi") { radarSuivi = arg("on") > 0; radarSuiviInv = arg("inv") > 0; if (radarSuivi) activerServo(0);
-    journaliser(radarSuivi ? "le cou suit la personne la plus proche" : "suivi coupé"); }
+  else if (c == "suivi") { radarSuivi = arg("on") > 0; radarSuiviInv = arg("inv") > 0; zoneMorte = constrain(arg("z", zoneMorte), 2, 30); horsZoneMs = 0; if (radarSuivi) activerServo(0);
+    journaliser(radarSuivi ? "le cou suit la personne (zone morte " + String(zoneMorte, 0) + "°)" : "suivi coupé"); }
   else if (c == "oublierwifi") { serveur.send(200, "application/json", jsonEtat()); oublierWifi(); }
   else if (c == "wifi") {
     prefs.putString("ssid", serveur.arg("ssid")); prefs.putString("mdp", serveur.arg("mdp"));
