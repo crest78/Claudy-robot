@@ -19,7 +19,7 @@
 //  Bouton BOOT de la carte (après le démarrage) = démo, sans moniteur série.
 //
 //  Réglages mesurés par matt avec la page de test (15 déc.) :
-//    cou (Emax ES08MA II) −90..+74, tête zéro −61 butées −19..+25 (±20 si le cou dépasse 30°),
+//    cou (Emax ES08MA II) −90..+74, tête zéro −63 butées −17..+27 (±20 si le cou dépasse 30°),
 //    vitesse 45 °/s. Bras : servos HS → PRESENT = false (bras fixes en attendant), −120..+10
 //  Démarre RELÂCHÉ (pas de saut au démarrage) : m = position de montage.
 //    (bras : 0 = le long du corps, −120 = levé devant, +10 = un peu en arrière)
@@ -39,11 +39,11 @@
 //                         cou    tête   bras D  bras G
 const int   VOIE[4]     = {  0,     1,     2,      3   };
 const bool  PRESENT[4]  = {true, true, false,  false  };   // bras : servos HS, à remettre à true
-const float MINI[4]     = {-90,   -19,  -120,   -120   };
-const float MAXI[4]     = { 74,    25,    10,     10   };
+const float MINI[4]     = {-90,   -17,  -120,   -120   };
+const float MAXI[4]     = { 74,    27,    10,     10   };
 const float MILIEU[4]   = {  0,     0,   -55,    -55   };   // angle de Claudy quand le servo est à mi-course
 const int   SENS[4]     = {  1,     1,     1,     -1   };   // bras gauche monté en miroir
-float       REGLAGE[4]  = {  0,   -61,     0,      0   };   // réglage fin en degrés servo (commande t)
+float       REGLAGE[4]  = {  0,   -63,     0,      0   };   // réglage fin en degrés servo (commande t)
 
 const char* NOM[4] = {"cou", "tete", "bras droit", "bras gauche"};
 
