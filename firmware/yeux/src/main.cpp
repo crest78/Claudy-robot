@@ -30,6 +30,8 @@
 #include "config_oeil.h"
 #include "claudy_envoi.h"
 #include "claudy_canal.h"       // suit le canal du cerveau tout seul
+#define CLAUDY_MAJ_CARTE (OEIL_DROIT ? MAJ_OEIL_DROIT : MAJ_OEIL_GAUCHE)
+#include "claudy_maj.h"         // mise à jour par Wi-Fi (réveillé par l'appli, via le cerveau ou la base)
 #include "dessin_oeil.h"
 #include "animations.h"
 #include "capteurs.h"
@@ -341,6 +343,7 @@ QueueHandle_t fileRecus;
 
 void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
   if (claudyCanalRecu(donnees, taille)) return;   // balise du canal ESP-NOW
+  if (claudyMajRecu(donnees, taille)) return;     // ordre « mise à jour par Wi-Fi »
   Recu r;
   if (taille == sizeof(ClaudyMessage) && donnees[0] == CLAUDY_MSG_MAGIC) {
     r.type = 1; memcpy(&r.msg, donnees, sizeof(ClaudyMessage));
@@ -874,6 +877,30 @@ void afficher(const ImageOeil& im) {
 }
 
 // ---------------------------------------------------------------------
+//  Mise à jour par Wi-Fi : un anneau autour de l'œil (bleu = attend le
+//  fichier, vert qui se remplit = reçoit, rouge = refusé / raté)
+// ---------------------------------------------------------------------
+void dessinMaj(uint8_t etat, int pct) {
+  const int c = ECRAN_TAILLE / 2, r1 = c - 40, r2 = c - 8;
+  const uint16_t BLEU = 0x2B7F, VERT = 0x27E8, ROUGE = 0xF8A2, GRIS = 0x2104;
+  ecran->setBrightness(160);
+  if (etat == MAJ_ECRAN_CONNEXION || etat == MAJ_ECRAN_PRETE) {
+    ecran->fillScreen(0x0000);
+    ecran->fillArc(c, c, etat == MAJ_ECRAN_PRETE ? r1 : r2 - 10, r2, 0, 360, BLEU);
+    ecran->fillCircle(c, c, 22, BLEU);
+  } else if (etat == MAJ_ECRAN_RECOIT) {
+    static int dernier = -2;
+    if (pct <= 0 || dernier < 0 || pct < dernier) { ecran->fillScreen(0x0000); ecran->fillArc(c, c, r1, r2, 0, 360, GRIS); }
+    if (pct > 0) ecran->fillArc(c, c, r1, r2, 270, 270 + pct * 3.6f, VERT);
+    else if (pct < 0) ecran->fillCircle(c, c, 22, VERT);
+    dernier = pct;
+  } else {
+    ecran->fillScreen(0x0000);
+    ecran->fillArc(c, c, r1, r2, 0, 360, etat == MAJ_ECRAN_OK ? VERT : ROUGE);
+  }
+}
+
+// ---------------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
   Serial.setTimeout(400);
@@ -890,6 +917,7 @@ void setup() {
   chargerReglages();
   capteursDemarrer();
 
+  claudyMajEcran = dessinMaj;
   fileRecus = xQueueCreate(16, sizeof(Recu));
   if (claudyEnvoiDemarrer()) {
     esp_now_register_recv_cb(surReception);
@@ -907,6 +935,7 @@ void setup() {
 }
 
 void loop() {
+  if (claudyMajBoucle()) return;                    // mode « mise à jour par Wi-Fi »
   static uint32_t derniereImage = millis();
   static uint32_t derniereSynchroEnvoyee = 0;
   static uint32_t comptageImages = 0, debutComptage = millis();

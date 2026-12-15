@@ -406,6 +406,18 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   <section class="page" id="p-reglages">
     <h2>Connexion</h2>
     <div class="carte" id="infos" style="font-size:14px;line-height:1.7;color:var(--doux)">…</div>
+    <h2>🔄 Mettre à jour une carte (sans câble)</h2>
+    <div class="carte">
+      <p class="note" style="margin-top:0">Choisis le fichier <b>…_0x10000.bin</b> (dans Fichiers) : l'appli devine la carte d'après son nom. Les réglages restent dans la carte. Un mauvais fichier est refusé et l'ancien programme reste.</p>
+      <input type="file" id="majFichier" style="width:100%;margin:8px 0;color:var(--doux)">
+      <div class="ligne"><select class="champ" id="majCarte">
+        <option value="cerveau">🧠 Cerveau</option><option value="base">🛞 Base roulante</option><option value="camera">📷 Caméra</option>
+        <option value="oeil_gauche">👁️ Œil gauche</option><option value="oeil_droit">👁️ Œil droit</option>
+        <option value="bouche">👄 Bouche</option><option value="telecommande">🎮 Télécommande</option></select>
+        <button class="bouton plein" id="majGo">Envoyer</button></div>
+      <div style="height:10px;background:var(--carte2);border-radius:6px;margin-top:10px;overflow:hidden"><div id="majBarre" style="height:100%;width:0;background:var(--rose);transition:width .2s"></div></div>
+      <p class="note" id="majInfo">Yeux, bouche et télécommande : allumés, ils rejoignent « Claudy robot » tout seuls le temps de la mise à jour.</p>
+    </div>
     <h2>Wi-Fi de la box</h2>
     <div class="carte">
       <p class="note" style="margin-top:0">Le plus simple : pas de box. La base crée le Wi-Fi « Claudy robot » (claudy1234), le cerveau s'y met tout seul, l'iPhone aussi → http://192.168.4.1. Avec une box (optionnel) : <b>claudy-base.local</b>.</p>
@@ -1096,6 +1108,70 @@ $("camDecris").onclick = () => {
 $("camAdr").value = camAdr;
 $("camAdrOk").onclick = () => { camAdr = $("camAdr").value.trim() || "192.168.4.201"; localStorage.camAdr = camAdr; camEtat(); toast("Adresse de la caméra : " + camAdr); };
 $("camPage").onclick = () => window.open(camUrl("/"), "_blank");
+
+// ---------- mise à jour par Wi-Fi des cartes (firmware/commun/claudy_maj.h) ----------
+const MAJ_ESPNOW = {oeil_gauche: "192.168.4.211", oeil_droit: "192.168.4.212", bouche: "192.168.4.213", telecommande: "192.168.4.214"};
+let majOcc = false;
+function majAdr(c) {
+  if (MAJ_ESPNOW[c]) return MAJ_ESPNOW[c];
+  if (c === "cerveau") return cvAdr;
+  if (c === "camera") return camAdr;
+  return surCerveau ? "192.168.4.1" : location.host;               // la base
+}
+function majUrl(c, q) { return "http://" + majAdr(c).replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
+function majTxt(t) { $("majInfo").textContent = t; }
+function majGet(url, ms) { const a = new AbortController(); setTimeout(() => a.abort(), ms || 2500); return fetch(url, {cache: "no-store", signal: a.signal}).then(r => r.json()); }
+const attendre = ms => new Promise(r => setTimeout(r, ms));
+$("majFichier").onchange = () => {
+  const f = $("majFichier").files[0]; if (!f) return;
+  const n = f.name.toLowerCase();
+  const c = ["oeil_gauche", "oeil_droit", "bouche", "telecommande", "camera", "base", "cerveau"].find(k => n.includes(k));
+  if (c) $("majCarte").value = c;
+  if (/complet|0x0\b|0x0\./.test(n)) majTxt("⚠️ Ce fichier est un « COMPLET 0x0 » (pour le câble USB). Prends le fichier …_0x10000.bin.");
+  else majTxt(`${f.name} (${Math.round(f.size / 1024)} Ko) → ${$("majCarte").selectedOptions[0].text}`);
+};
+$("majGo").onclick = async () => {
+  const f = $("majFichier").files[0], c = $("majCarte").value, nom = $("majCarte").selectedOptions[0].text;
+  if (!f) return majTxt("Choisis d'abord un fichier .bin");
+  if (majOcc) return;
+  majOcc = true; $("majBarre").style.width = "0"; $("majBarre").style.background = "var(--rose)";
+  try {
+    let info = null;
+    if (MAJ_ESPNOW[c]) {
+      majTxt(`Réveil de ${nom}…`);
+      try { await majGet("/maj/reveil?carte=" + c); } catch (e) { throw new Error("le cerveau / la base n'a pas pu la réveiller (ancien programme sans mise à jour Wi-Fi ?)"); }
+      for (let i = 0; i < 30 && !info; i++) {
+        majTxt(`${nom} rejoint « Claudy robot »… ${i + 1}`);
+        try { const r = await majGet(majUrl(c, "/maj"), 1500); if (r.carte === c) info = r; } catch (e) { await attendre(800); }
+      }
+      if (!info) throw new Error(`${nom} ne répond pas (allumée ? programme avec la mise à jour Wi-Fi ? un dernier flash USB est peut-être nécessaire)`);
+    } else {
+      try { info = await majGet(majUrl(c, "/maj")); } catch (e) { throw new Error(`${nom} injoignable en ${majAdr(c)}, ou programme sans la mise à jour Wi-Fi (un dernier flash USB est nécessaire)`); }
+      if (info.carte !== c) throw new Error(`à l'adresse ${majAdr(c)} il y a « ${info.carte} », pas ${nom}`);
+    }
+    if (f.size > info.libre) throw new Error(`fichier trop gros pour cette carte (${f.size} > ${info.libre} octets)`);
+    majTxt(`Envoi à ${nom} (programme actuel du ${info.compile})…`);
+    const rep = await new Promise((ok, ko) => {
+      const x = new XMLHttpRequest(), fd = new FormData();
+      fd.append("bin", f, f.name);
+      x.open("POST", majUrl(c, "/maj?taille=" + f.size));
+      x.timeout = 180000;
+      x.upload.onprogress = e => { if (e.lengthComputable) { const p = Math.round(e.loaded * 100 / e.total); $("majBarre").style.width = p + "%"; majTxt(`Envoi à ${nom} : ${p} %`); } };
+      x.onload = () => { try { ok(JSON.parse(x.responseText)); } catch (e) { ko(new Error("réponse illisible")); } };
+      x.onerror = () => ko(new Error("connexion coupée pendant l'envoi : l'ancien programme reste"));
+      x.ontimeout = () => ko(new Error("trop long : l'ancien programme reste"));
+      x.send(fd);
+    });
+    if (!rep.ok) throw new Error(rep.erreur || "refusé");
+    $("majBarre").style.width = "100%"; $("majBarre").style.background = "var(--vert)";
+    majTxt(`✅ ${nom} mise à jour (${Math.round(rep.octets / 1024)} Ko) : elle redémarre.`);
+    toast("✅ " + nom + " à jour");
+  } catch (e) {
+    $("majBarre").style.background = "var(--orange)";
+    majTxt("❌ " + e.message);
+  }
+  majOcc = false;
+};
 
 // ---------- état ----------
 let premier = true;

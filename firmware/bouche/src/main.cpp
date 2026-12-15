@@ -35,6 +35,8 @@
 #include "config_bouche.h"
 #include "claudy_envoi.h"
 #include "claudy_canal.h"       // suit le canal du cerveau (ou mène, si reliée à la box)
+#define CLAUDY_MAJ_CARTE MAJ_BOUCHE
+#include "claudy_maj.h"         // mise à jour par Wi-Fi (réveillée par l'appli, via le cerveau ou la base)
 #include "animations_bouche.h"
 #include "parole.h"
 #include "imu_bouche.h"
@@ -132,6 +134,7 @@ QueueHandle_t fileRecus;
 
 void surReception(const uint8_t* mac, const uint8_t* d, int n) {
   if (claudyCanalRecu(d, n)) return;   // balise du canal ESP-NOW
+  if (claudyMajRecu(d, n)) return;     // ordre « mise à jour par Wi-Fi »
   Recu r;
   if (n == sizeof(ClaudyMessage) && d[0] == CLAUDY_MSG_MAGIC) { r.type = 1; memcpy(&r.msg, d, n); }
   else if (n == sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC) { r.type = 2; memcpy(&r.sync, d, n); }
@@ -427,6 +430,29 @@ void dessinerImage() {
 }
 
 // ---------------------------------------------------------------------
+//  Mise à jour par Wi-Fi : texte + barre de progression
+// ---------------------------------------------------------------------
+void dessinMaj(uint8_t etat, int pct) {
+  const uint16_t BLEU = 0x2B7F, VERT = 0x27E8, ROUGE = 0xF8A2, GRIS = 0x4208;
+  const int L = ecran->width(), H = ecran->height();
+  appliquerLuminosite(200);
+  static uint8_t etatAvant = 255;
+  if (etat != etatAvant || etat != MAJ_ECRAN_RECOIT) {
+    etatAvant = etat;
+    ecran->fillScreen(0x0000);
+    ecran->setTextSize(3);
+    ecran->setTextColor(etat == MAJ_ECRAN_ERREUR ? ROUGE : etat == MAJ_ECRAN_OK ? VERT : BLEU);
+    const char* t = etat == MAJ_ECRAN_CONNEXION ? "WI-FI..." : etat == MAJ_ECRAN_PRETE ? "MISE A JOUR"
+                  : etat == MAJ_ECRAN_RECOIT ? "RECEPTION" : etat == MAJ_ECRAN_OK ? "OK !" : "RATE";
+    ecran->setCursor((L - (int)strlen(t) * 18) / 2, H / 2 - 40);
+    ecran->print(t);
+    ecran->drawRect(20, H / 2 + 10, L - 40, 24, GRIS);
+  }
+  if (etat == MAJ_ECRAN_RECOIT && pct > 0) ecran->fillRect(22, H / 2 + 12, (L - 44) * pct / 100, 20, VERT);
+  if (etat == MAJ_ECRAN_OK) ecran->fillRect(22, H / 2 + 12, L - 44, 20, VERT);
+}
+
+// ---------------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
   Serial.setTimeout(400);
@@ -466,6 +492,7 @@ void setup() {
     Serial.printf("Gyroscope : %s\n", imu.demarrer() ? "OK" : "absent");
   }
 
+  claudyMajEcran = dessinMaj;
   fileRecus = xQueueCreate(16, sizeof(Recu));
   wled.demarrer(prefs);                    // Wi-Fi de la box (si réglé) avant ESP-NOW
   if (claudyEnvoiDemarrer()) {
@@ -485,6 +512,7 @@ void setup() {
 }
 
 void loop() {
+  if (claudyMajBoucle()) return;           // mode « mise à jour par Wi-Fi »
   traiterRecus();
   static bool animAvant = false;           // fin d'animation : les dalles reviennent à l'humeur
   bool animMaintenant = animateur.active();
