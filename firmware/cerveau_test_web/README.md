@@ -28,8 +28,17 @@ Dans la page :
 - **Vitesse** en °/s (40 par défaut).
 - **Voie libre** : n'importe quelle prise 0-15 en microsecondes (tester un autre servo).
 - **Pour Claude** : « Noter la position actuelle », puis **Copier pour Claude** → colle le texte dans la discussion. Il contient tous les réglages trouvés.
-- **Wi-Fi de la maison** (optionnel) : pour garder Internet ; ensuite http://claudy.local.
+- **Wi-Fi de la maison** (optionnel) : pour garder Internet ; ensuite http://claudy.local ou l'adresse de « claudy » dans la liste des appareils de la box (aussi affichée au moniteur série, commande `w`). Si la box refuse, la carte coupe la connexion et Claudy-test reste là.
+- **Perdu ?** Tiens le bouton **BOOT** de la carte **5 secondes** : le Wi-Fi maison est oublié, la carte redémarre avec seulement Claudy-test.
 
 Câblage par défaut : I2C SDA GPIO 4 / SCL GPIO 5, PCA 0x40 ; tête voie 0, cou voie 1, bras droit voie 2, bras gauche voie 3 (sens −1).
 
 Le moniteur série (115200) garde les commandes de l'ancien test : `m`, `d`, `x`, `i`, `v 40`, `0 45`.
+
+## Radar LD2450 (15 déc.)
+
+La page affiche aussi le radar du torse : plan vu de dessus, jusqu'à 3 personnes (x, y, distance, angle, vitesse), et une case « le cou suit la personne la plus proche » (STOP la coupe).
+
+Câblage : radar TX (blanc) → GPIO 10, radar RX (rouge) ← GPIO 11, 5 V, GND. Si rien n'arrive, la carte essaie toute seule les broches inversées puis 115200 bauds (toutes les 2,5 s) : la ligne sous le plan dit ce qu'elle reçoit.
+
+**Mise à jour sans perdre les réglages** : écrire seulement `claudy_test_web_radar_0x10000.bin` à l'adresse **0x10000** (pas 0x0). La mémoire (réglages servos + Wi-Fi maison) reste intacte.
