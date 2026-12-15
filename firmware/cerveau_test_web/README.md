@@ -58,3 +58,7 @@ Mise à jour sans rien perdre : `claudy_test_web_moteurs_0x10000.bin` à l'adres
 ### Cou puis base (15 déc.)
 
 Option du suivi (`c=suivi&...&b=1`, `binv=1` = sens de la base inversé), coupée par défaut : si la personne est à plus de 50° sur le côté, le cerveau envoie à la base un ordre ESP-NOW « tourner sur place » (`ClaudyRouesMsg`, ordre `ROUES_TOURNER`, 60 mm/s ≈ 34 °/s, 90° max) et le cou revient au centre. Pendant la rotation le radar est ignoré. STOP, relâcher, BOOT, un preset ou la fin du suivi envoient `ROUES_STOP`. Bin : `claudy_test_web_base_suit_0x10000.bin` (0x10000).
+
+### Un seul Wi-Fi « Claudy robot » (15 déc.)
+
+Au démarrage le cerveau essaie d'abord le Wi-Fi **« Claudy robot »** (mot de passe claudy1234) créé par la base roulante, à l'adresse fixe **http://192.168.4.200** (pas de Wi-Fi Claudy-test dans ce cas). Sinon la box enregistrée, sinon son Wi-Fi de secours « Claudy-test » (192.168.4.1) ; dans ce dernier cas il regarde toutes les 30 s si « Claudy robot » est apparu et redémarre pour s'y mettre (seulement si aucun servo n'est tenu). Bin : `claudy_test_web_wifi_robot_0x10000.bin` (0x10000).
