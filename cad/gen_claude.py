@@ -430,8 +430,9 @@ for x, z in IR:
     head -= cyly(2.6, -1, 3, x, z)
 head -= cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP - MG['SHAFT'] - 2.4) + cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP + MG['B'] - MG['SHAFT'] + 2.4)
 # palier passif côté −x (fente en U ouverte vers le bas)
-brg = hull(box(-15, -5.3, 15, 64, 2.0, 2.1), box(-15, -5.3, 15 + 27.4, 64, 29.9, 30))   # face à 0,3 du poteau : la tête ne peut pas glisser en x
+brg = hull(box(-15, -5.3, 15, 75, 2.0, 2.1), box(-15, -5.3, 15 + 27.4, 75, 29.9, 30))   # v1.18 : prolongé jusqu'à y 75 (appui de la vis-verrou)   # face à 0,3 du poteau : la tête ne peut pas glisser en x
 brg -= cylx(5.3, -16, -4, YP, ZP) + hull(box(-16, -4, YP - 5.3, YP + 5.3, ZP - 0.01, ZP), box(-16, -4, YP - 5.3, YP + 5.3 + ZP, 0, 0.01))   # v1.18 : dos du U à 45° sous l'axe (sans support)
+brg += hull(box(-15, -5.3, YP + 5.6, 75, 2.0, 2.6), box(-15, -5.3, 74.99, 75, 2.0, 2.6 + 75 - YP - 5.6))   # v1.18 : coin à 45° posé sur le fond → la vis-verrou traverse de la matière de y 67 à 75
 head += brg
 # v1.13 : le fond de la tête bloquait l'axe gauche du cou (Ø10, x −14,5…−5) quand on pose la tête d'aplomb → fond ouvert sous le palier
 head -= box(-16.3, -3.8, YP - 5.6, YP + 5.6, -1, 2.7)
@@ -476,7 +477,7 @@ for x, z in MAGS:
         # y 64-76). Elles s'arrêtent derrière le rail (début en pente 45° depuis la paroi) ; le bout avant (y < 22) reste dans le visage.
         sxm, d = (1 if x > 0 else -1), 7.0 * 0.7071
         col = cyly(7.5, 2.0, 22.0, x, z) + hull(cyly(7.5, 88.0, HD, x, z), cyly(0.5, 72.0, HD, x + sxm * d, z + d))   # v1.18 : pente < 45°
-        head += col ^ head_solid(0)
+        head += (col - halo) ^ head_solid(0)   # v1.18 : la colonne ne fait pas d'ombre derrière la peau de l'auréole
     head -= cyly(MAG_D / 2, HD - MAG_H, HD + 1, x, z)
 # oreilles : trou de câble + 2 aimants de chaque côté
 for sx in (-1, 1):
@@ -516,7 +517,7 @@ _yb, _w = YP - MG['D'] / 2 - 1.5, 2.4 + MG['TAB']                               
 head += hull(box(S1_TABTOP, S1_TABTOP + _w, _yb, _yb + 0.01, S1T0 - 1.6, S1T1 - 0.1), box(S1_TABTOP - 0.01, S1_TABTOP, _yb - _w, _yb, S1T0 - 1.6, S1T1 - 0.1))
 # S1 : verrou du palier gauche (1 vis M3×40 par l'arrière, sous l'axe du cou) → la tête ne peut plus se soulever
 LOCK_X, LOCK_Z = -10.0, ZP - 9.0
-head -= cyly(1.7, 38.0, 70.0, LOCK_X, LOCK_Z) + cyly(1.3, 24.0, 38.5, LOCK_X, LOCK_Z)   # passage Ø3,4 ; avant-trou Ø2,6 (vis autotaraudeuse)
+head -= cyly(1.7, 38.0, 75.1, LOCK_X, LOCK_Z) + cyly(1.3, 24.0, 38.5, LOCK_X, LOCK_Z)   # passage Ø3,4 ; avant-trou Ø2,6 (vis autotaraudeuse) ; v1.18 : tête sur la face y 75 → vis M3×50
 # v1.12d : S1 vissé aussi en bas (demande de matt : au test 14a le servo bougeait). Avant-trou Ø1,8 dans la colonne basse
 # en face du trou de la patte basse + passage Ø2,4 dans la griffe → vis d'origine du MG90S (2 × 8) par la griffe. La griffe reste.
 head -= cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP - MG['SHAFT'] - 2.4) + cylx(1.2, S1_TABTOP, S1_TABTOP + 2.4 + MG['TAB'] + 1, YP, ZP - MG['SHAFT'] - 2.4)

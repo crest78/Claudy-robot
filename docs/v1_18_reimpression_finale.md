@@ -21,8 +21,8 @@ La couleur est dans le nom de chaque STL (`stl/v1_18/`, copié dans `1_ACTUEL`).
 ## Ce qui change (relecture indépendante du 15 déc.)
 
 - **Visage** : celui de `1_ACTUEL` datait d'avant la v1.12d et **ne clipsait pas** dans la coque v1.16c. Le visage v1.18 est à jour (doigts souples) ; l'insert charbon est sans jeu (plus de liseré blanc autour en multicolore).
-- **Socle** : bouton « parle-moi » **supprimé** (demande de matt) → bande LED avant d'un seul arc ; patte aimantée avant coupée à 45° ; chanfrein 0,5 au bord posé sur le plateau.
-- **Tête** : réserve du bouton « bisou » **supprimée** ; dos du palier du cou à 45° (il pendait sur 20 mm) ; gousset 45° sous la butée de S1 ; colonnes à aimants du haut en vraie pente ; aimants des chapeaux 0,8 plus profonds (peau ≥ 1,2 : pas de tache à travers l'ivoire).
+- **Socle** : bouton « parle-moi » **supprimé** (demande de matt) → bande LED avant d'un seul arc (**32 LED conseillées**, 33 au plus) ; patte aimantée avant coupée à 45° ; chanfrein 0,5 au bord posé sur le plateau.
+- **Tête** : réserve du bouton « bisou » **supprimée** ; dos du palier du cou à 45° (il pendait sur 20 mm), prolongé jusqu'au fond de la tête pour que la vis de verrou porte : **vis M3×50** (au lieu de M3×40) ; colonnes à aimants du haut retaillées hors du canal LED de l'auréole ; gousset 45° sous la butée de S1 ; colonnes à aimants du haut en vraie pente ; aimants des chapeaux 0,8 plus profonds (peau ≥ 1,2 : pas de tache à travers l'ivoire).
 - **Dos de tête** : chanfrein 0,5 sur le bord posé sur le plateau.
 - **Torse** : l'ancienne découpe du bouton coupait le tube du servo de cou (pont de 22 mm dans le vide) → tube entier.
 - Vérifié après coup : aucun îlot, tête inclinée de −25° à +25° sans collision, pose de la tête et trajet de S1 sans collision, visage × coque 0 mm³.
