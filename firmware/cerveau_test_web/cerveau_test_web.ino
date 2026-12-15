@@ -690,7 +690,7 @@ void passerSurRobot() {
 }
 void pairEspnow(wifi_interface_t ifx) {   // ESP-NOW : diffusion par l'interface Wi-Fi active
   if (!espnowOk) return;
-  esp_now_del_peer(DIFFUSION);
+  if (esp_now_is_peer_exist(DIFFUSION)) esp_now_del_peer(DIFFUSION);
   esp_now_peer_info_t pair = {}; memcpy(pair.peer_addr, DIFFUSION, 6); pair.channel = 0; pair.ifidx = ifx;
   esp_now_add_peer(&pair);
 }
@@ -699,26 +699,27 @@ void pairEspnow(wifi_interface_t ifx) {   // ESP-NOW : diffusion par l'interface
 void quitterRobot() {
   journaliser(String("« ") + ROBOT_NOM + " » de la base perdu : le cerveau reprend la main");
   surRobot = false; ipMaison = "";
-  WiFi.disconnect(true, false);
+  if (espnowOk) esp_now_deinit();
+  WiFi.disconnect(false, false);       // false : le Wi-Fi reste démarré (sinon le cœur 2.0.17 le désinitialise)
   WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
   String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
+  int canal = AP_CANAL;
   if (ssid.length()) {
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid.c_str(), mdp.c_str());
     uint32_t t0 = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) { serveur.handleClient(); delay(50); }
     if (WiFi.status() == WL_CONNECTED) {
-      ipMaison = WiFi.localIP().toString();
-      pairEspnow(WIFI_IF_STA);
+      ipMaison = WiFi.localIP().toString(); canal = WiFi.channel();
       journaliser("Wi-Fi maison OK : http://" + ipMaison + "  ou  http://claudy.local");
-      return;
-    }
-    WiFi.disconnect(true, false);
+    } else WiFi.disconnect(false, false);
   }
-  WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(AP_NOM, AP_MDP, AP_CANAL);
-  pairEspnow(WIFI_IF_AP);
+  WiFi.mode(WIFI_AP_STA);              // comme au démarrage : Wi-Fi de secours en plus (et STA pour guetter la base)
+  WiFi.softAP(AP_NOM, AP_MDP, canal);
   journaliser(String("Wi-Fi de secours « ") + AP_NOM + " » -> http://192.168.4.1");
+  espnowOk = esp_now_init() == ESP_OK;
+  pairEspnow(ipMaison.length() ? WIFI_IF_STA : WIFI_IF_AP);
+  journaliser(espnowOk ? "ESP-NOW prêt" : "ESP-NOW indisponible");
 }
 void surveillerRobot() {               // sur la base : 20 s sans connexion = elle n'est plus là
   static uint32_t perdu = 0;
