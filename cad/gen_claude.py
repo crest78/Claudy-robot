@@ -70,6 +70,12 @@ def berceau(L, W, S, PT, lip_v0, clip_u, fence_u, pocket, pads, lip_ov=1.2, g=0.
         add.append(B(u0, u1, v0, v1, 0, S))
     return U(*add), U(*cut)
 
+def pontet_mur():
+    """v1.18f (matt : « je veux du clean dedans ») : passant de collier (≤ 3,6 × 1,3) collé à une paroi VERTICALE À
+    L'IMPRESSION. Repère local : x = tunnel (le long de la paroi), y = normale vers l'intérieur (0 = surface), z = haut à
+    l'impression. Dessous en pente 45° (sans support), tunnel 4,4 × 2,2 (pont de 2,2). Le faisceau suit z."""
+    blk = hull(box(-3, 3, -0.8, 0.2, -5.0, -4.9), box(-3, 3, -0.8, 5.0, 0, 8.0))
+    return blk - box(-3.5, 3.5, 0.6, 2.8, 1.8, 6.2)
 parts = {}      # nom → (manifold en position d'assemblage, couleur, transformation d'impression)
 
 # =================================================================== SOCLE (gris)
@@ -116,14 +122,14 @@ if not ESP_CORPS:
 # fendus à cran (clipsée par-dessous, fond ôté), à l'avant, hors du trou central. Imprimés avec le socle (à l'envers) :
 # entretoise → téton → cran, sans support. Prise USB-C vers +x (accessible fond ôté, puis mises à jour par Wi-Fi).
 ESP_L, ESP_W, ESP_HX, ESP_HY, ESP_HD = 51.5, 28.6, 47.2, 23.7, 2.8
-ESP_C, ESP_SO = (0.0, 50.0), 4.5
+ESP_C, ESP_SO = (0.0, 50.0), 5.5   # v1.18f : 5,5 (fiche USB-C de 6,5 sous le plafond)
 ZC = Z_SOCLE - 3                                                              # plafond intérieur
 ESP_ZB = ZC - ESP_SO                                                          # dessus de la carte
 def esp_peg(x, y):
     zt, zb = ESP_ZB, ESP_ZB - 1.6                                             # dessus / dessous de la carte
     r = ESP_HD / 2 - 0.25
     m = cylz(2.3, zt, ZC + 0.5, x, y) + cylz(r, zb - 0.05, zt + 0.01, x, y)
-    m += M.cylinder(1.0, r - 0.4, r + 0.35, 64).translate([x, y, zb - 1.0])   # cran : entrée en cône (vers le bas), arrête à plat sous la carte
+    m += M.cylinder(1.2, r - 0.4, r + 0.55, 64).translate([x, y, zb - 1.2])   # cran : entrée en cône (vers le bas), arrête à plat sous la carte
     m -= box(x - 0.4, x + 0.4, y - 3, y + 3, zb - 1.5, zt + 2.0)              # fente : les 2 moitiés se serrent pour entrer
     return m
 esp_x0, esp_y0 = ESP_C
@@ -194,12 +200,12 @@ socle += ties
 # Imprimés avec le socle (à l'envers) : parois qui montent du plafond, sans support.
 WG_L, WG_D, WG_T = 31.6, 18.4, 9.8          # logement : longueur (5 entrées), profondeur, épaisseur du Wago (+0,1)
 def wago_pockets(side):
-    x0 = 47.5; x1 = x0 + WG_D; zc = Z_SOCLE - 3; zr = zc - WG_T; z0 = zr - 0.9   # zr = face d'appui du cran
+    x0 = 47.5; x1 = x0 + WG_D; zc = Z_SOCLE - 3; zr = zc - WG_T; z0 = zr - 1.2   # zr = face d'appui du cran
     m = box(x1, x1 + 1.6, -WG_L - 2.1, WG_L + 2.1, z0, zc + 0.5)                      # dos
     for ya, yb in ((-WG_L - 2.1, -WG_L - 0.5), (WG_L + 0.5, WG_L + 2.1), (-0.5, 0.5)):  # bouts + séparation
         m += box(x0 + 2, x1 + 0.1, ya, yb, z0, zc + 0.5)
-    for yw, sg in ((-WG_L - 0.5, 1), (-0.5, -1), (0.5, 1), (WG_L + 0.5, -1)):          # crans 0,5, entrée en pente par-dessous
-        m += hull(box(x0 + 5, x1 - 5, *sorted((yw, yw + sg * 0.5)), zr - 0.01, zr),
+    for yw, sg in ((-WG_L - 0.5, 1), (-0.5, -1), (0.5, 1), (WG_L + 0.5, -1)):          # crans 0,8 (v1.18f), entrée en pente par-dessous
+        m += hull(box(x0 + 5, x1 - 5, *sorted((yw, yw + sg * 0.8)), zr - 0.01, zr),
                   box(x0 + 5, x1 - 5, *sorted((yw, yw + sg * 0.01)), z0, z0 + 0.01))
     return m if side > 0 else m.mirror([1, 0, 0])
 wagos = wago_pockets(1) + wago_pockets(-1)
@@ -322,6 +328,10 @@ for sx in (-1, 1):
     r_ -= box(19.0, 27.0, 50.0, RD_Y0, 103.8, 115.8)                         # v1.14d : dos de la glissière ouvert entre 2 lèvres de 1,5 mm (fiche blanche 10 mm + câble qui sort sur le côté, picots du connecteur à l'autre bout)
     if sx < 0: r_ = r_.mirror([1, 0, 0])
     torso += r_ ^ torso_out
+# v1.18f : 4 passants de colliers sur la paroi arrière du torse (faisceau socle → cou, vertical), au-dessus de la bande LED
+for ang in (250.0, 290.0):
+    for zz in (74.0, 96.0):
+        torso += pontet_mur().rotate([0, 0, ang + 90]).translate([63.6 * math.cos(math.radians(ang)), 63.6 * math.sin(math.radians(ang)), zz])
 parts['torse_BLANC'] = (torso, 'blanc', 'tel_quel')
 
 # =================================================================== COU (gris) — disque de rotation + poteau d'inclinaison
@@ -595,6 +605,12 @@ face += band + tongue
 for wall, c in (('haut', 0.0), ('bas', 0.0)):                                     # 2 encoches pour glisser un tournevis plat et déclipser
     face -= lbox(wall, c, -0.2, TG_J + 1.0, SPLIT - 1.0, SPLIT + 0.01, -5, 5)
 face = U(*[c for c in face.decompose() if c.volume() > 50])                     # éclats de languette isolés par les colonnes → retirés
+# v1.18f : 4 passants de colliers sur le fond de la tête (faisceau du cou vers l'avant : écrans, caméra), x ±22.
+# Repère pontet : z local = +y tête (vertical à l'impression, coque face au plateau), y local = +z tête (vers l'intérieur).
+def pontet_fond(x, y): return pontet_mur().rotate([90, 0, 0]).mirror([0, 1, 0]).translate([x, y, 2.6])   # (x, y, z) → (x, z, y)
+PONTETS_TETE = [(sx * 22.0, yy) for sx in (-1, 1) for yy in (35.0, 65.0)]
+for x, y in PONTETS_TETE:
+    head += pontet_fond(x, y)
 head = U(*[c for c in head.decompose() if c.volume() > 50])
 parts['tete_visage_BLANC'] = (head_to_global(face), 'blanc', 'tete')
 parts['tete_coque_BLANC'] = (head_to_global(head), 'blanc', 'tete')
@@ -654,13 +670,13 @@ dos = dos - max_to_dos(mx_cut) + max_to_dos(mx_add)
 TW_L, TW_D, TW_T = 31.6, 18.4, 9.8
 TW_X0, TW_Z = 51.5, (36.0, 36.0 + TW_L + 1.0)            # face des entrées (|x|), bas de chaque logement
 def tete_wago(side):
-    m = M(); xa, xb = TW_X0, TW_X0 + TW_D; ytop = HD - TW_T - 0.9; yr = HD - TW_T
+    m = M(); xa, xb = TW_X0, TW_X0 + TW_D; ytop = HD - TW_T - 1.2; yr = HD - TW_T
     zs = TW_Z[0] - 1.6; ze = TW_Z[1] + TW_L + 1.6
     m += box(xb, xb + 1.6, ytop, HD + 0.1, zs, ze)                                             # paroi extérieure
     for za, zb in ((zs, TW_Z[0]), (TW_Z[0] + TW_L, TW_Z[1]), (TW_Z[1] + TW_L, ze)):              # bas, séparation, haut
         m += box(xa + 2, xb + 0.1, ytop, HD + 0.1, za, zb)
     for zw, sg in ((TW_Z[0], 1), (TW_Z[0] + TW_L, -1), (TW_Z[1], 1), (TW_Z[1] + TW_L, -1)):      # crans
-        m += hull(box(xa + 5, xb - 5, yr, yr + 0.01, *sorted((zw, zw + sg * 0.5))),
+        m += hull(box(xa + 5, xb - 5, yr, yr + 0.01, *sorted((zw, zw + sg * 0.8))),
                   box(xa + 5, xb - 5, ytop, ytop + 0.01, *sorted((zw, zw + sg * 0.01))))
     return m if side > 0 else m.mirror([1, 0, 0])
 tw = tete_wago(1) + tete_wago(-1)
