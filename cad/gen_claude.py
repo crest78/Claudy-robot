@@ -477,13 +477,9 @@ head += brg
 # v1.13 : le fond de la tête bloquait l'axe gauche du cou (Ø10, x −14,5…−5) quand on pose la tête d'aplomb → fond ouvert sous le palier
 head -= box(-16.3, -3.8, YP - 5.6, YP + 5.6, -1, 2.7)
 # ---- réservations pour les évolutions (v1.3)
-CAM_Z = 90.0                                                                   # R1 : objectif caméra entre les yeux
-head -= cyly(4.0, -1, 3, 0, CAM_Z)
-rails = U(box(9.6, 12.6, 2.0, 13.0, CAM_Z - 10, CAM_Z + 9), box(-12.6, -9.6, 2.0, 13.0, CAM_Z - 10, CAM_Z + 9),
-          box(-12.6, 12.6, 2.0, 13.0, CAM_Z - 10, CAM_Z - 8.8))                # glissière en U ouverte en haut (XIAO ESP32-S3 Sense 21 × 17,5)
-rails -= hull(box(-10.75, 10.75, 7.0, 11.0, CAM_Z - 8.8, CAM_Z + 10), box(-9.6, 9.6, 7.0, 12.15, CAM_Z - 8.8, CAM_Z + 10))   # rainure, plafond à 45° (v1.6)
-rails -= box(-9.6, 9.6, 2.5, 13.5, CAM_Z - 8.8, CAM_Z + 10)                    # passage de l'objectif et des composants
-head += rails
+CAM_Z = 69.0                                                                   # R1 : objectif caméra (v1.18h : le NEZ, collée sur la carte debout)
+head -= cyly(5.0, -1, 3, 0, CAM_Z)                                             # v1.18h : Ø10 (objectif à ~2 mm derrière le visage)
+# v1.18h : glissière XIAO entre les yeux supprimée (carte ESP32-S3-CAM debout derrière le front, voir support_camb)
 for sx in (-1, 1):                                                             # R3 : 2 aimants sous le dessus du crâne (chapeaux)
     head += hull(cylz(5.0, HH - 7.0, HH - 1.0, sx * 40, 30), box(sx * 40 - 0.05, sx * 40 + 0.05, 22.9, 23.0, HH - 7.0, HH - 1.0)) ^ head_solid(0.01)   # goutte vers l'avant (sans support)
     head -= cylz(MAG_D / 2, HH - 1.6 - MAG_H - 2.2, HH - 1.6, sx * 40, 30)   # v1.18 : peau ≥ 1,2 au-dessus de l'aimant
@@ -561,6 +557,45 @@ head -= cyly(1.7, 38.0, 75.1, LOCK_X, LOCK_Z) + cyly(1.3, 24.0, 38.5, LOCK_X, LO
 # v1.12d : S1 vissé aussi en bas (demande de matt : au test 14a le servo bougeait). Avant-trou Ø1,8 dans la colonne basse
 # en face du trou de la patte basse + passage Ø2,4 dans la griffe → vis d'origine du MG90S (2 × 8) par la griffe. La griffe reste.
 head -= cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP - MG['SHAFT'] - 2.4) + cylx(1.2, S1_TABTOP, S1_TABTOP + 2.4 + MG['TAB'] + 1, YP, ZP - MG['SHAFT'] - 2.4)
+# v1.18h (16 déc., matt : « je commande plus rien ») : la caméra OV3660 a une nappe d'1 cm → elle est COLLÉE sur le capot
+# métal du module ESP (montage d'origine de la carte) et la carte ESP32-S3-CAM (67,6 × 28,1) est DEBOUT juste derrière le
+# visage, entre les yeux : module (et caméra) EN BAS = la caméra fait le NEZ de Claudy (z CAM_Z, trou Ø10), USB-C en haut,
+# broches vers l'arrière (5 V / GND au bout USB, en haut). Tout est dans la pièce visage (y < SPLIT), imprimée face au plateau.
+# Tenue sans colle : en haut, les 2 coins côté USB (libres : trous de fixation) dans 2 fentes (lèvres avant + arrière) ;
+# en bas, la carte pose sur 2 appuis d'angle, une butée arrière au centre la retient, une butée avant appuie sur le capot.
+# Montage : pousser le haut dans les fentes (6 mm de course), rentrer le bas par-dessus la butée arrière, laisser descendre.
+# Les bossages des yeux sont arasés à |x| < 14,85 (les vis des yeux sont à |x| ≈ 21).
+CAMB_L, CAMB_W, CAMB_T = 67.6, 28.1, 1.6
+CAMB_YF = 12.8                                      # face avant du PCB (yeux : 1,2..12,4 ; module 3,2 → 9,6 ; caméra collée devant)
+CAMB_Z0 = 54.4                                      # bas de la carte (bouche ≤ 50,7)
+CAMB_Z1 = CAMB_Z0 + CAMB_L                          # haut (122,0)
+CAMB_YB = CAMB_YF + CAMB_T                          # dos du PCB
+CAMB_LIFT = 6.0                                     # course de montage
+def support_camb():
+    r = M(); hx = CAMB_W / 2
+    for sx in (-1, 1):
+        xa, xb = sorted((sx * (hx - 2.6), sx * (hx + 2.4)))                       # fentes du haut (coins côté USB)
+        col = box(xa, xb, 2.0, CAMB_YB + 1.8, CAMB_Z1 - 2.5, CAMB_Z1 + CAMB_LIFT + 1.5)
+        ga, gb = sorted((sx * (hx - 2.7), sx * (hx + 0.35)))
+        col -= box(ga, gb, CAMB_YF - 0.2, CAMB_YB + 0.25, CAMB_Z1 - 3.0, CAMB_Z1 + CAMB_LIFT + 0.3)
+        r += col
+        xa, xb = sorted((sx * (hx - 3.5), sx * (hx + 0.4)))                       # appuis du bas (coins)
+        r += box(xa, xb, 2.0, CAMB_YB + 0.25, CAMB_Z0 - 2.0, CAMB_Z0)
+    r += box(-4.0, 4.0, 2.0, CAMB_YF - 3.2 - 0.3, CAM_Z + 5.0, CAM_Z + 7.5)       # butée avant sur le capot du module (au-dessus de la caméra)
+    r += box(-4.0, 4.0, 2.0, CAMB_YB + 0.25, CAMB_Z0 - 5.0, CAMB_Z0 - 2.0)         # socle de la butée arrière (sous l'antenne : 2 mm libres)
+    r += hull(box(-4.0, 4.0, CAMB_YB + 0.3, CAMB_YB + 1.3, CAMB_Z0 - 5.0, CAMB_Z0 + 4.5),   # butée arrière : face avant d'aplomb, dos en pente 45°
+              box(-4.0, 4.0, CAMB_YB + 0.3, CAMB_YB + 6.0, CAMB_Z0 - 5.0, CAMB_Z0 - 0.3))
+    return r ^ head_solid(0.01)
+head = head - (box(-CAMB_W / 2 - 0.8, CAMB_W / 2 + 0.8, 2.0, CAMB_YB + 3, CAMB_Z0 - 4.0, CAMB_Z1 + 2) ^ head_solid(2.6))   # arase les bossages des yeux (pas la paroi)
+head += support_camb()
+camb_board = box(-CAMB_W / 2, CAMB_W / 2, CAMB_YF, CAMB_YB, CAMB_Z0, CAMB_Z1)
+env_camb = U(camb_board,
+             box(-9.0, 9.0, CAMB_YF - 3.2, CAMB_YF, CAMB_Z0 - 1.5, CAMB_Z0 + 25.5),          # module ESP (capot + antenne qui dépasse ≤ 1,5)
+             box(-4.1, 4.1, 2.7, CAMB_YF - 3.2, CAM_Z - 4.1, CAM_Z + 4.1),                  # caméra collée sur le capot
+             box(-11.0, 11.0, CAMB_YF - 3.3, CAMB_YF, CAMB_Z1 - 8.0, CAMB_Z1 + 0.5),         # 2 USB-C (en haut)
+             box(-CAMB_W / 2 + 3.0, CAMB_W / 2 - 3.0, CAMB_YF - 2.0, CAMB_YF, CAMB_Z0 + 25.5, CAMB_Z1 - 8.0),   # composants avant
+             box(11.3, CAMB_W / 2, CAMB_YB, CAMB_YB + 11.0, CAMB_Z0 + 1.0, CAMB_Z1 - 4.0),   # barrettes + broches au dos (bords)
+             box(-CAMB_W / 2, -11.3, CAMB_YB, CAMB_YB + 11.0, CAMB_Z0 + 1.0, CAMB_Z1 - 4.0))
 face = head ^ box(-100, 100, -5, SPLIT, -5, HH + 5)
 face -= (upc - box(-100, 100, -5, 14.6, -5, HH + 5)).offset(0.05) if hasattr(upc, 'offset') else upc - box(-100, 100, -5, 14.6, -5, HH + 5)   # v1.12 : morceau de la colonne haute de S1 resté sur le visage (lame de 0,7 au-dessus de la bouche)
 head = head - box(-100, 100, -5, SPLIT, -5, HH + 5)
@@ -613,23 +648,6 @@ PONTETS_TETE = [(sx * 22.0, yy) for sx in (-1, 1) for yy in (35.0, 65.0)]
 # l'arrière (dos ouvert) dans 2 rails à rainure le long de y (verticaux à l'impression : sans support), butée à l'avant
 # (y = SPLIT, au plus près de la caméra : la nappe monte de la caméra au connecteur du milieu de la carte), cran de 0,4 à
 # l'arrière. Composants libres des 2 côtés (9 mm dessous, 16 dessus).
-CAMB_L, CAMB_W, CAMB_Z = 67.6, 28.1, 114.0          # carte : longueur (selon x), largeur (selon y), dessous de la carte
-CAMB_Y1 = SPLIT + CAMB_W + 0.6                      # fond des rails
-def rails_camb():
-    r = M()
-    for sx in (-1, 1):
-        xa, xb = sorted((sx * (CAMB_L / 2 - 1.5), sx * (CAMB_L / 2 + 3.3)))
-        rail = box(xa, xb, SPLIT, CAMB_Y1 + 2, CAMB_Z - 3.0, HH - 2.0)
-        ga, gb = sorted((sx * (CAMB_L / 2 - 1.8), sx * (CAMB_L / 2 + 0.4)))
-        rail -= box(ga, gb, SPLIT + 1.0, CAMB_Y1 + 3, CAMB_Z - 0.2, CAMB_Z + 1.6 + 0.2)          # rainure (fermée devant = butée)
-        rail -= box(ga, gb, CAMB_Y1 - 0.01, CAMB_Y1 + 3, CAMB_Z - 3.1, CAMB_Z + 1.8)               # entrée : lèvre basse coupée au bout
-        ca, cb = sorted((sx * (CAMB_L / 2 - 1.8), sx * (CAMB_L / 2 - 0.6)))
-        rail += hull(box(ca, cb, CAMB_Y1 - 1.2, CAMB_Y1 - 0.8, CAMB_Z - 0.21, CAMB_Z + 0.2),
-                     box(ca, cb, CAMB_Y1 - 2.0, CAMB_Y1 + 0.0, CAMB_Z - 0.21, CAMB_Z - 0.2))           # cran arrière 0,4
-        r += rail
-    return r ^ head_solid(0.01)
-head += rails_camb()
-env_camb = box(-CAMB_L / 2, CAMB_L / 2, SPLIT + 1.0, SPLIT + 1.0 + CAMB_W, CAMB_Z - 9, CAMB_Z + 1.6 + 14)
 for x, y in PONTETS_TETE:
     head += pontet_fond(x, y)
 head = U(*[c for c in head.decompose() if c.volume() > 50])
@@ -643,7 +661,7 @@ for sx in (-1, 1):
     rings += cyly(29, 0, 1.6, sx * EYE_X, EYE_Z) - cyly(AMOLED_D / 2 + 0.3, -1, 3, sx * EYE_X, EYE_Z)
 visage -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 1.3), -1, 3, MOUTH_Z)              # v1.12b : la bouche passe par l'avant
 visage -= rings
-visage -= cyly(4.0, -1, 3, 0, CAM_Z)                                           # R1
+visage -= cyly(5.0, -1, 3, 0, CAM_Z)                                           # R1 (v1.18h : Ø10, le nez)
 for x, z in IR: visage -= cyly(2.6, -1, 3, x, z)                              # R4
 parts['tete_visage_NOIR'] = (head_to_global(visage), 'noir', 'tete')
 parts['tete_lunettes_GRIS'] = (head_to_global(rings), 'gris', 'tete')

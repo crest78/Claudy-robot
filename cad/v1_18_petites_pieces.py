@@ -37,6 +37,6 @@ def tm(m):
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    for n, m in (('support_camera_GRIS', support_camera()), ('rondelles_verrou_x3_GRIS', rondelles())):
+    for n, m in (('rondelles_verrou_x3_GRIS', rondelles()),):   # v1.18h : support_camera supprimé (caméra collée sur sa carte)
         t = tm(m); t.apply_translation([-t.bounds[:, 0].mean(), -t.bounds[:, 1].mean(), -t.bounds[0, 2]])
         t.export(os.path.join(OUT, n + '.stl')); print(n, round(t.volume / 1000, 2), 'cm³', t.bounds.round(1).tolist(), t.is_watertight)

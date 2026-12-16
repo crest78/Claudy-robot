@@ -133,7 +133,17 @@ Relecture par 2 agents indépendants (robot et base), puis corrections :
 
 ## Carte ESP32-S3-CAM + interrupteur mesuré (16 déc. soir)
 
-- **Carte caméra (67,6 × 28,1)** : 2 rails sous le plafond de la tête (`rails_camb()`, dessous de carte à z 114). La carte se glisse par l'arrière, composants vers le bas, butée à l'avant, petit cran à l'arrière qui la retient. Vérifié : 0 contact avec les yeux, le support caméra et la coque (13,8 mm libres au-dessus, 9 mm dessous) ; trajet d'insertion libre.
+- ~~**Carte caméra (67,6 × 28,1)** : 2 rails sous le plafond de la tête (`rails_camb()`, dessous de carte à z 114). La carte se glisse par l'arrière, composants vers le bas, butée à l'avant, petit cran à l'arrière qui la retient. Vérifié : 0 contact avec les yeux, le support caméra et la coque (13,8 mm libres au-dessus, 9 mm dessous) ; trajet d'insertion libre.~~ (remplacé par v1.18h ci-dessous)
 - **Support caméra** : 2e fente de nappe vers le haut (vers la carte).
 - **Interrupteur** : mesuré par matt 11,4 × 18,27 avec 2 clips → découpe socle 11,7 × 18,6 (paroi 1,6 pour les clips).
 - **Wago 5 voies PCT** : 3 voies = 18,7 × 17,9 × 9,7 (fiche du kit) → 5 voies ≈ 31 × 17,9 × 9,7. Logements socle + dos de tête : épaisseur 9,8 → 10,2 (0,5 de jeu pour passer derrière les crans), longueur 31,6, profondeur 18,4. Revérifié : 0 contact.
+
+## v1.18h : caméra = le NEZ (16 déc. soir, matt : « je commande plus rien »)
+
+La nappe de l'OV3660 fait ~1 cm : impossible de la mener jusqu'à une carte sous le plafond. La caméra est donc **collée sur le capot métal du module ESP** (montage d'origine de la carte) et la carte ESP32-S3-CAM est **debout juste derrière le visage, entre les yeux** :
+- module + caméra **en bas** → l'objectif sort par un trou Ø10 au milieu, sous les yeux : **le nez** (z 69) ; USB-C en haut ; broches au dos (5 V / GND au bout USB, en haut, vers les Wago).
+- tenue sans colle : 2 fentes en haut (coins côté USB, libres), 2 appuis + 1 butée arrière en bas, 1 butée avant sur le capot du module.
+- montage : pousser le haut dans les fentes (6 mm de course), rentrer le bas par-dessus la butée arrière, laisser descendre. Coller la caméra sur le capot en la centrant sur le trou (carte en place, visage posé).
+- bossages des yeux arasés à |x| < 14,85 (vis des yeux à |x| ≈ 21, intactes) ; ancienne glissière caméra entre les yeux, rails sous le plafond et `support_camera_GRIS` supprimés.
+- Vérifié : 0 contact avec yeux (+ vis), cerveau, S1, HP, dos, Wago ; montage (levée 6 + recul du bas) libre ; tout dans la pièce visage (y < 22).
+- Plan : 1_ACTUEL/docs/rendus_v1_18/camera_nez_plan.png. À flasher AVANT montage (USB-C inaccessible ensuite → mises à jour par Wi-Fi).
