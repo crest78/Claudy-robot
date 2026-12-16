@@ -198,7 +198,7 @@ socle += ties
 # Logements suspendus sous le plafond (dos du Wago contre le plafond, LEVIERS VERS LE BAS = accessibles fond ôté),
 # entrées de fils face au trou central, 15 mm libres devant. Poussé vers le haut, il clique derrière 2 crans de 0,5.
 # Imprimés avec le socle (à l'envers) : parois qui montent du plafond, sans support.
-WG_L, WG_D, WG_T = 31.6, 18.4, 9.8          # logement : longueur (5 entrées), profondeur, épaisseur du Wago (+0,1)
+WG_L, WG_D, WG_T = 31.6, 18.4, 10.2         # logement : longueur (5 entrées), profondeur, épaisseur (PCT 9,7 + 0,5 pour passer le cran)
 def wago_pockets(side):
     x0 = 47.5; x1 = x0 + WG_D; zc = Z_SOCLE - 3; zr = zc - WG_T; z0 = zr - 1.2   # zr = face d'appui du cran
     m = box(x1, x1 + 1.6, -WG_L - 2.1, WG_L + 2.1, z0, zc + 0.5)                      # dos
@@ -688,7 +688,7 @@ dos = dos - max_to_dos(mx_cut) + max_to_dos(mx_add)
 # dos du Wago contre le dos de la tête, leviers vers l'intérieur (on câble dos ouvert), entrées tournées vers le centre
 # (15 mm libres). Un logement = 3 parois + 2 crans de 0,5 au bord libre (entrée en pente). Imprimé avec le dos (face
 # intérieure en l'air) : parois qui montent, sans support. Au-dessus du cerveau (z ≥ 36), entre les colonnes à aimants.
-TW_L, TW_D, TW_T = 31.6, 18.4, 9.8
+TW_L, TW_D, TW_T = 31.6, 18.4, 10.2
 TW_X0, TW_Z = 51.5, (36.0, 36.0 + TW_L + 1.0)            # face des entrées (|x|), bas de chaque logement
 def tete_wago(side):
     m = M(); xa, xb = TW_X0, TW_X0 + TW_D; ytop = HD - TW_T - 1.2; yr = HD - TW_T

@@ -136,3 +136,4 @@ Relecture par 2 agents indépendants (robot et base), puis corrections :
 - **Carte caméra (67,6 × 28,1)** : 2 rails sous le plafond de la tête (`rails_camb()`, dessous de carte à z 114). La carte se glisse par l'arrière, composants vers le bas, butée à l'avant, petit cran à l'arrière qui la retient. Vérifié : 0 contact avec les yeux, le support caméra et la coque (13,8 mm libres au-dessus, 9 mm dessous) ; trajet d'insertion libre.
 - **Support caméra** : 2e fente de nappe vers le haut (vers la carte).
 - **Interrupteur** : mesuré par matt 11,4 × 18,27 avec 2 clips → découpe socle 11,7 × 18,6 (paroi 1,6 pour les clips).
+- **Wago 5 voies PCT** : 3 voies = 18,7 × 17,9 × 9,7 (fiche du kit) → 5 voies ≈ 31 × 17,9 × 9,7. Logements socle + dos de tête : épaisseur 9,8 → 10,2 (0,5 de jeu pour passer derrière les crans), longueur 31,6, profondeur 18,4. Revérifié : 0 contact.
