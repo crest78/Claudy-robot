@@ -100,3 +100,13 @@ Aussi : trous IR du visage bouchés (à percer Ø5,2 à x ±50 mm, 24 mm du bas,
   de Claudy, accessible fond ôté pour le premier flash ; ensuite mises à jour par Wi-Fi.
 - 2 passants avant supprimés (6 restent). Place libre pour 2 Wago et le condensateur 1000 µF sur les côtés.
 - Plan : 1_ACTUEL/docs/rendus_v1_18/socle_esp_corps_plan.png. Vérifié : ESP × socle / fond / XT30 / passants = 0.
+
+## Socle : Wago, interrupteur, fusible (16 déc.)
+
+- **4 WAGO 221-415** (5 entrées, ≈ 31 × 18 × 9,7) : 2 × 5 V à droite, 2 × GND à gauche, dans des logements suspendus
+  sous le plafond. Dos du Wago contre le plafond, **leviers vers le bas** (accessibles fond ôté), entrées face au trou
+  central avec 15 mm libres. On pousse vers le haut jusqu'au clic (2 crans de 0,5 par Wago).
+- **Interrupteur général à bascule KCD1** (découpe 13,2 × 19,2) à l'arrière droit, symétrique de la XT30 ; paroi
+  amincie à 1,6 autour pour ses clips. Fusible 5 A et condensateur 1000 µF : colliers sur les 2 passants arrière.
+- Passants avant et latéraux supprimés (place prise par l'ESP et les Wago).
+- Vérifié : Wago (+ 15 mm devant) × socle / fond / ESP = 0 ; interrupteur × XT30 / ESP / Wago = 0 ; sans support.

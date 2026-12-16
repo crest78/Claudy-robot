@@ -181,13 +181,39 @@ envs_pc = pc_to_socle(box(-XT_H / 2, XT_H / 2, -XT_W / 2, XT_W / 2, -XT_L - 16, 
 # v1.18 (matt : « prévoir de quoi ranger le câblage ») : 8 passants pour colliers (≤ 3,6 mm) sous le plafond du socle,
 # en couronne r 44 entre les piliers, les pattes à aimant, la PCA et la prise XT30. Imprimés avec le socle (à l'envers) :
 # 2 poteaux + une barre (pont de 4,5) ; le collier passe dans le tunnel de 2,2 entre la barre et le plafond.
-TIE_R, TIE_A = 44.0, [22.5 + 45 * i for i in range(8) if not (ESP_CORPS and i in (1, 2))]   # v1.18c : 6 (l'ESP prend l'avant)
+TIE_R, TIE_A = 44.0, [22.5 + 45 * i for i in range(8) if not (ESP_CORPS and i in (0, 1, 2, 3, 4, 7))]   # v1.18d : 2 à l'arrière (avant = ESP, côtés = Wago)
 def tie_anchor(r, ang):
     zc = Z_SOCLE - 3                                                           # plafond intérieur
     m = box(r - 4.75, r - 2.25, -2, 2, zc - 4.0, zc + 0.5) + box(r + 2.25, r + 4.75, -2, 2, zc - 4.0, zc + 0.5) + box(r - 4.75, r + 4.75, -2, 2, zc - 4.0, zc - 2.2)
     return m.rotate([0, 0, ang])
 ties = U(*[tie_anchor(TIE_R, a) for a in TIE_A])
 socle += ties
+# v1.18d (16 déc., matt) : 4 connecteurs à levier WAGO 221-415 (≈ 31 × 18 × 9,7) : 2 × 5 V à droite, 2 × GND à gauche.
+# Logements suspendus sous le plafond (dos du Wago contre le plafond, LEVIERS VERS LE BAS = accessibles fond ôté),
+# entrées de fils face au trou central, 15 mm libres devant. Poussé vers le haut, il clique derrière 2 crans de 0,5.
+# Imprimés avec le socle (à l'envers) : parois qui montent du plafond, sans support.
+WG_L, WG_D, WG_T = 31.6, 18.4, 9.8          # logement : longueur (5 entrées), profondeur, épaisseur du Wago (+0,1)
+def wago_pockets(side):
+    x0 = 47.5; x1 = x0 + WG_D; zc = Z_SOCLE - 3; zr = zc - WG_T; z0 = zr - 0.9   # zr = face d'appui du cran
+    m = box(x1, x1 + 1.6, -WG_L - 2.1, WG_L + 2.1, z0, zc + 0.5)                      # dos
+    for ya, yb in ((-WG_L - 2.1, -WG_L - 0.5), (WG_L + 0.5, WG_L + 2.1), (-0.5, 0.5)):  # bouts + séparation
+        m += box(x0 + 2, x1 + 0.1, ya, yb, z0, zc + 0.5)
+    for yw, sg in ((-WG_L - 0.5, 1), (-0.5, -1), (0.5, 1), (WG_L + 0.5, -1)):          # crans 0,5, entrée en pente par-dessous
+        m += hull(box(x0 + 5, x1 - 5, *sorted((yw, yw + sg * 0.5)), zr - 0.01, zr),
+                  box(x0 + 5, x1 - 5, *sorted((yw, yw + sg * 0.01)), z0, z0 + 0.01))
+    return m if side > 0 else m.mirror([1, 0, 0])
+wagos = wago_pockets(1) + wago_pockets(-1)
+socle += wagos
+env_wago = U(*[box(47.5, 47.5 + WG_D, *yy, Z_SOCLE - 3 - WG_T, Z_SOCLE - 3) for yy in ((-WG_L - 0.5, -0.5), (0.5, WG_L + 0.5))],
+             *[box(32.5, 47.5, -WG_L - 0.5, WG_L + 0.5, Z_SOCLE - 3 - WG_T, Z_SOCLE - 3)])        # Wago + 15 mm devant
+env_wago = env_wago + env_wago.mirror([1, 0, 0])
+# v1.18d : interrupteur général à bascule KCD1 (découpe 13,2 × 19,2, collerette 15 × 21), symétrique de la XT30
+# (arrière droit), paroi amincie à 1,6 autour pour que ses clips accrochent. Fusible et condensateur : aux passants arrière.
+SW_W, SW_H = 13.2, 19.2
+def sw_to_socle(m): return pc_to_socle(m).mirror([1, 0, 0])
+socle -= sw_to_socle(box(-SW_W / 2 - 2.5, SW_W / 2 + 2.5, -SW_H / 2 - 2.5, SW_H / 2 + 2.5, -T - 5, -1.6))         # amincissement
+socle -= sw_to_socle(box(-SW_W / 2, SW_W / 2, -SW_H / 2, SW_H / 2, -10, 5))                                         # découpe
+env_sw = sw_to_socle(box(-SW_W / 2 - 1, SW_W / 2 + 1, -SW_H / 2 - 1, SW_H / 2 + 1, -1.6 - 20, -1.6))                 # corps + cosses
 parts['socle_GRIS'] = (socle, 'gris', 'retourner')
 
 lid = cylz(85.1, 0, 2.4, r2=84.65)                                             # suit la conicité intérieure du socle, jeu 0,3
