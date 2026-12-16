@@ -77,3 +77,45 @@ Aussi : trous IR du visage bouchés (à percer Ø5,2 à x ±50 mm, 24 mm du bas,
 - **Soulever Claudy** : par le torse ou sous les bras, **jamais par la tête** (côté droit, la tête pivote sur l'axe du servo S1).
 - **Visage ivoire** : les 8 petits bras des yeux sont à plat (déjà imprimés ainsi sans souci par matt) ; si ça pend, supports arborescents « sur le plateau uniquement ».
 - **Base roulante** : bordure (brim) de 3 mm au plus (la coque fait 247 mm, le plateau du X1C 256).
+
+## Socle : prise XT30 et rangement des câbles (15 déc., 20 h)
+
+- **Alimentation tout en XT30** (choix de matt) : la powerCON du socle est remplacée par une **XT30U mâle** (Amass, 15 A),
+  posée debout dans un fourreau 10,6 × 5,6 à l'arrière, à la même place. On l'enfonce par l'extérieur jusqu'à
+  l'épaulement (seules les cosses passent), puis une goutte de colle chaude derrière. Vérifier le boîtier au pied à
+  coulisse à réception (prévu ≈ 10,2 × 5,2).
+- Même prise pour tout : cordon **XT30 femelle** sur la base roulante (à la place de la powerCON) et cordon XT30 femelle
+  sur la Mean Well du bureau. Plus besoin d'adaptateur.
+- **Passants pour colliers** : 8 barrettes sous le plafond du socle (couronne r 44, entre piliers, PCA et prise), pour des
+  colliers de 3,6 mm max. Les câbles sont rangés en étoile vers le cou, rien ne pend sur le fond.
+- Vérifié : prise × PCA, × passants, × fond du socle = 0 ; impression sans support (ponts de 5,6 et 4,5 seulement).
+
+## Socle : ESP du corps à la place de la PCA (15 déc., 21 h)
+
+- PCA abandonnée : son berceau est supprimé (`ESP_CORPS = True` dans gen_claude.py).
+- **ESP32 DevKit 30 broches USB-C (CH340)** de matt : carte 51,5 × 28,6, 4 trous d'angle (entraxe ≈ 47,2 × 23,7, lu
+  sur photo : **à vérifier au pied à coulisse avant d'imprimer**). Suspendue sous le plafond, à l'avant, hors du trou
+  central : composants vers le plafond (entretoises 4,5), broches vers le bas (≈ 25 mm libres pour les Dupont).
+- Tenue par **4 tétons fendus à cran** : fond ôté, on pousse la carte vers le haut jusqu'au clic. USB-C vers la droite
+  de Claudy, accessible fond ôté pour le premier flash ; ensuite mises à jour par Wi-Fi.
+- 2 passants avant supprimés (6 restent). Place libre pour 2 Wago et le condensateur 1000 µF sur les côtés.
+- Plan : 1_ACTUEL/docs/rendus_v1_18/socle_esp_corps_plan.png. Vérifié : ESP × socle / fond / XT30 / passants = 0.
+
+## Socle : Wago, interrupteur, fusible (16 déc.)
+
+- **4 WAGO 221-415** (5 entrées, ≈ 31 × 18 × 9,7) : 2 × 5 V à droite, 2 × GND à gauche, dans des logements suspendus
+  sous le plafond. Dos du Wago contre le plafond, **leviers vers le bas** (accessibles fond ôté), entrées face au trou
+  central avec 15 mm libres. On pousse vers le haut jusqu'au clic (2 crans de 0,5 par Wago).
+- **Interrupteur général à bascule KCD1** (découpe 13,2 × 19,2) à l'arrière droit, symétrique de la XT30 ; paroi
+  amincie à 1,6 autour pour ses clips. Fusible 5 A et condensateur 1000 µF : colliers sur les 2 passants arrière.
+- Passants avant et latéraux supprimés (place prise par l'ESP et les Wago).
+- Vérifié : Wago (+ 15 mm devant) × socle / fond / ESP = 0 ; interrupteur × XT30 / ESP / Wago = 0 ; sans support.
+
+## Tête : Wago sur le dos (16 déc.)
+
+- **4 WAGO 221-415** clipsés sur la face intérieure du dos de tête : 2 × 5 V à droite de Claudy, 2 × GND à gauche,
+  debout (31 mm en hauteur), leviers vers l'intérieur (on câble dos ouvert), entrées tournées vers le centre (15 mm libres).
+  7 fils par polarité (cou, cerveau, ampli, S1, auréole, caméra, câble 3 USB-C) + pont entre les 2 Wago.
+- L'**ampli MAX98357A descend sous le HP** (centré, z 30) pour libérer les flancs.
+- Vérifié : Wago et ampli × coque / HP / cerveau / S1 = 0 ; dos sans support (seulement les crans de 0,5).
+- Plan : 1_ACTUEL/docs/rendus_v1_18/tete_dos_wago_plan.png.

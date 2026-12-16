@@ -107,7 +107,30 @@ PCA_L, PCA_W, PCA_S, PCA_X0 = 62.5, 25.4, 3.5, -31.25
 def pca_to_socle(m): return m.mirror([1, 0, 0]).translate([PCA_L, 0, 0]).rotate([-90, 0, 0]).mirror([0, 1, 0]).translate([PCA_X0, 0, Z_SOCLE - 3])
 pca_add, pca_cut = berceau(PCA_L, PCA_W, PCA_S, 1.6, 8.4, (59.6, 62.0), 63.6, 2.0, lip_ov=1.4, fence_v0=11.0,
                            pads=[(59.6, 62.0, -12.4, -10.8), (59.6, 62.0, 10.8, 12.4)])   # pas de patin au milieu : trou des câbles Ø50
-socle = socle - pca_to_socle(pca_cut) + pca_to_socle(pca_add)
+ESP_CORPS = True   # v1.18c (15 déc., matt) : PCA abandonnée → « ESP du corps » dans le socle, berceau PCA supprimé
+if not ESP_CORPS:
+    socle = socle - pca_to_socle(pca_cut) + pca_to_socle(pca_add)
+# v1.18c : ESP32 DevKit 30 broches USB-C (CH340) de matt, cotes lues sur sa photo à la règle : carte 51,5 × 28,6,
+# 4 trous d'angle (entraxe ≈ 47,2 × 23,7, Ø ≈ 2,8). Suspendue sous le plafond, côté composants vers le plafond
+# (boutons ≤ 4 mm → entretoises de 4,5), broches vers le bas (≈ 25 mm libres pour les Dupont). Tenue par 4 tétons
+# fendus à cran (clipsée par-dessous, fond ôté), à l'avant, hors du trou central. Imprimés avec le socle (à l'envers) :
+# entretoise → téton → cran, sans support. Prise USB-C vers +x (accessible fond ôté, puis mises à jour par Wi-Fi).
+ESP_L, ESP_W, ESP_HX, ESP_HY, ESP_HD = 51.5, 28.6, 47.2, 23.7, 2.8
+ESP_C, ESP_SO = (0.0, 50.0), 4.5
+ZC = Z_SOCLE - 3                                                              # plafond intérieur
+ESP_ZB = ZC - ESP_SO                                                          # dessus de la carte
+def esp_peg(x, y):
+    zt, zb = ESP_ZB, ESP_ZB - 1.6                                             # dessus / dessous de la carte
+    r = ESP_HD / 2 - 0.25
+    m = cylz(2.3, zt, ZC + 0.5, x, y) + cylz(r, zb - 0.05, zt + 0.01, x, y)
+    m += M.cylinder(1.0, r - 0.4, r + 0.35, 64).translate([x, y, zb - 1.0])   # cran : entrée en cône (vers le bas), arrête à plat sous la carte
+    m -= box(x - 0.4, x + 0.4, y - 3, y + 3, zb - 1.5, zt + 2.0)              # fente : les 2 moitiés se serrent pour entrer
+    return m
+esp_x0, esp_y0 = ESP_C
+pegs = U(*[esp_peg(esp_x0 + sx * ESP_HX / 2, esp_y0 + sy * ESP_HY / 2) for sx in (-1, 1) for sy in (-1, 1)])
+socle += pegs
+env_esp = U(box(esp_x0 - ESP_L / 2, esp_x0 + ESP_L / 2, esp_y0 - ESP_W / 2, esp_y0 + ESP_W / 2, ESP_ZB - 1.6 - 25, ESP_ZB),       # carte + Dupont
+            box(esp_x0 + ESP_L / 2, esp_x0 + ESP_L / 2 + 20, esp_y0 - 6, esp_y0 + 6, ESP_ZB - 0.5, ESP_ZB + 3.6))             # fiche USB-C
 # v1.9 : ruban WS2812B 144/m. Chaque zone a une « chambre de lumière » : le ruban se colle (son propre adhésif) sur le dos
 # d'un rail, calé par un rebord et une lèvre de 1,2 mm sur un bord du circuit, à ~3 mm derrière la paroi amincie de 0,6 mm
 # → lueur continue, sans points. La lèvre est toujours du côté qui s'imprime sans support.
@@ -145,19 +168,52 @@ PC_R, PC_Z, PC_X = 84.0, 22.0, -24.0
 PC_AZ = 180.0 - math.degrees(math.asin(-PC_X / PC_R))
 def pc_to_socle(m):   # repère embase : +z vers l'extérieur (0 = paroi), +y local = vers le bas, +x = tangent
     return m.rotate([-(90 - BT_A), 0, 0]).translate([0, r_socle(PC_Z), PC_Z]).rotate([0, 0, PC_AZ])
-PC_W, PC_H, PC_SEAT, PC_PANEL = 31.0, 26.0, 1.7, 2.5
-socle += pc_to_socle(box(-PC_W / 2 - 3, PC_W / 2 + 3, -PC_H / 2 - 3, PC_H / 2 + 3, -(PC_SEAT + PC_PANEL), 0)) ^ socle_out   # plaque
-socle -= pc_to_socle(box(-PC_W / 2 - 0.5, PC_W / 2 + 0.5, -PC_H / 2 - 0.5, PC_H / 2 + 0.5, -PC_SEAT, 10))                 # lamage plat
-rh = 24.2 / 2; tip = PC_H / 2 - 1.0                                              # goutte tronquée, cachée par la collerette
-tear = CS.circle(rh, 256) + CS([[(-rh * math.sqrt(.5), rh * math.sqrt(.5)), (rh * math.sqrt(.5), rh * math.sqrt(.5)),
-                                 (rh * math.sqrt(2) - tip, tip), (-(rh * math.sqrt(2) - tip), tip)]])
-socle -= pc_to_socle(tear.extrude(30).translate([0, 0, -20]))
-for dx in (-12.0, 12.0):
-    for dy in (-9.5, 9.5):
-        socle -= pc_to_socle(cylz(1.7, -20, 10, dx, dy))                        # 4 trous M3 (vis M3×10 + écrous)
-envs_pc = pc_to_socle(U(box(-PC_W / 2, PC_W / 2, -PC_H / 2, PC_H / 2, -PC_SEAT, -PC_SEAT + 3),   # collerette
-                        cylz(12.0, -PC_SEAT - PC_PANEL - 34, -PC_SEAT - PC_PANEL),             # corps + cosses
-                        *[cylz(3.2, -PC_SEAT - PC_PANEL - 2.5, -PC_SEAT - PC_PANEL, dx, dy) for dx in (-12, 12) for dy in (-9.5, 9.5)]))   # écrous
+# v1.18b (15 déc., matt : « on passe tout en XT30 ») : powerCON REMPLACÉE par une XT30U MÂLE (Amass, 15 A, boîtier
+# ≈ 10,2 × 5,2, côté charge) : même prise pour la base roulante et pour la Mean Well du bureau (cordons XT30 femelles).
+# Enfoncée par l'extérieur dans un fourreau 10,6 × 5,6 (affleurante), butée en fond par un épaulement qui ne laisse
+# passer que les cosses (8,4 × 3,8) ; une goutte de colle chaude derrière la tient au débranchement.
+XT_W, XT_H, XT_L = 10.6, 5.6, 11.0      # posée DEBOUT (10,6 vertical) : pont d'impression de 5,6 seulement
+boss_xt = pc_to_socle(box(-XT_H / 2 - 3, XT_H / 2 + 3, -XT_W / 2 - 3, XT_W / 2 + 3, -(XT_L + 1.6), 0))
+socle += hull(boss_xt, boss_xt.translate([0, 0, 20])) ^ socle_out     # bossage monté jusqu'au plafond : aucun surplomb
+socle -= pc_to_socle(box(-XT_H / 2, XT_H / 2, -XT_W / 2, XT_W / 2, -XT_L, 10))                                       # fourreau
+socle -= pc_to_socle(box(-1.9, 1.9, -4.2, 4.2, -XT_L - 10, 0))                                                         # passage cosses
+envs_pc = pc_to_socle(box(-XT_H / 2, XT_H / 2, -XT_W / 2, XT_W / 2, -XT_L - 16, 0))                                  # XT30 + fils
+# v1.18 (matt : « prévoir de quoi ranger le câblage ») : 8 passants pour colliers (≤ 3,6 mm) sous le plafond du socle,
+# en couronne r 44 entre les piliers, les pattes à aimant, la PCA et la prise XT30. Imprimés avec le socle (à l'envers) :
+# 2 poteaux + une barre (pont de 4,5) ; le collier passe dans le tunnel de 2,2 entre la barre et le plafond.
+TIE_R, TIE_A = 44.0, [22.5 + 45 * i for i in range(8) if not (ESP_CORPS and i in (0, 1, 2, 3, 4, 7))]   # v1.18d : 2 à l'arrière (avant = ESP, côtés = Wago)
+def tie_anchor(r, ang):
+    zc = Z_SOCLE - 3                                                           # plafond intérieur
+    m = box(r - 4.75, r - 2.25, -2, 2, zc - 4.0, zc + 0.5) + box(r + 2.25, r + 4.75, -2, 2, zc - 4.0, zc + 0.5) + box(r - 4.75, r + 4.75, -2, 2, zc - 4.0, zc - 2.2)
+    return m.rotate([0, 0, ang])
+ties = U(*[tie_anchor(TIE_R, a) for a in TIE_A])
+socle += ties
+# v1.18d (16 déc., matt) : 4 connecteurs à levier WAGO 221-415 (≈ 31 × 18 × 9,7) : 2 × 5 V à droite, 2 × GND à gauche.
+# Logements suspendus sous le plafond (dos du Wago contre le plafond, LEVIERS VERS LE BAS = accessibles fond ôté),
+# entrées de fils face au trou central, 15 mm libres devant. Poussé vers le haut, il clique derrière 2 crans de 0,5.
+# Imprimés avec le socle (à l'envers) : parois qui montent du plafond, sans support.
+WG_L, WG_D, WG_T = 31.6, 18.4, 9.8          # logement : longueur (5 entrées), profondeur, épaisseur du Wago (+0,1)
+def wago_pockets(side):
+    x0 = 47.5; x1 = x0 + WG_D; zc = Z_SOCLE - 3; zr = zc - WG_T; z0 = zr - 0.9   # zr = face d'appui du cran
+    m = box(x1, x1 + 1.6, -WG_L - 2.1, WG_L + 2.1, z0, zc + 0.5)                      # dos
+    for ya, yb in ((-WG_L - 2.1, -WG_L - 0.5), (WG_L + 0.5, WG_L + 2.1), (-0.5, 0.5)):  # bouts + séparation
+        m += box(x0 + 2, x1 + 0.1, ya, yb, z0, zc + 0.5)
+    for yw, sg in ((-WG_L - 0.5, 1), (-0.5, -1), (0.5, 1), (WG_L + 0.5, -1)):          # crans 0,5, entrée en pente par-dessous
+        m += hull(box(x0 + 5, x1 - 5, *sorted((yw, yw + sg * 0.5)), zr - 0.01, zr),
+                  box(x0 + 5, x1 - 5, *sorted((yw, yw + sg * 0.01)), z0, z0 + 0.01))
+    return m if side > 0 else m.mirror([1, 0, 0])
+wagos = wago_pockets(1) + wago_pockets(-1)
+socle += wagos
+env_wago = U(*[box(47.5, 47.5 + WG_D, *yy, Z_SOCLE - 3 - WG_T, Z_SOCLE - 3) for yy in ((-WG_L - 0.5, -0.5), (0.5, WG_L + 0.5))],
+             *[box(32.5, 47.5, -WG_L - 0.5, WG_L + 0.5, Z_SOCLE - 3 - WG_T, Z_SOCLE - 3)])        # Wago + 15 mm devant
+env_wago = env_wago + env_wago.mirror([1, 0, 0])
+# v1.18d : interrupteur général à bascule KCD1 (découpe 13,2 × 19,2, collerette 15 × 21), symétrique de la XT30
+# (arrière droit), paroi amincie à 1,6 autour pour que ses clips accrochent. Fusible et condensateur : aux passants arrière.
+SW_W, SW_H = 13.2, 19.2
+def sw_to_socle(m): return pc_to_socle(m).mirror([1, 0, 0])
+socle -= sw_to_socle(box(-SW_W / 2 - 2.5, SW_W / 2 + 2.5, -SW_H / 2 - 2.5, SW_H / 2 + 2.5, -T - 5, -1.6))         # amincissement
+socle -= sw_to_socle(box(-SW_W / 2, SW_W / 2, -SW_H / 2, SW_H / 2, -10, 5))                                         # découpe
+env_sw = sw_to_socle(box(-SW_W / 2 - 1, SW_W / 2 + 1, -SW_H / 2 - 1, SW_H / 2 + 1, -1.6 - 20, -1.6))                 # corps + cosses
 parts['socle_GRIS'] = (socle, 'gris', 'retourner')
 
 lid = cylz(85.1, 0, 2.4, r2=84.65)                                             # suit la conicité intérieure du socle, jeu 0,3
@@ -584,11 +640,34 @@ for ang in (90.0, 210.0, 330.0):
 # v1.18 : fenêtre des 2 USB-C de la DevKitC SUPPRIMÉE (matt : pas besoin, on ouvre le dos aimanté pour flasher)
 # v1.7 : un seul ampli MAX98357A (HW-792, 19,2 × 17,8) clipsé sur le dos, à droite du HP : 2 fils courts vers le HP.
 # Bornier vers le HP (sous les becs), connecteur 7 broches vers l'extérieur (broches soudées vers le haut).
-MX_L, MX_W, MX_S, MX_X0 = 19.2, 17.8, 3.0, 30.0
-def max_to_dos(m): return m.mirror([0, 1, 0]).translate([MX_X0, HD, ZCH])
+MX_L, MX_W, MX_S = 19.2, 17.8, 3.0
+# v1.18e (16 déc., matt : Wago aussi dans la tête) : l'ampli descend SOUS le HP (centré, z 30) pour laisser les flancs aux Wago.
+MX_X0, MX_Z = -MX_L / 2, 30.0
+def max_to_dos(m): return m.mirror([0, 1, 0]).translate([MX_X0, HD, MX_Z])
 mx_add, mx_cut = berceau(MX_L, MX_W, MX_S, 1.6, 5.8, (10.0, 13.5), 19.6, 2.5,
                          pads=[(10.0, 13.5, -8.6, -6.4), (10.0, 13.5, 6.4, 8.6)])
 dos = dos - max_to_dos(mx_cut) + max_to_dos(mx_add)
+# v1.18e : 4 WAGO 221-415 (≈ 31 × 18 × 9,7) clipsés sur le dos : 2 × 5 V à droite (+x), 2 × GND à gauche, DEBOUT (31 en z),
+# dos du Wago contre le dos de la tête, leviers vers l'intérieur (on câble dos ouvert), entrées tournées vers le centre
+# (15 mm libres). Un logement = 3 parois + 2 crans de 0,5 au bord libre (entrée en pente). Imprimé avec le dos (face
+# intérieure en l'air) : parois qui montent, sans support. Au-dessus du cerveau (z ≥ 36), entre les colonnes à aimants.
+TW_L, TW_D, TW_T = 31.6, 18.4, 9.8
+TW_X0, TW_Z = 51.5, (36.0, 36.0 + TW_L + 1.0)            # face des entrées (|x|), bas de chaque logement
+def tete_wago(side):
+    m = M(); xa, xb = TW_X0, TW_X0 + TW_D; ytop = HD - TW_T - 0.9; yr = HD - TW_T
+    zs = TW_Z[0] - 1.6; ze = TW_Z[1] + TW_L + 1.6
+    m += box(xb, xb + 1.6, ytop, HD + 0.1, zs, ze)                                             # paroi extérieure
+    for za, zb in ((zs, TW_Z[0]), (TW_Z[0] + TW_L, TW_Z[1]), (TW_Z[1] + TW_L, ze)):              # bas, séparation, haut
+        m += box(xa + 2, xb + 0.1, ytop, HD + 0.1, za, zb)
+    for zw, sg in ((TW_Z[0], 1), (TW_Z[0] + TW_L, -1), (TW_Z[1], 1), (TW_Z[1] + TW_L, -1)):      # crans
+        m += hull(box(xa + 5, xb - 5, yr, yr + 0.01, *sorted((zw, zw + sg * 0.5))),
+                  box(xa + 5, xb - 5, ytop, ytop + 0.01, *sorted((zw, zw + sg * 0.01))))
+    return m if side > 0 else m.mirror([1, 0, 0])
+tw = tete_wago(1) + tete_wago(-1)
+dos += tw
+env_tw = U(*[box(TW_X0, TW_X0 + TW_D, HD - TW_T, HD, z0, z0 + TW_L) for z0 in TW_Z],
+           box(TW_X0 - 15, TW_X0, HD - TW_T, HD, TW_Z[0], TW_Z[1] + TW_L))                       # Wago + 15 mm devant les entrées
+env_tw = env_tw + env_tw.mirror([1, 0, 0])
 parts['tete_dos_BLANC'] = (head_to_global(dos), 'blanc', 'dos')
 
 # oreilles rouges lumineuses (14 LED chacune depuis v1.9b) + noyau porte-ruban
