@@ -338,11 +338,15 @@ void initPCA() {                     // servo de la tête en direct sur le cerve
 // Réception ESP-NOW (tâche Wi-Fi) : état du corps et trames radar, traitées dans loop()
 volatile bool radarDistant = false;
 uint8_t trameDistante[30];
+volatile bool mpuNouveau = false;    // mesures du MPU6050 de l'ESP du corps (pieces.h)
+ClaudyMpuMsg mpuDistant = {};
 void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
   if (n == (int)sizeof(ClaudyCorpsMsg) && d[0] == CLAUDY_CORPS_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
     memcpy(&corpsEtat, d, sizeof corpsEtat); corpsVuMs = millis();
   } else if (n == (int)sizeof(ClaudyRadarMsg) && d[0] == CLAUDY_RADAR_MAGIC && d[1] == CLAUDY_CORPS_VERSION && !radarDistant) {
     memcpy(trameDistante, ((const ClaudyRadarMsg*)d)->trame, 30); radarDistant = true;
+  } else if (n == (int)sizeof(ClaudyMpuMsg) && d[0] == CLAUDY_MPU_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
+    memcpy(&mpuDistant, d, sizeof mpuDistant); mpuNouveau = true;
   }
 }
 void corpsSurveiller() {

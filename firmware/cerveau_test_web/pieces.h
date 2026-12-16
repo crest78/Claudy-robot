@@ -153,13 +153,15 @@ void boucle() {
 namespace led {
 const int PIN = 18, MAX = 150;
 const int NZ = 4;
-const char* NOMS[NZ] = {"Auréole", "Torse", "Socle gauche", "Socle droit"};
+const char* NOMS[NZ] = {"Auréole", "Torse", "Socle avant", "Socle (reste)"};
+// 16 déc. : l'auréole (zone 0) reste ici sur le GPIO 18 ; torse et socle (zones 1..3) sont sur
+// l'ESP du corps (GPIO 23) : le cerveau lui envoie leurs réglages (envoyerCorps()).
 enum { ETEINT, FIXE, RESPIRE, ARC, CHENILLARD, SCINTILLE, NB_EFFETS };
 struct Zone { uint8_t n, effet; uint32_t couleur; };
 struct Reglages { uint32_t version; Zone z[NZ]; uint8_t lum; };
 const uint32_t VERSION = 0xC1A0E001;
 // ordre de la chaîne (README) : cerveau -> auréole -> (cou) -> torse -> socle gauche -> socle droit
-Reglages r = {VERSION, {{17, FIXE, 0x00A0FF}, {50, RESPIRE, 0xFF2D6F}, {14, ARC, 0xFFFFFF}, {14, ARC, 0xFFFFFF}}, 60};
+Reglages r = {VERSION, {{17, FIXE, 0x00A0FF}, {50, RESPIRE, 0xFF2D6F}, {32, ARC, 0xFFFFFF}, {0, ARC, 0xFFFFFF}}, 60};
 CRGB leds[MAX];
 int compte = -1;                          // test : seule la LED n° compte s'allume
 bool change = true;
@@ -177,8 +179,25 @@ void demarrer() {
   FastLED.setBrightness(r.lum);
   FastLED.clear(true);
 }
+void envoyerCorps() {                     // zones 1..3 -> ESP du corps (au changement, et 1 fois/s)
+  static ClaudyLedsMsg avant = {};
+  static uint32_t t = 0;
+  if (!espnowOk) return;
+  ClaudyLedsMsg m = {};
+  m.magic = CLAUDY_LEDS_MAGIC; m.version = CLAUDY_CORPS_VERSION; m.lum = r.lum;
+  m.compte = compte >= r.z[0].n ? compte - r.z[0].n : -1;
+  for (int k = 0; k < CLAUDY_LEDS_NZ; k++) {
+    const Zone& z = r.z[k + 1];
+    m.n[k] = z.n; m.effet[k] = z.effet;
+    m.rgb[k][0] = z.couleur >> 16; m.rgb[k][1] = z.couleur >> 8; m.rgb[k][2] = z.couleur;
+  }
+  if (!memcmp(&m, &avant, sizeof m) && millis() - t < 1000) return;
+  esp_now_send(DIFFUSION, (const uint8_t*)&m, sizeof m);
+  avant = m; t = millis();
+}
 void boucle() {
   static uint32_t t = 0;
+  envoyerCorps();
   if (millis() - t < 25) return;
   t = millis();
   bool anime = false;
@@ -222,10 +241,14 @@ uint32_t secousses = 0, secousseMs = 0;
 bool couche = false;
 
 bool ecrire(uint8_t reg, uint8_t v) { Wire.beginTransmission(ADR); Wire.write(reg); Wire.write(v); return Wire.endTransmission() == 0; }
+// 16 déc. : le MPU6050 est sur l'ESP du corps (SDA 21 / SCL 22) ; il envoie ses mesures 50 fois/s.
 bool chercher() {
-  ok = false;
-  return false;                      // 16 déc. : plus d'I2C sur le cerveau (GPIO 4 = servo de la tête) ;
-                                     // le MPU6050 ira sur l'ESP du corps (SDA 21 / SCL 22), programmé à son arrivée
+  bool avant = ok;
+  ok = mpuDistant.ok && pcaOk;      // pcaOk = ESP du corps entendu
+  id = mpuDistant.id;
+  if (ok && !avant) { prefs.getBytes("mpu0", &zt, sizeof zt); float r0; if (prefs.getBytes("mpu1", &r0, sizeof r0) == sizeof r0) zr = r0;
+    journaliser("MPU6050 trouvé sur l'ESP du corps (puce 0x" + String(id, HEX) + ")"); }
+  return ok;
   Wire.beginTransmission(ADR);
   if (Wire.endTransmission() != 0) { ok = false; return false; }
   Wire.beginTransmission(ADR); Wire.write(0x75); Wire.endTransmission(false);
@@ -238,12 +261,15 @@ bool chercher() {
 void zero() { zt += tangage; zr += roulis; prefs.putBytes("mpu0", &zt, sizeof zt); prefs.putBytes("mpu1", &zr, sizeof zr); journaliser("MPU6050 : zéro enregistré (Claudy droit)"); }
 void boucle() {
   static uint32_t t = 0, cherche = 0;
-  if (!ok) { if (millis() - cherche > 5000) { cherche = millis(); chercher(); } return; }
-  if (millis() - t < 20) return;
-  float dt = (millis() - t) / 1000.0f; t = millis();
-  Wire.beginTransmission(ADR); Wire.write(0x3B);
-  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(ADR, (uint8_t)14) != 14) { ok = false; journaliser("MPU6050 perdu"); return; }
-  int16_t v[7]; for (int i = 0; i < 7; i++) { v[i] = Wire.read() << 8; v[i] |= Wire.read(); }
+  if (!ok) { if (millis() - cherche > 1000) { cherche = millis(); chercher(); } return; }
+  if (!mpuNouveau) {
+    if (t && millis() - t > 2000) { ok = false; t = 0; journaliser("MPU6050 perdu (ESP du corps muet ?)"); }
+    return;
+  }
+  mpuNouveau = false;
+  if (!mpuDistant.ok) { ok = false; t = 0; journaliser("MPU6050 perdu"); return; }
+  float dt = t ? constrain((millis() - t) / 1000.0f, 0.005f, 0.2f) : 0.02f; t = millis();
+  int16_t v[7]; memcpy(v, (const void*)mpuDistant.v, sizeof v);
   ax = v[0] / 8192.0f; ay = v[1] / 8192.0f; az = v[2] / 8192.0f;
   gx = v[4] / 65.5f; gy = v[5] / 65.5f; gz = v[6] / 65.5f;
   float ta = atan2f(ax, sqrtf(ay * ay + az * az)) * 57.3f, ra = atan2f(ay, az) * 57.3f;   // angles donnés par la gravité
@@ -266,8 +292,8 @@ void boucle() {
 void piecesDemarrer() {
   journaliser(son::demarrer() ? "son prêt (BCLK 15, LRC 16, DIN 17)" : "son : I2S impossible");
   led::demarrer();
-  journaliser("LED prêtes sur GPIO 18 (" + String(led::total()) + " LED)");
-  if (!mpu::chercher()) journaliser("MPU6050 absent (normal s'il n'est pas branché)");
+  journaliser("LED : auréole sur GPIO 18 (" + String(led::r.z[0].n) + "), torse + socle sur l'ESP du corps");
+  journaliser("MPU6050 : attendu sur l'ESP du corps (SDA 21 / SCL 22)");
 }
 void piecesBoucle() { micro::boucle(); led::boucle(); mpu::boucle(); }
 void piecesStop() { son::stop(); }

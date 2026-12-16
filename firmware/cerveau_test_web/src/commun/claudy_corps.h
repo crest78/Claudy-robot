@@ -39,3 +39,27 @@ struct __attribute__((packed)) ClaudyRadarMsg {
   uint8_t version;
   uint8_t trame[30];                     // AA FF 03 00 | 3 cibles × 8 octets | 55 CC
 };
+
+// Ruban LED du torse et du socle (sur l'ESP du corps, GPIO 23). Le cerveau garde les
+// réglages (appli, onglet Pièces) : zone 0 = auréole (cerveau, GPIO 18), zones 1..3 ici.
+#define CLAUDY_LEDS_MAGIC  0xD1   // cerveau -> corps : réglages des zones 1..3 (au changement + 1 fois/s)
+#define CLAUDY_MPU_MAGIC   0xD2   // corps -> cerveau : mesures brutes du MPU6050 (50 fois/s)
+#define CLAUDY_LEDS_NZ     3
+
+struct __attribute__((packed)) ClaudyLedsMsg {
+  uint8_t  magic;                        // CLAUDY_LEDS_MAGIC
+  uint8_t  version;
+  uint8_t  lum;                          // luminosité 0..255
+  int16_t  compte;                       // test « trouver les LED » : n° dans CE ruban, -1 = non
+  uint8_t  n[CLAUDY_LEDS_NZ];            // nombre de LED : torse, socle gauche, socle droit
+  uint8_t  effet[CLAUDY_LEDS_NZ];        // 0 éteint, 1 fixe, 2 respire, 3 arc-en-ciel, 4 chenillard, 5 scintille
+  uint8_t  rgb[CLAUDY_LEDS_NZ][3];
+};
+
+struct __attribute__((packed)) ClaudyMpuMsg {
+  uint8_t  magic;                        // CLAUDY_MPU_MAGIC
+  uint8_t  version;
+  uint8_t  ok;                           // 1 = MPU6050 présent
+  uint8_t  id;                           // registre WHO_AM_I
+  int16_t  v[7];                         // ax ay az temp gx gy gz (±4 g, ±500 °/s)
+};
