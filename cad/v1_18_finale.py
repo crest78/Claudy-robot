@@ -12,7 +12,7 @@ Changements v1.18 (gen_claude.py, après l'audit indépendant du 15 déc.) :
 Toutes les autres pièces sont régénérées sans changement de forme (cou v1.16d, modules v1.14e, bras v1.14, oreille v1.17).
 
 Lancer une pièce par processus (manifold3d 3.2.1 segfaulte sur les longues séries) :
-    for p in coque visage visage_noir lunettes visage_aligne dos torse cou socle socle_fond modules bras mains rivets oreille bouchon; do
+    for p in coque visage visage_noir lunettes visage_aligne dos cou socle socle_fond fourchette oreille; do   # (torse, bras, mains : v1_18_bras.py)
         python3 v1_18_finale.py $p; done
 → ../stl/v1_18/*.stl  puis  python3 verif_impression.py ../stl/v1_18/*.stl
 """
@@ -58,24 +58,12 @@ VIS = {'visage': ('tete_visage_BLANC', 'tete_visage_v1_18_IVOIRE'), 'visage_noir
 if part in VIS:
     t = to_tm(P[VIS[part][0]][0]); t.apply_transform(trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
     os.makedirs(OUT, exist_ok=True); t.export(os.path.join(OUT, '_brut_' + VIS[part][1] + '.stl')); raise SystemExit(part + ' brut ok')
-if part == 'bouchon':    out['bouchon_camera_CHARBON'] = orient(P['bouchon_camera_NOIR'][0], 'tete')
 if part == 'dos':        out['tete_dos_v1_18_IVOIRE'] = orient(P['tete_dos_BLANC'][0], 'dos')
 if part == 'torse':      raise SystemExit('torse : python3 v1_18_bras.py torse (épaules à baïonnette)')
-if part == 'cou':        out['cou_chapeau_v1_18_GRIS'] = up(c16.cap_v116d())
+if part == 'cou':        out['cou_chapeau_v1_18_GRIS'] = up(t16.frozen(c16.cap_v116d()))   # v1.18i : arbre CSG coupé (53 faces dégénérées sinon)
 if part == 'socle':      out['socle_v1_18_GRIS'] = orient(P['socle_GRIS'][0], 'retourner')
 if part == 'socle_fond': out['socle_fond_GRIS'] = orient(P['socle_fond_GRIS'][0], 'retourner')
-if part == 'modules':
-    mod = v14.module()
-    out['module_epaule_droit_v1_14e_GRIS'] = up(mod.rotate([90, 0, 0]))
-    out['module_epaule_gauche_v1_14e_GRIS'] = up(mod.mirror([1, 0, 0]).rotate([90, 0, 0]))
-if part == 'bras':
-    arm = v14.arm_v114()
-    out['bras_droit_v1_14_IVOIRE'] = up(arm.rotate([0, 90, 0]))
-    out['bras_gauche_v1_14_IVOIRE'] = up(arm.mirror([1, 0, 0]).rotate([0, -90, 0]))
-if part == 'mains':
-    out['main_droite_ROUGE'] = orient(P['main_droite_ROUGE'][0], 'main')
-    out['main_gauche_ROUGE'] = orient(P['main_gauche_ROUGE'][0], 'main_g')
-if part == 'rivets':     out['rivets_x2_ROUGE'] = orient(P['rivets_x2_ROUGE'][0], 'rivet')
+if part == 'fourchette': out['fourchette_xt30_GRIS'] = orient(P['fourchette_xt30_GRIS'][0], None)   # v1.18i : tient la prise XT30
 if not out: raise SystemExit(f'pièce inconnue : {part}')
 os.makedirs(OUT, exist_ok=True)
 for n, t in out.items():

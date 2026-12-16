@@ -29,7 +29,7 @@ def support_camera():
 def rondelles():
     r = M()
     for i in range(3):
-        r += (cylz(3.6, 0, 1.5) - cylz(1.7, -1, 2.5)).translate([i * 9.0, 0, 0])
+        r += (cylz(3.6, 0, 1.8) - cylz(1.7, -1, 2.8)).translate([i * 9.0, 0, 0])   # v1.18i : 1,8 (bout de la M3×6 à r 23,8, 0,3 du fond de gorge)
     return r
 
 def tm(m):
