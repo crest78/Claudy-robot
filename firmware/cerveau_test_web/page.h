@@ -80,7 +80,7 @@ table{border-collapse:collapse;font-size:13px;width:100%}td,th{border-bottom:1px
 </div>
 
 <div class="carte">
-  <h2>Voie libre (0 à 7 = ESP du corps, 8 = GPIO 4 du cerveau)</h2>
+  <h2>Voie libre (0 à 7 = ESP du corps, 8 = GPIO 6 du cerveau)</h2>
   <div class="ligne">Voie <select id="bv"></select>
     <input type="range" id="bus" min="500" max="2500" value="1500" step="10" style="max-width:360px"
       oninput="busTxt.value=this.value;brut()"> <input type="number" id="busTxt" min="500" max="2500" step="10" value="1500" onchange="bus.value=this.value;brut()"> µs
@@ -116,7 +116,7 @@ table{border-collapse:collapse;font-size:13px;width:100%}td,th{border-bottom:1px
 let E=null,glisse=-1,dernierEnvoi=0,attente=null,positions=[];
 try{positions=JSON.parse(localStorage.getItem('claudyPos')||'[]')}catch(e){}
 const $=id=>document.getElementById(id);
-for(let v=0;v<9;v++)bv.add(new Option(v==8?'8 (cerveau GPIO 4)':v,v));
+for(let v=0;v<9;v++)bv.add(new Option(v==8?'8 (cerveau GPIO 6)':v,v));
 function sauvePos(){localStorage.setItem('claudyPos',JSON.stringify(positions))}
 
 async function cmd(c,p){
@@ -142,7 +142,7 @@ function construire(){
    <button class="vert" onclick="cmd('activer','i=${i}')">Activer</button>
    <button class="rouge" onclick="cmd('relacher','i=${i}')">Relâcher</button></div>
    <details><summary>Réglages de S${i}</summary>
-   <div class="ligne">Voie <select id="vo${i}">${[...Array(10).keys()].map(v=>`<option value="${v-1}">${v-1<0?'aucune':v-1==8?'8 (cerveau GPIO 4)':v-1+' (corps)'}</option>`).join('')}</select>
+   <div class="ligne">Voie <select id="vo${i}">${[...Array(10).keys()].map(v=>`<option value="${v-1}">${v-1<0?'aucune':v-1==8?'8 (cerveau GPIO 6)':v-1+' (corps)'}</option>`).join('')}</select>
     Sens <select id="se${i}"><option value="1">normal</option><option value="-1">inversé</option></select></div>
    <div class="ligne">Zéro (réglage fin) <input type="number" step="0.5" id="re${i}"> °</div>
    <div class="ligne">Butées <input type="number" id="mi${i}"> à <input type="number" id="ma${i}"> °</div>
@@ -208,7 +208,7 @@ function noter(){
 function texteExport(){
   if(!E)return'';
   return 'Réglages Claudy (page de test PCA9685) :\n'+JSON.stringify({
-    date:new Date().toLocaleString('fr-BE'),pca_ok:E.pca,corps:E.corps,sorties:'voies 0-7 ESP du corps, 8 = tête GPIO 4 du cerveau',vitesse_deg_s:E.vitesse,
+    date:new Date().toLocaleString('fr-BE'),pca_ok:E.pca,corps:E.corps,sorties:'voies 0-7 ESP du corps, 8 = tête GPIO 6 du cerveau',vitesse_deg_s:E.vitesse,
     servos:E.servos.map((s,i)=>({servo:'S'+i,nom:s.nom,voie:s.voie,sens:s.sens,zero_reglage:s.reglage,butee_min:s.mini,butee_max:s.maxi,
       angle_actuel:Math.round(s.pos),us_actuel:s.us,actif:s.actif})),
     radar:E.radar,

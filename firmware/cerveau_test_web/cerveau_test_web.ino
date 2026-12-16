@@ -9,7 +9,7 @@
 //  Câblage (16 déc. : la PCA9685 est remplacée par l'ESP DU CORPS, firmware/corps) :
 //    voies 0..7 = sorties de l'ESP du corps (socle), commandées par ESP-NOW :
 //      cou S0 -> voie 0 (GPIO 25 du corps), bras droit S2 -> voie 2 (GPIO 32), bras gauche S3 -> voie 3 (GPIO 33)
-//    voie 8 = GPIO 4 du cerveau : servo de la TÊTE S1, branché directement dans la tête
+//    voie 8 = GPIO 6 du cerveau : servo de la TÊTE S1, branché directement dans la tête
 //  Radar LD2450 : sur l'ESP du corps (il renvoie les trames) ; encore lu ici s'il est
 //  branché sur le cerveau (TX radar -> GPIO 10, RX radar <- GPIO 11).
 //  Dans le cou ne passent plus que le 5 V et la masse.
@@ -37,8 +37,8 @@
 #define CLAUDY_MAJ_CARTE MAJ_CERVEAU
 #include "src/commun/claudy_maj.h"     // mise à jour par Wi-Fi : /maj (et /maj/reveil pour les yeux, la bouche, la télécommande)
 
-#define PIN_TETE  4                 // servo de la tête, en direct (voie 8)
-#define VOIE_TETE 8                 // voies 0..7 = ESP du corps, 8 = GPIO 4 du cerveau
+#define PIN_TETE  6                 // servo de la tête, en direct (voie 8)
+#define VOIE_TETE 8                 // voies 0..7 = ESP du corps, 8 = GPIO 6 du cerveau
 #define NB_VOIES  9
 #define LEDC_TETE 0                 // canal LEDC du servo de la tête (50 Hz, 14 bits)
 #define PIN_BOOT  0                 // bouton BOOT : court = tout relâcher, 5 s = oublier le Wi-Fi maison
@@ -143,7 +143,7 @@ int microsecondes(int i, float a) {
 
 bool voieOk(int v) { return v >= 0 && v < NB_VOIES; }
 
-// Sorties : voie 8 = GPIO 4 du cerveau (tête), voies 0..7 = ESP du corps (envoyées par corpsEnvoi())
+// Sorties : voie 8 = GPIO 6 du cerveau (tête), voies 0..7 = ESP du corps (envoyées par corpsEnvoi())
 void sortie(int v, int us) {
   if (!voieOk(v)) return;
   us = us ? constrain(us, 500, 2500) : 0;
@@ -365,10 +365,10 @@ void chargerConfig() {
   if (prefs.getBytes("cfg", &c, sizeof c) == sizeof c && c.version == CFG_VERSION) { cfg = c; journaliser("réglages enregistrés chargés"); }
   else journaliser("réglages par défaut");
   if (!prefs.getBool("corps1", false)) {   // une seule fois : la PCA est remplacée par l'ESP du corps
-    if (cfg.voie[1] == 1 || cfg.voie[1] == 0) cfg.voie[1] = VOIE_TETE;   // tête : GPIO 4 du cerveau
+    if (cfg.voie[1] == 1 || cfg.voie[1] == 0) cfg.voie[1] = VOIE_TETE;   // tête : GPIO 6 du cerveau
     for (int i = 0; i < 4; i++) if (cfg.voie[i] > 8) cfg.voie[i] = -1;
     prefs.putBytes("cfg", &cfg, sizeof cfg); prefs.putBool("corps1", true);
-    journaliser("réglages passés à l'ESP du corps : tête sur GPIO 4 (voie 8), cou voie " + String(cfg.voie[0]));
+    journaliser("réglages passés à l'ESP du corps : tête sur GPIO 6 (voie 8), cou voie " + String(cfg.voie[0]));
   }
   visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
@@ -787,7 +787,7 @@ void setup() {
   chargerPresets();
   initPCA();
   piecesDemarrer();
-  journaliser("Servos relâchés : rien ne bouge avant un clic. Tête sur GPIO 4, cou et bras sur l'ESP du corps.");
+  journaliser("Servos relâchés : rien ne bouge avant un clic. Tête sur GPIO 6, cou et bras sur l'ESP du corps.");
   initWifi();
   radarOuvrir(0);
 }

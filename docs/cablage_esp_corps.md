@@ -36,7 +36,7 @@ C'est tout. Le cou peut tourner sans tirer sur des fils de signal.
 
 | Élément | Branchement |
 |---|---|
-| Servo tête S1 orange (signal) | cerveau **GPIO 4** (l'ancien fil SDA, côté cerveau) |
+| Servo tête S1 orange (signal) | cerveau **GPIO 6** (juste à côté de 5 ; GPIO 4 et 5 du cerveau sont HS) |
 | Servo tête S1 rouge / marron | domino 5 V / GND de la tête |
 | Ampli MAX98357A | BCLK 15, LRC 16, DIN 17, VIN **5 V** du domino, GND |
 | 2 micros INMP441 | SCK 12, WS 13, SD 14, VDD **3V3** du cerveau, L/R : gauche → GND, droit → 3V3 |
@@ -115,7 +115,7 @@ L'ESP du corps lit le MPU et envoie les mesures au cerveau : l'onglet Équilibre
   lentement = Wi-Fi OK sans cerveau, éteinte = pas de Wi-Fi.
 - Le cerveau garde tous les réglages (zéros, butées, vitesse, presets, suivi radar).
   Dans la page de test : pastille « Corps OK », bouton « Vérifier le corps ».
-- Voies : 0 = cou, 2 = bras droit, 3 = bras gauche (ESP du corps), **8 = tête** (GPIO 4 du cerveau).
+- Voies : 0 = cou, 2 = bras droit, 3 = bras gauche (ESP du corps), **8 = tête** (GPIO 6 du cerveau).
   Le cerveau convertit tout seul l'ancienne voie de la tête (1) en 8 au premier démarrage.
 - Mise à jour sans câble : appli, Réglages > Mettre à jour une carte > « Corps »
   avec `claudy_corps_0x10000.bin`.
