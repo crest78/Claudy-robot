@@ -110,3 +110,12 @@ Aussi : trous IR du visage bouchés (à percer Ø5,2 à x ±50 mm, 24 mm du bas,
   amincie à 1,6 autour pour ses clips. Fusible 5 A et condensateur 1000 µF : colliers sur les 2 passants arrière.
 - Passants avant et latéraux supprimés (place prise par l'ESP et les Wago).
 - Vérifié : Wago (+ 15 mm devant) × socle / fond / ESP = 0 ; interrupteur × XT30 / ESP / Wago = 0 ; sans support.
+
+## Tête : Wago sur le dos (16 déc.)
+
+- **4 WAGO 221-415** clipsés sur la face intérieure du dos de tête : 2 × 5 V à droite de Claudy, 2 × GND à gauche,
+  debout (31 mm en hauteur), leviers vers l'intérieur (on câble dos ouvert), entrées tournées vers le centre (15 mm libres).
+  7 fils par polarité (cou, cerveau, ampli, S1, auréole, caméra, câble 3 USB-C) + pont entre les 2 Wago.
+- L'**ampli MAX98357A descend sous le HP** (centré, z 30) pour libérer les flancs.
+- Vérifié : Wago et ampli × coque / HP / cerveau / S1 = 0 ; dos sans support (seulement les crans de 0,5).
+- Plan : 1_ACTUEL/docs/rendus_v1_18/tete_dos_wago_plan.png.

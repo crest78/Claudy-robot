@@ -640,11 +640,34 @@ for ang in (90.0, 210.0, 330.0):
 # v1.18 : fenêtre des 2 USB-C de la DevKitC SUPPRIMÉE (matt : pas besoin, on ouvre le dos aimanté pour flasher)
 # v1.7 : un seul ampli MAX98357A (HW-792, 19,2 × 17,8) clipsé sur le dos, à droite du HP : 2 fils courts vers le HP.
 # Bornier vers le HP (sous les becs), connecteur 7 broches vers l'extérieur (broches soudées vers le haut).
-MX_L, MX_W, MX_S, MX_X0 = 19.2, 17.8, 3.0, 30.0
-def max_to_dos(m): return m.mirror([0, 1, 0]).translate([MX_X0, HD, ZCH])
+MX_L, MX_W, MX_S = 19.2, 17.8, 3.0
+# v1.18e (16 déc., matt : Wago aussi dans la tête) : l'ampli descend SOUS le HP (centré, z 30) pour laisser les flancs aux Wago.
+MX_X0, MX_Z = -MX_L / 2, 30.0
+def max_to_dos(m): return m.mirror([0, 1, 0]).translate([MX_X0, HD, MX_Z])
 mx_add, mx_cut = berceau(MX_L, MX_W, MX_S, 1.6, 5.8, (10.0, 13.5), 19.6, 2.5,
                          pads=[(10.0, 13.5, -8.6, -6.4), (10.0, 13.5, 6.4, 8.6)])
 dos = dos - max_to_dos(mx_cut) + max_to_dos(mx_add)
+# v1.18e : 4 WAGO 221-415 (≈ 31 × 18 × 9,7) clipsés sur le dos : 2 × 5 V à droite (+x), 2 × GND à gauche, DEBOUT (31 en z),
+# dos du Wago contre le dos de la tête, leviers vers l'intérieur (on câble dos ouvert), entrées tournées vers le centre
+# (15 mm libres). Un logement = 3 parois + 2 crans de 0,5 au bord libre (entrée en pente). Imprimé avec le dos (face
+# intérieure en l'air) : parois qui montent, sans support. Au-dessus du cerveau (z ≥ 36), entre les colonnes à aimants.
+TW_L, TW_D, TW_T = 31.6, 18.4, 9.8
+TW_X0, TW_Z = 51.5, (36.0, 36.0 + TW_L + 1.0)            # face des entrées (|x|), bas de chaque logement
+def tete_wago(side):
+    m = M(); xa, xb = TW_X0, TW_X0 + TW_D; ytop = HD - TW_T - 0.9; yr = HD - TW_T
+    zs = TW_Z[0] - 1.6; ze = TW_Z[1] + TW_L + 1.6
+    m += box(xb, xb + 1.6, ytop, HD + 0.1, zs, ze)                                             # paroi extérieure
+    for za, zb in ((zs, TW_Z[0]), (TW_Z[0] + TW_L, TW_Z[1]), (TW_Z[1] + TW_L, ze)):              # bas, séparation, haut
+        m += box(xa + 2, xb + 0.1, ytop, HD + 0.1, za, zb)
+    for zw, sg in ((TW_Z[0], 1), (TW_Z[0] + TW_L, -1), (TW_Z[1], 1), (TW_Z[1] + TW_L, -1)):      # crans
+        m += hull(box(xa + 5, xb - 5, yr, yr + 0.01, *sorted((zw, zw + sg * 0.5))),
+                  box(xa + 5, xb - 5, ytop, ytop + 0.01, *sorted((zw, zw + sg * 0.01))))
+    return m if side > 0 else m.mirror([1, 0, 0])
+tw = tete_wago(1) + tete_wago(-1)
+dos += tw
+env_tw = U(*[box(TW_X0, TW_X0 + TW_D, HD - TW_T, HD, z0, z0 + TW_L) for z0 in TW_Z],
+           box(TW_X0 - 15, TW_X0, HD - TW_T, HD, TW_Z[0], TW_Z[1] + TW_L))                       # Wago + 15 mm devant les entrées
+env_tw = env_tw + env_tw.mirror([1, 0, 0])
 parts['tete_dos_BLANC'] = (head_to_global(dos), 'blanc', 'dos')
 
 # oreilles rouges lumineuses (14 LED chacune depuis v1.9b) + noyau porte-ruban
