@@ -23,6 +23,7 @@ def support_camera():
     s -= box(-4.3, 4.3, -4.3, 4.3, -1, 7.0)                         # logement carré 8,6 (caméra 8,2 + 0,4)
     s -= cylz(3.6, 6.9, 9.0)                                        # objectif : trou Ø7,2 dans la lèvre avant (0,8 d'épaisseur)
     s -= box(-3.5, 3.5, -12, -4.0, -1, 3.0)                         # sortie de la nappe vers le bas, côté plaque
+    s -= box(-3.5, 3.5, 4.0, 12, -1, 3.0)                           # v1.18g : ou vers le haut (carte ESP-CAM sous le dessus de la tête)
     return s
 
 def rondelles():

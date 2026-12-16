@@ -130,3 +130,9 @@ Relecture par 2 agents indépendants (robot et base), puis corrections :
   Dessous à 45°, tunnel 4,4 × 2,2 : sans support. Vérifié : rien ne touche S1 (ni son trajet), le cerveau, le MPU, le verrou du cou ;
   inclinaison de la tête toujours ±25°.
 - Alim de bureau : capot avec cordon fixe + fiche XT30 femelle (plus de powerCON).
+
+## Carte ESP32-S3-CAM + interrupteur mesuré (16 déc. soir)
+
+- **Carte caméra (67,6 × 28,1)** : 2 rails sous le plafond de la tête (`rails_camb()`, dessous de carte à z 114). La carte se glisse par l'arrière, composants vers le bas, butée à l'avant, petit cran à l'arrière qui la retient. Vérifié : 0 contact avec les yeux, le support caméra et la coque (13,8 mm libres au-dessus, 9 mm dessous) ; trajet d'insertion libre.
+- **Support caméra** : 2e fente de nappe vers le haut (vers la carte).
+- **Interrupteur** : mesuré par matt 11,4 × 18,27 avec 2 clips → découpe socle 11,7 × 18,6 (paroi 1,6 pour les clips).

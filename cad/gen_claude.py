@@ -213,9 +213,9 @@ socle += wagos
 env_wago = U(*[box(47.5, 47.5 + WG_D, *yy, Z_SOCLE - 3 - WG_T, Z_SOCLE - 3) for yy in ((-WG_L - 0.5, -0.5), (0.5, WG_L + 0.5))],
              *[box(32.5, 47.5, -WG_L - 0.5, WG_L + 0.5, Z_SOCLE - 3 - WG_T, Z_SOCLE - 3)])        # Wago + 15 mm devant
 env_wago = env_wago + env_wago.mirror([1, 0, 0])
-# v1.18d : interrupteur général à bascule KCD1 (découpe 13,2 × 19,2, collerette 15 × 21), symétrique de la XT30
+# v1.18d : interrupteur général à bascule KCD1 (découpe 11,7 × 18,6 : corps mesuré par matt 11,4 × 18,27), symétrique de la XT30
 # (arrière droit), paroi amincie à 1,6 autour pour que ses clips accrochent. Fusible et condensateur : aux passants arrière.
-SW_W, SW_H = 13.2, 19.2
+SW_W, SW_H = 11.7, 18.6          # v1.18g : interrupteur de matt mesuré 11,4 × 18,27 (2 clips) + 0,3
 def sw_to_socle(m): return pc_to_socle(m).mirror([1, 0, 0])
 socle -= sw_to_socle(box(-SW_W / 2 - 2.5, SW_W / 2 + 2.5, -SW_H / 2 - 2.5, SW_H / 2 + 2.5, -T - 5, -1.6))         # amincissement
 socle -= sw_to_socle(box(-SW_W / 2, SW_W / 2, -SW_H / 2, SW_H / 2, -10, 5))                                         # découpe
@@ -609,6 +609,27 @@ face = U(*[c for c in face.decompose() if c.volume() > 50])                     
 # Repère pontet : z local = +y tête (vertical à l'impression, coque face au plateau), y local = +z tête (vers l'intérieur).
 def pontet_fond(x, y): return pontet_mur().rotate([90, 0, 0]).mirror([0, 1, 0]).translate([x, y, 2.6])   # (x, y, z) → (x, z, y)
 PONTETS_TETE = [(sx * 22.0, yy) for sx in (-1, 1) for yy in (35.0, 65.0)]
+# v1.18g (16 déc., matt : « esp cam ? ») : carte ESP32-S3-CAM (67,6 × 28,1) À PLAT sous le dessus de la tête, glissée par
+# l'arrière (dos ouvert) dans 2 rails à rainure le long de y (verticaux à l'impression : sans support), butée à l'avant
+# (y = SPLIT, au plus près de la caméra : la nappe monte de la caméra au connecteur du milieu de la carte), cran de 0,4 à
+# l'arrière. Composants libres des 2 côtés (9 mm dessous, 16 dessus).
+CAMB_L, CAMB_W, CAMB_Z = 67.6, 28.1, 114.0          # carte : longueur (selon x), largeur (selon y), dessous de la carte
+CAMB_Y1 = SPLIT + CAMB_W + 0.6                      # fond des rails
+def rails_camb():
+    r = M()
+    for sx in (-1, 1):
+        xa, xb = sorted((sx * (CAMB_L / 2 - 1.5), sx * (CAMB_L / 2 + 3.3)))
+        rail = box(xa, xb, SPLIT, CAMB_Y1 + 2, CAMB_Z - 3.0, HH - 2.0)
+        ga, gb = sorted((sx * (CAMB_L / 2 - 1.8), sx * (CAMB_L / 2 + 0.4)))
+        rail -= box(ga, gb, SPLIT + 1.0, CAMB_Y1 + 3, CAMB_Z - 0.2, CAMB_Z + 1.6 + 0.2)          # rainure (fermée devant = butée)
+        rail -= box(ga, gb, CAMB_Y1 - 0.01, CAMB_Y1 + 3, CAMB_Z - 3.1, CAMB_Z + 1.8)               # entrée : lèvre basse coupée au bout
+        ca, cb = sorted((sx * (CAMB_L / 2 - 1.8), sx * (CAMB_L / 2 - 0.6)))
+        rail += hull(box(ca, cb, CAMB_Y1 - 1.2, CAMB_Y1 - 0.8, CAMB_Z - 0.21, CAMB_Z + 0.2),
+                     box(ca, cb, CAMB_Y1 - 2.0, CAMB_Y1 + 0.0, CAMB_Z - 0.21, CAMB_Z - 0.2))           # cran arrière 0,4
+        r += rail
+    return r ^ head_solid(0.01)
+head += rails_camb()
+env_camb = box(-CAMB_L / 2, CAMB_L / 2, SPLIT + 1.0, SPLIT + 1.0 + CAMB_W, CAMB_Z - 9, CAMB_Z + 1.6 + 14)
 for x, y in PONTETS_TETE:
     head += pontet_fond(x, y)
 head = U(*[c for c in head.decompose() if c.volume() > 50])
