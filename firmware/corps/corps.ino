@@ -99,6 +99,7 @@ void radar() {
 // ---------------- ruban LED torse + socle (réglages envoyés par le cerveau) ----------------
 namespace led {
 const int PIN = 23, MAX = 120;
+const uint8_t LUM_MAX = 153;          // 60 % maxi (revue électrique 16 déc. : fusible 5 A pour tout Claudy)
 CRGB leds[MAX];
 ClaudyLedsMsg r = {CLAUDY_LEDS_MAGIC, CLAUDY_CORPS_VERSION, 0, -1, {0, 0, 0}, {0, 0, 0}, {}};   // éteint avant le 1er message
 volatile bool nouveau = false;
@@ -106,7 +107,7 @@ ClaudyLedsMsg recu;
 bool change = true;
 void demarrer() {
   FastLED.addLeds<WS2812B, PIN, GRB>(leds, MAX);
-  FastLED.setMaxPowerInVoltsAndMilliamps(5, 1500);   // 1,5 A maxi pour ce ruban
+  FastLED.setMaxPowerInVoltsAndMilliamps(5, 1000);   // 1 A maxi pour ce ruban (fusible 5 A pour tout Claudy)
   FastLED.clear(true);
 }
 void boucle() {
@@ -122,8 +123,11 @@ void boucle() {
     if (r.compte < MAX) leds[r.compte] = CRGB(0, 255, 0);
     anime = true;
   } else {
+    // ordre réel sur le ruban : il part de l'ESP (socle) → socle avant, socle reste, puis il monte au torse
+    const int ORDRE[3] = {1, 2, 0};
     int d = 0;
-    for (int k = 0; k < CLAUDY_LEDS_NZ; k++) {
+    for (int j = 0; j < CLAUDY_LEDS_NZ; j++) {
+      int k = j < 3 ? ORDRE[j] : j;
       int n = r.n[k];
       CRGB c(r.rgb[k][0], r.rgb[k][1], r.rgb[k][2]);
       for (int i = 0; i < n && d + i < MAX; i++) {
@@ -140,7 +144,7 @@ void boucle() {
       d += n;
     }
   }
-  if (anime || change) { FastLED.setBrightness(r.lum); FastLED.show(); change = false; }
+  if (anime || change) { FastLED.setBrightness(min<uint8_t>(r.lum, LUM_MAX)); FastLED.show(); change = false; }
 }
 }  // namespace led
 
@@ -279,9 +283,20 @@ void loop() {
     static uint32_t t = 0;
     if (millis() - t > 20000) { t = millis(); WiFi.disconnect(false, false); WiFi.begin(CLAUDY_MAJ_WIFI, CLAUDY_MAJ_MDP); }
   }
-  if (nouveau) {
-    nouveau = false;
-    for (int v = 0; v < CLAUDY_CORPS_NB_VOIES; v++) { uint16_t us = usDemande[v]; sortie(v, us ? constrain(us, 500, 2500) : 0); }
+  // Servos réveillés UN PAR UN (16 déc., revue électrique) : un servo relâché qui reçoit un ordre attend 400 ms
+  // après le réveil du précédent → pas de gros appel de courant quand tout démarre en même temps.
+  static uint32_t dernierReveil = 0;
+  static bool enAttente = false;
+  if (nouveau || enAttente) {
+    nouveau = false; enAttente = false;
+    for (int v = 0; v < CLAUDY_CORPS_NB_VOIES; v++) {
+      uint16_t us = usDemande[v]; us = us ? constrain(us, 500, 2500) : 0;
+      if (us && !usActuel[v]) {                                          // réveil d'un servo relâché
+        if (millis() - dernierReveil < 400) { enAttente = true; continue; }
+        dernierReveil = millis();
+      }
+      sortie(v, us);
+    }
   }
   radar();
   led::boucle();

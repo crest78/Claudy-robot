@@ -1,3 +1,7 @@
+> ⚠ **Document en partie DÉPASSÉ (16 déc.)** : PCA, 2ᵉ ampli, radar et MPU sur le cerveau ont changé.
+> Le câblage à jour est dans `cablage_esp_corps.md` + `cablage_socle_numerote.png`.
+> Servo de la tête : GPIO 6 du cerveau (4 et 5 HS). Ruban du torse/socle : ESP du corps GPIO 23.
+
 # Pièces du 19 décembre : câblage et test pas à pas
 
 **Rien de ceci n'a pu être testé** : les pièces ne sont pas encore arrivées. Les programmes compilent et l'onglet 🧩 Pièces de l'appli a été vérifié dans un navigateur avec de fausses mesures. Le vrai test se fait à l'arrivée des pièces, une pièce à la fois, dans l'ordre ci-dessous.

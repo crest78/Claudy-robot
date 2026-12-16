@@ -175,8 +175,8 @@ void sauver() { prefs.putBytes("leds", &r, sizeof r); journaliser("LED : réglag
 void demarrer() {
   charger();
   FastLED.addLeds<WS2812B, PIN, GRB>(leds, MAX);
-  FastLED.setMaxPowerInVoltsAndMilliamps(5, 2000);      // 2 A maxi pour tout le ruban
-  FastLED.setBrightness(r.lum);
+  FastLED.setMaxPowerInVoltsAndMilliamps(5, 500);       // auréole seule : 0,5 A maxi (revue électrique 16 déc.)
+  FastLED.setBrightness(min<uint8_t>(r.lum, 153));
   FastLED.clear(true);
 }
 void envoyerCorps() {                     // zones 1..3 -> ESP du corps (au changement, et 1 fois/s)
@@ -224,7 +224,7 @@ void boucle() {
       d += z.n;
     }
   }
-  if (anime || change) { FastLED.setBrightness(r.lum); FastLED.show(); change = false; }
+  if (anime || change) { FastLED.setBrightness(min<uint8_t>(r.lum, 153)); FastLED.show(); change = false; }
 }
 void eteindre() { for (auto& z : r.z) z.effet = ETEINT; compte = -1; change = true; }
 }  // namespace led

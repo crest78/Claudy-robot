@@ -411,8 +411,13 @@ int16_t ld(uint8_t lo, uint8_t hi) {          // bit 15 = 1 : positif, 0 : néga
   return (r & 0x8000) ? (int16_t)(r - 0x8000) : -(int16_t)r;
 }
 
+// 16 déc. (revue électrique) : le radar est câblé sur l'ESP du corps ; GPIO 10/11 du cerveau ne sont plus ouvertes
+// (fils retirés). Mettre 1 seulement si on rebranche un radar directement sur le cerveau.
+#define RADAR_LOCAL 0
 void radarOuvrir(int m) {
   radarMode = m;
+  radarModeMs = millis();
+  if (!RADAR_LOCAL) return;
   Serial1.end();
   Serial1.setRxBufferSize(1024);
   Serial1.begin(MODES_RADAR[m].baud, SERIAL_8N1, MODES_RADAR[m].rx, MODES_RADAR[m].tx);
