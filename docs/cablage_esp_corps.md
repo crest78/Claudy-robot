@@ -8,6 +8,9 @@ Fil par fil : `docs/cablage_socle_numerote.png` et la vue 3D `docs/vue_3d/claudy
   (base roulante, Mean Well) au multimètre : + du cordon = + de la XT30 du socle.
 - **Fils fins** (fils de servo, Fermerry 26 AWG ≈ 0,13 mm²) : plus fins que le minimum des Wago (0,14).
   Dénude **20 mm**, replie en deux, enfonce, puis **tire dessus** pour vérifier. Un collier avant le Wago.
+- **XT30 (socle v1.18i)** : elle se monte par l'INTÉRIEUR, tenue par une fourchette vissée (`fourchette_xt30_GRIS`).
+  **Soude ses fils (1, 5, 6) AVANT** de la mettre en place.
+- **ESP du corps** : il se clipse dans son berceau (plus de tétons).
 - **Flash en USB** : débranche d'abord le câble USB coupé du cerveau (ou le fil VIN de l'ESP du corps),
   pour ne pas mettre deux alimentations 5 V ensemble.
 - Programme : LED du corps limitées à 1 A, auréole à 0,5 A, luminosité 60 % maxi ; les servos se
