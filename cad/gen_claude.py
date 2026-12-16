@@ -125,16 +125,15 @@ ESP_L, ESP_W, ESP_HX, ESP_HY, ESP_HD = 51.5, 28.6, 47.2, 23.7, 2.8
 ESP_C, ESP_SO = (0.0, 50.0), 5.5   # v1.18f : 5,5 (fiche USB-C de 6,5 sous le plafond)
 ZC = Z_SOCLE - 3                                                              # plafond intérieur
 ESP_ZB = ZC - ESP_SO                                                          # dessus de la carte
-def esp_peg(x, y):
-    zt, zb = ESP_ZB, ESP_ZB - 1.6                                             # dessus / dessous de la carte
-    r = ESP_HD / 2 - 0.25
-    m = cylz(2.3, zt, ZC + 0.5, x, y) + cylz(r, zb - 0.05, zt + 0.01, x, y)
-    m += M.cylinder(1.2, r - 0.4, r + 0.55, 64).translate([x, y, zb - 1.2])   # cran : entrée en cône (vers le bas), arrête à plat sous la carte
-    m -= box(x - 0.4, x + 0.4, y - 3, y + 3, zb - 1.5, zt + 2.0)              # fente : les 2 moitiés se serrent pour entrer
-    return m
 esp_x0, esp_y0 = ESP_C
-pegs = U(*[esp_peg(esp_x0 + sx * ESP_HX / 2, esp_y0 + sy * ESP_HY / 2) for sx in (-1, 1) for sy in (-1, 1)])
-socle += pegs
+# v1.18i (revue : tétons fendus de 0,75 mm trop fragiles + entraxe lu sur photo) : berceau à clip comme la PCA (v1.7d,
+# éprouvé) : 2 becs sous les coins côté antenne (−x, trous libres), butée aux coins côté USB (+x, la fiche passe entre),
+# 2 doigts souples au milieu des grands côtés (accrochent le bord sous les barrettes). Ne dépend plus des trous.
+def esp_to_socle(m): return m.rotate([-90, 0, 0]).mirror([0, 1, 0]).translate([esp_x0 - ESP_L / 2, esp_y0, ZC])
+esp_add, esp_cut = berceau(ESP_L, ESP_W, ESP_SO, 1.6, 10.0, (24.0, 27.5), ESP_L, 2.0, lip_ov=1.2, fence_v0=6.0,
+                           pads=[(ESP_L - 3.0, ESP_L - 0.2, -14.0, -11.5), (ESP_L - 3.0, ESP_L - 0.2, 11.5, 14.0)])
+socle = socle - esp_to_socle(esp_cut) + esp_to_socle(esp_add)
+pegs = esp_to_socle(esp_add)
 env_esp = U(box(esp_x0 - ESP_L / 2, esp_x0 + ESP_L / 2, esp_y0 - ESP_W / 2, esp_y0 + ESP_W / 2, ESP_ZB - 1.6 - 25, ESP_ZB),       # carte + Dupont
             box(esp_x0 + ESP_L / 2, esp_x0 + ESP_L / 2 + 20, esp_y0 - 6, esp_y0 + 6, ESP_ZB - 0.5, ESP_ZB + 3.6))             # fiche USB-C
 # v1.9 : ruban WS2812B 144/m. Chaque zone a une « chambre de lumière » : le ruban se colle (son propre adhésif) sur le dos
@@ -179,11 +178,23 @@ def pc_to_socle(m):   # repère embase : +z vers l'extérieur (0 = paroi), +y lo
 # Enfoncée par l'extérieur dans un fourreau 10,6 × 5,6 (affleurante), butée en fond par un épaulement qui ne laisse
 # passer que les cosses (8,4 × 3,8) ; une goutte de colle chaude derrière la tient au débranchement.
 XT_W, XT_H, XT_L = 10.6, 5.6, 11.0      # posée DEBOUT (10,6 vertical) : pont d'impression de 5,6 seulement
-boss_xt = pc_to_socle(box(-XT_H / 2 - 3, XT_H / 2 + 3, -XT_W / 2 - 3, XT_W / 2 + 3, -(XT_L + 1.6), 0))
+# v1.18i (revue : « tenue par la colle seule ») : la prise entre par l'INTÉRIEUR et bute contre une lèvre avant de 1 mm
+# (ouverture 9,2 × 4,2 : la fiche femelle passe, le boîtier mâle non) ; derrière elle, une FOURCHETTE imprimée
+# (fourchette_xt30_GRIS) glissée de bas en haut dans une fente du bossage, tenue en place par le fond aimanté. Sans colle.
+XT_LIP, XT_SLOT = 1.0, 2.3
+boss_xt = pc_to_socle(box(-XT_H / 2 - 4, XT_H / 2 + 4, -XT_W / 2 - 4, XT_W / 2 + 4, -(XT_LIP + XT_L + XT_SLOT + 1.5), 0))
 socle += hull(boss_xt, boss_xt.translate([0, 0, 20])) ^ socle_out     # bossage monté jusqu'au plafond : aucun surplomb
-socle -= pc_to_socle(box(-XT_H / 2, XT_H / 2, -XT_W / 2, XT_W / 2, -XT_L, 10))                                       # fourreau
-socle -= pc_to_socle(box(-1.9, 1.9, -4.2, 4.2, -XT_L - 10, 0))                                                         # passage cosses
-envs_pc = pc_to_socle(box(-XT_H / 2, XT_H / 2, -XT_W / 2, XT_W / 2, -XT_L - 16, 0))                                  # XT30 + fils
+socle -= pc_to_socle(box(-2.1, 2.1, -4.6, 4.6, -XT_LIP - 0.5, 10))                                                       # ouverture de la lèvre
+socle -= pc_to_socle(box(-XT_H / 2, XT_H / 2, -XT_W / 2, XT_W / 2, -40, -XT_LIP))                                       # logement (par l'intérieur)
+socle -= pc_to_socle(box(-XT_H / 2 - 2.2, XT_H / 2 + 2.2, -XT_W / 2 - 2.2, 40, -XT_LIP - XT_L - XT_SLOT, -XT_LIP - XT_L))   # fente de la fourchette
+def fourchette_xt30():
+    """Repère embase. Plaque de 2,0 derrière la prise, fente de 4,2 pour les cosses (ouverte en bas), longue jusqu'au fond."""
+    z0, z1 = -XT_LIP - XT_L - XT_SLOT + 0.15, -XT_LIP - XT_L - 0.15
+    f = box(-XT_H / 2 - 2.0, XT_H / 2 + 2.0, -XT_W / 2 - 2.0, 30.0, z0, z1)
+    f -= box(-2.1, 2.1, -4.6, 31, z0 - 1, z1 + 1)
+    return pc_to_socle(f) ^ box(-200, 200, -200, 200, 2.45, 60)                                                     # s'arrête sur le fond (2,4)
+fourche = fourchette_xt30()
+envs_pc = pc_to_socle(box(-XT_H / 2, XT_H / 2, -XT_W / 2, XT_W / 2, -XT_LIP - XT_L - 16, -XT_LIP))                                  # XT30 + fils
 # v1.18 (matt : « prévoir de quoi ranger le câblage ») : 8 passants pour colliers (≤ 3,6 mm) sous le plafond du socle,
 # en couronne r 44 entre les piliers, les pattes à aimant, la PCA et la prise XT30. Imprimés avec le socle (à l'envers) :
 # 2 poteaux + une barre (pont de 4,5) ; le collier passe dans le tunnel de 2,2 entre la barre et le plafond.
@@ -221,6 +232,8 @@ socle -= sw_to_socle(box(-SW_W / 2 - 2.5, SW_W / 2 + 2.5, -SW_H / 2 - 2.5, SW_H 
 socle -= sw_to_socle(box(-SW_W / 2, SW_W / 2, -SW_H / 2, SW_H / 2, -10, 5))                                         # découpe
 env_sw = sw_to_socle(box(-SW_W / 2 - 1, SW_W / 2 + 1, -SW_H / 2 - 1, SW_H / 2 + 1, -1.6 - 20, -1.6))                 # corps + cosses
 parts['socle_GRIS'] = (socle, 'gris', 'retourner')
+fourche_loc = fourche.rotate([0, 0, -PC_AZ]).translate([0, -r_socle(PC_Z), -PC_Z]).rotate([90 - BT_A, 0, 0])   # repère embase → à plat
+parts['fourchette_xt30_GRIS'] = (fourche_loc, 'gris', None)
 
 lid = cylz(85.1, 0, 2.4, r2=84.65)                                             # suit la conicité intérieure du socle, jeu 0,3
 for i in range(4):
@@ -562,7 +575,7 @@ head -= cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP - MG['SHAFT'] - 2.4) + cylx(1.
 # visage, entre les yeux : module (et caméra) EN BAS = la caméra fait le NEZ de Claudy (z CAM_Z, trou Ø10), USB-C en haut,
 # broches vers l'arrière (5 V / GND au bout USB, en haut). Tout est dans la pièce visage (y < SPLIT), imprimée face au plateau.
 # Tenue sans colle : en haut, les 2 coins côté USB (libres : trous de fixation) dans 2 fentes (lèvres avant + arrière) ;
-# en bas, la carte pose sur 2 appuis d'angle, une butée arrière au centre la retient, une butée avant appuie sur le capot.
+# en bas, la carte pose sur 2 appuis d'angle, une butée arrière au centre la retient, la caméra coincée contre le visage fait butée avant.
 # Montage : pousser le haut dans les fentes (6 mm de course), rentrer le bas par-dessus la butée arrière, laisser descendre.
 # Les bossages des yeux sont arasés à |x| < 14,85 (les vis des yeux sont à |x| ≈ 21).
 CAMB_L, CAMB_W, CAMB_T = 67.6, 28.1, 1.6
@@ -581,7 +594,11 @@ def support_camb():
         r += col
         xa, xb = sorted((sx * (hx - 3.5), sx * (hx + 0.4)))                       # appuis du bas (coins)
         r += box(xa, xb, 2.0, CAMB_YB + 0.25, CAMB_Z0 - 2.0, CAMB_Z0)
-    r += box(-4.0, 4.0, 2.0, CAMB_YF - 3.2 - 0.3, CAM_Z + 5.0, CAM_Z + 7.5)       # butée avant sur le capot du module (au-dessus de la caméra)
+    # v1.18i : plus de butée avant sur le module (elle bloquait la caméra au montage) : la caméra elle-même, coincée entre
+    # le visage et le capot, sert de butée avant (cale de scotch double face si elle a du jeu)
+    # v1.18i : logement en U (ouvert en haut) qui centre la caméra sur le trou du nez : plus de colle, elle est coincée entre
+    # le visage et le capot du module ; elle descend dedans avec la carte (dernier mouvement du montage)
+    r += (box(-6.0, 6.0, 2.0, 6.0, CAM_Z - 6.0, CAM_Z + 4.6) - box(-4.3, 4.3, 1.9, 6.1, CAM_Z - 4.3, CAM_Z + 4.7))
     r += box(-4.0, 4.0, 2.0, CAMB_YB + 0.25, CAMB_Z0 - 5.0, CAMB_Z0 - 2.0)         # socle de la butée arrière (sous l'antenne : 2 mm libres)
     r += hull(box(-4.0, 4.0, CAMB_YB + 0.3, CAMB_YB + 1.3, CAMB_Z0 - 5.0, CAMB_Z0 + 4.5),   # butée arrière : face avant d'aplomb, dos en pente 45°
               box(-4.0, 4.0, CAMB_YB + 0.3, CAMB_YB + 6.0, CAMB_Z0 - 5.0, CAMB_Z0 - 0.3))

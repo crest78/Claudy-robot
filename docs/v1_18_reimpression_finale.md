@@ -12,13 +12,13 @@ La couleur est dans le nom de chaque STL (`stl/v1_18/`, copié dans `1_ACTUEL`).
 | `torse_v1_18_IVOIRE` | Ivoire | debout |
 | `cou_chapeau_v1_18_GRIS` | Gris | debout |
 | `socle_v1_18_GRIS`, `socle_fond_GRIS` | Gris | à l'envers |
+| `fourchette_xt30_GRIS` | Gris | à plat (tient la prise XT30, v1.18i) |
 | `bouchon_epaule_droit_GRIS`, `bouchon_epaule_gauche_GRIS` | Gris | collerette sur le plateau |
 | `disque_aimants_x2_GRIS` | Gris | ×2, dents vers le haut |
 | `bras_droit_v1_18_IVOIRE`, `bras_gauche_v1_18_IVOIRE` | Ivoire | face plate (aimants) sur le plateau |
 | `main_droite/gauche_v1_18_ROUGE`, `rivets_x2_ROUGE` | Rouge | face plate sur le plateau |
-| `support_camera_GRIS` | Gris | plaque sur le plateau, fourreau en haut |
-| `rondelles_verrou_x3_GRIS` | Gris | 1,5 mm, sous les 3 vis M3×6 du verrou du cou |
-| Base roulante (dépôt deplacement, v2.2) | coque **Charbon**, plateau/disque/pont/trappe Gris | |
+| `rondelles_verrou_x3_GRIS` | Gris | 1,8 mm (v1.18i), sous les 3 vis M3×6 du verrou du cou |
+| Base roulante (dépôt deplacement, v2.4) | coque **Charbon**, plateau/disque/pont/trappe Gris | |
 
 ## Ce qui change (relecture indépendante du 15 déc.)
 
@@ -32,14 +32,16 @@ La couleur est dans le nom de chaque STL (`stl/v1_18/`, copié dans `1_ACTUEL`).
 
 ## Pas encore fait
 
-- **Support de la caméra** ESP32-S3-CAM (carte 67,6 × 28,1, module OV3660 8,2 × 8,2 sur nappe) : à dessiner quand la carte sera là (mesures : longueur de la nappe, position du connecteur).
+- Rien côté pièces (caméra = le nez, v1.18h/i). Le câblage et le firmware sont suivis dans `docs/cablage_esp_corps.md`.
 
 ## Générer
 
 ```
 cd cad
-for p in coque visage visage_noir lunettes visage_aligne dos torse cou socle socle_fond modules bras mains rivets oreille bouchon; do
+for p in coque visage visage_noir lunettes visage_aligne dos cou socle socle_fond fourchette oreille; do
   python3 v1_18_finale.py $p; done
+python3 v1_18_bras.py torse   # + bouchons, disques, bras, mains, rivets : voir la section bras
+python3 v1_18_petites_pieces.py   # rondelles du verrou
 python3 verif_impression.py ../stl/v1_18/*.stl     # surplombs > 47° et îlots
 ```
 
@@ -72,7 +74,7 @@ Aussi : trous IR du visage bouchés (à percer Ø5,2 à x ±50 mm, 24 mm du bas,
 
 ## Caméra, verrou du cou et conseils (15 déc. soir)
 
-- **Caméra** (`support_camera_GRIS`, `cad/v1_18_petites_pieces.py`) : décoller la caméra OV3660 de sa carte ESP32-S3-CAM (la nappe reste branchée), la glisser par l'arrière dans le fourreau carré, objectif dans le trou du devant, un point de colle. Le support descend par le haut dans la glissière en U derrière le trou de la caméra (entre les yeux) et se pose au fond (vérifié en 3D : il glisse sans toucher). La carte ESP32-S3-CAM se pose derrière, au bout de la nappe (double-face mousse), son USB-C part avec les autres par le cou.
+- ~~**Caméra** (`support_camera_GRIS`)~~ (remplacé par la caméra-nez v1.18h) : décoller la caméra OV3660 de sa carte ESP32-S3-CAM (la nappe reste branchée), la glisser par l'arrière dans le fourreau carré, objectif dans le trou du devant, un point de colle. Le support descend par le haut dans la glissière en U derrière le trou de la caméra (entre les yeux) et se pose au fond (vérifié en 3D : il glisse sans toucher). La carte ESP32-S3-CAM se pose derrière, au bout de la nappe (double-face mousse), son USB-C part avec les autres par le cou.
 - **Verrou du cou** : une `rondelle` de 1,5 mm sous chaque vis M3×6, puis serrer franchement (sans rondelle la vis bute au fond de la gorge avant de serrer et se dévisse).
 - **Soulever Claudy** : par le torse ou sous les bras, **jamais par la tête** (côté droit, la tête pivote sur l'axe du servo S1).
 - **Visage ivoire** : les 8 petits bras des yeux sont à plat (déjà imprimés ainsi sans souci par matt) ; si ça pend, supports arborescents « sur le plateau uniquement ».
@@ -147,3 +149,20 @@ La nappe de l'OV3660 fait ~1 cm : impossible de la mener jusqu'à une carte sous
 - bossages des yeux arasés à |x| < 14,85 (vis des yeux à |x| ≈ 21, intactes) ; ancienne glissière caméra entre les yeux, rails sous le plafond et `support_camera_GRIS` supprimés.
 - Vérifié : 0 contact avec yeux (+ vis), cerveau, S1, HP, dos, Wago ; montage (levée 6 + recul du bas) libre ; tout dans la pièce visage (y < 22).
 - Plan : 1_ACTUEL/docs/rendus_v1_18/camera_nez_plan.png. À flasher AVANT montage (USB-C inaccessible ensuite → mises à jour par Wi-Fi).
+
+## v1.18i : corrections après la revue indépendante de toute la logique (16 déc. soir)
+
+2 agents (mécanique, électrique) ont relu tout Claudy. Corrigé côté pièces :
+- **Verrou du cou** : la M3×6 sur rondelle de 1,5 touchait le fond de la gorge (bout à r 23,5 = fond) → **rondelles de 1,8** (0,3 de jeu).
+- **Prise XT30** : plus de colle chaude. Elle entre **par l'intérieur** et bute contre une **lèvre avant** de 1 mm (ouverture 9,2 × 4,2 : la fiche femelle passe, le boîtier mâle non). Derrière elle, la **`fourchette_xt30_GRIS`** glisse de bas en haut dans une fente du bossage (les cosses passent dans sa fente) ; le fond aimanté la tient en place. Souder les fils AVANT de mettre la prise.
+- **ESP du corps** : les 4 tétons fendus (moitiés de 0,75 mm, entraxe lu sur photo) sont remplacés par un **berceau à clip** comme la PCA : 2 becs sous les coins côté antenne, butée aux coins côté USB (la fiche passe entre), 2 doigts souples au milieu des grands côtés. Ne dépend plus des trous. On clipse par-dessous, fond ôté.
+- **Caméra-nez** : logement en U (ouvert en haut) qui centre la caméra sur le trou ; la caméra est coincée entre le visage et le capot du module (sert aussi de butée avant) → **plus de colle** (un bout de double-face si elle a du jeu).
+- **Chapeau du cou** : surfaces confondues corrigées (52 arêtes non manifold → 1) ; le plafond plat de l'ancien passage reste (pont de 11 mm, imprimable ; un toit à 45° touchait le servo du cou).
+- **Base v2.4** : la vis du pilier creux avait sa tête CHC (pas de vis fraisée dans le coffret) sous la paroi du socle → insert décalé de 7 mm, tête hors du socle.
+
+À savoir (montage, fiabilité) :
+- **Soulever Claudy par la tête** : OK au bureau, **S1 alimenté** (sinon le corps fait balancier sur S1). Sur la base, le socle ne tient que par 3 aimants → soulever par le corps, ou visser les M3×50 prévues.
+- **Fils fins dans les Wago** (fils de servo ≈ 0,1 mm² < 0,2 mini) : dénuder 20 mm, replier en double, tirer pour vérifier, collier sur un passant juste avant.
+- **Dos de tête** : ~17 fils vers la coque → laisser une boucle de 5 cm tenue par un collier côté coque (pas de fil pincé à la fermeture).
+- **Visserie** : tout est en M3 CHC du coffret (6 à 40) + écrous + inserts ; vérifier aussi 12 × M2×5 (yeux, bouche) et 2 × M2×6 autotaraudeuses (palonnier de S1).
+- Le câblage (polarité XT30 au multimètre, limite de courant des LED, démarrage doux des servos, ordre des rubans) est suivi dans le fil de l'ESP du corps.

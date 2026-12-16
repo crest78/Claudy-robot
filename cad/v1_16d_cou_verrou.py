@@ -60,12 +60,13 @@ Z_JUPE = 176.5                     # jupe prolongée de 2 mm vers le bas (pattes
 
 def cap_v116d():
     z0 = ZT - 8.5                                                   # bas de la jupe v1.15 (178,5)
-    ring = revolve([(22.85, Z_JUPE), (R_JUPE - 0.5, Z_JUPE), (R_JUPE, Z_JUPE + 0.5), (R_JUPE, z0 + 0.6), (22.85, z0 + 0.6)])
+    ring = revolve([(22.95, Z_JUPE), (R_JUPE - 0.45, Z_JUPE), (R_JUPE + 0.05, Z_JUPE + 0.5), (R_JUPE + 0.05, z0 + 0.6), (22.95, z0 + 0.6)])   # v1.18i : 22,95 (22,85 = surface confondue → faces dégénérées)
     c = t16.neck_cap_v116() + ring - groove()
     # v1.18 (matt) : passage des câbles déplacé DEVANT → DERRIÈRE (17 × 10, 2 fiches USB passent) ; l'ancien est rebouché dans le plateau
     av = hull(cylz(5.5, ZT - 10, ZT + 7, -7, 15.5), cylz(5.5, ZT - 10, ZT + 7, 7, 15.5))
-    plat = cylz(28.0, 186.5, ZT + 1.5) + cylz(28.0, ZT + 1.5, ZT + 6.0, r2=t16.PLAT_R)
+    plat = cylz(28.0, 186.5, ZT + 1.5) + cylz(28.0, ZT + 1.5, ZT + 5.98, r2=t16.PLAT_R + 0.02 * (28.0 - t16.PLAT_R) / 4.5 - 0.03)   # v1.18i : 0,02 sous la surface (plans confondus sinon)
     c += av ^ plat ^ box(-40, 40, -40, 40, 186.5, ZT + 6.0)
+    # (v1.18i : dessous plat = pont de 11 mm, imprimable ; un toit à 45° toucherait le servo du cou)
     # passage en haricot derrière la tige : r 12,8 → 22,8 sur ±38° autour de l'arrière (≈ 230 mm² : 4 câbles USB-C + les fils ;
     # r ≤ 22,8 : la gorge et la vis du dos restent intactes)
     H = lambda th: box(-60, 60, 0, 60, 185.2, ZT + 14).rotate([0, 0, th])          # demi-espace à gauche du rayon d'angle th

@@ -1,3 +1,5 @@
+> ⚠️ **OBSOLÈTE** (écrit pour la v1.15) : pour la réimpression, suivre `docs/v1_18_reimpression_finale.md`.
+
 # Claudy v1.15 : toutes les évolutions prévues dès la réimpression (13 déc. 2026)
 
 Idée de matt : 90 % est déjà dessiné, donc la réimpression « propre » (dans ~2 semaines, pièces début janvier)

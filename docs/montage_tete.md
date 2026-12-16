@@ -1,3 +1,5 @@
+> ⚠️ **OBSOLÈTE** (écrit pour la v1.16) : pour la réimpression, suivre `docs/v1_18_reimpression_finale.md`.
+
 # Montage de la tête de Claudy (v1.12b)
 
 Version PDF : `cad/notice/montage_tete.pdf`. Matériel : servo MG90S (S1) et son palonnier simple, 2 vis d'origine du MG90S (servo), 12 vis M2×5 (4 par œil, 4 pour la bouche, dans les entretoises laiton), 1 vis M3×40, 4 fils de 40 cm (yeux, enfichés dans le connecteur du dos), 2 fils de 40 cm (bouche), un domino.
