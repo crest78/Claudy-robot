@@ -13,7 +13,8 @@
 //    voie 3  bras gauche S3 .... GPIO 33
 //    voies 4-7 (libres) ........ GPIO 27, 13, 4, 19
 //    radar LD2450 : TX radar -> GPIO 16, RX radar <- GPIO 17 (inversion détectée toute seule)
-//    réservé : LED torse/socle GPIO 23, MPU6050 SDA 21 / SCL 22
+//    ruban LED torse + socle : DIN GPIO 23 (5 V et GND du ruban sur les Wago)
+//    MPU6050 (GY-521) : SDA GPIO 21, SCL GPIO 22, VCC 3V3 de cette carte, GND, AD0 au GND (0x68)
 //    LED bleue de la carte (GPIO 2) : clignote vite = ordres du cerveau reçus,
 //                                     lent = Wi-Fi OK mais pas de cerveau, fixe éteinte = pas de Wi-Fi
 //
@@ -26,6 +27,8 @@
 #include <WebServer.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
+#include <Wire.h>
+#include <FastLED.h>
 #include "src/commun/claudy_messages.h"
 #include "src/commun/claudy_corps.h"
 #define CLAUDY_MAJ_CARTE MAJ_CORPS
@@ -38,6 +41,7 @@ const IPAddress IP_CORPS(192, 168, 4, 215), PASSERELLE(192, 168, 4, 1), MASQUE(2
 const uint8_t DIFFUSION[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 WebServer serveur(80);
+void envoyerMpu();
 bool espnowOk = false;
 volatile uint16_t usDemande[CLAUDY_CORPS_NB_VOIES];
 volatile bool nouveau = false;
@@ -92,6 +96,83 @@ void radar() {
   if (millis() - trameMs > 2500 && millis() - modeMs > 2500) { radarTrouve = false; radarOuvrir((mode + 1) % 4); }
 }
 
+// ---------------- ruban LED torse + socle (réglages envoyés par le cerveau) ----------------
+namespace led {
+const int PIN = 23, MAX = 120;
+CRGB leds[MAX];
+ClaudyLedsMsg r = {CLAUDY_LEDS_MAGIC, CLAUDY_CORPS_VERSION, 0, -1, {0, 0, 0}, {0, 0, 0}, {}};   // éteint avant le 1er message
+volatile bool nouveau = false;
+ClaudyLedsMsg recu;
+bool change = true;
+void demarrer() {
+  FastLED.addLeds<WS2812B, PIN, GRB>(leds, MAX);
+  FastLED.setMaxPowerInVoltsAndMilliamps(5, 1500);   // 1,5 A maxi pour ce ruban
+  FastLED.clear(true);
+}
+void boucle() {
+  if (nouveau) { nouveau = false; if (memcmp(&r, &recu, sizeof r)) { r = recu; change = true; } }
+  static uint32_t t = 0;
+  if (millis() - t < 25) return;
+  t = millis();
+  bool anime = false;
+  fill_solid(leds, MAX, CRGB::Black);
+  int total = min(MAX, r.n[0] + r.n[1] + r.n[2]);
+  if (r.compte >= 0) {
+    for (int i = 0; i < total; i += 10) leds[i] = CRGB(40, 0, 0);
+    if (r.compte < MAX) leds[r.compte] = CRGB(0, 255, 0);
+    anime = true;
+  } else {
+    int d = 0;
+    for (int k = 0; k < CLAUDY_LEDS_NZ; k++) {
+      int n = r.n[k];
+      CRGB c(r.rgb[k][0], r.rgb[k][1], r.rgb[k][2]);
+      for (int i = 0; i < n && d + i < MAX; i++) {
+        CRGB& p = leds[d + i];
+        switch (r.effet[k]) {
+          case 1: p = c; break;                                                                         // fixe
+          case 2: p = c; p.nscale8(40 + scale8(sin8(millis() / 12), 215)); anime = true; break;          // respire
+          case 3: p = CHSV((millis() / 15) + i * 256 / max(n, 1), 255, 255); anime = true; break;          // arc-en-ciel
+          case 4: { int pos = (millis() / 60) % max(n, 1); int e = (i - pos + n) % n; p = c; p.nscale8(e < 4 ? 255 - e * 60 : 0); anime = true; break; }
+          case 5: p = random8() < 20 ? c : CRGB(c).nscale8(25); anime = true; break;                    // scintille
+          default: break;                                                                               // éteint
+        }
+      }
+      d += n;
+    }
+  }
+  if (anime || change) { FastLED.setBrightness(r.lum); FastLED.show(); change = false; }
+}
+}  // namespace led
+
+// ---------------- MPU6050 (lu ici, calculs faits par le cerveau) ----------------
+namespace mpu {
+const uint8_t ADR = 0x68;
+bool ok = false; uint8_t id = 0;
+int16_t v[7];
+bool ecrire(uint8_t reg, uint8_t x) { Wire.beginTransmission(ADR); Wire.write(reg); Wire.write(x); return Wire.endTransmission() == 0; }
+void chercher() {
+  Wire.beginTransmission(ADR);
+  if (Wire.endTransmission() != 0) { ok = false; return; }
+  Wire.beginTransmission(ADR); Wire.write(0x75); Wire.endTransmission(false);
+  Wire.requestFrom(ADR, (uint8_t)1); id = Wire.available() ? Wire.read() : 0;
+  ok = ecrire(0x6B, 0x01) && ecrire(0x1A, 0x03) && ecrire(0x1B, 0x08) && ecrire(0x1C, 0x08);   // réveil, filtre 44 Hz, ±500 °/s, ±4 g
+  if (ok) Serial.printf("MPU6050 trouvé (0x68, puce 0x%02X)\n", id);
+}
+void boucle() {
+  static uint32_t t = 0, cherche = 0;
+  if (!ok) { if (millis() - cherche > 5000) { cherche = millis(); chercher(); } }
+  if (millis() - t < 20) return;
+  t = millis();
+  if (ok) {
+    Wire.beginTransmission(ADR); Wire.write(0x3B);
+    if (Wire.endTransmission(false) != 0 || Wire.requestFrom(ADR, (uint8_t)14) != 14) { ok = false; Serial.println("MPU6050 perdu"); }
+    else for (int i = 0; i < 7; i++) { v[i] = Wire.read() << 8; v[i] |= Wire.read(); }
+  }
+  static uint32_t te = 0;
+  if (ok || millis() - te > 1000) { te = millis(); envoyerMpu(); }   // absent : on le dit 1 fois/s
+}
+}  // namespace mpu
+
 // ---------------- ESP-NOW ----------------
 void recu(const uint8_t* mac, const uint8_t* d, int n) {
   if (claudyMajRecu(d, n)) return;
@@ -99,6 +180,8 @@ void recu(const uint8_t* mac, const uint8_t* d, int n) {
     const ClaudyServosMsg* m = (const ClaudyServosMsg*)d;
     for (int v = 0; v < CLAUDY_CORPS_NB_VOIES; v++) usDemande[v] = m->us[v];
     nouveau = true; dernierOrdre = millis(); ordresCompte++;
+  } else if (n == (int)sizeof(ClaudyLedsMsg) && d[0] == CLAUDY_LEDS_MAGIC && d[1] == CLAUDY_CORPS_VERSION && !led::nouveau) {
+    memcpy(&led::recu, d, sizeof led::recu); led::nouveau = true;
   }
 }
 void espnowDemarrer() {
@@ -109,6 +192,12 @@ void espnowDemarrer() {
   esp_now_peer_info_t p = {}; memcpy(p.peer_addr, DIFFUSION, 6); p.channel = 0; p.ifidx = WIFI_IF_STA;
   esp_now_add_peer(&p);
   Serial.printf("ESP-NOW prêt (canal %d)\n", WiFi.channel());
+}
+void envoyerMpu() {
+  if (!espnowOk) return;
+  ClaudyMpuMsg m = {CLAUDY_MPU_MAGIC, CLAUDY_CORPS_VERSION, (uint8_t)mpu::ok, mpu::id, {}};
+  memcpy(m.v, mpu::v, sizeof m.v);
+  esp_now_send(DIFFUSION, (const uint8_t*)&m, sizeof m);
 }
 void envoyerEtat() {
   if (!espnowOk) return;
@@ -139,7 +228,9 @@ String jsonEtat() {
   for (int v = 0; v < CLAUDY_CORPS_NB_VOIES; v++) { if (v) s += ","; s += usActuel[v]; }
   s += "],\"radar\":{\"ok\":"; s += radarTrouve ? "true" : "false";
   s += ",\"rx\":" + String(MODES[mode].rx) + ",\"tx\":" + String(MODES[mode].tx) + ",\"baud\":" + String(MODES[mode].baud);
-  s += ",\"trames_s\":" + String(tramesS) + "},\"secondes\":" + String(millis() / 1000) + "}";
+  s += ",\"trames_s\":" + String(tramesS) + "},\"mpu\":{\"ok\":"; s += mpu::ok ? "true" : "false";
+  s += ",\"az\":" + String(mpu::v[2] / 8192.0f, 2) + "},\"led\":{\"lum\":" + String(led::r.lum);
+  s += ",\"n\":[" + String(led::r.n[0]) + "," + String(led::r.n[1]) + "," + String(led::r.n[2]) + "]},\"secondes\":" + String(millis() / 1000) + "}";
   return s;
 }
 
@@ -164,6 +255,11 @@ void setup() {
     ledcWrite(v, 0);                 // démarre relâché : rien ne bouge avant un ordre du cerveau
   }
   radarOuvrir(0);
+  led::demarrer();
+  Wire.begin(21, 22, 400000);
+  Wire.setTimeOut(20);
+  mpu::chercher();
+  if (!mpu::ok) Serial.println("MPU6050 absent (SDA 21, SCL 22, VCC 3V3)");
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   WiFi.config(IP_CORPS, PASSERELLE, MASQUE);
@@ -188,6 +284,8 @@ void loop() {
     for (int v = 0; v < CLAUDY_CORPS_NB_VOIES; v++) { uint16_t us = usDemande[v]; sortie(v, us ? constrain(us, 500, 2500) : 0); }
   }
   radar();
+  led::boucle();
+  mpu::boucle();
   static uint32_t t1 = 0, n0 = 0, o0 = 0;
   if (millis() - t1 >= 1000) { tramesS = trames - n0; n0 = trames; ordresS = ordresCompte - o0; o0 = ordresCompte; t1 = millis(); }
   static uint32_t te = 0;

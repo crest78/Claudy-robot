@@ -1,5 +1,7 @@
 # Câblage : l'ESP du corps remplace la PCA9685 (16 déc.)
 
+Dessin : `docs/cablage_esp_corps.png` (avec les contrôles au multimètre avant d'allumer).
+
 La PCA9685 est retirée. Un ESP32 DevKit classique (CH340) dans le socle pilote
 directement le cou et les bras, et lit le radar. Il parle au cerveau par ESP-NOW,
 sans fil. **Dans le cou ne passent plus que le 5 V et la masse.**
@@ -36,7 +38,13 @@ C'est tout. Le cou peut tourner sans tirer sur des fils de signal.
 |---|---|
 | Servo tête S1 orange (signal) | cerveau **GPIO 4** (l'ancien fil SDA, côté cerveau) |
 | Servo tête S1 rouge / marron | domino 5 V / GND de la tête |
-| Ampli, micros, auréole LED (GPIO 18) | inchangés |
+| Ampli MAX98357A | BCLK 15, LRC 16, DIN 17, VIN **5 V** du domino, GND |
+| 2 micros INMP441 | SCK 12, WS 13, SD 14, VDD **3V3** du cerveau, L/R : gauche → GND, droit → 3V3 |
+| Auréole LED (17) | DIN GPIO 18, 5 V/GND du domino |
+| Caméra ESP32-S3-CAM | seulement 5 V + GND (elle parle en Wi-Fi) |
+| Yeux + bouche | câble USB-C ×3 sur le 5 V du domino |
+
+Le VL53L5CX va sur la base roulante (SDA 8, SCL 9, 3,3 V), pas sur Claudy.
 
 ## 4. Dans le SOCLE : l'ESP du corps
 
@@ -47,7 +55,7 @@ de Claudy. Wago à gauche, condensateur à droite, XT30 à l'arrière gauche.
 
 | Fil | De → vers |
 |---|---|
-| XT30 + (5 V) | → Wago 5 V |
+| XT30 + (5 V) | → porte-fusible 5 A → interrupteur → Wago 5 V |
 | XT30 − (GND) | → Wago GND |
 | ESP **VIN** (ou 5V) | ← Wago 5 V (fil rouge) |
 | ESP **GND** | ← Wago GND (fil noir) |
@@ -77,12 +85,28 @@ Le rouge des servos ne va **jamais** sur l'ESP : seulement sur le Wago.
 
 Si TX/RX sont inversés, l'ESP s'en rend compte tout seul.
 
-### Réservé (programmé à l'arrivée des pièces)
+### Ruban LED du torse et du socle
 
-| Pièce | ESP du corps |
+| Fil du ruban | Branchement |
 |---|---|
-| Data ruban LED torse + socle | GPIO 23 |
-| MPU6050 | SDA 21, SCL 22, VCC 3,3 V, GND |
+| DIN (data) | ESP du corps **GPIO 23** (fil court) |
+| 5 V | Wago 5 V |
+| GND | Wago GND |
+
+Réglages dans l'appli (onglet 🧩 Pièces > LED) comme avant : zone 0 = auréole (cerveau, GPIO 18),
+zones 1 à 3 = torse et socle (ESP du corps). L'arc du socle v1.18 = 32 LED.
+
+### MPU6050 (GY-521, dans le torse)
+
+| MPU | ESP du corps |
+|---|---|
+| VCC | **3V3** (la seule chose sur cette broche) |
+| GND | GND |
+| SDA | GPIO 21 |
+| SCL | GPIO 22 |
+| AD0 | GND |
+
+L'ESP du corps lit le MPU et envoie les mesures au cerveau : l'onglet Équilibre marche comme avant.
 
 ## 5. Comment ça marche
 

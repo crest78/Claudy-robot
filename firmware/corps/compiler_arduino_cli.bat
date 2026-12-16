@@ -13,6 +13,7 @@ copy /Y ..\commun\claudy_maj.h src\commun\ >nul
 set URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
 arduino-cli core update-index --additional-urls %URL%
 arduino-cli core install esp32:esp32@2.0.17 --additional-urls %URL% || exit /b 1
+arduino-cli lib install "FastLED@3.7.8" || exit /b 1
 set FQBN=esp32:esp32:esp32
 if "%PORT%"=="" (
   arduino-cli compile -b %FQBN% .
