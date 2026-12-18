@@ -1,10 +1,10 @@
 """Barre de palonnier du cou pour servo Miuzei MF90 (18 déc.).
-Le palonnier double d'origine du MF90 (mesuré par matt : 31,30 hors tout, bras 1,37 d'épaisseur, axe Ø4,60)
+Le palonnier double d'origine du MF90 (mesuré par matt : 31,30 hors tout, bras 2,0 d'épaisseur (1,37 au bout), axe Ø4,60)
 flotte dans la fente du chapeau de cou (44 × 6,8) et il est trop fin.
-→ barre 43 × 6,4 × 4 qui remplit la fente, avec dessous une rainure 31,6 × 1,5 où le palonnier d'origine se colle :
+→ barre 43 × 6,4 × 4,6 qui remplit la fente, avec dessous une rainure 31,6 × 2,1 où le palonnier d'origine se colle :
 on garde la vraie cannelure métal, les bouts des bras poussent sur les bouts de la rainure, la barre fait la force.
 Trou Ø4,6 au centre : la vis d'origine passe et serre directement sur le palonnier (tournevis par le trou du chapeau).
-Hauteur : haut de la barre ≈ axe + 3 mm, fente libre jusqu'à axe + 4,8 → ok.
+Hauteur : haut de la barre ≈ axe + 3,6 mm, fente libre jusqu'à axe + 4,8 → ok.
 Imprimé à plat, rainure vers le HAUT, sans support. 2 exemplaires (1 de rechange)."""
 import os, numpy as np, trimesh
 from manifold3d import Manifold
@@ -16,7 +16,7 @@ def box(x0, x1, y0, y1, z0, z1):
 
 L, W = 43.0, 6.4                  # fente du chapeau 44 × 6,8
 COVER = 2.5                       # épaisseur au-dessus du palonnier
-GROOVE_L, GROOVE_D = 31.6, 1.5    # palonnier 31,30 × 1,37 (+ jeu pour la colle)
+GROOVE_L, GROOVE_D = 31.6, 2.1    # palonnier 31,30 × 2,0 (1,37 au bout des bras) (+ jeu pour la colle)
 T = COVER + GROOVE_D
 
 def bar():
