@@ -121,7 +121,7 @@ if not ESP_CORPS:
 # (boutons ≤ 4 mm → entretoises de 4,5), broches vers le bas (≈ 25 mm libres pour les Dupont). Tenue par 4 tétons
 # fendus à cran (clipsée par-dessous, fond ôté), à l'avant, hors du trou central. Imprimés avec le socle (à l'envers) :
 # entretoise → téton → cran, sans support. Prise USB-C vers +x (accessible fond ôté, puis mises à jour par Wi-Fi).
-ESP_L, ESP_W, ESP_HX, ESP_HY, ESP_HD = 51.5, 28.6, 47.2, 23.7, 2.8
+ESP_L, ESP_W, ESP_HX, ESP_HY, ESP_HD = 53.8, 28.9, 47.2, 23.7, 2.8   # v1.18l (19 déc.) : mesuré par matt 53,40 × 28,78 (+ marge, pied à coulisse imprécis)
 ESP_C, ESP_SO = (0.0, 50.0), 5.5   # v1.18f : 5,5 (fiche USB-C de 6,5 sous le plafond)
 ZC = Z_SOCLE - 3                                                              # plafond intérieur
 ESP_ZB = ZC - ESP_SO                                                          # dessus de la carte
