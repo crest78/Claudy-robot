@@ -1,5 +1,6 @@
 // =====================================================================
-//  Claudy : CAMÉRA (ESP32-S3-CAM Heemol + OV2640) — les yeux qui voient
+//  Claudy : CAMÉRA (ESP32-S3-CAM GOOUUU V1.5 + OV3660 ; marche aussi avec OV2640) — les yeux qui voient
+//  19 déc. : brochage vérifié = celui de la GOOUUU (identique S3-EYE / Freenove) ; OV3660 réglé comme l'exemple Espressif.
 //
 //  Ce que fait la carte :
 //   - se met sur le Wi-Fi « Claudy robot » de la base, adresse fixe
@@ -51,6 +52,7 @@ String reseau = "", ip = "", derniereReponse = "";
 int appelsJour = 0, jourAppels = -1;
 
 // ---------------- caméra ----------------
+bool ov3660 = false;
 bool initCamera() {
   camera_config_t c = {};
   c.ledc_channel = LEDC_CHANNEL_0; c.ledc_timer = LEDC_TIMER_0;
@@ -65,8 +67,12 @@ bool initCamera() {
   esp_err_t e = esp_camera_init(&c);
   if (e != ESP_OK) { Serial.printf("caméra : erreur 0x%x (nappe bien enfoncée ? brochage ?)\n", e); return false; }
   sensor_t* s = esp_camera_sensor_get();
-  if (s) { s->set_vflip(s, prefs.getBool("vflip", false)); s->set_hmirror(s, prefs.getBool("miroir", false)); }
-  Serial.printf("caméra OK (capteur 0x%x, PSRAM %s)\n", s ? s->id.PID : 0, psramFound() ? "oui" : "non");
+  if (s) {
+    ov3660 = s->id.PID == OV3660_PID;
+    if (ov3660) { s->set_brightness(s, 1); s->set_saturation(s, -2); }   // OV3660 : image à l'envers et terne d'origine
+    s->set_vflip(s, prefs.getBool("vflip", ov3660)); s->set_hmirror(s, prefs.getBool("miroir", false));
+  }
+  Serial.printf("caméra OK (capteur 0x%x = %s, PSRAM %s)\n", s ? s->id.PID : 0, ov3660 ? "OV3660" : "autre (OV2640 ?)", psramFound() ? "oui" : "non");
   return true;
 }
 
@@ -161,7 +167,7 @@ String jsonEtat() {
   d["cam"] = camOk; d["psram"] = psramFound(); d["reseau"] = reseau; d["ip"] = ip; d["internet"] = surBox;
   d["cle"] = prefs.getString("cle", "").length() > 0; d["modele"] = prefs.getString("modele", MODELE_DEFAUT);
   plafondOk(); d["appels"] = appelsJour; d["max"] = prefs.getInt("max", 30);
-  d["box"] = prefs.getString("ssid", ""); d["vflip"] = prefs.getBool("vflip", false); d["miroir"] = prefs.getBool("miroir", false);
+  d["box"] = prefs.getString("ssid", ""); d["vflip"] = prefs.getBool("vflip", ov3660); d["capteur"] = ov3660 ? "OV3660" : "OV2640"; d["miroir"] = prefs.getBool("miroir", false);
   d["derniere"] = derniereReponse;
   String s; serializeJson(d, s); return s;
 }
