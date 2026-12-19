@@ -179,3 +179,7 @@ Sur sa photo : l'antenne du module dépasse de ~4,4 sous le circuit, l'objectif 
 - Logement en U de la caméra élargi : ±0,7 mm de jeu en x, 1,2 mm sous la caméra (elle ne porte pas, c'est la carte qui pose sur les appuis).
 - Vérifié : carte + module + antenne + caméra + broches × visage ivoire / insert charbon / yeux = 0, en place, levée de 0 à 8 mm et pendant le recul du bas. Surplombs ≈ comme avant, 0 îlot.
 - Seul `tete_visage_v1_18_IVOIRE` change (charbon, lunettes, coque, dos identiques).
+
+## v1.18l : berceau de l'ESP du corps à la vraie taille (19 déc.)
+
+ESP32 DevKit CH340 mesuré par matt : **53,40 × 28,78** (le berceau supposait 51,5 × 28,6, lu sur photo). Berceau recalé sur 53,8 × 28,9 (marge pour le pied à coulisse). Vérifié : ESP × fond / Wago / XT30 / interrupteur = 0 ; surplombs identiques, 0 îlot. Seul `socle_v1_18_GRIS` change.
