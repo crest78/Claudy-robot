@@ -679,7 +679,7 @@ for sx in (-1, 1):
 visage -= slab_xz(rr(MOUTH['w'] + 0.6, MOUTH['h'] + 0.6, 1.3), -1, 3, MOUTH_Z)              # v1.12b : la bouche passe par l'avant
 visage -= rings
 visage -= cyly(5.0, -1, 3, 0, CAM_Z)                                           # R1 (v1.18h : Ø10, le nez)
-for x, z in IR: visage -= cyly(2.6, -1, 3, x, z)                              # R4
+# v1.18j (19 déc.) : plus de trous IR dans l insert CHARBON non plus (on voyait 2 points ivoire) → face noire pleine
 parts['tete_visage_NOIR'] = (head_to_global(visage), 'noir', 'tete')
 parts['tete_lunettes_GRIS'] = (head_to_global(rings), 'gris', 'tete')
 bouchon = cylz(3.85, 0, 4.2) + cylz(3.95, 0, 0.4)                               # R1 : bouchon noir de l'objectif (à retirer en février)
