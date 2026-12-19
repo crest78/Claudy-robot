@@ -235,30 +235,38 @@ const uint8_t ADR = 0x68;
 bool ok = false, reagir = false;
 uint8_t id = 0;
 float ax, ay, az, gx, gy, gz;            // g et °/s
-float tangage = 0, roulis = 0;           // degrés (filtre complémentaire), après zéro
-float zt = 0, zr = 0;                    // zéro enregistré
+float tangage = 0, roulis = 0;           // degrés, par rapport à la position « droit » enregistrée
+float incl = 0;                          // inclinaison totale (degrés), quel que soit le sens
+// 19 déc. : la carte est DEBOUT dans la fente du torse (pas à plat) -> on n'utilise plus l'axe Z.
+// « Zéro » enregistre la direction de la pesanteur quand Claudy est droit (vecteur haut) + le biais du gyro ;
+// les angles sont mesurés par rapport à ce vecteur : marche quelle que soit la façon dont la carte est posée.
+float hx = 0, hy = 0, hz = 1;            // vecteur « haut » (unitaire) dans les axes de la carte
+float bx = 0, by = 0, bz = 0;            // biais du gyro (°/s)
+bool refOk = false;                      // pas de zéro enregistré : on prend la 1re mesure (Claudy supposé droit)
+float fx = 0, fy = 0, fz = 1;            // pesanteur filtrée
 uint32_t secousses = 0, secousseMs = 0;
 bool couche = false;
 
-bool ecrire(uint8_t reg, uint8_t v) { Wire.beginTransmission(ADR); Wire.write(reg); Wire.write(v); return Wire.endTransmission() == 0; }
+void chargerZero() {
+  float r[6];
+  refOk = prefs.getBytes("mpuH", r, sizeof r) == sizeof r;
+  if (refOk) { hx = r[0]; hy = r[1]; hz = r[2]; bx = r[3]; by = r[4]; bz = r[5]; }
+}
 // 16 déc. : le MPU6050 est sur l'ESP du corps (SDA 21 / SCL 22) ; il envoie ses mesures 50 fois/s.
 bool chercher() {
   bool avant = ok;
   ok = mpuDistant.ok && pcaOk;      // pcaOk = ESP du corps entendu
   id = mpuDistant.id;
-  if (ok && !avant) { prefs.getBytes("mpu0", &zt, sizeof zt); float r0; if (prefs.getBytes("mpu1", &r0, sizeof r0) == sizeof r0) zr = r0;
-    journaliser("MPU6050 trouvé sur l'ESP du corps (puce 0x" + String(id, HEX) + ")"); }
-  return ok;
-  Wire.beginTransmission(ADR);
-  if (Wire.endTransmission() != 0) { ok = false; return false; }
-  Wire.beginTransmission(ADR); Wire.write(0x75); Wire.endTransmission(false);
-  Wire.requestFrom(ADR, (uint8_t)1); id = Wire.available() ? Wire.read() : 0;    // 0x68 d'origine, 0x70/0x72/0x98 sur les copies : tout va
-  ok = ecrire(0x6B, 0x01) && ecrire(0x1A, 0x03) && ecrire(0x1B, 0x08) && ecrire(0x1C, 0x08);   // réveil, filtre 44 Hz, ±500 °/s, ±4 g
-  if (ok) { prefs.getBytes("mpu0", &zt, sizeof zt); float r0; if (prefs.getBytes("mpu1", &r0, sizeof r0) == sizeof r0) zr = r0;
-    journaliser("MPU6050 trouvé (0x68, puce 0x" + String(id, HEX) + ")"); }
+  if (ok && !avant) { chargerZero(); journaliser("MPU6050 trouvé sur l'ESP du corps (puce 0x" + String(id, HEX) + ")" + (refOk ? "" : " : pas encore de zéro, appuie sur « Claudy est droit »")); }
   return ok;
 }
-void zero() { zt += tangage; zr += roulis; prefs.putBytes("mpu0", &zt, sizeof zt); prefs.putBytes("mpu1", &zr, sizeof zr); journaliser("MPU6050 : zéro enregistré (Claudy droit)"); }
+void zero() {
+  float n = sqrtf(fx * fx + fy * fy + fz * fz); if (n < 0.3f) return;
+  hx = fx / n; hy = fy / n; hz = fz / n; bx += gx; by += gy; bz += gz; refOk = true;
+  float r[6] = {hx, hy, hz, bx, by, bz}; prefs.putBytes("mpuH", r, sizeof r);
+  tangage = roulis = incl = 0;
+  journaliser("MPU6050 : zéro enregistré (Claudy droit et immobile)");
+}
 void boucle() {
   static uint32_t t = 0, cherche = 0;
   if (!ok) { if (millis() - cherche > 1000) { cherche = millis(); chercher(); } return; }
@@ -268,21 +276,30 @@ void boucle() {
   }
   mpuNouveau = false;
   if (!mpuDistant.ok) { ok = false; t = 0; journaliser("MPU6050 perdu"); return; }
-  float dt = t ? constrain((millis() - t) / 1000.0f, 0.005f, 0.2f) : 0.02f; t = millis();
+  bool premier = !t; t = millis();
   int16_t v[7]; memcpy(v, (const void*)mpuDistant.v, sizeof v);
   ax = v[0] / 8192.0f; ay = v[1] / 8192.0f; az = v[2] / 8192.0f;
-  gx = v[4] / 65.5f; gy = v[5] / 65.5f; gz = v[6] / 65.5f;
-  float ta = atan2f(ax, sqrtf(ay * ay + az * az)) * 57.3f, ra = atan2f(ay, az) * 57.3f;   // angles donnés par la gravité
-  static float ft = ta, fr = ra;
-  ft = 0.96f * (ft + gy * dt) + 0.04f * ta;                                                 // + gyro, sans dérive
-  fr = 0.96f * (fr + gx * dt) + 0.04f * ra;
-  tangage = ft - zt; roulis = fr - zr;
+  gx = v[4] / 65.5f - bx; gy = v[5] / 65.5f - by; gz = v[6] / 65.5f - bz;
+  const float k = premier ? 1.0f : 0.15f;                                   // filtre ~0,3 s (50 mesures/s)
+  fx += k * (ax - fx); fy += k * (ay - fy); fz += k * (az - fz);
+  if (!refOk && premier) { float n = sqrtf(ax * ax + ay * ay + az * az); if (n > 0.3f) { hx = ax / n; hy = ay / n; hz = az / n; } }
+  // 2 axes horizontaux : l'axe de la carte le plus couché sert de 1er repère
+  float ex = 0, ey = 0, ez = 0;
+  if (fabsf(hx) <= fabsf(hy) && fabsf(hx) <= fabsf(hz)) ex = 1; else if (fabsf(hy) <= fabsf(hz)) ey = 1; else ez = 1;
+  float d = ex * hx + ey * hy + ez * hz;
+  float ux = ex - d * hx, uy = ey - d * hy, uz = ez - d * hz, un = sqrtf(ux * ux + uy * uy + uz * uz);
+  ux /= un; uy /= un; uz /= un;
+  float wx = hy * uz - hz * uy, wy = hz * ux - hx * uz, wz = hx * uy - hy * ux;   // w = haut × u
+  float gh = fx * hx + fy * hy + fz * hz, gu = fx * ux + fy * uy + fz * uz, gw = fx * wx + fy * wy + fz * wz;
+  tangage = atan2f(gu, gh) * 57.3f; roulis = atan2f(gw, gh) * 57.3f;
+  float n = sqrtf(fx * fx + fy * fy + fz * fz);
+  incl = n > 0.3f ? acosf(constrain(gh / n, -1.0f, 1.0f)) * 57.3f : 0;
   float g = sqrtf(ax * ax + ay * ay + az * az);
   if (fabsf(g - 1) > 0.7f && millis() - secousseMs > 800) {
     secousses++; secousseMs = millis();
     if (reagir) claudyEnvoyerAnimation(ANIM_TOURNIS);
   }
-  bool c = fabsf(tangage) > 55 || fabsf(roulis) > 55;
+  bool c = incl > 55;
   if (c && !couche) { journaliser("MPU6050 : Claudy est couché !"); if (reagir) claudyEnvoyerHumeur(EXPR_SURPRIS); }
   couche = c;
 }
@@ -314,6 +331,7 @@ String jsonPieces() {
   s += ",\"id\":" + String(mpu::id) + ",\"t\":" + String(mpu::tangage, 1) + ",\"r\":" + String(mpu::roulis, 1);
   s += ",\"ax\":" + String(mpu::ax, 2) + ",\"ay\":" + String(mpu::ay, 2) + ",\"az\":" + String(mpu::az, 2);
   s += ",\"gz\":" + String(mpu::gz, 0) + ",\"sec\":" + String(mpu::secousses);
+  s += ",\"incl\":" + String(mpu::incl, 1) + ",\"zero\":" + (mpu::refOk ? "true" : "false");
   s += ",\"couche\":"; s += mpu::couche ? "true" : "false";
   s += ",\"reagir\":"; s += mpu::reagir ? "true" : "false";
   s += "}}";
