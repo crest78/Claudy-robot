@@ -166,3 +166,16 @@ La nappe de l'OV3660 fait ~1 cm : impossible de la mener jusqu'à une carte sous
 - **Dos de tête** : ~17 fils vers la coque → laisser une boucle de 5 cm tenue par un collier côté coque (pas de fil pincé à la fermeture).
 - **Visserie** : tout est en M3 CHC du coffret (6 à 40) + écrous + inserts ; vérifier aussi 12 × M2×5 (yeux, bouche) et 2 × M2×6 autotaraudeuses (palonnier de S1).
 - Le câblage (polarité XT30 au multimètre, limite de courant des LED, démarrage doux des servos, ordre des rubans) est suivi dans le fil de l'ESP du corps.
+
+## v1.18k : logement caméra recalé sur la vraie carte (19 déc.)
+
+Carte de matt : **GOOUUU ESP32-S3-CAM V1.5** (OV3660 collée sur le module, 2 USB-C OTG + TTL, barrettes soudées).
+Mesures de matt : circuit **62,7** (le logement supposait 67,6), **67,7 hors tout**, ≈ 19 d'épaisseur avec les broches.
+Sur sa photo : l'antenne du module dépasse de ~4,4 sous le circuit, l'objectif est à ~12 mm du bord côté antenne et ~1,2 mm hors axe.
+
+- Carte remontée (bas du circuit z 57, haut 119,7) et décalée de 1,2 mm en x → l'objectif reste au centre du nez.
+- Socle de la butée arrière (devant, là où pend l'antenne) supprimé : appuis d'angle prolongés vers le bas + pont **derrière** le plan du circuit qui porte la butée (hauteur 2,5).
+- Course de montage 6 → **8 mm** (fentes du haut creusées pour 9) : il faut lever la carte ~8 mm pour que l'antenne passe par-dessus la butée.
+- Logement en U de la caméra élargi : ±0,7 mm de jeu en x, 1,2 mm sous la caméra (elle ne porte pas, c'est la carte qui pose sur les appuis).
+- Vérifié : carte + module + antenne + caméra + broches × visage ivoire / insert charbon / yeux = 0, en place, levée de 0 à 8 mm et pendant le recul du bas. Surplombs ≈ comme avant, 0 îlot.
+- Seul `tete_visage_v1_18_IVOIRE` change (charbon, lunettes, coque, dos identiques).
