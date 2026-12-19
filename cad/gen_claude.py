@@ -578,12 +578,19 @@ head -= cylx(0.9, S1_HOUSE, S1_TABTOP + 1, YP, ZP - MG['SHAFT'] - 2.4) + cylx(1.
 # en bas, la carte pose sur 2 appuis d'angle, une butée arrière au centre la retient, la caméra coincée contre le visage fait butée avant.
 # Montage : pousser le haut dans les fentes (6 mm de course), rentrer le bas par-dessus la butée arrière, laisser descendre.
 # Les bossages des yeux sont arasés à |x| < 14,85 (les vis des yeux sont à |x| ≈ 21).
-CAMB_L, CAMB_W, CAMB_T = 67.6, 28.1, 1.6
+# v1.18k (19 déc., carte GOOUUU ESP32-S3-CAM V1.5 mesurée par matt) : circuit 62,7 (pas 67,6), 67,7 hors tout,
+# l'antenne du module dépasse de ~4,4 sous le circuit, USB-C +0,7 en haut. Sur sa photo, l'objectif est à ~12 mm du bord
+# côté antenne et ~1,2 mm hors axe → carte décalée de CAMB_DX pour garder l'objectif au centre du nez.
+# Le socle central de la butée arrière (devant, sous l'antenne) est supprimé : appuis d'angle prolongés vers le bas + pont
+# DERRIÈRE le plan du circuit (l'antenne est devant) qui porte la butée arrière.
+CAMB_L, CAMB_W, CAMB_T = 62.7, 28.1, 1.6
+CAMB_ANT = 4.5                                      # antenne qui dépasse sous le circuit (mesure 4,3-4,4)
+CAMB_DX = 1.2                                       # centre de la carte en x (objectif hors axe sur la carte)
 CAMB_YF = 12.8                                      # face avant du PCB (yeux : 1,2..12,4 ; module 3,2 → 9,6 ; caméra collée devant)
-CAMB_Z0 = 54.4                                      # bas de la carte (bouche ≤ 50,7)
-CAMB_Z1 = CAMB_Z0 + CAMB_L                          # haut (122,0)
+CAMB_Z0 = CAM_Z - 12.0                              # bas du circuit (57,0) ; bout de l'antenne 52,5 (bouche ≤ 50,7)
+CAMB_Z1 = CAMB_Z0 + CAMB_L                          # haut (119,7)
 CAMB_YB = CAMB_YF + CAMB_T                          # dos du PCB
-CAMB_LIFT = 6.0                                     # course de montage
+CAMB_LIFT = 9.0                                     # course de montage (v1.18k : 9, l'antenne doit passer par-dessus la butée)
 def support_camb():
     r = M(); hx = CAMB_W / 2
     for sx in (-1, 1):
@@ -592,27 +599,25 @@ def support_camb():
         ga, gb = sorted((sx * (hx - 2.7), sx * (hx + 0.35)))
         col -= box(ga, gb, CAMB_YF - 0.2, CAMB_YB + 0.25, CAMB_Z1 - 3.0, CAMB_Z1 + CAMB_LIFT + 0.3)
         r += col
-        xa, xb = sorted((sx * (hx - 3.5), sx * (hx + 0.4)))                       # appuis du bas (coins)
-        r += box(xa, xb, 2.0, CAMB_YB + 0.25, CAMB_Z0 - 2.0, CAMB_Z0)
-    # v1.18i : plus de butée avant sur le module (elle bloquait la caméra au montage) : la caméra elle-même, coincée entre
-    # le visage et le capot, sert de butée avant (cale de scotch double face si elle a du jeu)
-    # v1.18i : logement en U (ouvert en haut) qui centre la caméra sur le trou du nez : plus de colle, elle est coincée entre
-    # le visage et le capot du module ; elle descend dedans avec la carte (dernier mouvement du montage)
-    r += (box(-6.0, 6.0, 2.0, 6.0, CAM_Z - 6.0, CAM_Z + 4.6) - box(-4.3, 4.3, 1.9, 6.1, CAM_Z - 4.3, CAM_Z + 4.7))
-    r += box(-4.0, 4.0, 2.0, CAMB_YB + 0.25, CAMB_Z0 - 5.0, CAMB_Z0 - 2.0)         # socle de la butée arrière (sous l'antenne : 2 mm libres)
-    r += hull(box(-4.0, 4.0, CAMB_YB + 0.3, CAMB_YB + 1.3, CAMB_Z0 - 5.0, CAMB_Z0 + 4.5),   # butée arrière : face avant d'aplomb, dos en pente 45°
+        xa, xb = sorted((sx * (hx - 3.5), sx * (hx + 0.4)))                       # appuis du bas (coins, hors de l'antenne ±9)
+        r += box(xa, xb, 2.0, CAMB_YB + 0.25, CAMB_Z0 - 5.0, CAMB_Z0)
+    r += box(-hx - 0.4, hx + 0.4, CAMB_YF + 0.5, CAMB_YB + 6.0, CAMB_Z0 - 5.0, CAMB_Z0 - 1.5)   # pont derrière l'antenne
+    r += hull(box(-4.0, 4.0, CAMB_YB + 0.3, CAMB_YB + 1.3, CAMB_Z0 - 5.0, CAMB_Z0 + 2.5),   # butée arrière : face avant d'aplomb, dos en pente 45°
               box(-4.0, 4.0, CAMB_YB + 0.3, CAMB_YB + 6.0, CAMB_Z0 - 5.0, CAMB_Z0 - 0.3))
+    r = r.translate([CAMB_DX, 0, 0])
+    # logement en U (ouvert en haut) qui centre la caméra sur le trou du nez ; v1.18k : ±0,7 de jeu en x, 1,2 en dessous
+    r += (box(-6.5, 6.5, 2.0, 6.0, CAM_Z - 7.0, CAM_Z + 4.6) - box(-4.8, 4.8, 1.9, 6.1, CAM_Z - 5.3, CAM_Z + 4.7))
     return r ^ head_solid(0.01)
-head = head - (box(-CAMB_W / 2 - 0.8, CAMB_W / 2 + 0.8, 2.0, CAMB_YB + 3, CAMB_Z0 - 4.0, CAMB_Z1 + 2) ^ head_solid(2.6))   # arase les bossages des yeux (pas la paroi)
+head = head - (box(CAMB_DX - CAMB_W / 2 - 0.8, CAMB_DX + CAMB_W / 2 + 0.8, 2.0, CAMB_YB + 3, CAMB_Z0 - 6.0, CAMB_Z1 + 2) ^ head_solid(2.6))   # arase les bossages des yeux (pas la paroi)
 head += support_camb()
 camb_board = box(-CAMB_W / 2, CAMB_W / 2, CAMB_YF, CAMB_YB, CAMB_Z0, CAMB_Z1)
 env_camb = U(camb_board,
-             box(-9.0, 9.0, CAMB_YF - 3.2, CAMB_YF, CAMB_Z0 - 1.5, CAMB_Z0 + 25.5),          # module ESP (capot + antenne qui dépasse ≤ 1,5)
-             box(-4.1, 4.1, 2.7, CAMB_YF - 3.2, CAM_Z - 4.1, CAM_Z + 4.1),                  # caméra collée sur le capot
-             box(-11.0, 11.0, CAMB_YF - 3.3, CAMB_YF, CAMB_Z1 - 8.0, CAMB_Z1 + 0.5),         # 2 USB-C (en haut)
+             box(-9.5, 8.5, CAMB_YF - 3.2, CAMB_YF, CAMB_Z0 - CAMB_ANT, CAMB_Z0 + 25.5),     # module ESP (photo : 0,5 hors axe) + antenne
+             box(-11.0, 11.0, CAMB_YF - 3.3, CAMB_YF, CAMB_Z1 - 8.0, CAMB_Z1 + 0.8),         # 2 USB-C (en haut)
              box(-CAMB_W / 2 + 3.0, CAMB_W / 2 - 3.0, CAMB_YF - 2.0, CAMB_YF, CAMB_Z0 + 25.5, CAMB_Z1 - 8.0),   # composants avant
-             box(11.3, CAMB_W / 2, CAMB_YB, CAMB_YB + 11.0, CAMB_Z0 + 1.0, CAMB_Z1 - 4.0),   # barrettes + broches au dos (bords)
-             box(-CAMB_W / 2, -11.3, CAMB_YB, CAMB_YB + 11.0, CAMB_Z0 + 1.0, CAMB_Z1 - 4.0))
+             box(11.3, CAMB_W / 2, CAMB_YB, CAMB_YB + 11.0, CAMB_Z0 + 0.5, CAMB_Z1 - 10.5),  # barrettes + broches au dos (bords ; photo : finissent à 11 du bord USB)
+             box(-CAMB_W / 2, -11.3, CAMB_YB, CAMB_YB + 11.0, CAMB_Z0 + 0.5, CAMB_Z1 - 10.5)).translate([CAMB_DX, 0, 0])
+env_camb = env_camb + box(-4.1, 4.1, 2.7, CAMB_YF - 3.2, CAM_Z - 4.1, CAM_Z + 4.1)       # caméra collée sur le capot
 face = head ^ box(-100, 100, -5, SPLIT, -5, HH + 5)
 face -= (upc - box(-100, 100, -5, 14.6, -5, HH + 5)).offset(0.05) if hasattr(upc, 'offset') else upc - box(-100, 100, -5, 14.6, -5, HH + 5)   # v1.12 : morceau de la colonne haute de S1 resté sur le visage (lame de 0,7 au-dessus de la bouche)
 head = head - box(-100, 100, -5, SPLIT, -5, HH + 5)
