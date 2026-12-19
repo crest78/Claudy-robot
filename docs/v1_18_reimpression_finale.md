@@ -56,7 +56,7 @@ python3 verif_impression.py ../stl/v1_18/*.stl     # surplombs > 47° et îlots
 
 Pièces (`cad/v1_18_bras.py`, une pièce par processus) : `bouchon_epaule_droit_GRIS` + `bouchon_epaule_gauche_GRIS`, `disque_aimants_x2_GRIS` (×2, le même des 2 côtés), `bras_droit/gauche_v1_18_IVOIRE`, `main_droite/gauche_v1_18_ROUGE`, `rivets_x2_ROUGE`. Le torse (`torse_v1_18_IVOIRE`) a un anneau rond à 3 encoches de chaque côté ; plus de fenêtre ni de module à clip.
 
-Montage d'un bras :
+Montage d'un bras (notice illustrée pas à pas : `docs/notice_bras/notice_montage_bras_v1_18.pdf` / `.png`) :
 1. Visser le servo (MF90 / MG90S) dans le bouchon avec ses 2 vis d'origine, câble vers le bas.
 2. Passer le câble dans le torse, présenter le bouchon penché de 40° (ergots en face des encoches), l'enfoncer à fond.
 3. Tourner de 40° vers l'avant jusqu'au « clac » (la languette tombe dans son creux, les butées arrêtent).
