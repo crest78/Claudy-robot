@@ -65,7 +65,7 @@ const uint32_t CFG_VERSION = 0xC1A0D001;
 const Config DEFAUT = {
   CFG_VERSION,
   {  0,    8,    2,    3 },          // cou voie 0, tête voie 8 (cerveau), bras D 2, bras G 3
-  {  1,    1,    1,   -1 },
+  {  1,    1,   -1,    1 },          // bras v1.18 (baïonnette) : D -1, G +1 (testé le 20 déc.)
   {  0,    0,    0,    0 },
   {-90,  -25, -120, -120 },
   { 90,   25,   10,   10 },

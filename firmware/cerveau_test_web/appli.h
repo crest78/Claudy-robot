@@ -173,8 +173,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     </div>
     <h2>Vitesse max</h2>
     <div class="carte">
-      <div class="reglage"><label for="vmax">Vitesse</label><input type="range" id="vmax" min="3" max="30" step="1" value="15"><output id="vmaxO">15 cm/s</output></div>
-      <div class="reperes"><span>bureau</span><span>sol</span><span>turbo</span></div>
+      <div class="reglage"><label for="vmax">Vitesse</label><input type="range" id="vmax" min="3" max="100" step="1" value="15"><output id="vmaxO">15 cm/s</output></div>
+      <div class="reperes"><span>bureau</span><span>sol</span><span>full patate</span></div>
+      <div class="reglage" style="margin-top:8px"><label for="rampe">Démarrage doux</label><input type="range" id="rampe" min="0" max="40" step="1" value="17"><output id="rampeO">17 cm</output></div>
       <div class="inter" style="margin-top:8px"><div>Claudy est posé dessus<small>Il ne tient que par 3 aimants : tout en douceur</small></div>
         <label class="bascule"><input type="checkbox" id="doux" checked><span></span></label></div>
     </div>
@@ -281,6 +282,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <button class="bouton" id="cvDroit" style="flex:1">🧍 Tout droit</button>
       <button class="bouton" id="cvRelache" style="flex:1">💤 Relâcher</button>
     </div>
+    <button class="bouton" id="cvDemo" style="width:100%;margin-top:8px">🎪 Démo des moteurs (oui, non, coucou, bras levés)</button>
     <h2>Créer un preset</h2>
     <div class="carte">
       <p class="note" style="margin-top:0">Place Claudy avec les curseurs, puis « + Pose ». Recommence pour un petit mouvement (8 poses max), puis enregistre dans une case.</p>
@@ -389,6 +391,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <img id="camImg" alt="" style="width:100%;min-height:120px;border-radius:12px;background:#000;display:block">
         <input class="champ" id="camQ" style="width:100%;margin-top:10px" placeholder="Question (vide = « Qu'est-ce que tu vois ? »)">
         <button class="bouton plein" id="camDecris" style="width:100%;margin-top:8px">🤔 Qu'est-ce que tu vois ?</button>
+        <div class="ligne" style="margin-top:8px"><button class="bouton" id="camFlip" style="flex:1">↕︎ Retourner</button>
+          <button class="bouton" id="camMiroir" style="flex:1">↔︎ Miroir</button></div>
         <p id="camRep" style="font-size:15px;margin:10px 2px 0">—</p>
         <p class="note" id="camInfo">…</p>
       </div>
@@ -495,6 +499,9 @@ function curseur(id, format, change) {
 }
 const cVmax = curseur("vmax", v => v + " cm/s", () => localStorage.vmax = $("vmax").value);
 if (localStorage.vmax) { $("vmax").value = localStorage.vmax; cVmax.maj(); }
+const cRampe = curseur("rampe", v => v ? v + " cm" : "non", () => localStorage.rampe = $("rampe").value);
+if (localStorage.rampe) { $("rampe").value = localStorage.rampe; cRampe.maj(); }
+const conduiteArgs = () => `&r=${$("rampe").value * 10}&d=${$("doux").checked ? 1 : 0}`;
 $("doux").checked = localStorage.doux !== "0";
 $("doux").addEventListener("change", () => localStorage.doux = $("doux").checked ? "1" : "0");
 
@@ -524,7 +531,7 @@ function dessinerTrace(dx, dy, w) {
 function joyLache() {
   tenu = false; idDoigt = null; joy.classList.remove("tenu");
   manche.style.transform = ""; joyX = joyY = 0; dessinerTrace(0, 0, joy.getBoundingClientRect().width);
-  envoyer("/j?x=0&y=0&v=" + $("vmax").value * 10);
+  envoyer("/j?x=0&y=0&v=" + $("vmax").value * 10 + conduiteArgs());
 }
 joy.addEventListener("pointerdown", e => {
   e.preventDefault(); joy.setPointerCapture(e.pointerId); idDoigt = e.pointerId;
@@ -540,8 +547,8 @@ function boucleJoy() {
   if (!tenu && !padConduit) return;
   if (!enVol) {
     enVol = true;
-    const v = Math.round(Math.min(300, $("vmax").value * 10 * vitesseFacteur));
-    fetch(`/j?x=${joyX.toFixed(2)}&y=${joyY.toFixed(2)}&v=${v}`, {cache: "no-store"})
+    const v = Math.round(Math.min(1000, $("vmax").value * 10 * vitesseFacteur));
+    fetch(`/j?x=${joyX.toFixed(2)}&y=${joyY.toFixed(2)}&v=${v}${conduiteArgs()}`, {cache: "no-store"})
       .then(() => { if (!enLigne) marquer(true, true); }).catch(() => marquer(false)).finally(() => enVol = false);
   }
   affLecture();
@@ -897,7 +904,7 @@ function rgAff() {
   const s = rgS(); if (!s) return;
   $("rgZero").textContent = s.reglage + "°"; $("rgMin").textContent = s.mini + "°"; $("rgMax").textContent = s.maxi + "°";
   if (document.activeElement !== $("rgSens")) $("rgSens").checked = s.sens < 0;
-  $("rgInfo").textContent = `${SERVOS[rgI]} : prise ${s.voie} de la PCA, position ${Math.round(s.cible)}°` + (s.actif ? "" : " (relâché)");
+  $("rgInfo").textContent = `${SERVOS[rgI]} : ${s.voie < 0 ? "pas branché" : s.voie === 8 ? "GPIO 6 du cerveau" : "voie " + s.voie + " de l'ESP du corps"}, position ${Math.round(s.cible)}°` + (s.actif ? "" : " (relâché)");
 }
 function rgEnvoyer(m) {
   const s = rgS(); if (!s) return toast("Cerveau injoignable");
@@ -934,6 +941,7 @@ $("rdVivant").onchange = $("rdVinv").onchange = () => {
 $("cvTenir").onclick = () => { cv("stop"); toast("✋ Servos figés"); };
 $("cvDroit").onclick = () => { cv("montage"); toast("🧍 Tout droit"); };
 $("cvRelache").onclick = () => { cv("relacher"); toast("💤 Servos relâchés"); };
+$("cvDemo").onclick = () => { cv("demo"); toast("🎪 Démo : les butées protègent les bras"); };
 // presets
 let psJoue = -2;
 function dessinerPresets() {
@@ -978,10 +986,11 @@ $("cvAdrOk").onclick = () => { cvAdr = $("cvAdr").value.trim() || "192.168.4.200
 // ---------- Wi-Fi ----------
 $("wifiOk").onclick = () => {
   const s = $("ssid").value.trim(); if (!s) return toast("Mets le nom de la box");
+  if (surCerveau) { cv("wifi", `ssid=${encodeURIComponent(s)}&mdp=${encodeURIComponent($("mdp").value)}`); return toast("Box enregistrée dans le cerveau : débranche/rebranche Claudy"); }
   envoyer(`/wifi?ssid=${encodeURIComponent(s)}&mdp=${encodeURIComponent($("mdp").value)}`);
   toast("Redémarrage… rouvre claudy-base.local");
 };
-$("wifiOff").onclick = () => { envoyer("/wifi?ssid=&mdp="); toast("Box oubliée : Wi-Fi « Claudy robot »"); };
+$("wifiOff").onclick = () => { if (surCerveau) { cv("oublierwifi"); return toast("Box oubliée : le cerveau redémarre sur « Claudy robot »"); } envoyer("/wifi?ssid=&mdp="); toast("Box oubliée : Wi-Fi « Claudy robot »"); };
 
 // ---------- pièces du 19 déc. : son, micros, LED, MPU6050 (cerveau), obstacles (base), caméra ----------
 let pcVue = "son", pcT = null, pcD = null;
@@ -1051,7 +1060,7 @@ $("ledKfin").onclick = () => pc("/led?compte=-1");
 // MPU6050 : niveau à bulle
 function mpuMaj(m) {
   const fr = v => v.toFixed(1).replace(".", ",");
-  $("mpuInfo").textContent = !m.ok ? "MPU6050 absent (il ira sur l'ESP du corps : SDA 21, SCL 22)" :
+  $("mpuInfo").textContent = !m.ok ? "MPU6050 muet : vérifie l'ESP du corps (SDA 21, SCL 22, 3,3 V)" :
     `Penché avant/arrière ${fr(m.t)}° · côté ${fr(m.r)}° · secousses ${m.sec}` + (m.couche ? " · COUCHÉ !" : "");
   if (document.activeElement !== $("mpuReagir")) $("mpuReagir").checked = m.reagir;
   const c = $("mpuBulle"), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w) return;
@@ -1089,11 +1098,12 @@ function obMaj(o) {
 }
 $("obFrein").onchange = () => pcGet("/obstacle?frein=" + ($("obFrein").checked ? 1 : 0)).then(obMaj).then(() => toast($("obFrein").checked ? "🚧 Frein auto en marche" : "Frein auto coupé"));
 // caméra
-let camAdr = localStorage.camAdr || "192.168.4.201", camOcc = false;
+let camAdr = localStorage.camAdr || "192.168.4.201", camOcc = false, camE = null;
 function camUrl(q) { return "http://" + camAdr.replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
 function camEtat() {
   if (!camOcc) $("camImg").src = camUrl("/photo?" + Date.now());
   return pcGet(camUrl("/etat")).then(e => {
+    camE = e;
     $("camInfo").textContent = (e.cam ? "Caméra OK" : "Caméra muette (nappe ?)") + ` · ${e.reseau} · Internet ${e.internet ? "oui" : "non (Claude ne peut pas voir)"}` +
       ` · clé ${e.cle ? "OK" : "manquante"} · ${e.appels}/${e.max} photos aujourd'hui`;
   }).catch(() => $("camInfo").textContent = "Caméra injoignable (" + camAdr + ")");
@@ -1108,6 +1118,13 @@ $("camDecris").onclick = () => {
 $("camAdr").value = camAdr;
 $("camAdrOk").onclick = () => { camAdr = $("camAdr").value.trim() || "192.168.4.201"; localStorage.camAdr = camAdr; camEtat(); toast("Adresse de la caméra : " + camAdr); };
 $("camPage").onclick = () => window.open(camUrl("/"), "_blank");
+function camBascule(k) {
+  if (!camE) return toast("Caméra injoignable");
+  pcGet(camUrl(`/reglages?${k}=${camE[k] ? 0 : 1}`)).then(e => { camE = e; camEtat(); toast("📷 Image " + (k === "vflip" ? "retournée" : "en miroir") + " (gardé dans la caméra)"); })
+    .catch(() => toast("Caméra injoignable"));
+}
+$("camFlip").onclick = () => camBascule("vflip");
+$("camMiroir").onclick = () => camBascule("miroir");
 
 // ---------- mise à jour par Wi-Fi des cartes (firmware/commun/claudy_maj.h) ----------
 const MAJ_ESPNOW = {oeil_gauche: "192.168.4.211", oeil_droit: "192.168.4.212", bouche: "192.168.4.213", telecommande: "192.168.4.214"};
@@ -1181,6 +1198,16 @@ let premier = true;
 // les visages en ESP-NOW), cerveau = cette adresse. Si la base s'allume ensuite, le cerveau la rejoint
 // et l'iPhone retombe sur la base : l'appli se recharge toute seule en version complète.
 let surCerveau = false;
+function infosCerveau(e) {                    // onglet Réglages quand le cerveau sert l'appli (base éteinte)
+  const v = (ok, oui, non) => `<b style="color:${ok ? "var(--vert)" : "var(--orange)"}">${ok ? oui : non}</b>`;
+  const c = e.corps || {}, r = e.radar || {};
+  $("infos").innerHTML = `Cerveau : <b style="color:var(--texte)">${e.ip || location.host}</b> (base éteinte : Wi-Fi « Claudy robot » de secours)` +
+    `<br>ESP du corps (socle) : ${v(c.ok, "répond", "muet (5 V du socle ? GPIO 23 / 25 / 32 / 33)")}` +
+    (c.ok ? ` · ${c.ordres_s} ordres/s` : "") +
+    `<br>Radar : ${v(r.ok, r.trames_s + " mesures/s", "muet")}`;
+  camAdr && pcGet(camUrl("/etat")).then(k => { $("infos").innerHTML += `<br>Caméra : ${v(k.cam, "OK", "muette")} · Internet ${k.internet ? "oui" : "non"} · clé ${k.cle ? "OK" : "manquante"}`; })
+    .catch(() => { $("infos").innerHTML += `<br>Caméra : ${v(false, "", "injoignable (" + camAdr + ")")}`; });
+}
 function modeCerveau() {
   if (surCerveau) return;
   surCerveau = true; cvAdr = location.host;
@@ -1191,7 +1218,7 @@ function modeCerveau() {
 }
 function etat() {
   fetch("/etat", {cache: "no-store"}).then(r => r.json()).then(e => {
-    if ("pca" in e) return modeCerveau();
+    if ("pca" in e) { modeCerveau(); return infosCerveau(e); }
     if (surCerveau) return location.reload();          // la base a pris le relais : appli complète
     marquer(true, !!e.skr);
     if (premier) {
