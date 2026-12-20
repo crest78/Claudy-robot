@@ -23,8 +23,10 @@
 //
 //  2) Carte ESP-NOW sans Wi-Fi (yeux, bouche, télécommande) : elle dort côté
 //     Wi-Fi. L'appli demande au cerveau (ou à la base) d'envoyer par ESP-NOW
-//     un ClaudyMajMsg à son nom ; la carte rejoint alors « Claudy robot » à
-//     son adresse fixe (192.168.4.211 à .214), ouvre /maj, et reçoit le
+//     un ClaudyMajMsg à son nom ; la carte rejoint alors la BOX (si le cerveau
+//     ou la base la connaît : nom et mot de passe dans le message, version 2,
+//     adresse http://claudy-<carte>.local) ou sinon « Claudy robot » à son
+//     adresse fixe (192.168.4.211 à .214), ouvre /maj, et reçoit le
 //     fichier. Sans fichier dans les 10 minutes, elle redémarre normalement.
 //       - au début du callback ESP-NOW :   if (claudyMajRecu(d, n)) return;
 //       - au début de loop() :             if (claudyMajBoucle()) return;
@@ -35,6 +37,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <ESPmDNS.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <esp_now.h>
@@ -49,13 +52,14 @@
 #define MAJ_OEIL_DROIT   4
 #define MAJ_BOUCHE       5
 #define MAJ_TELECOMMANDE 6
-#define MAJ_NB_CARTES    7
+#define MAJ_CORPS        7   // ESP32 du socle (servos du corps + radar) : box, sinon « Claudy robot »
+#define MAJ_NB_CARTES    8
 #ifndef CLAUDY_MAJ_CARTE
 #error "définir CLAUDY_MAJ_CARTE (ex. MAJ_BOUCHE) avant #include \"claudy_maj.h\""
 #endif
 
 inline const char* claudyNomCarteMaj(uint8_t c) {
-  static const char* const N[] = { "cerveau", "base", "camera", "oeil_gauche", "oeil_droit", "bouche", "telecommande" };
+  static const char* const N[] = { "cerveau", "base", "camera", "oeil_gauche", "oeil_droit", "bouche", "telecommande", "corps" };
   return c < MAJ_NB_CARTES ? N[c] : "?";
 }
 inline int claudyCarteMajParNom(const String& s) {
@@ -67,7 +71,7 @@ inline int claudyCarteMajParNom(const String& s) {
 #define CLAUDY_MAJ_WIFI      "Claudy robot"
 #define CLAUDY_MAJ_MDP       "claudy1234"
 #define CLAUDY_MAJ_DUREE_MS  600000UL      // 10 min sans fichier : on redémarre normalement
-// Adresses fixes : cerveau .200, caméra .201, base .1 ; yeux, bouche, télécommande :
+// Adresses fixes : cerveau .200, caméra .201, base .1, corps .215 ; yeux, bouche, télécommande :
 inline IPAddress claudyIpCarteMaj(uint8_t c) {
   switch (c) {
     case MAJ_CERVEAU: return IPAddress(192, 168, 4, 200);
@@ -76,9 +80,30 @@ inline IPAddress claudyIpCarteMaj(uint8_t c) {
     case MAJ_OEIL_DROIT: return IPAddress(192, 168, 4, 212);
     case MAJ_BOUCHE: return IPAddress(192, 168, 4, 213);
     case MAJ_TELECOMMANDE: return IPAddress(192, 168, 4, 214);
+    case MAJ_CORPS: return IPAddress(192, 168, 4, 215);
     default: return IPAddress(192, 168, 4, 1);
   }
 }
+
+// ---------------------------------------------------------------------
+//  La box (20 déc.) : à la maison, toutes les cartes vont sur la box (Internet),
+//  ailleurs elles retombent sur « Claudy robot ». Le cerveau et la base appellent
+//  claudyMajBox(nom, mdp) au démarrage : ils glissent la box dans le réveil des
+//  yeux, de la bouche et de la télécommande (seulement à ce moment-là).
+// ---------------------------------------------------------------------
+#define CLAUDY_MAJ_VERSION_BOX 2
+#define CLAUDY_BOX_PERDUE_MS 60000UL       // box partie depuis 1 min : la carte redémarre (et retombe sur « Claudy robot »)
+struct __attribute__((packed)) ClaudyMajBoxMsg {
+  uint8_t magic;        // CLAUDY_MAJ_MAGIC
+  uint8_t version;      // CLAUDY_MAJ_VERSION_BOX
+  uint8_t carte;
+  uint8_t reserve;
+  char ssid[33];
+  char mdp[65];
+};
+struct ClaudyMajBoxInfo { String ssid, mdp; };
+inline ClaudyMajBoxInfo& claudyMajBoxRef() { static ClaudyMajBoxInfo b; return b; }
+inline void claudyMajBox(const String& ssid, const String& mdp) { claudyMajBoxRef().ssid = ssid; claudyMajBoxRef().mdp = mdp; }
 
 // Marqueur gravé dans le programme : la carte ne garde un fichier que s'il contient
 // le SIEN (seul le marqueur de cette carte est compilé dans son programme).
@@ -98,10 +123,14 @@ inline IPAddress claudyIpCarteMaj(uint8_t c) {
 #define CLAUDY_MAJ_NOM "bouche"
 #elif CLAUDY_MAJ_CARTE == MAJ_TELECOMMANDE
 #define CLAUDY_MAJ_NOM "telecommande"
+#elif CLAUDY_MAJ_CARTE == MAJ_CORPS
+#define CLAUDY_MAJ_NOM "corps"
 #else
 #error "CLAUDY_MAJ_CARTE inconnue"
 #endif
 inline const char* claudyMajMarqueur() { return "@CLAUDY_CARTE=" CLAUDY_MAJ_NOM "@"; }
+// Nom sur le réseau : claudy-oeil-gauche.local, claudy-corps.local…
+inline String claudyMajNomHote() { String n = "claudy-" CLAUDY_MAJ_NOM; n.replace('_', '-'); return n; }
 
 // ---------------------------------------------------------------------
 //  Réception du fichier (commune à toutes les cartes)
@@ -215,13 +244,21 @@ inline void claudyMajFin(WebServer& s) {
   }
 }
 
-// Envoi par ESP-NOW de l'ordre « rejoins Claudy robot pour ta mise à jour » (5 fois, pour être sûr).
+// Envoi par ESP-NOW de l'ordre « rejoins le Wi-Fi pour ta mise à jour » (plusieurs fois, pour être sûr).
+// Box connue : d'abord la version 2 (avec la box), puis la version 1 (anciens programmes : « Claudy robot »).
 inline bool claudyMajReveiller(uint8_t carte) {
-  ClaudyMajMsg m = {};
-  m.magic = CLAUDY_MAJ_MAGIC; m.version = CLAUDY_MAJ_VERSION; m.carte = carte;
   static const uint8_t TOUS[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
   bool ok = false;
-  for (int i = 0; i < 5; i++) { ok |= esp_now_send(TOUS, (const uint8_t*)&m, sizeof(m)) == ESP_OK; delay(40); }
+  const ClaudyMajBoxInfo& b = claudyMajBoxRef();
+  if (b.ssid.length()) {
+    ClaudyMajBoxMsg x = {};
+    x.magic = CLAUDY_MAJ_MAGIC; x.version = CLAUDY_MAJ_VERSION_BOX; x.carte = carte;
+    strlcpy(x.ssid, b.ssid.c_str(), sizeof x.ssid); strlcpy(x.mdp, b.mdp.c_str(), sizeof x.mdp);
+    for (int i = 0; i < 4; i++) { ok |= esp_now_send(TOUS, (const uint8_t*)&x, sizeof(x)) == ESP_OK; delay(40); }
+  }
+  ClaudyMajMsg m = {};
+  m.magic = CLAUDY_MAJ_MAGIC; m.version = CLAUDY_MAJ_VERSION; m.carte = carte;
+  for (int i = 0; i < 4; i++) { ok |= esp_now_send(TOUS, (const uint8_t*)&m, sizeof(m)) == ESP_OK; delay(40); }
   return ok;
 }
 
@@ -233,7 +270,7 @@ inline void claudyMajRoutes(WebServer& s) {
   s.on("/maj/reveil", HTTP_GET, [&s] {
     claudyMajCors(s);
     int c = claudyCarteMajParNom(s.arg("carte"));
-    if (c < MAJ_OEIL_GAUCHE) { s.send(400, "application/json", "{\"ok\":false,\"erreur\":\"carte inconnue\"}"); return; }
+    if (c < MAJ_OEIL_GAUCHE || c == MAJ_CORPS) { s.send(400, "application/json", "{\"ok\":false,\"erreur\":\"carte inconnue\"}"); return; }
     bool ok = claudyMajReveiller(c);
     Serial.printf("[MAJ] réveil de « %s » par ESP-NOW : %s\n", claudyNomCarteMaj(c), ok ? "envoyé" : "ÉCHEC");
     s.send(ok ? 200 : 503, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false,\"erreur\":\"ESP-NOW indisponible\"}");
@@ -255,7 +292,18 @@ inline void claudyMajDemander() { claudyMajSt().demande = true; }
 
 // Au tout début du callback ESP-NOW : true = c'était un ordre de mise à jour.
 inline bool claudyMajRecu(const uint8_t* d, int n) {
-  if (n != (int)sizeof(ClaudyMajMsg) || d[0] != CLAUDY_MAJ_MAGIC) return false;
+  if (n < 1 || d[0] != CLAUDY_MAJ_MAGIC) return false;
+  if (n == (int)sizeof(ClaudyMajBoxMsg)) {                    // version 2 : avec la box
+    const ClaudyMajBoxMsg* x = (const ClaudyMajBoxMsg*)d;
+    if (x->version == CLAUDY_MAJ_VERSION_BOX && x->carte == CLAUDY_MAJ_CARTE && !claudyMajSt().active) {
+      char s[33], p[65];
+      memcpy(s, x->ssid, 32); s[32] = 0; memcpy(p, x->mdp, 64); p[64] = 0;
+      claudyMajBox(s, p);
+      claudyMajSt().demande = true;
+    }
+    return true;
+  }
+  if (n != (int)sizeof(ClaudyMajMsg)) return false;
   const ClaudyMajMsg* m = (const ClaudyMajMsg*)d;
   if (m->version == CLAUDY_MAJ_VERSION && m->carte == CLAUDY_MAJ_CARTE) claudyMajSt().demande = true;
   return true;
@@ -268,17 +316,29 @@ inline bool claudyMajBoucle() {
   if (!st.active) {
     st.active = true;
     st.debut = millis();
-    Serial.printf("[MAJ] mode mise à jour : je rejoins « %s » en %s\n", CLAUDY_MAJ_WIFI,
-                  claudyIpCarteMaj(CLAUDY_MAJ_CARTE).toString().c_str());
     claudyMajDessiner(MAJ_ECRAN_CONNEXION, 0);
     uint8_t canal = WiFi.channel();
-    WiFi.disconnect(false, false);   // la bouche peut être sur la box : on passe sur Claudy robot
+    WiFi.disconnect(false, false);
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);
-    WiFi.config(claudyIpCarteMaj(CLAUDY_MAJ_CARTE), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
-    WiFi.begin(CLAUDY_MAJ_WIFI, CLAUDY_MAJ_MDP, canal);
+    WiFi.setHostname(claudyMajNomHote().c_str());
+    const ClaudyMajBoxInfo& b = claudyMajBoxRef();
     uint32_t t0 = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 12000) delay(100);
+    if (b.ssid.length()) {                          // 1) la box (adresse donnée par la box, nom claudy-<carte>.local)
+      Serial.printf("[MAJ] mode mise à jour : je rejoins la box « %s »\n", b.ssid.c_str());
+      WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+      WiFi.begin(b.ssid.c_str(), b.mdp.c_str());
+      while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(100);
+      if (WiFi.status() != WL_CONNECTED) WiFi.disconnect(false, false);
+    }
+    if (WiFi.status() != WL_CONNECTED) {            // 2) « Claudy robot », adresse fixe
+      Serial.printf("[MAJ] mode mise à jour : je rejoins « %s » en %s\n", CLAUDY_MAJ_WIFI,
+                    claudyIpCarteMaj(CLAUDY_MAJ_CARTE).toString().c_str());
+      WiFi.config(claudyIpCarteMaj(CLAUDY_MAJ_CARTE), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+      WiFi.begin(CLAUDY_MAJ_WIFI, CLAUDY_MAJ_MDP, canal);
+      t0 = millis();
+      while (WiFi.status() != WL_CONNECTED && millis() - t0 < 12000) delay(100);
+    }
     if (WiFi.status() != WL_CONNECTED) {            // sur un autre canal ? on cherche partout
       WiFi.disconnect(false, false);
       WiFi.begin(CLAUDY_MAJ_WIFI, CLAUDY_MAJ_MDP);
@@ -286,11 +346,12 @@ inline bool claudyMajBoucle() {
       while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(100);
     }
     if (WiFi.status() != WL_CONNECTED) {
-      Serial.println("[MAJ] « Claudy robot » introuvable : redémarrage normal");
+      Serial.println("[MAJ] ni box ni « Claudy robot » : redémarrage normal");
       claudyMajDessiner(MAJ_ECRAN_ERREUR, 0);
       delay(3000);
       ESP.restart();
     }
+    if (MDNS.begin(claudyMajNomHote().c_str())) MDNS.addService("http", "tcp", 80);
     st.srv = new WebServer(80);
     WebServer& s = *st.srv;
     s.on("/", HTTP_GET, [&s] { claudyMajCors(s); s.send(200, "application/json", claudyMajInfo()); });

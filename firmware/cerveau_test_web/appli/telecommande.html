@@ -313,9 +313,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     </div>
     <h2>Adresse du cerveau</h2>
     <div class="carte">
-      <div class="ligne"><input class="champ" id="cvAdr" placeholder="192.168.4.200" autocomplete="off" autocapitalize="off">
+      <div class="ligne"><input class="champ" id="cvAdr" placeholder="claudy.local ou 192.168.4.200" autocomplete="off" autocapitalize="off">
         <button class="bouton plein" id="cvAdrOk">OK</button></div>
-      <p class="note">Sur le Wi-Fi « Claudy robot » : 192.168.4.200. Sur la box : l'adresse du cerveau dans la box.</p>
+      <p class="note">Sur la box : claudy.local. Sur le Wi-Fi « Claudy robot » : 192.168.4.200. Vide = automatique.</p>
     </div>
   </section>
 
@@ -395,9 +395,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       </div>
       <h2>Adresse de la caméra</h2>
       <div class="carte">
-        <div class="ligne"><input class="champ" id="camAdr" placeholder="192.168.4.201" autocomplete="off" autocapitalize="off">
+        <div class="ligne"><input class="champ" id="camAdr" placeholder="claudy-cam.local ou 192.168.4.201" autocomplete="off" autocapitalize="off">
           <button class="bouton plein" id="camAdrOk">OK</button></div>
-        <p class="note">Sur « Claudy robot » : 192.168.4.201. Clé API, plafond par jour et Wi-Fi de la box : page de la caméra (bouton ci-dessous).</p>
+        <p class="note">Sur la box : claudy-cam.local. Sur « Claudy robot » : 192.168.4.201. Clé API et plafond par jour : page de la caméra (bouton ci-dessous).</p>
         <button class="bouton" id="camPage" style="width:100%;margin-top:6px">⚙️ Ouvrir les réglages de la caméra</button>
       </div>
     </div>
@@ -417,11 +417,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <option value="bouche">👄 Bouche</option><option value="telecommande">🎮 Télécommande</option><option value="corps">🦾 Corps (socle)</option></select>
         <button class="bouton plein" id="majGo">Envoyer</button></div>
       <div style="height:10px;background:var(--carte2);border-radius:6px;margin-top:10px;overflow:hidden"><div id="majBarre" style="height:100%;width:0;background:var(--rose);transition:width .2s"></div></div>
-      <p class="note" id="majInfo">Yeux, bouche et télécommande : allumés, ils rejoignent « Claudy robot » tout seuls le temps de la mise à jour.</p>
+      <p class="note" id="majInfo">Yeux, bouche et télécommande : allumés, ils rejoignent le Wi-Fi (box ou « Claudy robot ») tout seuls le temps de la mise à jour.</p>
     </div>
     <h2>Wi-Fi de la box</h2>
     <div class="carte">
-      <p class="note" style="margin-top:0">Le plus simple : pas de box. La base crée le Wi-Fi « Claudy robot » (claudy1234), le cerveau s'y met tout seul, l'iPhone aussi → http://192.168.4.1. Avec une box (optionnel) : <b>claudy-base.local</b>.</p>
+      <p class="note" style="margin-top:0">À la maison, tout Claudy va sur la box (Internet pour Claude) : le bouton envoie la box au cerveau, à la caméra, au corps et à la base, qui redémarrent. iPhone sur la box → <b>http://claudy-base.local</b>. Box absente (ailleurs, ou box en panne 1 min) : Claudy refait tout seul son Wi-Fi « Claudy robot » (claudy1234) → http://192.168.4.1. Yeux, bouche et télécommande n'ont besoin de rien.</p>
       <input class="champ" id="ssid" placeholder="Nom de la box" style="width:100%;margin:6px 0" autocomplete="off" autocapitalize="off">
       <input class="champ" id="mdp" placeholder="Mot de passe" type="password" style="width:100%;margin:6px 0">
       <div class="ligne" style="margin-top:6px">
@@ -455,6 +455,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 "use strict";
 const $ = id => document.getElementById(id);
 let enLigne = false;
+// Sur la box (20 déc.) : l'appli est ouverte par un nom claudy-….local ou une adresse de la box,
+// et chaque carte se trouve par son nom (claudy.local, claudy-cam.local…). Sur « Claudy robot » : adresses fixes 192.168.4.x.
+const SUR_BOX = !/^192\.168\.4\./.test(location.hostname);
+const CLE_ADR = SUR_BOX ? "Box" : "";
+const ADR = SUR_BOX
+  ? {base: "claudy-base.local", cerveau: "claudy.local", camera: "claudy-cam.local", corps: "claudy-corps.local",
+     oeil_gauche: "claudy-oeil-gauche.local", oeil_droit: "claudy-oeil-droit.local", bouche: "claudy-bouche.local", telecommande: "claudy-telecommande.local"}
+  : {base: "192.168.4.1", cerveau: "192.168.4.200", camera: "192.168.4.201", corps: "192.168.4.215",
+     oeil_gauche: "192.168.4.211", oeil_droit: "192.168.4.212", bouche: "192.168.4.213", telecommande: "192.168.4.214"};
 
 // ---------- envoi ----------
 function envoyer(chemin) {
@@ -813,9 +822,9 @@ window.addEventListener("gamepaddisconnected", () => { $("padEtat").textContent 
 requestAnimationFrame(bouclePad);
 
 // ---------- moteurs : servos, radar et presets du cerveau (il garde tout, l'appli ne fait que demander) ----------
-// le cerveau se met à l'adresse fixe 192.168.4.200 sur le Wi-Fi « Claudy robot » de la base
+// cerveau : claudy.local sur la box, adresse fixe 192.168.4.200 sur le Wi-Fi « Claudy robot » de la base
 if (localStorage.cvAdr === "192.168.100.164") localStorage.removeItem("cvAdr");
-let cvAdr = localStorage.cvAdr || "192.168.4.200", cvDernier = null, cvEnVol = false;
+let cvAdr = localStorage["cvAdr" + CLE_ADR] || ADR.cerveau, cvDernier = null, cvEnVol = false;
 const SERVOS = ["Cou", "Tête", "Bras droit", "Bras gauche"];
 function cvUrl(q) { return "http://" + cvAdr.replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
 function cv(c, p) {
@@ -978,16 +987,35 @@ $("psSauver").onclick = () => {
 $("psEffacer").onclick = () => { const k = +$("psCase").value; cv("preset", `p=${k}&nom=&poses=`).then(e => e && toast("Case " + (k + 1) + " vidée")); };
 $("psCase").onchange = () => { const p = cvDernier && cvDernier.presets[+$("psCase").value]; if (p && p.poses) $("psNom").value = p.nom; };
 $("cvAdr").value = cvAdr;
-$("cvAdrOk").onclick = () => { cvAdr = $("cvAdr").value.trim() || "192.168.4.200"; localStorage.cvAdr = cvAdr; cvEtat(); toast("Adresse du cerveau : " + cvAdr); };
+$("cvAdrOk").onclick = () => { const v = $("cvAdr").value.trim(); cvAdr = v || ADR.cerveau; if (v) localStorage["cvAdr" + CLE_ADR] = v; else localStorage.removeItem("cvAdr" + CLE_ADR); $("cvAdr").value = cvAdr; cvEtat(); toast("Adresse du cerveau : " + cvAdr); };
 
 // ---------- Wi-Fi ----------
+// La box est envoyée à TOUTES les cartes Wi-Fi (cerveau, caméra, corps, puis la base en dernier) ; chacune redémarre dessus.
+// Yeux, bouche, télécommande la reçoivent du cerveau / de la base au moment d'une mise à jour.
+function boxPartout(s, m) {
+  const q = `ssid=${encodeURIComponent(s)}&mdp=${encodeURIComponent(m)}`, fois = [];
+  const go = url => { const a = new AbortController(); setTimeout(() => a.abort(), 3000);
+    return fetch(url, {cache: "no-store", mode: "no-cors", signal: a.signal}).then(() => true, () => false); };
+  const nom = {cerveau: "cerveau", camera: "caméra", corps: "corps", base: "base"};
+  return Promise.all([
+    go(cvUrl("/cmd?c=" + (s ? "wifi&" + q : "oublierwifi"))).then(ok => ok || fois.push(nom.cerveau)),
+    go(camUrl("/reglages?" + q)).then(ok => ok || fois.push(nom.camera)),
+    go(majUrl("corps", "/wifi?" + q)).then(ok => ok || fois.push(nom.corps)),
+  ]).then(() => surCerveau ? go("http://" + ADR.base + "/wifi?" + q).then(ok => ok || fois.push(nom.base))
+                           : go("/wifi?" + q).then(ok => ok || fois.push(nom.base)))
+    .then(() => fois);
+}
 $("wifiOk").onclick = () => {
   const s = $("ssid").value.trim(); if (!s) return toast("Mets le nom de la box");
-  if (surCerveau) { cv("wifi", `ssid=${encodeURIComponent(s)}&mdp=${encodeURIComponent($("mdp").value)}`); return toast("Box enregistrée dans le cerveau : débranche/rebranche Claudy"); }
-  envoyer(`/wifi?ssid=${encodeURIComponent(s)}&mdp=${encodeURIComponent($("mdp").value)}`);
-  toast("Redémarrage… rouvre claudy-base.local");
+  toast("Envoi de la box à toutes les cartes…");
+  boxPartout(s, $("mdp").value).then(ko => {
+    $("mdp").value = "";
+    toast(ko.length ? "Pas joint : " + ko.join(", ") + " (allumé ?)" : "✅ Box envoyée : mets l'iPhone sur la box puis ouvre claudy-base.local");
+  });
 };
-$("wifiOff").onclick = () => { if (surCerveau) { cv("oublierwifi"); return toast("Box oubliée : le cerveau redémarre sur « Claudy robot »"); } envoyer("/wifi?ssid=&mdp="); toast("Box oubliée : Wi-Fi « Claudy robot »"); };
+$("wifiOff").onclick = () => {
+  boxPartout("", "").then(ko => toast(ko.length ? "Pas joint : " + ko.join(", ") : "Box oubliée partout : Wi-Fi « Claudy robot »"));
+};
 
 // ---------- pièces du 19 déc. : son, micros, LED, MPU6050 (cerveau), obstacles (base), caméra ----------
 let pcVue = "son", pcT = null, pcD = null;
@@ -1095,7 +1123,7 @@ function obMaj(o) {
 }
 $("obFrein").onchange = () => pcGet("/obstacle?frein=" + ($("obFrein").checked ? 1 : 0)).then(obMaj).then(() => toast($("obFrein").checked ? "🚧 Frein auto en marche" : "Frein auto coupé"));
 // caméra
-let camAdr = localStorage.camAdr || "192.168.4.201", camOcc = false, camE = null;
+let camAdr = localStorage["camAdr" + CLE_ADR] || ADR.camera, camOcc = false, camE = null;
 function camUrl(q) { return "http://" + camAdr.replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
 function camEtat() {
   if (!camOcc) $("camImg").src = camUrl("/photo?" + Date.now());
@@ -1113,7 +1141,7 @@ $("camDecris").onclick = () => {
     .finally(() => { camOcc = false; camEtat(); });
 };
 $("camAdr").value = camAdr;
-$("camAdrOk").onclick = () => { camAdr = $("camAdr").value.trim() || "192.168.4.201"; localStorage.camAdr = camAdr; camEtat(); toast("Adresse de la caméra : " + camAdr); };
+$("camAdrOk").onclick = () => { const v = $("camAdr").value.trim(); camAdr = v || ADR.camera; if (v) localStorage["camAdr" + CLE_ADR] = v; else localStorage.removeItem("camAdr" + CLE_ADR); $("camAdr").value = camAdr; camEtat(); toast("Adresse de la caméra : " + camAdr); };
 $("camPage").onclick = () => window.open(camUrl("/"), "_blank");
 function camBascule(k) {
   if (!camE) return toast("Caméra injoignable");
@@ -1124,14 +1152,15 @@ $("camFlip").onclick = () => camBascule("vflip");
 $("camMiroir").onclick = () => camBascule("miroir");
 
 // ---------- mise à jour par Wi-Fi des cartes (firmware/commun/claudy_maj.h) ----------
-const MAJ_ESPNOW = {oeil_gauche: "192.168.4.211", oeil_droit: "192.168.4.212", bouche: "192.168.4.213", telecommande: "192.168.4.214"};
+// yeux, bouche, télécommande : réveillés par ESP-NOW, ils vont sur la box (claudy-<carte>.local) ou sur « Claudy robot » (.211 à .214)
+const MAJ_ESPNOW = {oeil_gauche: 1, oeil_droit: 1, bouche: 1, telecommande: 1};
 let majOcc = false;
 function majAdr(c) {
-  if (MAJ_ESPNOW[c]) return MAJ_ESPNOW[c];
+  if (MAJ_ESPNOW[c]) return ADR[c];
   if (c === "cerveau") return cvAdr;
   if (c === "camera") return camAdr;
-  if (c === "corps") return "192.168.4.215";              // ESP du corps, toujours sur « Claudy robot »
-  return surCerveau ? "192.168.4.1" : location.host;               // la base
+  if (c === "corps") return ADR.corps;                             // ESP du corps : claudy-corps.local ou 192.168.4.215
+  return surCerveau ? ADR.base : location.host;                    // la base
 }
 function majUrl(c, q) { return "http://" + majAdr(c).replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
 function majTxt(t) { $("majInfo").textContent = t; }
@@ -1156,7 +1185,7 @@ $("majGo").onclick = async () => {
       majTxt(`Réveil de ${nom}…`);
       try { await majGet("/maj/reveil?carte=" + c); } catch (e) { throw new Error("le cerveau / la base n'a pas pu la réveiller (ancien programme sans mise à jour Wi-Fi ?)"); }
       for (let i = 0; i < 30 && !info; i++) {
-        majTxt(`${nom} rejoint « Claudy robot »… ${i + 1}`);
+        majTxt(`${nom} rejoint le Wi-Fi… ${i + 1}`);
         try { const r = await majGet(majUrl(c, "/maj"), 1500); if (r.carte === c) info = r; } catch (e) { await attendre(800); }
       }
       if (!info) throw new Error(`${nom} ne répond pas (allumée ? programme avec la mise à jour Wi-Fi ? un dernier flash USB est peut-être nécessaire)`);
