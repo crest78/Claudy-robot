@@ -51,6 +51,7 @@ const char* ROBOT_NOM = "Claudy robot";
 const char* ROBOT_MDP = "claudy1234";
 const IPAddress ROBOT_IP(192, 168, 4, 200), ROBOT_PASSERELLE(192, 168, 4, 1), ROBOT_MASQUE(255, 255, 255, 0);
 bool surRobot = false;          // même canal que la box / l'ESP-NOW de Claudy
+bool surBox = false;            // sur la box de la maison (prioritaire depuis le 20 déc.)
 
 // ---------------- configuration des 4 servos (modifiable dans la page) ----
 struct Config {
@@ -557,6 +558,7 @@ String jsonEtat() {
   s += ",\"vitesse\":" + String(cfg.vitesse, 0);
   s += ",\"demo\":"; s += demoPas >= 0 ? "true" : "false";
   s += ",\"ip\":\"" + ipMaison + "\"";
+  s += ",\"reseau\":\""; s += surBox ? "box" : (surRobot ? "claudy" : "secours"); s += "\"";
   s += ",\"joue\":" + String(presetJoue) + ",\"presets\":[";
   for (int k = 0; k < N_PRESETS; k++) {
     if (k) s += ",";
@@ -674,7 +676,10 @@ void pageCommande() {
   else if (c == "oublierwifi") { serveur.send(200, "application/json", jsonEtat()); oublierWifi(); }
   else if (c == "wifi") {
     prefs.putString("ssid", serveur.arg("ssid")); prefs.putString("mdp", serveur.arg("mdp"));
-    journaliser("Wi-Fi maison enregistré : redémarre la carte (bouton RST)");
+    claudyMajBox(serveur.arg("ssid"), serveur.arg("mdp"));
+    journaliser("Wi-Fi maison enregistré : le cerveau redémarre dessus");
+    serveur.send(200, "application/json", jsonEtat());
+    delay(800); ESP.restart();
   }
   else { serveur.send(400, "text/plain", "commande inconnue"); return; }
   serveur.send(200, "application/json", jsonEtat());
@@ -693,39 +698,45 @@ void initWifi() {
   String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
   WiFi.setHostname("claudy");
   int canal = AP_CANAL;
-  // 1) le Wi-Fi « Claudy robot » de la base (adresse fixe 192.168.4.200)
-  WiFi.mode(WIFI_STA);
-  WiFi.config(ROBOT_IP, ROBOT_PASSERELLE, ROBOT_MASQUE);
-  WiFi.begin(ROBOT_NOM, ROBOT_MDP);
-  uint32_t t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(200);
-  if (WiFi.status() == WL_CONNECTED) {
-    surRobot = true; ipMaison = WiFi.localIP().toString(); canal = WiFi.channel();
-    WiFi.setAutoReconnect(true);
-    journaliser(String("Wi-Fi « ") + ROBOT_NOM + " » OK : http://" + ipMaison);
-  } else {
-    WiFi.disconnect(true, false);
-    WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);   // box : adresse donnée par la box
-    journaliser(String("pas de Wi-Fi « ") + ROBOT_NOM + " » (base éteinte ?)");
-  }
-  // 2) sinon la box (si enregistrée), 3) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.4.1, page de test sur /test)
-  if (!surRobot && ssid.length()) {
+  claudyMajBox(ssid, mdp);            // la box voyage dans le réveil des yeux, de la bouche, de la télécommande
+  // 1) la box (20 déc. : à la maison tout Claudy est sur la box, Internet compris) : http://claudy.local
+  if (ssid.length()) {
     WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);
     WiFi.begin(ssid.c_str(), mdp.c_str());
     uint32_t t = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - t < 15000) delay(200);
     if (WiFi.status() == WL_CONNECTED) {
       ipMaison = WiFi.localIP().toString();
-      canal = WiFi.channel();
+      canal = WiFi.channel(); surBox = true;
+      WiFi.setAutoReconnect(true);
       journaliser("Wi-Fi maison OK : http://" + ipMaison + "  ou  http://claudy.local");
     } else {
       // échec : on coupe complètement la connexion à la box, sinon elle
       // change de canal sans arrêt et rend le Wi-Fi de secours introuvable
       WiFi.disconnect(true, false);
-      journaliser("Wi-Fi maison « " + ssid + " » refusé ou introuvable : seul Claudy robot marche");
+      journaliser("Wi-Fi maison « " + ssid + " » introuvable : je prends « Claudy robot »");
     }
   }
-  if (!surRobot) {
+  // 2) sinon le Wi-Fi « Claudy robot » de la base (adresse fixe 192.168.4.200)
+  if (!ipMaison.length()) {
+    WiFi.mode(WIFI_STA);
+    WiFi.config(ROBOT_IP, ROBOT_PASSERELLE, ROBOT_MASQUE);
+    WiFi.begin(ROBOT_NOM, ROBOT_MDP);
+    uint32_t t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(200);
+    if (WiFi.status() == WL_CONNECTED) {
+      surRobot = true; ipMaison = WiFi.localIP().toString(); canal = WiFi.channel();
+      WiFi.setAutoReconnect(true);
+      journaliser(String("Wi-Fi « ") + ROBOT_NOM + " » OK : http://" + ipMaison);
+    } else {
+      WiFi.disconnect(true, false);
+      WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+      journaliser(String("pas de Wi-Fi « ") + ROBOT_NOM + " » (base éteinte ?)");
+    }
+  }
+  // 3) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.4.1, page de test sur /test)
+  if (!ipMaison.length()) {
     WiFi.mode(WIFI_AP_STA);            // STA gardé pour chercher « Claudy robot »
     WiFi.softAP(AP_NOM, AP_MDP, canal);
     journaliser(String("Wi-Fi de secours « ") + AP_NOM + " » (mot de passe " + AP_MDP + ") -> http://192.168.4.1");
@@ -811,7 +822,7 @@ void passerSurRobot() {
   uint32_t t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) { serveur.handleClient(); delay(50); }
   if (WiFi.status() != WL_CONNECTED) { journaliser("connexion à la base ratée : redémarrage"); delay(300); ESP.restart(); }
-  surRobot = true; ipMaison = WiFi.localIP().toString();
+  surRobot = true; surBox = false; ipMaison = WiFi.localIP().toString();
   WiFi.setAutoReconnect(true);
   pairEspnow(WIFI_IF_STA);
   journaliser(String("Wi-Fi « ") + ROBOT_NOM + " » OK : http://" + ipMaison);
@@ -838,7 +849,7 @@ void quitterRobot() {
     uint32_t t0 = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) { serveur.handleClient(); delay(50); }
     if (WiFi.status() == WL_CONNECTED) {
-      ipMaison = WiFi.localIP().toString(); canal = WiFi.channel();
+      ipMaison = WiFi.localIP().toString(); canal = WiFi.channel(); surBox = true;
       journaliser("Wi-Fi maison OK : http://" + ipMaison + "  ou  http://claudy.local");
     } else WiFi.disconnect(false, false);
   }
@@ -856,9 +867,17 @@ void surveillerRobot() {               // sur la base : 20 s sans connexion = el
   if (!perdu) perdu = millis();
   if (millis() - perdu > 20000) { perdu = 0; quitterRobot(); }
 }
+// Sur la box : pas de recherche (elle ferait sauter le canal). Box partie 1 min : on redémarre,
+// et le démarrage retombe sur « Claudy robot » (base) ou sur le Wi-Fi de secours du cerveau.
+void surveillerBox() {
+  static uint32_t perdu = 0;
+  if (!surBox || WiFi.status() == WL_CONNECTED) { perdu = 0; return; }
+  if (!perdu) { perdu = millis(); journaliser("box perdue : j'attends 1 min avant de passer sur « Claudy robot »"); }
+  if (millis() - perdu > CLAUDY_BOX_PERDUE_MS) { journaliser("box toujours absente : redémarrage"); delay(300); ESP.restart(); }
+}
 void chercherRobot() {
   static uint32_t t = 0;
-  if (surRobot || millis() - t < 30000) return;
+  if (surRobot || surBox || millis() - t < 30000) return;
   int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return;
   if (n >= 0) {
@@ -878,6 +897,7 @@ void loop() {
   serveur.handleClient();
   chercherRobot();
   surveillerRobot();
+  surveillerBox();
   demoAvance();
   presetAvance();
   rampe();

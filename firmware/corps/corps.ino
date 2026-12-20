@@ -18,13 +18,17 @@
 //    LED bleue de la carte (GPIO 2) : clignote vite = ordres du cerveau reçus,
 //                                     lent = Wi-Fi OK mais pas de cerveau, fixe éteinte = pas de Wi-Fi
 //
-//  Wi-Fi : rejoint « Claudy robot » (base ou cerveau seul) en 192.168.4.215.
-//  Mise à jour par Wi-Fi : http://192.168.4.215/maj (appli : Réglages > Mettre à jour > Corps).
+//  Wi-Fi : la box si elle est enregistrée (appli : Réglages > Wi-Fi de la box),
+//  http://claudy-corps.local ; sinon « Claudy robot » (base ou cerveau seul) en 192.168.4.215.
+//  Il essaie l'un puis l'autre tant qu'il n'est pas connecté.
+//  Mise à jour par Wi-Fi : /maj (appli : Réglages > Mettre à jour > Corps).
 //  Sans ordre du cerveau, les servos gardent leur dernière position.
 //  Moniteur série 115200 : « e » = état, « 0 1500 » = voie 0 à 1500 µs, « x » = tout relâcher.
 // =====================================================================
 #include <WiFi.h>
 #include <WebServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <Wire.h>
@@ -212,20 +216,31 @@ void envoyerEtat() {
   esp_now_send(DIFFUSION, (const uint8_t*)&e, sizeof e);
 }
 
-// ---------------- Wi-Fi « Claudy robot » ----------------
-bool connecte = false;
+// ---------------- Wi-Fi : la box, sinon « Claudy robot » ----------------
+bool connecte = false, essaiBox = false, surBox = false;
+Preferences prefsWifi;
+String boxSsid, boxMdp;
+void rejoindre(bool box) {
+  WiFi.disconnect(false, false);
+  essaiBox = box;
+  if (box) { WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE); WiFi.begin(boxSsid.c_str(), boxMdp.c_str()); }
+  else { WiFi.config(IP_CORPS, PASSERELLE, MASQUE); WiFi.begin(CLAUDY_MAJ_WIFI, CLAUDY_MAJ_MDP); }
+  Serial.printf("Wi-Fi : j'essaie « %s »\n", box ? boxSsid.c_str() : CLAUDY_MAJ_WIFI);
+}
 void wifi() {
   bool c = WiFi.status() == WL_CONNECTED;
   if (c && !connecte) {
-    Serial.printf("Wi-Fi « %s » OK : http://%s (canal %d)\n", CLAUDY_MAJ_WIFI, WiFi.localIP().toString().c_str(), WiFi.channel());
+    surBox = essaiBox;
+    Serial.printf("Wi-Fi « %s » OK : http://%s (canal %d)\n", surBox ? boxSsid.c_str() : CLAUDY_MAJ_WIFI, WiFi.localIP().toString().c_str(), WiFi.channel());
     espnowDemarrer();            // le canal a pu changer (base <-> cerveau seul)
   }
-  if (!c && connecte) Serial.println("Wi-Fi perdu : les servos gardent leur position, je cherche « Claudy robot »");
+  if (!c && connecte) Serial.println("Wi-Fi perdu : les servos gardent leur position, je cherche le Wi-Fi");
   connecte = c;
 }
 
 String jsonEtat() {
   String s = "{\"carte\":\"corps\",\"wifi\":"; s += connecte ? "true" : "false";
+  s += ",\"reseau\":\""; s += connecte ? (surBox ? "box" : "claudy") : ""; s += "\"";
   s += ",\"canal\":" + String(WiFi.channel());
   s += ",\"cerveau\":"; s += (dernierOrdre && millis() - dernierOrdre < 1500) ? "true" : "false";
   s += ",\"ordres_s\":" + String(ordresS) + ",\"us\":[";
@@ -264,24 +279,34 @@ void setup() {
   Wire.setTimeOut(20);
   mpu::chercher();
   if (!mpu::ok) Serial.println("MPU6050 absent (SDA 21, SCL 22, VCC 3V3)");
+  prefsWifi.begin("wifi", false);
+  boxSsid = prefsWifi.getString("ssid", ""); boxMdp = prefsWifi.getString("mdp", "");
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
-  WiFi.config(IP_CORPS, PASSERELLE, MASQUE);
+  WiFi.setHostname("claudy-corps");
   WiFi.setAutoReconnect(true);
-  WiFi.begin(CLAUDY_MAJ_WIFI, CLAUDY_MAJ_MDP);
+  rejoindre(boxSsid.length() > 0);
+  if (MDNS.begin("claudy-corps")) MDNS.addService("http", "tcp", 80);
   serveur.on("/", [] { claudyMajCors(serveur); serveur.send(200, "application/json", jsonEtat()); });
+  serveur.on("/wifi", [] {           // /wifi?ssid=MaBox&mdp=xxx ; /wifi?ssid= pour oublier (l'appli l'envoie à toutes les cartes)
+    prefsWifi.putString("ssid", serveur.arg("ssid")); prefsWifi.putString("mdp", serveur.arg("mdp"));
+    claudyMajCors(serveur); serveur.send(200, "application/json", "{\"ok\":true}");
+    Serial.println("box enregistrée : redémarrage"); delay(600); ESP.restart();
+  });
   serveur.on("/etat", [] { claudyMajCors(serveur); serveur.send(200, "application/json", jsonEtat()); });
   claudyMajRoutes(serveur);
   serveur.begin();
-  Serial.println("Servos relâchés. J'attends « Claudy robot » et les ordres du cerveau.");
+  Serial.println("Servos relâchés. J'attends le Wi-Fi et les ordres du cerveau.");
 }
 
 void loop() {
   serveur.handleClient();
   wifi();
-  if (!connecte) {                     // pas de Wi-Fi depuis 20 s : on relance la connexion
-    static uint32_t t = 0;
-    if (millis() - t > 20000) { t = millis(); WiFi.disconnect(false, false); WiFi.begin(CLAUDY_MAJ_WIFI, CLAUDY_MAJ_MDP); }
+  static uint32_t tWifi = 0;
+  if (connecte) tWifi = millis();
+  else if (millis() - tWifi > 15000) {   // pas de Wi-Fi depuis 15 s : on essaie l'autre (box <-> « Claudy robot »)
+    tWifi = millis();
+    rejoindre(boxSsid.length() && !essaiBox);
   }
   // Servos réveillés UN PAR UN (16 déc., revue électrique) : un servo relâché qui reçoit un ordre attend 400 ms
   // après le réveil du précédent → pas de gros appel de courant quand tout démarre en même temps.

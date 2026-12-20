@@ -262,4 +262,9 @@ void loop() {
     int n = WiFi.scanNetworks();
     for (int i = 0; i < n; i++) if (WiFi.SSID(i) == ROBOT_NOM) { Serial.println("« Claudy robot » trouvé : redémarrage"); delay(200); ESP.restart(); }
   }
+  // sur la box : partie depuis 1 min → redémarrage (on retombe sur « Claudy robot »)
+  static uint32_t perdu = 0;
+  if (!surBox || WiFi.status() == WL_CONNECTED) perdu = 0;
+  else if (!perdu) perdu = millis();
+  else if (millis() - perdu > CLAUDY_BOX_PERDUE_MS) { Serial.println("box perdue : redémarrage"); delay(200); ESP.restart(); }
 }
