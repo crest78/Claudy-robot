@@ -20,7 +20,7 @@ En haut à droite : « RADAR : 1 personne à 1,4 m » en rouge quand quelqu'un e
 ## Installation (une seule fois, ~20 min)
 
 1. **Mettre ArkOS** sur une bonne carte microSD (image « RG351V » sur github.com/christianhaitian/arkos, flashée avec Rufus ou Win32 Disk Imager), dans le slot **TF1**.
-2. **Wi-Fi** : brancher un dongle Wi-Fi USB si ta V n'en a pas (la RG351V a le Wi-Fi intégré), puis Options → Wi-Fi : choisir ta box d'abord (pour l'étape 3).
+2. **Wi-Fi** (intégré à la V) : Options → Wi-Fi, choisir ta box d'abord (pour l'étape 3).
 3. **Installer pygame** : Options → *Enable Remote Services*, puis depuis le PC : `ssh ark@<ip de la console>` (mot de passe `ark`) et taper :
    `sudo apt update && sudo apt install -y python3-pygame`
 4. **Copier les 2 fichiers** `Claudy.sh` et `claudy_manette.py` dans le dossier `ports` de la carte (`/roms/ports/`, ou `/roms2/ports/` si tu as 2 cartes). Via le partage réseau Windows `\\<ip>\roms` ou en mettant la carte dans le PC.
