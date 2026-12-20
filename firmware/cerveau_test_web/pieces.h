@@ -156,7 +156,7 @@ const int NZ = 4;
 const char* NOMS[NZ] = {"Auréole", "Torse", "Socle avant", "Socle (reste)"};
 // 16 déc. : l'auréole (zone 0) reste ici sur le GPIO 18 ; torse et socle (zones 1..3) sont sur
 // l'ESP du corps (GPIO 23) : le cerveau lui envoie leurs réglages (envoyerCorps()).
-enum { ETEINT, FIXE, RESPIRE, ARC, CHENILLARD, SCINTILLE, NB_EFFETS };
+enum { ETEINT, FIXE, RESPIRE, ARC, CHENILLARD, SCINTILLE, VIVANT, NB_EFFETS };   // VIVANT : suit le visage (claudy_lumieres.h)
 struct Zone { uint8_t n, effet; uint32_t couleur; };
 struct Reglages { uint32_t version; Zone z[NZ]; uint8_t lum; };
 const uint32_t VERSION = 0xC1A0E001;
@@ -170,6 +170,10 @@ int total() { int t = 0; for (auto& z : r.z) t += z.n; return min(t, MAX); }
 void charger() {
   Reglages l;
   if (prefs.getBytes("leds", &l, sizeof l) == sizeof l && l.version == VERSION) r = l;
+  if (!prefs.getBool("lumviv", false)) {    // 20 déc. : une fois, toutes les zones passent en « Vivant »
+    for (auto& z : r.z) z.effet = VIVANT;
+    prefs.putBytes("leds", &r, sizeof r); prefs.putBool("lumviv", true);
+  }
 }
 void sauver() { prefs.putBytes("leds", &r, sizeof r); journaliser("LED : réglages enregistrés"); }
 void demarrer() {
@@ -210,6 +214,10 @@ void boucle() {
     for (int k = 0; k < NZ; k++) {
       Zone& z = r.z[k];
       CRGB c = CRGB(z.couleur);
+      if (z.effet == VIVANT) {                // l'auréole suit le visage (seule la zone 0 est sur ce ruban)
+        if (k == 0) lumieres::dessiner(leds + d, min<int>(z.n, MAX - d), lumieres::Z_AUREOLE, visageLum, millis());
+        anime = true; d += z.n; continue;
+      }
       for (int i = 0; i < z.n && d + i < MAX; i++) {
         CRGB& p = leds[d + i];
         switch (z.effet) {

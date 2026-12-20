@@ -35,6 +35,7 @@
 #include <FastLED.h>
 #include "src/commun/claudy_messages.h"
 #include "src/commun/claudy_corps.h"
+#include "src/commun/claudy_lumieres.h"   // effet 6 « Vivant » : le torse et le socle suivent le visage
 #define CLAUDY_MAJ_CARTE MAJ_CORPS
 #include "src/commun/claudy_maj.h"
 
@@ -109,6 +110,9 @@ ClaudyLedsMsg r = {CLAUDY_LEDS_MAGIC, CLAUDY_CORPS_VERSION, 0, -1, {0, 0, 0}, {0
 volatile bool nouveau = false;
 ClaudyLedsMsg recu;
 bool change = true;
+lumieres::Visage visage;                 // ce que fait le visage (synchro de l'œil gauche)
+volatile bool syncNouvelle = false;
+ClaudyYeuxSync sync;
 void demarrer() {
   FastLED.addLeds<WS2812B, PIN, GRB>(leds, MAX);
   FastLED.setMaxPowerInVoltsAndMilliamps(5, 1000);   // 1 A maxi pour ce ruban (fusible 5 A pour tout Claudy)
@@ -116,6 +120,7 @@ void demarrer() {
 }
 void boucle() {
   if (nouveau) { nouveau = false; if (memcmp(&r, &recu, sizeof r)) { r = recu; change = true; } }
+  if (syncNouvelle) { ClaudyYeuxSync s = sync; syncNouvelle = false; lumieres::recuSync(visage, s, millis()); }
   static uint32_t t = 0;
   if (millis() - t < 25) return;
   t = millis();
@@ -134,6 +139,10 @@ void boucle() {
       int k = j < 3 ? ORDRE[j] : j;
       int n = r.n[k];
       CRGB c(r.rgb[k][0], r.rgb[k][1], r.rgb[k][2]);
+      if (r.effet[k] == LED_VIVANT) {           // zones : torse = 1, socle avant = 2, socle reste = 3
+        lumieres::dessiner(leds + d, min(n, MAX - d), (uint8_t)(k + 1), visage, millis());
+        anime = true; d += n; continue;
+      }
       for (int i = 0; i < n && d + i < MAX; i++) {
         CRGB& p = leds[d + i];
         switch (r.effet[k]) {
@@ -188,6 +197,8 @@ void recu(const uint8_t* mac, const uint8_t* d, int n) {
     const ClaudyServosMsg* m = (const ClaudyServosMsg*)d;
     for (int v = 0; v < CLAUDY_CORPS_NB_VOIES; v++) usDemande[v] = m->us[v];
     nouveau = true; dernierOrdre = millis(); ordresCompte++;
+  } else if (n == (int)sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC && d[1] == CLAUDY_SYNC_VERSION && !led::syncNouvelle) {
+    memcpy(&led::sync, d, sizeof led::sync); led::syncNouvelle = true;
   } else if (n == (int)sizeof(ClaudyLedsMsg) && d[0] == CLAUDY_LEDS_MAGIC && d[1] == CLAUDY_CORPS_VERSION && !led::nouveau) {
     memcpy(&led::recu, d, sizeof led::recu); led::nouveau = true;
   }
