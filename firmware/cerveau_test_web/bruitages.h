@@ -1,0 +1,234 @@
+// =====================================================================
+//  Claudy : BRUITAGES (cris, bêtises, rires...) joués par le cerveau
+//
+//  Les sons sont fabriqués de toutes pièces par sons/fabriquer_sons.py
+//  (synthèse, 100 % originaux) et rangés dans UN paquet (sons/claudy_sons.pak)
+//  écrit tel quel dans la partition « spiffs » de la carte (1,4 Mo, inutilisée
+//  jusque-là). On l'envoie par Wi-Fi :  POST /bruit/paquet  (fichier .pak).
+//  Le programme et le paquet sont indépendants : une mise à jour du firmware
+//  garde les sons, et inversement.
+//
+//  Avec les animations : l'œil gauche (meneur) diffuse ClaudyYeuxSync. Le
+//  cerveau l'écoute ; à chaque nouvelle animation il joue le son qui va avec,
+//  calé sur son timing (atchoum quand les yeux se ferment, gloups quand la
+//  bouche avale la balle...). Un tapotement sur un œil = il glousse.
+//
+//  Adresses (toutes avec Access-Control-Allow-Origin, pour l'appli) :
+//    /bruit                        état + liste des sons (JSON)
+//    /bruit?n=prout                joue un son (variantes prout, prout2... tirées au hasard)
+//    /bruit?anim=24                joue le son de l'animation 24 (atchoum)
+//    /bruit?auto=0|1|2             avec les animations : 0 muet, 1 de temps en temps, 2 toujours
+//    /bruit?c=stop
+//    POST /bruit/paquet            nouveau paquet de sons (multipart, champ « paquet »)
+// =====================================================================
+#pragma once
+#include <esp_partition.h>
+
+namespace bruit {
+// Paquet « CPK1 » : en-tête 8 octets (CPK1, nb u16, réserve u16), puis nb entrées de 28 octets
+// (nom 20 caractères, début u32, taille u32 ; début compté depuis le début du paquet), puis les fichiers CLA2.
+struct __attribute__((packed)) Entree { char nom[20]; uint32_t debut, taille; };
+const int MAX_SONS = 160;
+const esp_partition_t* part = nullptr;
+Entree sons[MAX_SONS];
+int nb = 0;
+uint32_t taillePaquet = 0;
+uint8_t bavard = 2;                         // 0 muet, 1 de temps en temps, 2 toujours
+String dernier = "";
+
+size_t lire(int fic, uint32_t pos, uint8_t* dst, size_t n) {
+  if (!part || fic < 0 || fic >= nb || pos >= sons[fic].taille) return 0;
+  n = min<uint32_t>(n, sons[fic].taille - pos);
+  return esp_partition_read(part, sons[fic].debut + pos, dst, n) == ESP_OK ? n : 0;
+}
+uint32_t taille(int fic) { return fic >= 0 && fic < nb ? sons[fic].taille : 0; }
+uint32_t dureeMs(int fic) {                // d'après l'en-tête CLA2
+  uint8_t t[12];
+  if (lire(fic, 0, t, 12) != 12) return 0;
+  uint32_t taux, n; memcpy(&taux, t + 4, 4); memcpy(&n, t + 8, 4);
+  return taux ? (uint64_t)n * 1000 / taux : 0;
+}
+
+void charger() {
+  nb = 0; taillePaquet = 0;
+  part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
+  if (!part) { journaliser("bruitages : pas de partition pour les sons"); return; }
+  uint8_t t[8];
+  if (esp_partition_read(part, 0, t, 8) != ESP_OK || memcmp(t, "CPK1", 4)) {
+    journaliser("bruitages : pas encore de sons (envoie claudy_sons.pak par /bruit/paquet)"); return;
+  }
+  int n = t[4] | (t[5] << 8);
+  if (n <= 0 || n > MAX_SONS || esp_partition_read(part, 8, sons, n * sizeof(Entree)) != ESP_OK) return;
+  for (int i = 0; i < n; i++) {
+    sons[i].nom[19] = 0;
+    if (sons[i].debut + sons[i].taille > part->size) { journaliser("bruitages : paquet abîmé"); return; }
+    taillePaquet = max(taillePaquet, sons[i].debut + sons[i].taille);
+  }
+  nb = n;
+  journaliser("bruitages : " + String(nb) + " sons (" + String(taillePaquet / 1024) + " Ko sur " + String(part->size / 1024) + ")");
+}
+
+// nom exact, ou une de ses variantes (rire, rire2, rire3...) au hasard
+int chercher(const String& base) {
+  int choix[12], k = 0;
+  for (int i = 0; i < nb && k < 12; i++) {
+    const char* n = sons[i].nom; size_t L = base.length();
+    if (strncmp(n, base.c_str(), L)) continue;
+    if (n[L] == 0 || (isdigit((unsigned char)n[L]) && n[L + 1] == 0)) choix[k++] = i;
+  }
+  return k ? choix[esp_random() % k] : -1;
+}
+
+bool jouer(const String& base, bool couper = true) {
+  int f = chercher(base);
+  if (f < 0) return false;
+  if (couper) son::stop();
+  son::fichier(f); dernier = sons[f].nom; son::dernier = dernier;
+  return true;
+}
+
+// Le son de chaque animation (même ordre que ClaudyAnimation, claudy_messages.h)
+static const char* const PAR_ANIM[ANIM_NB] = {
+  nullptr, "clin", "louche", "pfff", "pompette", "tournis", "amoureux", "ebloui", "larmes", "colere",
+  "dodo", "regard", "sursaut", "neige", "noel", "hoquet", "arcenciel", "feu", "reflechit", "ecoute",
+  "halloween", "boude", "baille", "rire", "eternue", "glitch",
+  "balle", "luciole", "comete", "bisou",
+  "question", "exclamation", "heure", "musique",
+  "chargement", "hypnose", "radar", "lave", "kaleido", "galaxie", "cible", "damier", "fugue", "rebond",
+  "jackpot", "decompte", "filantes", "pluie", nullptr /* morse : bips calculés */, "zoom", "eclipse", "trounoir", "yinyang", "aquarium",
+};
+
+// Même tirage que les yeux (yeux/src/animations.h) pour la graine = animSeq du meneur
+static float premierHasard(uint8_t a, uint8_t graine) {
+  uint32_t alea = (uint32_t)(graine + 1) * 2654435761u ^ ((uint32_t)a * 0x9E3779B9u);
+  if (!alea) alea = 0x12345678;
+  alea ^= alea << 13; alea ^= alea >> 17; alea ^= alea << 5;
+  return (alea & 0xFFFFFF) / 16777216.0f;
+}
+static bool jackpotGagne(uint32_t graine) {
+  uint32_t h = graine * 2654435761u; h ^= h >> 15; h *= 0x2c1b3c6d; h ^= h >> 12;
+  return (h & 3) == 0;
+}
+
+void jouerAnim(uint8_t a, uint8_t graine) {
+  if (a == 0 || a >= ANIM_NB) return;
+  if (a == ANIM_MORSE) {                     // les bips suivent exactement les clignements des yeux
+    static const char* const M[4] = { ".... ..", "--- -.-", "... --- ...", ".-.. --- .-.." };
+    const char* m = M[(int)(premierHasard(a, graine) * 4) & 3];
+    son::stop(); son::note(0, 500);
+    for (const char* c = m; *c; c++) {
+      if (*c == ' ') { son::note(0, 340); continue; }
+      son::note(760, *c == '-' ? 510 : 170); son::note(0, 170);
+    }
+    dernier = "morse"; return;
+  }
+  if (!jouer(PAR_ANIM[a])) return;
+  if (a == ANIM_JACKPOT) jouer(jackpotGagne(graine) ? "jackpot_gagne" : "jackpot_perdu", false);
+}
+
+// ---------------- à l'écoute des yeux ----------------
+volatile bool syncNouveau = false;
+ClaudyYeuxSync syncRecu;
+bool syncVu = false;
+uint8_t animSeqVu = 0, tapVu = 0, animEnCours = 0;
+uint32_t dernierAuto = 0, dernierDodo = 0, dernierTap = 0;
+
+void recu(const uint8_t* d, int n) {          // appelé par la réception ESP-NOW (tâche Wi-Fi) : juste copier
+  if (n != (int)sizeof(ClaudyYeuxSync) || d[0] != CLAUDY_SYNC_MAGIC) return;
+  const ClaudyYeuxSync* s = (const ClaudyYeuxSync*)d;
+  if (s->source != 0) return;                 // seulement l'œil meneur
+  memcpy(&syncRecu, d, sizeof syncRecu); syncNouveau = true;
+}
+
+bool oserParler() { return bavard >= 2 || (bavard == 1 && esp_random() % 3 == 0); }
+
+void boucle() {
+  if (!syncNouveau) return;
+  syncNouveau = false;
+  ClaudyYeuxSync s = syncRecu;
+  if (!syncVu) { syncVu = true; animSeqVu = s.animSeq; tapVu = s.tapotements; animEnCours = s.animation; return; }
+  if (s.animSeq != animSeqVu) {
+    animSeqVu = s.animSeq; animEnCours = s.animation;
+    if (s.animation == ANIM_AUCUNE) { if (son::joue && dernier != "") son::stop(); }
+    else if (bavard && nb && oserParler()) { jouerAnim(s.animation, s.animSeq); dernierAuto = millis(); }
+    if (s.animation == ANIM_DODO) dernierDodo = millis();
+  } else if (s.animation == ANIM_DODO && bavard && nb && millis() - dernierDodo > 14000) {
+    dernierDodo = millis(); if (!son::joue) jouer("dodo");      // il ronfle tant qu'il dort
+  }
+  if (s.tapotements != tapVu) {
+    tapVu = s.tapotements;
+    if (bavard && nb && millis() - dernierTap > 900 && !son::joue) {
+      static const char* const CHATOUILLE[] = { "hihi", "chatouille", "rire", "ouille", "he", "hihi" };
+      jouer(CHATOUILLE[esp_random() % 6]); dernierTap = millis();
+    }
+  }
+}
+
+// ---------------- réception d'un nouveau paquet ----------------
+uint32_t ecrit = 0, effaceJusque = 0;
+bool envoiOk = false;
+String envoiMsg = "";
+
+void envoi() {
+  HTTPUpload& u = serveur.upload();
+  if (u.status == UPLOAD_FILE_START) {
+    son::stop(); nb = 0; ecrit = 0; effaceJusque = 0; envoiOk = part != nullptr; envoiMsg = part ? "" : "pas de partition";
+    journaliser("bruitages : réception de " + u.filename);
+  } else if (u.status == UPLOAD_FILE_WRITE && envoiOk) {
+    if (ecrit + u.currentSize > part->size) { envoiOk = false; envoiMsg = "paquet trop gros"; return; }
+    while (effaceJusque < ecrit + u.currentSize) {                  // on efface au fur et à mesure (4 Ko)
+      if (esp_partition_erase_range(part, effaceJusque, 4096) != ESP_OK) { envoiOk = false; envoiMsg = "effacement raté"; return; }
+      effaceJusque += 4096;
+    }
+    if (esp_partition_write(part, ecrit, u.buf, u.currentSize) != ESP_OK) { envoiOk = false; envoiMsg = "écriture ratée"; return; }
+    ecrit += u.currentSize;
+  } else if (u.status == UPLOAD_FILE_END) {
+    charger();
+    if (envoiOk && !nb) { envoiOk = false; envoiMsg = "ce n'est pas un paquet de sons Claudy"; }
+  } else if (u.status == UPLOAD_FILE_ABORTED) { envoiOk = false; envoiMsg = "envoi interrompu"; charger(); }
+}
+
+String json(bool liste) {
+  String s = "{\"ok\":"; s += son::ok ? "true" : "false";
+  s += ",\"nb\":" + String(nb) + ",\"ko\":" + String(taillePaquet / 1024) + ",\"place\":" + String(part ? part->size / 1024 : 0);
+  s += ",\"auto\":" + String(bavard) + ",\"vol\":" + String(son::volume);
+  s += ",\"joue\":"; s += son::joue ? "true" : "false";
+  s += ",\"dernier\":\"" + dernier + "\"";
+  if (liste) {
+    s += ",\"sons\":[";
+    for (int i = 0; i < nb; i++) { if (i) s += ","; s += "[\"" + String(sons[i].nom) + "\"," + String(dureeMs(i)) + "]"; }
+    s += "]";
+  }
+  return s + "}";
+}
+void repondre(bool liste = false) { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", json(liste)); }
+
+void routes() {
+  serveur.on("/bruit", HTTP_GET, [] {
+    if (serveur.hasArg("auto")) { bavard = constrain((int)arg("auto", 2), 0, 2); prefs.putUChar("bavard", bavard); }
+    if (serveur.hasArg("vol")) { son::volume = constrain((int)arg("vol", 35), 0, 100); prefs.putUChar("vol", son::volume); }
+    if (serveur.arg("c") == "stop") son::stop();
+    if (serveur.hasArg("n")) jouer(serveur.arg("n"));
+    if (serveur.hasArg("anim")) jouerAnim((uint8_t)arg("anim", 0), esp_random() & 0xFF);
+    repondre(serveur.hasArg("liste") || serveur.args() == 0);
+  });
+  serveur.on("/bruit/paquet", HTTP_OPTIONS, [] {
+    serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.sendHeader("Access-Control-Allow-Methods", "POST");
+    serveur.send(204);
+  });
+  serveur.on("/bruit/paquet", HTTP_POST, [] {
+    serveur.sendHeader("Access-Control-Allow-Origin", "*");
+    if (envoiOk) { serveur.send(200, "application/json", json(false)); if (bavard) jouer("tadaa"); }
+    else serveur.send(400, "text/plain", "raté : " + envoiMsg);
+  }, envoi);
+}
+
+void demarrer() {
+  bavard = constrain((int)prefs.getUChar("bavard", 2), 0, 2);
+  son::lireFichier = lire; son::tailleFichier = taille;
+  charger();
+  if (nb && bavard) jouer("coucou");        // bonjour au démarrage
+}
+}  // namespace bruit
+
+void bruitagesRecu(const uint8_t* d, int n) { bruit::recu(d, n); }

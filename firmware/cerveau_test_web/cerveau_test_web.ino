@@ -341,6 +341,7 @@ volatile bool radarDistant = false;
 uint8_t trameDistante[30];
 volatile bool mpuNouveau = false;    // mesures du MPU6050 de l'ESP du corps (pieces.h)
 ClaudyMpuMsg mpuDistant = {};
+void bruitagesRecu(const uint8_t* d, int n);   // bruitages.h : le cerveau écoute les yeux
 void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
   if (n == (int)sizeof(ClaudyCorpsMsg) && d[0] == CLAUDY_CORPS_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
     memcpy(&corpsEtat, d, sizeof corpsEtat); corpsVuMs = millis();
@@ -348,7 +349,7 @@ void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
     memcpy(trameDistante, ((const ClaudyRadarMsg*)d)->trame, 30); radarDistant = true;
   } else if (n == (int)sizeof(ClaudyMpuMsg) && d[0] == CLAUDY_MPU_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
     memcpy(&mpuDistant, d, sizeof mpuDistant); mpuNouveau = true;
-  }
+  } else bruitagesRecu(d, n);
 }
 void corpsSurveiller() {
   bool ok = corpsVuMs && millis() - corpsVuMs < 1500;
@@ -692,6 +693,7 @@ void oublierWifi() {
 }
 
 #include "pieces.h"     // pièces du 19 déc. : son, micros, LED par zone, MPU6050
+#include "bruitages.h"  // bruitages (cris, bêtises, rires) avec les animations des yeux
 
 void routesVisage();
 void initWifi() {
@@ -748,6 +750,7 @@ void initWifi() {
   serveur.on("/cmd", pageCommande);
   routesVisage();
   piecesRoutes();
+  bruit::routes();
   claudyMajRoutes(serveur);          // mise à jour par Wi-Fi depuis l'appli (onglet 🔄)
   serveur.begin();
   // ESP-NOW (même canal que le Wi-Fi : celui de la box, sinon 11) pour faire pivoter la base
@@ -803,6 +806,7 @@ void setup() {
   chargerPresets();
   initPCA();
   piecesDemarrer();
+  bruit::demarrer();
   journaliser("Servos relâchés : rien ne bouge avant un clic. Tête sur GPIO 6, cou et bras sur l'ESP du corps.");
   initWifi();
   radarOuvrir(0);
@@ -906,6 +910,7 @@ void loop() {
   radar();
   visage();
   piecesBoucle();
+  bruit::boucle();
   serie();
   if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
     delay(30);
