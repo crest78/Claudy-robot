@@ -114,10 +114,10 @@ void changerStyle(int n, bool memoriser = true) {
   Serial.printf("Style %d : %s\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
 }
 
-void jouerAnimation(uint8_t a, uint32_t dureeMs = 0) {
+void jouerAnimation(uint8_t a, uint32_t dureeMs = 0, uint32_t graine = 0) {
   if (a >= ANIM_NB) return;
   derniereAnimId = a; derniereAnimLancee = millis();
-  animateur.lancer(a, millis(), dureeMs);
+  animateur.lancer(a, millis(), dureeMs, graine);
   wled.animation(a);
   if (a != ANIM_AUCUNE) Serial.printf("Animation : %s\n", NOMS_ANIMS[a]);
 }
@@ -177,7 +177,7 @@ void appliquerSynchro(const ClaudyYeuxSync& s) {
     if (s.animation == ANIM_AUCUNE) animateur.arreter(millis());
     else if (!(s.animation == derniereAnimId && millis() - derniereAnimLancee < 600)) {
       uint32_t d = s.animDureeDs == CLAUDY_ANIM_EN_BOUCLE ? 0xFFFFFFFFu : (uint32_t)s.animDureeDs * 100;
-      jouerAnimation(s.animation, d);
+      jouerAnimation(s.animation, d, s.animSeq);   // même graine que les yeux
     }
   }
   dernierAnimSeq = s.animSeq;

@@ -31,7 +31,36 @@ enum ModeIris : uint8_t {
   IRIS_FLOCON,     // hiver, Noël
   IRIS_FENTE,      // pupille fendue (Halloween)
   IRIS_ICONE,      // un symbole dans l'œil : ? ! ou des chiffres (ImageOeil::icone)
+  IRIS_MOTIF,      // un motif animé qui remplit l'iris (ImageOeil::motif, rév. 9)
 };
+
+// Motifs de IRIS_MOTIF. Couleurs : un dégradé de la couleur de l'humeur vers
+// couleur2 (ou l'arc-en-ciel si arcEnCiel). param[0..2] : réglages du motif.
+enum MotifIris : uint8_t {
+  M_PROGRES = 0,   // anneau de chargement, param0 = 0..1
+  M_HYPNOSE,       // anneaux qui défilent, param0 = nombre d'anneaux
+  M_RADAR,         // balayage, phase = tours
+  M_LAVE,          // plasma de couleurs
+  M_KALEIDO,       // kaléidoscope, param0 = nombre de branches
+  M_GALAXIE,       // bras spiraux, param0 = nombre de bras
+  M_CIBLE,         // anneaux rouge et blanc
+  M_DAMIER,        // damier tourné, param0 = cases par rayon
+  M_ECLIPSE,       // soleil + lune en (param0, param1) (en rayons de l'iris)
+  M_TROU_NOIR,     // disque d'accrétion qui tourne, param0 = taille du trou
+  M_YIN_YANG,      // deux couleurs
+  M_VAGUES,        // eau qui ondule
+};
+
+// Sinus rapide par table (le motif en calcule beaucoup par image)
+struct TableSinus {
+  float v[1024];
+  TableSinus() { for (int i = 0; i < 1024; i++) v[i] = sinf(i * 6.2831853f / 1024); }
+};
+static inline float sinT(float x) {
+  static const TableSinus T;
+  int i = (int)(x * (1024 / 6.2831853f) + 1024 * 4096) & 1023;
+  return T.v[i];
+}
 
 // Petits objets dessinés par-dessus l'œil
 enum TypeParticule : uint8_t {
@@ -76,6 +105,8 @@ struct ImageOeil {
   int nbParticules;
   uint8_t style;          // style du visage (styles_visage.h)
   char icone[3];          // IRIS_ICONE : 1 ou 2 caractères parmi « ? ! 0-9 - »
+  uint8_t motif;          // IRIS_MOTIF : MotifIris
+  float param[3];         // IRIS_MOTIF : réglages du motif
 };
 
 inline void imageParDefaut(ImageOeil& im) {
@@ -190,6 +221,16 @@ public:
     }
     coul[5] = rgb565(im.couleur2[0], im.couleur2[1], im.couleur2[2]);      // 2e couleur
     for (int i = 0; i < 6; i++) ombre[i] = assombrir565(coul[i], 2, 5);
+    motif = im.motif; prm[0] = im.param[0]; prm[1] = im.param[1]; prm[2] = im.param[2];
+    if (mode == IRIS_MOTIF) {
+      // Dégradé (en boucle) de la couleur de l'humeur vers couleur2, et un fondu vers le noir
+      for (int i = 0; i < 16; i++) { float k = 1 - i / 16.0f; fondu[i] = rgb565(R * k * k + 8 * k, V * k * k + 8 * k, B * k * k + 8 * k); }
+      if (!arcEnCiel) for (int i = 0; i < 64; i++) {
+        float w = 0.5f - 0.5f * cosf(i * 6.2831853f / 64);
+        arc[i] = rgb565(R + (im.couleur2[0] - R) * w, V + (im.couleur2[1] - V) * w, B + (im.couleur2[2] - B) * w);
+        arcOmbre[i] = assombrir565(arc[i], 2, 5);
+      }
+    }
     if (arcEnCiel) {
       for (int i = 0; i < 64; i++) {
         float r, v, b;
@@ -376,8 +417,12 @@ private:
       } else {
         int z = zoneForme(dxf, dy);
         if (z < 0) continue;
-        if (z != 5 && z != 3 && reflet) z = 4;
-        k = dansOmbre ? ombre[z] : coul[z];
+        if (z >= 200) k = dansOmbre ? assombrir565(fondu[z - 200], 2, 5) : fondu[z - 200];
+        else if (z >= 100) k = dansOmbre ? arcOmbre[z - 100] : arc[z - 100];
+        else {
+          if (z != 5 && z != 3 && reflet && mode != IRIS_MOTIF) z = 4;
+          k = dansOmbre ? ombre[z] : coul[z];
+        }
       }
       poser(ligne, x, k);
       allume = true;
@@ -445,6 +490,109 @@ private:
           dans = glyphe(icone[i], (X - ox) / sx, Y / sx);
         }
         return dans ? 2 : 0;
+      }
+      case IRIS_MOTIF: return zoneMotif(nx, ny, rx, ry);
+      default: return 1;
+    }
+  }
+
+  // Motifs animés (IRIS_MOTIF) : 0..5 = couleurs de l'œil, 100+i = dégradé, 200+i = fondu, -1 = noir
+  int zoneMotif(float nx, float ny, float rx, float ry) {
+    const float PI2 = 6.2831853f;
+    float r2 = nx * nx + ny * ny;
+    if (r2 > 1) return -1;
+    float r = sqrtf(r2);
+    if (r > 0.95f && motif != M_ECLIPSE) return 0;                 // fin liseré sombre autour
+    switch (motif) {
+      case M_PROGRES: {
+        if (r < 0.5f) return r < 0.42f ? -1 : 0;
+        if (r > 0.88f) return 0;
+        float a = atan2Rapide(rx, -ry) / PI2; if (a < 0) a += 1; // 0 en haut, sens horaire
+        if (a < prm[0]) return 100 + (((int)(a * 64 + phase * 30)) & 63);
+        return 3;
+      }
+      case M_HYPNOSE: {
+        float v = r * prm[0] - phase; v -= floorf(v);
+        if (v < 0.45f) return 3;
+        return 100 + (((int)((r + phase * 0.1f) * 64)) & 63);
+      }
+      case M_RADAR: {
+        if (fabsf(r - 0.33f) < 0.012f || fabsf(r - 0.66f) < 0.012f || fabsf(rx) < 0.008f || fabsf(ry) < 0.008f) return 202;
+        float a = atan2Rapide(ry, rx) / PI2;
+        float d = phase - a; d -= floorf(d);                        // 0 = sous l'aiguille
+        if (d < 0.22f) return 200 + (int)(d * 15 / 0.22f);
+        return 215;
+      }
+      case M_LAVE: {
+        float v = sinT(nx * 4.2f + phase) + sinT(ny * 3.7f - phase * 1.3f) + sinT((nx + ny) * 3.1f + phase * 0.7f)
+                + sinT(r * 7.0f - phase * 1.7f);
+        return 100 + (((int)((v + 4) * 9 + phase * 6)) & 63);
+      }
+      case M_KALEIDO: {
+        float a = atan2Rapide(ry, rx);
+        float sec = PI2 / prm[0];
+        a = fabsf(a - sec * floorf(a / sec + 0.5f));                 // replié dans une branche (miroir)
+        float x = r * sinT(a + 1.5707963f), y = r * sinT(a);
+        float v = sinT(x * 9 - phase * 2) * sinT(y * 11 + phase) + 0.6f * sinT(r * 13 - phase * 3);
+        if (v > 0.55f) return 4;
+        if (v < -0.6f) return 3;
+        return 100 + (((int)((v + 1) * 20 + r * 30 + phase * 8)) & 63);
+      }
+      case M_GALAXIE: {
+        if (r < 0.1f) return 4;
+        float a = atan2Rapide(ry, rx);
+        float v = a * prm[0] / PI2 + logf(r + 0.05f) * 1.3f - phase;
+        float c = sinT(v * PI2);
+        float bras = c * c;
+        int i = (int)((1 - bras * (1.45f - r)) * 15);
+        if (i < 0) i = 0;
+        if (i >= 14) return r < 0.3f ? 210 : 3;
+        return 200 + i;
+      }
+      case M_CIBLE: {
+        int n = (int)(r * 5.5f);
+        if (r < 0.12f) return 2;
+        return (n & 1) ? 4 : 1;
+      }
+      case M_DAMIER: {
+        float s = prm[0] / echelle;
+        int a = (int)floorf(rx * s + phase), b = (int)floorf(ry * s);
+        return ((a + b) & 1) ? 1 : 5;
+      }
+      case M_ECLIPSE: {
+        if (r > 0.97f) return 0;
+        float mx = rx - prm[0], my = ry - prm[1];
+        float dm = sqrtf(mx * mx + my * my);
+        if (dm < 0.9f) return dm > 0.85f ? 4 : -1;                   // la lune (noire, bord blanc)
+        float g = 1 - r;                                             // soleil : centre très clair
+        return g > 0.6f ? 4 : (g > 0.3f ? 2 : 1);
+      }
+      case M_TROU_NOIR: {
+        if (r < prm[0]) return -1;
+        if (r < prm[0] + 0.035f) return 4;                           // horizon qui brille
+        float a = atan2Rapide(ry, rx);
+        float v = a * 2 / PI2 + 0.35f / (r + 0.05f) - phase;
+        float c = sinT(v * PI2);
+        int i = (int)((1 - c * c * (1.1f - r)) * 14);
+        if (i < 0) i = 0;
+        return i >= 14 ? 3 : 200 + i;
+      }
+      case M_YIN_YANG: {
+        float x = rx, y = ry;
+        bool clair = x > 0;
+        float d1 = x * x + (y + 0.5f) * (y + 0.5f), d2 = x * x + (y - 0.5f) * (y - 0.5f);
+        if (d1 < 0.25f) clair = true;
+        if (d2 < 0.25f) clair = false;
+        if (d1 < 0.02f) clair = false;
+        if (d2 < 0.02f) clair = true;
+        return clair ? 2 : 5;
+      }
+      case M_VAGUES: {
+        float y = ny + 0.06f * sinT(nx * 6 + phase * 3) + 0.03f * sinT(nx * 13 - phase * 5);
+        float v = (y + 1) * 3.2f;
+        float f = v - floorf(v);
+        if (f < 0.07f) return 4;                                     // écume
+        return 100 + (((int)(v * 10 + phase * 2)) & 63);
       }
       default: return 1;
     }
@@ -652,6 +800,9 @@ private:
   int32_t r12 = 0, r22 = 0;
   uint16_t coul[6] = {0}, ombre[6] = {0};
   uint16_t arc[64], arcOmbre[64];
+  uint16_t fondu[16];
+  uint8_t motif = 0;
+  float prm[3] = {0, 0, 0};
   int16_t haut[ECRAN_TAILLE], bas[ECRAN_TAILLE];
   int16_t hautOuvert[ECRAN_TAILLE], basOuvert[ECRAN_TAILLE];   // avant le clignement
   // style humain
