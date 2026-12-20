@@ -62,7 +62,7 @@ bool initCamera() {
   c.xclk_freq_hz = 20000000;
   c.pixel_format = PIXFORMAT_JPEG;
   c.grab_mode = CAMERA_GRAB_LATEST;
-  if (psramFound()) { c.frame_size = FRAMESIZE_VGA; c.jpeg_quality = 12; c.fb_count = 2; c.fb_location = CAMERA_FB_IN_PSRAM; }
+  if (psramFound()) { c.frame_size = FRAMESIZE_VGA; c.jpeg_quality = 14; c.fb_count = 2; c.fb_location = CAMERA_FB_IN_PSRAM; }
   else { c.frame_size = FRAMESIZE_QVGA; c.jpeg_quality = 14; c.fb_count = 1; c.fb_location = CAMERA_FB_IN_DRAM; }
   esp_err_t e = esp_camera_init(&c);
   if (e != ESP_OK) { Serial.printf("caméra : erreur 0x%x (nappe bien enfoncée ? brochage ?)\n", e); return false; }
@@ -301,10 +301,10 @@ void routeReglages() {
 const char PAGE[] PROGMEM = R"HTML(<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Caméra de Claudy</title>
 <style>body{font:16px -apple-system,sans-serif;background:#0d0b10;color:#f3eff7;margin:0;padding:14px}
-img{width:100%;border-radius:14px;background:#000;min-height:120px}input,button{font:inherit;border:0;border-radius:10px;padding:10px;margin:4px 0}
+img{display:block;width:100%;max-width:320px;margin:0 auto;border-radius:14px;background:#000;min-height:90px}input,button{font:inherit;border:0;border-radius:10px;padding:10px;margin:4px 0}
 input{width:100%;box-sizing:border-box;background:#211c29;color:#fff}button{background:#ff2d6f;color:#fff;font-weight:600}
 .c{background:#17141d;border-radius:14px;padding:12px;margin:12px 0}p{color:#9a91a8;font-size:14px}</style></head><body>
-<h2>📷 Caméra de Claudy</h2><img id="ph" src="/photo"><div class="c"><button onclick="dec()">🤔 Qu'est-ce que tu vois ?</button>
+<h2>📷 Caméra de Claudy</h2><img id="ph" src="/photo"><p style="text-align:center;margin:4px 0"><button id="bA" onclick="apercu=!apercu;bA.textContent=apercu?'⏸️ Arrêter l\'aperçu':'▶️ Aperçu';if(apercu)suite()">⏸️ Arrêter l'aperçu</button></p><div class="c"><button onclick="dec()">🤔 Qu'est-ce que tu vois ?</button>
 <p id="rep">—</p></div>
 <div class="c"><b>😄 Réactions</b><p>Il te regarde et réagit (sourire, peur, grimace, coucou, bisou…), et au gyroscope (secoué, penché, couché). Personne devant = aucune dépense.</p>
 <button id="bR" onclick="reac()">…</button> <span id="eR"></span><p id="lR">—</p>
@@ -330,7 +330,7 @@ $('bB').textContent=j.baseSuit?'🛞 La base se tourne vers toi : oui':'🛞 La 
 $('cap').textContent=`Radar : ${j.radar?(j.radarVoit?Math.round(j.dist/10)+' cm, '+j.angle+'°':'personne'):'?'} · devant la base : ${j.devant>0?Math.round(j.devant/10)+' cm':'—'}`;
 $('eT').textContent=j.tourEtape>=0?j.tourMsg:(j.tourMsg||'');if(j.carte&&j.carte!=window.dc){window.dc=j.carte;carte(j.carte)}})}
 setInterval(maj,2000);
-setInterval(()=>{$('ph').src='/photo?'+Date.now()},1500);maj();
+let apercu=true,tA=0;function suite(){clearTimeout(tA);tA=setTimeout(()=>{if(apercu&&!document.hidden)$('ph').src='/photo?'+Date.now();else if(apercu)suite()},3000)}$('ph').onload=$('ph').onerror=()=>{if(apercu)suite()};suite();maj();
 function dec(){$('rep').textContent='Claudy regarde…';fetch('/decris').then(r=>r.json()).then(j=>{$('rep').textContent=j.texte;maj()})}
 function reg(){const p=new URLSearchParams();if($('cle').value)p.set('cle',$('cle').value);if($('cleG').value)p.set('cleG',$('cleG').value);if($('mod').value)p.set('modele',$('mod').value);if($('max').value)p.set('max',$('max').value);fetch('/reglages?'+p).then(maj);$('cle').value='';$('cleG').value='';
 const r=new URLSearchParams();if($('rmax').value)r.set('max',$('rmax').value);if($('rsec').value)r.set('sec',$('rsec').value);if($('cerv').value)r.set('cerveau',$('cerv').value);if(r.toString())fetch('/reaction?'+r);
