@@ -34,6 +34,9 @@
 #include "appli.h"      // l'appli iPhone (onglets Moteurs + Visage) quand Claudy est sans sa base
 #include "src/commun/claudy_envoi.h"   // visages, yeux, panneau (copie de firmware/commun, refaite par compiler_arduino_cli.bat)
 #include "src/commun/claudy_corps.h"    // servos du corps et radar par ESP-NOW (ESP du socle)
+#include <FastLED.h>
+#include "src/commun/claudy_lumieres.h" // les LED suivent le visage (effet « Vivant »)
+lumieres::Visage visageLum;
 #define CLAUDY_MAJ_CARTE MAJ_CERVEAU
 #include "src/commun/claudy_maj.h"     // mise à jour par Wi-Fi : /maj (et /maj/reveil pour les yeux, la bouche, la télécommande)
 
@@ -342,7 +345,10 @@ uint8_t trameDistante[30];
 volatile bool mpuNouveau = false;    // mesures du MPU6050 de l'ESP du corps (pieces.h)
 ClaudyMpuMsg mpuDistant = {};
 void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
-  if (n == (int)sizeof(ClaudyCorpsMsg) && d[0] == CLAUDY_CORPS_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
+  if (n == (int)sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC) {
+    ClaudyYeuxSync s; memcpy(&s, d, sizeof s);
+    if (s.version == CLAUDY_SYNC_VERSION) lumieres::recuSync(visageLum, s, millis());
+  } else if (n == (int)sizeof(ClaudyCorpsMsg) && d[0] == CLAUDY_CORPS_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
     memcpy(&corpsEtat, d, sizeof corpsEtat); corpsVuMs = millis();
   } else if (n == (int)sizeof(ClaudyRadarMsg) && d[0] == CLAUDY_RADAR_MAGIC && d[1] == CLAUDY_CORPS_VERSION && !radarDistant) {
     memcpy(trameDistante, ((const ClaudyRadarMsg*)d)->trame, 30); radarDistant = true;
