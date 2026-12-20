@@ -9,3 +9,13 @@ Carte reçue le 19 déc., pas encore testée. Fiche de test : `docs/pieces_19dec
 - **API Claude** : modèle `claude-opus-5-5` par défaut, effort bas, 2 phrases max. Une photo ≈ 1 centime ; `claude-haiku-5-5` (à taper dans « Modèle ») coûte beaucoup moins. Plafond par défaut : 30 photos par jour, compté dans la carte.
 - **Brochage** : vérifié le 19 déc. = celui de la GOOUUU (même que S3-EYE / Freenove). OV3660 reconnu tout seul : image retournée + couleurs réglées d'office (bouton ↕︎ si elle est à l'envers). Brancher le câble sur la prise USB-C marquée **COM / CH340** pour flasher. Si l'image ne vient jamais (« caméra : erreur 0x… » au moniteur série 115200) : envoyer une photo des deux faces de la carte dans le fil, on adapte.
 - **Compiler** : cœur ESP32 2.0.17, carte ESP32S3 Dev Module, Flash 16 Mo, PSRAM OPI, bibliothèque ArduinoJson 7.
+
+## Réactions, tour d'horizon, gyroscope (20 déc.)
+
+Sur la page de la caméra (http://claudy-cam.local), deux nouveaux blocs :
+
+- **😄 Réactions** : bouton ▶️. Quand quelqu'un est devant, Claudy regarde toutes les 5 s et réagit avec humour : sourire → il sourit / rit, peur → sursaut + bras levés, grimace → il louche, bisou → cœurs, coucou de la main → coucou avec le bras droit, cache-cache… + une petite phrase en bruxellois sur la bouche. Personne devant : aucun appel (il guette juste un mouvement, en comparant la taille des photos). Ne bouge **jamais le cou ni la tête**, seulement les 2 bras (par le cerveau, `/cmd?c=angle&i=2|3`).
+- **Gyroscope** (même bouton) : la caméra lit le MPU6050 par le cerveau (`/pieces`, toutes les 0,7 s). Secoué → tournis + « Hé ! Doucement fieu ! », penché, couché, relevé : réactions et phrases toutes prêtes, gratuites. Claude sait aussi comment son corps est posé.
+- **🗺️ Tour d'horizon** : la base tourne 8 × 45° (ordre ESP-NOW `claudyRouesTourner`, comme le cerveau), une photo à chaque arrêt, puis Claude fait la carte (ce qu'il y a dans chaque direction, dessinée en cercle). Gardée dans la carte, Claudy s'en sert pour ses réactions. Attente après chaque 45° réglable (3500 ms).
+- **Plafond** : réactions comptées à part, 150 par jour par défaut (réglable). Le modèle est celui des réglages (`claude-opus-5-5` par défaut, environ 1 centime par réaction ; `claude-haiku-5-5` coûte bien moins).
+- **Adresses** : `/reaction?on=1|0&sec=5&max=150&cerveau=IP` (`&bras=coucou|leves|tada` pour tester), `/tour` (lance), `/tour?ms=3500&juste=1` (réglage), `/tourphoto?k=0..7`. Le cerveau est trouvé tout seul (claudy.local sur la box, 192.168.4.200 sur « Claudy robot »).
