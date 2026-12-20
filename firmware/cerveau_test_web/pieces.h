@@ -30,38 +30,78 @@
 // ------------------------------------------------------------------ SON
 namespace son {
 const int PIN_BCLK = 15, PIN_LRC = 16, PIN_DIN = 17;
-const int TAUX = 22050;
-struct Note { uint16_t f, ms; };
+const int TAUX = 16000;                  // 16 kHz : celui des bruitages (sons/fabriquer_sons.py)
+struct Note { uint16_t f, ms; int16_t fic; };   // fic >= 0 : bruitage n° fic du paquet (bruitages.h)
 QueueHandle_t file = nullptr;
 volatile uint8_t volume = 35;            // % (le HP de 3 W tient, mais ça va vite fort)
 volatile bool joue = false, couper = false;
 bool ok = false;
 String dernier = "";
+// lecture d'un bruitage : fournie par bruitages.h (lit le paquet dans la mémoire flash)
+size_t (*lireFichier)(int fic, uint32_t pos, uint8_t* dst, size_t n) = nullptr;
+uint32_t (*tailleFichier)(int fic) = nullptr;
+
+static const int16_t PAS_IMA[89] = {7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
+  107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166,
+  1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493,
+  10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767};
+static const int8_t IDX_IMA[16] = {-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8};
+
+static int16_t buf[256 * 2];
+static int nbuf = 0;
+static void pousser(int16_t s) {                       // même son sur les 2 voies (amplis en mono)
+  buf[2 * nbuf] = buf[2 * nbuf + 1] = s;
+  if (++nbuf == 256) { size_t e; i2s_write(I2S_NUM_0, buf, sizeof buf, &e, portMAX_DELAY); nbuf = 0; }
+}
+static void vider() { if (nbuf) { size_t e; i2s_write(I2S_NUM_0, buf, nbuf * 4, &e, portMAX_DELAY); nbuf = 0; } }
+
+// Fichier « CLA2 » : en-tête (CLA2, taux, nb) puis morceaux : 0x00 + n = n échantillons de silence,
+// 0x01 + n = n échantillons en IMA ADPCM 4 bits (l'état repart de zéro à chaque morceau).
+static void jouerFichier(int fic) {
+  if (!lireFichier || !tailleFichier) return;
+  uint32_t taille = tailleFichier(fic), pos = 12;
+  uint8_t tete[12];
+  if (taille < 12 || lireFichier(fic, 0, tete, 12) != 12 || memcmp(tete, "CLA2", 4)) return;
+  static uint8_t lu[512];
+  int32_t gain = (int32_t)(65536.0f * (volume / 100.0f) * (volume / 100.0f));
+  while (pos + 3 <= taille && !couper) {
+    uint8_t m[3]; lireFichier(fic, pos, m, 3); pos += 3;
+    uint32_t n = m[1] | (m[2] << 8);
+    if (m[0] == 0) { for (uint32_t i = 0; i < n && !couper; i++) pousser(0); continue; }
+    int32_t pred = 0; int idx = 0; uint32_t k = 0;
+    while (k < n && !couper) {
+      size_t a = min<uint32_t>(sizeof lu, (n - k + 1) / 2);
+      a = lireFichier(fic, pos, lu, a); if (!a) return; pos += a;
+      for (size_t j = 0; j < a; j++) for (int h = 0; h < 2 && k < n; h++, k++) {
+        int c = h ? lu[j] >> 4 : lu[j] & 15, pas = PAS_IMA[idx], d = pas >> 3;
+        if (c & 4) d += pas; if (c & 2) d += pas >> 1; if (c & 1) d += pas >> 2;
+        pred += (c & 8) ? -d : d; pred = constrain(pred, -32768, 32767);
+        idx = constrain(idx + IDX_IMA[c], 0, 88);
+        pousser((int16_t)((pred * gain) >> 16));
+      }
+    }
+  }
+}
 
 void tache(void*) {
-  static int16_t buf[256 * 2];
   float phase = 0;
   for (;;) {
     Note n;
     if (xQueueReceive(file, &n, portMAX_DELAY) != pdTRUE) continue;
     joue = true;
-    uint32_t total = (uint32_t)n.ms * TAUX / 1000, fait = 0, rampe = TAUX / 250;   // 4 ms d'attaque / fin : pas de clic
-    float amp = 32000.0f * (volume / 100.0f) * (volume / 100.0f);
-    while (fait < total && !couper) {
-      uint32_t k = min<uint32_t>(256, total - fait);
-      for (uint32_t i = 0; i < k; i++) {
-        uint32_t t = fait + i;
+    if (n.fic >= 0) jouerFichier(n.fic);
+    else {
+      uint32_t total = (uint32_t)n.ms * TAUX / 1000, rampe = TAUX / 250;   // 4 ms d'attaque / fin : pas de clic
+      float amp = 32000.0f * (volume / 100.0f) * (volume / 100.0f);
+      for (uint32_t t = 0; t < total && !couper; t++) {
         float env = 1;
         if (t < rampe) env = (float)t / rampe;
         else if (total - t < rampe) env = (float)(total - t) / rampe;
-        int16_t s = n.f ? (int16_t)(sinf(phase) * amp * env) : 0;
+        pousser(n.f ? (int16_t)(sinf(phase) * amp * env) : 0);
         phase += 2 * PI * n.f / TAUX; if (phase > 2 * PI) phase -= 2 * PI;
-        buf[2 * i] = buf[2 * i + 1] = s;                // même son sur les 2 voies (amplis en mono)
       }
-      size_t ecrit;
-      i2s_write(I2S_NUM_0, buf, k * 4, &ecrit, portMAX_DELAY);
-      fait += k;
     }
+    vider();
     if (couper) { xQueueReset(file); couper = false; }
     if (!uxQueueMessagesWaiting(file)) { i2s_zero_dma_buffer(I2S_NUM_0); joue = false; }
   }
@@ -86,7 +126,8 @@ bool demarrer() {
   xTaskCreatePinnedToCore(tache, "son", 4096, nullptr, 2, nullptr, 0);
   return true;
 }
-void note(uint16_t f, uint16_t ms) { if (ok) { Note n = {f, ms}; xQueueSend(file, &n, 0); } }
+void note(uint16_t f, uint16_t ms) { if (ok) { Note n = {f, ms, -1}; xQueueSend(file, &n, 0); } }
+void fichier(int fic) { if (ok && fic >= 0) { Note n = {0, 0, (int16_t)fic}; xQueueSend(file, &n, 0); } }
 void stop() {
   if (!ok || !joue) return;
   couper = true;
@@ -315,6 +356,7 @@ void boucle() {
 
 // ------------------------------------------------------------------ branchements avec le programme
 void piecesDemarrer() {
+  son::volume = constrain((int)prefs.getUChar("vol", 35), 0, 100);       // volume gardé dans la carte
   journaliser(son::demarrer() ? "son prêt (BCLK 15, LRC 16, DIN 17)" : "son : I2S impossible");
   led::demarrer();
   journaliser("LED : auréole sur GPIO 18 (" + String(led::r.z[0].n) + "), torse + socle sur l'ESP du corps");
@@ -352,7 +394,7 @@ void piecesRoutes() {
   serveur.on("/son", [] {
     String c = serveur.arg("c");
     if (c == "stop") son::stop();
-    else if (c == "vol") son::volume = constrain((int)arg("v", 35), 0, 100);
+    else if (c == "vol") { son::volume = constrain((int)arg("v", 35), 0, 100); prefs.putUChar("vol", son::volume); }
     else if (c == "note") { son::stop(); son::note(constrain((int)arg("f", 440), 0, 12000), constrain((int)arg("ms", 300), 10, 5000)); }
     else son::jouer(c);
     piecesRepondre();

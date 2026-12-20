@@ -51,6 +51,8 @@ nav button{flex:1;padding:8px 0 7px;display:flex;flex-direction:column;align-ite
 nav button span{font-size:22px;filter:grayscale(1);opacity:.6}
 nav button.active{color:var(--texte)}
 nav button.active span{filter:none;opacity:1}
+nav button.nouveau span{filter:none;opacity:1;animation:coucouBr 1.2s ease-in-out infinite}
+@keyframes coucouBr{50%{transform:scale(1.25) rotate(-12deg)}}
 
 /* ---------- joystick ---------- */
 .zone-joy{display:flex;flex-direction:column;align-items:center;padding-top:8px}
@@ -438,6 +440,29 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     <h2>Sur l'iPhone</h2>
     <p class="note">Safari → bouton Partager → « Sur l'écran d'accueil » : Claudy devient une appli, en plein écran.</p>
   </section>
+  <section class="page" id="p-bruits">
+    <h2>🤪 Claudy fait des bêtises</h2>
+    <div class="carte">
+      <p class="note" id="brEtat" style="margin-top:0">…</p>
+      <div class="reglage"><label for="brVol">Volume</label><input type="range" id="brVol" min="0" max="100" value="35"><output id="brVolO">35 %</output></div>
+      <div class="inter" style="margin-top:6px"><div>Avec les animations<small>chaque animation des yeux a son bruitage, calé sur elle</small></div></div>
+      <div class="puces" id="brAuto" style="margin-top:8px">
+        <button class="puce" data-a="0">🤫 Muet</button><button class="puce" data-a="1">🙂 Parfois</button><button class="puce" data-a="2">🤪 Toujours</button>
+      </div>
+      <div class="ligne" style="margin-top:12px;gap:8px">
+        <button class="bouton plein" id="brHasard" style="flex:2">🎲 Surprise !</button>
+        <button class="bouton" id="brStop" style="flex:1">⏹ Chut</button>
+      </div>
+    </div>
+    <h2>Bêtises</h2>
+    <div class="grille petite" id="brBetises"></div>
+    <h2>Animation + bruitage</h2>
+    <p class="note">Les yeux et la bouche jouent l'animation, Claudy fait le bruit au bon moment.</p>
+    <div class="grille petite" id="brAnims"></div>
+    <h2>Tous les sons</h2>
+    <div class="puces" id="brTous"></div>
+    <p class="note" style="margin-bottom:24px">Sons 100 % originaux, fabriqués pour Claudy. Tapote un œil : il glousse.</p>
+  </section>
 </main>
 
 <nav id="onglets">
@@ -445,6 +470,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   <button data-p="figures"><span>🌀</span>Figures</button>
   <button data-p="neons"><span>💡</span>Néons</button>
   <button data-p="visage"><span>🤖</span>Visage</button>
+  <button data-p="bruits" id="ongletBruits"><span>🤪</span>Bruits</button>
   <button data-p="moteurs"><span>🦾</span>Moteurs</button>
   <button data-p="pieces"><span>🧩</span>Pièces</button>
   <button data-p="reglages"><span>⚙️</span>Réglages</button>
@@ -487,6 +513,7 @@ $("onglets").addEventListener("click", e => {
   if (b.dataset.p === "reglages") etat();
   if (b.dataset.p === "moteurs") cvEtat();
   if (b.dataset.p === "pieces") pcBoucle();
+  if (b.dataset.p === "bruits") brOuvrir();
 });
 
 // ---------- STOP ----------
@@ -1053,6 +1080,57 @@ const cSonF = curseur("sonF", v => v + " Hz");
   .forEach(([c, i, n]) => { const b = document.createElement("button"); b.className = "tuile"; b.innerHTML = `<i>${i}</i>${n}`; b.onclick = () => pc("/son?c=" + c); $("sonTuiles").appendChild(b); });
 $("sonNote").onclick = () => pc(`/son?c=note&f=${$("sonF").value}&ms=1000`);
 $("micOn").onchange = () => pc("/micro?on=" + ($("micOn").checked ? 1 : 0)).then(pcBoucle);
+// ---------- bruitages (cerveau, 20 déc.) : cris, bêtises, et un son pour chaque animation ----------
+const BETISES = [["prout", "💨", "Prout"], ["prout2", "💨", "Prout ×3"], ["prout3", "🎈", "Petit siffleur"], ["rot", "🫧", "Rot"],
+  ["pouet", "📯", "Pouet"], ["boing", "🪀", "Boing"], ["sifflet", "🎺", "Sifflet"], ["cri", "😱", "Aaaah !"],
+  ["charabia", "🤖", "Charabia"], ["charabia2", "❔", "Charabia ?"], ["charabia3", "🗣️", "Grand discours"], ["chatouille", "🤭", "Chatouilles"],
+  ["rire2", "😆", "Ha ha ha"], ["hihi", "🙊", "Hihi"], ["ouille", "🤕", "Ouille"], ["wouhou", "🥳", "Wouhou"],
+  ["youpi", "🙌", "Youpi"], ["miam", "😋", "Miam"], ["beurk", "🤢", "Beurk"], ["gloups", "😳", "Gloups"],
+  ["ohoh", "😬", "Oh-oh"], ["oups", "🙈", "Oups"], ["hein", "🤨", "Hein ?"], ["bof", "😑", "Bof"],
+  ["coucou", "👋", "Coucou"], ["tadaa", "🎉", "Tadaa"], ["tambour", "🥁", "Roulement"], ["bravo", "👏", "Bravo"],
+  ["sirene", "🤡", "Sirène"], ["pop", "🍾", "Pop"], ["zip", "🤐", "Zip"], ["rot", "🫧", "Re-rot"]].filter((x, i, a) => a.findIndex(y => y[0] === x[0]) === i);
+const ANIMS_BR = [[23, "😂", "Rire"], [24, "🤧", "Atchoum"], [15, "😖", "Hoquet"], [4, "🥴", "Pompette"], [10, "💤", "Ronfle"],
+  [26, "⚽", "Balle"], [27, "✨", "Luciole"], [29, "💋", "Bisou"], [40, "🎯", "Fléchette"], [44, "🎰", "Jackpot"],
+  [45, "⏳", "3, 2, 1…"], [34, "📶", "Chargement"], [42, "🏃", "Fugue"], [48, "📡", "Morse"], [17, "🎆", "Feu d'artifice"],
+  [8, "😭", "Larmes"], [9, "😡", "Colère"], [20, "🎃", "Halloween"], [22, "🥱", "Bâille"], [12, "😲", "Sursaut"],
+  [33, "🎵", "Chantonne"], [47, "🌧️", "Pluie"], [53, "🐠", "Aquarium"], [51, "🕳️", "Trou noir"]];
+let brD = null, brPret = false;
+function br(q) { return pcGet(cvUrl("/bruit" + q)).then(e => { brMaj(e); return e; }).catch(() => { $("brEtat").textContent = "Cerveau injoignable (" + cvAdr + ") : adresse dans l'onglet Moteurs"; }); }
+function brMaj(e) {
+  if (!e || e.nb === undefined) return;
+  brD = e;
+  $("brEtat").textContent = !e.ok ? "Son pas démarré (ampli ?)" : !e.nb ? "Pas encore de sons dans le cerveau : il faut lui envoyer claudy_sons.pak."
+    : `${e.nb} sons dans le cerveau (${e.ko} Ko)` + (e.joue && e.dernier ? ` · 🔊 ${e.dernier}` : "");
+  if (document.activeElement !== $("brVol")) { $("brVol").value = e.vol; cBrVol.maj(); }
+  document.querySelectorAll("#brAuto .puce").forEach(x => x.classList.toggle("choisi", +x.dataset.a === e.auto));
+  if (e.sons && !$("brTous").children.length) e.sons.forEach(([n, ms]) => {
+    const b = document.createElement("button"); b.className = "puce"; b.textContent = n; b.title = (ms / 1000).toFixed(1) + " s";
+    b.onclick = () => br("?n=" + encodeURIComponent(n)); $("brTous").appendChild(b);
+  });
+}
+const cBrVol = curseur("brVol", v => v + " %", (v, fin) => fin && br("?vol=" + v));
+function brTuile(ou, ic, nom, f) {
+  const b = document.createElement("button"); b.className = "tuile"; b.innerHTML = `<i>${ic}</i>${nom}`;
+  b.onclick = () => { b.classList.add("joue"); setTimeout(() => b.classList.remove("joue"), 900); f(); }; $(ou).appendChild(b);
+}
+BETISES.forEach(([n, ic, nom]) => brTuile("brBetises", ic, nom, () => br("?n=" + n)));
+ANIMS_BR.forEach(([k, ic, nom]) => brTuile("brAnims", ic, nom, () => {
+  pcGet(cvUrl("/anim?n=" + k)).catch(() => {});                       // le visage joue l'animation...
+  if (brD && brD.auto === 0) br("?anim=" + k);                         // ...et si les bruitages auto sont coupés, on le demande
+}));
+document.querySelectorAll("#brAuto .puce").forEach(b => b.onclick = () => br("?auto=" + b.dataset.a));
+$("brStop").onclick = () => br("?c=stop");
+$("brHasard").onclick = () => {
+  if (Math.random() < .5) { const [n, ic, nom] = BETISES[Math.floor(Math.random() * BETISES.length)]; br("?n=" + n); toast(ic + " " + nom); }
+  else { const [k, ic, nom] = ANIMS_BR[Math.floor(Math.random() * ANIMS_BR.length)]; pcGet(cvUrl("/anim?n=" + k)).catch(() => {}); if (brD && brD.auto === 0) br("?anim=" + k); toast(ic + " " + nom); }
+};
+let brT = null;
+function brOuvrir() {
+  if (!brPret) { brPret = true; localStorage.bruitsVus = 1; $("ongletBruits").classList.remove("nouveau"); br("?liste=1").then(e => { if (e && e.nb) br("?n=coucou"); }); }
+  clearTimeout(brT);
+  (function boucle() { if (!$("p-bruits").classList.contains("active")) return; br("?etat=1").finally(() => brT = setTimeout(boucle, 1000)); })();
+}
+if (!localStorage.bruitsVus) $("ongletBruits").classList.add("nouveau");
 // LED
 const EFFETS = ["Éteint", "Fixe", "Respire", "Arc-en-ciel", "Chenillard", "Scintille", "✨ Vivant (suit le visage)"];
 const cLedLum = curseur("ledLum", v => Math.round(v / 2.55) + " %", (v, fin) => fin && pc("/led?lum=" + v));
