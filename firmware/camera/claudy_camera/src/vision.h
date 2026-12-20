@@ -22,6 +22,14 @@
 //      couché -> « Au secours ! » ; relevé -> « Merci une fois ! ». Gratuit (pas
 //      d'appel à Claude), et Claude sait aussi comment son corps est posé.
 //
+//   4) RADAR + BASE (fusion des capteurs) : le radar LD2450 du torse (lu par le
+//      cerveau, /etat) dit où est la personne et à quelle distance : la caméra ne
+//      dépense rien quand le radar ne voit personne, regarde tout de suite quand
+//      quelqu'un arrive, sursaute (sans attendre Claude) quand on surgit vite,
+//      fait coucou avec le bras du bon côté, et la BASE se tourne vers la personne
+//      (angle précis du radar, mêmes réglages de sens que le suivi du cerveau).
+//      Le capteur de distance de la base (VL53L5CX, /obstacle) : une main tout
+//      près devant la base -> il glousse (chatouille).
 //   + BRUITAGES : chaque réaction peut jouer un des sons du cerveau (/bruit?n=),
 //      avant l'animation (qui a déjà son propre son).
 //
@@ -34,6 +42,8 @@
 #include "commun/claudy_roues.h"
 
 // (Photo, prendrePhoto, appelClaude, plafonds, prefs, cors... : définis dans claudy_camera.ino avant ce fichier)
+
+#define AU_HASARD(t) t[random(sizeof(t) / sizeof(t[0]))]
 
 // ---------------- ce que Claude peut choisir ----------------
 struct NomAnim { const char* nom; uint8_t anim; };
@@ -126,6 +136,15 @@ struct Vision {
   uint32_t secousseMs = 0, gyroReacMs = 0;
   int posture = 0;                 // 0 droit, 1 penché, 2 couché
   String gyroMsg = "";
+  // radar (cerveau) + distance (base)
+  bool radarOk = false, radarVoit = false;
+  int dist = 0, distAvant = 0;     // mm, personne la plus proche
+  float angle = 0;                 // degrés, + = à la gauche de Claudy (comme la base)
+  uint32_t radarVuMs = 0, radarPerduMs = 0, surgitMs = 0, baseTourneMs = 0, horsAxeMs = 0, chatouilleMs = 0;
+  bool baseSuit = true;
+  IPAddress base;
+  uint32_t baseMs = 0;
+  int devant = -1;                 // mm, distance au centre du capteur de la base (-1 = rien)
 } vision;
 
 // ---------------- le cerveau, pour les bras ----------------
@@ -153,10 +172,11 @@ bool brasAngle(int i, int a) {                  // i = 2 bras droit, 3 bras gauc
 }
 
 void bras(const String& geste) {                // le cerveau garde les butées et la vitesse (40°/s)
-  if (geste == "coucou") {
-    brasAngle(2, -110); delay(2800);
-    for (int k = 0; k < 2; k++) { brasAngle(2, -80); delay(900); brasAngle(2, -110); delay(900); }
-    brasAngle(2, 0);
+  if (geste == "coucou") {                      // avec le bras du côté de la personne (radar), sinon le droit
+    int b = vision.radarVoit && vision.angle > 10 ? 3 : 2;
+    brasAngle(b, -110); delay(2800);
+    for (int k = 0; k < 2; k++) { brasAngle(b, -80); delay(900); brasAngle(b, -110); delay(900); }
+    brasAngle(b, 0);
   } else if (geste == "leves") {
     brasAngle(2, -120); brasAngle(3, -120); delay(3500);
     brasAngle(2, 0); brasAngle(3, 0);
@@ -177,13 +197,100 @@ void bruit(const String& nom) {                // bruitage joué par le cerveau 
   h.end();
 }
 
+// ---------------- radar (cerveau) et distance (base) ----------------
+const char* const SURGIT[] = {"AAAH ! Tu m'as fait peur !", "Potverdekke, mon coeur !", "Oufti ! Préviens, hein !", "Waaah ! Je fais pas le malin..."};
+const char* const CHATOUILLE[] = {"Hihi, ça chatouille !", "Hé, pas sous mes roues !", "Arrête, je suis chatouilleux !"};
+
+IPAddress trouverBase() {
+  if (!surBox) return IPAddress(192, 168, 4, 1);
+  if (vision.base && millis() - vision.baseMs < 600000) return vision.base;
+  IPAddress q = MDNS.queryHost("claudy-base", 1500);
+  if (q) { vision.base = q; vision.baseMs = millis(); }
+  return q;
+}
+
+String lire(IPAddress ip, const char* chemin) {
+  if (!ip) return "";
+  HTTPClient h;
+  h.setTimeout(800);
+  h.begin("http://" + ip.toString() + chemin);
+  int c = h.GET();
+  String r = c == 200 ? h.getString() : String("");
+  h.end();
+  return r;
+}
+
+void radar() {
+  static uint32_t t = 0;
+  if (millis() - t < 700) return;
+  t = millis();
+  JsonDocument d;
+  if (deserializeJson(d, lire(trouverCerveau(), "/etat"))) { vision.radarOk = false; return; }
+  vision.radarOk = true;
+  bool inv = d["inv"] | false, binv = d["binv"] | false;          // sens réglés pour le suivi du cerveau
+  int best = -1; float bx = 0, by = 0;
+  for (JsonObject c : d["cibles"].as<JsonArray>()) {
+    int y = c["y"] | 0; if (y <= 0 || y > 3000) continue;
+    if (best < 0 || y < by) { best = 1; bx = c["x"] | 0; by = y; }
+  }
+  uint32_t m = millis();
+  bool voyait = vision.radarVoit;
+  vision.radarVoit = best >= 0;
+  if (!vision.radarVoit) { if (voyait) vision.radarPerduMs = m; vision.horsAxeMs = 0; return; }
+  vision.distAvant = voyait ? vision.dist : 0;
+  vision.dist = (int)by;
+  vision.angle = atan2f(bx, by) * 57.2958f * (inv ? -1 : 1) * (binv ? -1 : 1);
+  if (!voyait && (!vision.radarPerduMs || m - vision.radarPerduMs > 15000)) vision.dernierRegard = 0;   // quelqu'un arrive : on regarde tout de suite
+  vision.radarVuMs = m;
+  // on surgit : proche et ça s'est rapproché de plus de 40 cm en 0,7 s -> sursaut tout de suite, gratuit
+  if (vision.distAvant && vision.dist < 700 && vision.distAvant - vision.dist > 400 && m - vision.surgitMs > 20000) {
+    vision.surgitMs = m;
+    bruit("cri");
+    claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_SURSAUT); claudyEnvoyerTexte(AU_HASARD(SURGIT));
+    brasAngle(2, -120); brasAngle(3, -120); delay(2500); brasAngle(2, 0); brasAngle(3, 0);
+  }
+  // la base se tourne vers la personne (pas le cou !) : hors de l'axe > 20° pendant 1,5 s, pas plus d'une fois toutes les 6 s
+  if (vision.baseSuit && vision.dist < 2500 && fabsf(vision.angle) > 20) {
+    if (!vision.horsAxeMs) vision.horsAxeMs = m;
+    else if (m - vision.horsAxeMs > 1500 && m - vision.baseTourneMs > 6000) {
+      claudyRouesTourner(constrain(vision.angle, -60.0f, 60.0f));
+      vision.baseTourneMs = m; vision.horsAxeMs = 0;
+    }
+  } else vision.horsAxeMs = 0;
+}
+
+void distanceBase() {
+  static uint32_t t = 0;
+  if (millis() - t < 1000) return;
+  t = millis();
+  JsonDocument d;
+  if (deserializeJson(d, lire(trouverBase(), "/obstacle")) || !(d["ok"] | false)) { vision.devant = -1; return; }
+  int avant = vision.devant;
+  vision.devant = d["milieu"] | -1;
+  if (vision.devant > 0 && vision.devant < 150 && (avant < 0 || avant > 350) && millis() - vision.chatouilleMs > 10000) {
+    vision.chatouilleMs = millis();
+    bruit("hihi"); claudyEnvoyerHumeur(EXPR_CONTENT); claudyEnvoyerAnimation(ANIM_RIRE); claudyEnvoyerTexte(AU_HASARD(CHATOUILLE));
+  }
+}
+
+String capteursPourClaude() {
+  String s;
+  if (vision.radarOk) {
+    if (vision.radarVoit) {
+      s += "Ton radar : une personne à " + String(vision.dist / 10) + " cm, ";
+      s += fabsf(vision.angle) < 12 ? "juste en face. " : vision.angle > 0 ? "à ta gauche (" + String((int)vision.angle) + "°). " : "à ta droite (" + String((int)-vision.angle) + "°). ";
+    } else s += "Ton radar ne voit personne. ";
+  }
+  if (vision.devant > 0 && vision.devant < 300) s += "Quelque chose est tout près devant ta base (" + String(vision.devant / 10) + " cm). ";
+  return s.length() ? s + "\n" : s;
+}
+
 // ---------------- gyroscope ----------------
 const char* const SECOUE[] = {"Hé ! Doucement fieu !", "Ça tourne, potverdekke !", "Arrête, j'ai le tournis !",
                               "Je suis pas un shaker, hein !", "Oufti, ma tête !", "Allez, calme-toi une fois !"};
 const char* const PENCHE[] = {"Oula, je penche...", "Tu me tiens bien, hein ?", "Je vais tomber, dis !"};
 const char* const COUCHE[] = {"Au secours ! Relève-moi !", "Je suis tombé, fieu...", "C'est l'heure de la sieste ?"};
 const char* const RELEVE[] = {"Merci une fois !", "Ah, ça va mieux !", "Re-bonjour !"};
-#define AU_HASARD(t) t[random(sizeof(t) / sizeof(t[0]))]
 
 void gyro() {
   static uint32_t t = 0;
@@ -259,6 +366,7 @@ void regarder() {
   String carte = prefs.getString("carteRes", "");
   if (carte.length()) q += "Ce que tu sais de la pièce : " + carte + "\n";
   q += corpsPourClaude();
+  q += capteursPourClaude();
   q += "Voici ce que tu vois maintenant. Réagis !";
   int code = 0;
   String rep = appelClaude(&p, 1, nullptr, FPSTR(CONSIGNE_REACTION), q, SCHEMA_REACTION, code);
@@ -327,6 +435,8 @@ void tacheVision(void*) {
     if (vision.tourDemande) { vision.tourDemande = false; tourDHorizon(); continue; }
     if (!vision.reacOn) continue;
     gyro();                                      // marche aussi sans Internet
+    radar();
+    distanceBase();
     if (!camOk || !surBox) continue;
     // mouvement : la taille du JPEG change quand la scène change (gratuit, pas d'appel)
     Photo p = prendrePhoto();
@@ -338,6 +448,10 @@ void tacheVision(void*) {
     uint32_t t = millis();
     bool quelquun = vision.derniereVue && t - vision.derniereVue < 30000;           // vu il y a moins de 30 s
     bool bouge = vision.dernierMouvement && t - vision.dernierMouvement < 1500;
+    if (vision.radarOk) {                                                            // le radar sait mieux que la caméra
+      quelquun = vision.radarVoit;
+      bouge = false;
+    }
     uint32_t pause = quelquun ? vision.reacSec * 1000UL : 8000UL;
     if (t - vision.dernierRegard < pause) continue;
     if (!quelquun && !bouge) continue;                                               // personne : on ne dépense rien
@@ -350,6 +464,7 @@ void visionDemarrer() {
   vision.reacOn = prefs.getBool("reac", false);
   vision.reacSec = prefs.getInt("reacSec", 5);
   vision.tourAttenteMs = prefs.getInt("tourMs", 3500);
+  vision.baseSuit = prefs.getBool("baseSuit", true);
   claudyEnvoiDemarrer();                        // ESP-NOW sur le canal de la box (comme le cerveau)
   xTaskCreatePinnedToCore(tacheVision, "vision", 16384, nullptr, 1, nullptr, 0);
 }
@@ -361,6 +476,8 @@ void visionEtat(JsonDocument& d) {
   d["reaction"] = vision.derniere;
   d["tourEtape"] = vision.tourEtape; d["tourMsg"] = vision.tourMsg; d["tourMs"] = vision.tourAttenteMs;
   d["carte"] = prefs.getString("carte", "");
+  d["radar"] = vision.radarOk; d["radarVoit"] = vision.radarVoit; d["dist"] = vision.dist; d["angle"] = (int)vision.angle;
+  d["devant"] = vision.devant; d["baseSuit"] = vision.baseSuit;
   d["gyro"] = vision.gyroOk; d["incl"] = vision.incl; d["gyroMsg"] = vision.gyroMsg;
   d["cerveau"] = vision.cerveau ? vision.cerveau.toString() : prefs.getString("cerveau", "");
 }
@@ -372,6 +489,7 @@ void visionRoutes(WebServer& s) {
     if (s.hasArg("sec")) { vision.reacSec = constrain(s.arg("sec").toInt(), 3, 60); prefs.putInt("reacSec", vision.reacSec); }
     if (s.hasArg("max")) prefs.putInt("rmax", constrain(s.arg("max").toInt(), 0, 2000));
     if (s.hasArg("cerveau")) prefs.putString("cerveau", s.arg("cerveau"));
+    if (s.hasArg("base")) { vision.baseSuit = s.arg("base") == "1"; prefs.putBool("baseSuit", vision.baseSuit); }
     if (s.hasArg("bras")) bras(s.arg("bras"));  // test : /reaction?bras=coucou
     JsonDocument d; visionEtat(d); String r; serializeJson(d, r);
     s.send(200, "application/json", r);

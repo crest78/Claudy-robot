@@ -308,7 +308,7 @@ input{width:100%;box-sizing:border-box;background:#211c29;color:#fff}button{back
 <p id="rep">—</p></div>
 <div class="c"><b>😄 Réactions</b><p>Il te regarde et réagit (sourire, peur, grimace, coucou, bisou…), et au gyroscope (secoué, penché, couché). Personne devant = aucune dépense.</p>
 <button id="bR" onclick="reac()">…</button> <span id="eR"></span><p id="lR">—</p>
-<p><button onclick="fetch('/reaction?bras=coucou')">👋 Tester les bras</button></p></div>
+<p><button onclick="fetch('/reaction?bras=coucou')">👋 Tester les bras</button> <button id="bB" onclick="fetch('/reaction?base='+(e.baseSuit?0:1)).then(maj)">…</button></p><p id="cap"></p></div>
 <div class="c"><b>🗺️ Tour d'horizon</b><p>La base tourne sur place (8 × 45°), une photo à chaque fois, puis Claude fait la carte de la pièce. Laisse de la place autour !</p>
 <button onclick="tour()">🔄 Faire le tour</button> <span id="eT"></span>
 <svg id="carte" viewBox="-160 -160 320 320" style="width:100%;max-width:420px;display:block;margin:auto"></svg><p id="rT"></p></div>
@@ -326,6 +326,8 @@ function maj(){fetch('/etat').then(r=>r.json()).then(j=>{e=j;$('et').textContent
 $('bR').textContent=j.reac?'⏸ Arrêter les réactions':'▶️ Lancer les réactions';
 $('eR').textContent=`${j.reacN}/${j.reacMax} aujourd'hui · ${j.quelquun?'quelqu\'un est là':'personne'} · gyro ${j.gyro?Math.round(j.incl)+'°'+(j.gyroMsg?' ('+j.gyroMsg+')':''):'?'}`;
 try{const r=JSON.parse(j.reaction);$('lR').textContent=r.erreur?'⚠️ '+r.erreur:r.personne?`Il voit : ${r.expression}, ${r.geste} → ${r.humeur}, 🔊 ${r.son}, ${r.animation}, bras ${r.bras} « ${r.texte} »`:'Personne devant.'}catch(x){}
+$('bB').textContent=j.baseSuit?'🛞 La base se tourne vers toi : oui':'🛞 La base se tourne vers toi : non';
+$('cap').textContent=`Radar : ${j.radar?(j.radarVoit?Math.round(j.dist/10)+' cm, '+j.angle+'°':'personne'):'?'} · devant la base : ${j.devant>0?Math.round(j.devant/10)+' cm':'—'}`;
 $('eT').textContent=j.tourEtape>=0?j.tourMsg:(j.tourMsg||'');if(j.carte&&j.carte!=window.dc){window.dc=j.carte;carte(j.carte)}})}
 setInterval(maj,2000);
 setInterval(()=>{$('ph').src='/photo?'+Date.now()},1500);maj();
