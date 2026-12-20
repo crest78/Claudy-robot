@@ -22,6 +22,9 @@
 //      couché -> « Au secours ! » ; relevé -> « Merci une fois ! ». Gratuit (pas
 //      d'appel à Claude), et Claude sait aussi comment son corps est posé.
 //
+//   + BRUITAGES : chaque réaction peut jouer un des sons du cerveau (/bruit?n=),
+//      avant l'animation (qui a déjà son propre son).
+//
 //  Tout tourne dans une tâche à part : la page web reste fluide.
 // =====================================================================
 #pragma once
@@ -46,13 +49,14 @@ const NomAnim ANIMS[] = {
 const char* const HUMEURS[] = {"neutre", "content", "triste", "fache", "surpris", "endormi", "curieux"};   // = ClaudyExpression
 
 const char SCHEMA_REACTION[] PROGMEM = R"J({"type":"object","additionalProperties":false,
-"required":["personne","expression","geste","nouveau","humeur","animation","bras","texte"],
+"required":["personne","expression","geste","nouveau","humeur","son","animation","bras","texte"],
 "properties":{
 "personne":{"type":"boolean","description":"quelqu'un est visible sur la photo"},
 "expression":{"type":"string","enum":["sourire","rire","surprise","peur","fait_peur","triste","colere","grimace","langue","bisou","clin_oeil","yeux_fermes","baille","cache_visage","neutre","pas_de_visage"]},
 "geste":{"type":"string","enum":["aucun","coucou","pouce","coeur_mains","pointe_claudy","mains_en_l_air","applaudit","montre_objet"]},
 "nouveau":{"type":"boolean","description":"true si la situation a changé depuis tes dernières réactions (il faut réagir), false si c'est pareil"},
 "humeur":{"type":"string","enum":["neutre","content","triste","fache","surpris","endormi","curieux"]},
+"son":{"type":"string","enum":["aucun","coucou","cri","wouhou","youpi","bravo","tadaa","hihi","rire","ohoh","oups","beurk","bof","hein","he","pouet","boing","sifflet","charabia","miam","ouille","tambour","sirene","prout","rot"],"description":"un bruitage joué tout de suite (l'animation choisie a déjà son propre son, joué juste après)"},
 "animation":{"type":"string","enum":["aucune","rire","amoureux","ebloui","larmes","colere","sursaut","tournis","louche","clin_oeil","roule_yeux","boude","bisou_volant","question","exclamation","hoquet","baille","dodo","musique","fugue","glitch","eternue","pompette","decompte"]},
 "bras":{"type":"string","enum":["aucun","coucou","leves","tada"]},
 "texte":{"type":"string","description":"ta réplique, 40 caractères maximum, vide si tu ne dis rien"}}})J";
@@ -61,7 +65,9 @@ const char CONSIGNE_REACTION[] PROGMEM =
   "Tu es Claudy, un petit robot de bureau belge, rigolo et attachant, avec l'accent bruxellois. "
   "Ta caméra est dans ton nez. Tu reçois une photo de ce qui est devant toi, et tes dernières réactions. "
   "Ton but : réagir comme un petit humain plein d'humour à la personne devant toi, pour la faire rire.\n"
-  "Ce que tu peux faire : ton humeur (le visage), une animation des yeux, tes deux bras (coucou = un bras qui salue, "
+  "Ce que tu peux faire : ton humeur (le visage), un bruitage (son : cri, wouhou, youpi, bravo, tadaa, hihi, rire, ohoh, oups, beurk, "
+  "bof, hein, he, pouet, boing, sifflet, charabia = tu baragouines en robot, miam, ouille, tambour, sirene, prout et rot = très rarement, pour une bêtise), "
+  "une animation des yeux (qui a déjà son propre son), tes deux bras (coucou = un bras qui salue, "
   "leves = les deux bras en l'air, tada = un bras qui se lève), et une réplique courte affichée sur ta bouche. "
   "Tu ne peux pas bouger la tête.\n"
   "Idées (varie, surprends, ne fais pas toujours pareil) :\n"
@@ -160,6 +166,17 @@ void bras(const String& geste) {                // le cerveau garde les butées 
   }
 }
 
+void bruit(const String& nom) {                // bruitage joué par le cerveau (87 sons, /bruit?n=)
+  if (!nom.length() || nom == "aucun") return;
+  IPAddress ip = trouverCerveau();
+  if (!ip) return;
+  HTTPClient h;
+  h.setTimeout(1000);
+  h.begin("http://" + ip.toString() + "/bruit?n=" + nom);
+  h.GET();
+  h.end();
+}
+
 // ---------------- gyroscope ----------------
 const char* const SECOUE[] = {"Hé ! Doucement fieu !", "Ça tourne, potverdekke !", "Arrête, j'ai le tournis !",
                               "Je suis pas un shaker, hein !", "Oufti, ma tête !", "Allez, calme-toi une fois !"};
@@ -192,6 +209,7 @@ void gyro() {
     vision.secousseMs = m;
     if (calme) {
       vision.gyroReacMs = m; vision.gyroMsg = "secoué";
+      bruit(random(2) ? "cri" : "ohoh"); delay(700);
       claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_TOURNIS); claudyEnvoyerTexte(AU_HASARD(SECOUE));
     }
   }
@@ -199,9 +217,9 @@ void gyro() {
   int posture = couche ? 2 : vision.incl > 25 ? 1 : 0;
   if (posture != vision.posture && calme) {
     vision.gyroReacMs = m;
-    if (posture == 2) { vision.gyroMsg = "couché"; claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_LARMES); claudyEnvoyerTexte(AU_HASARD(COUCHE)); }
-    else if (posture == 1 && vision.posture == 0) { vision.gyroMsg = "penché"; claudyEnvoyerHumeur(EXPR_CURIEUX); claudyEnvoyerAnimation(ANIM_QUESTION); claudyEnvoyerTexte(AU_HASARD(PENCHE)); }
-    else if (posture == 0) { vision.gyroMsg = "redressé"; claudyEnvoyerHumeur(EXPR_CONTENT); claudyEnvoyerAnimation(ANIM_EBLOUI); claudyEnvoyerTexte(AU_HASARD(RELEVE)); }
+    if (posture == 2) { vision.gyroMsg = "couché"; bruit("ouille"); delay(700); claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_LARMES); claudyEnvoyerTexte(AU_HASARD(COUCHE)); }
+    else if (posture == 1 && vision.posture == 0) { vision.gyroMsg = "penché"; bruit("hein"); delay(500); claudyEnvoyerHumeur(EXPR_CURIEUX); claudyEnvoyerAnimation(ANIM_QUESTION); claudyEnvoyerTexte(AU_HASARD(PENCHE)); }
+    else if (posture == 0) { vision.gyroMsg = "redressé"; bruit("youpi"); delay(600); claudyEnvoyerHumeur(EXPR_CONTENT); claudyEnvoyerAnimation(ANIM_EBLOUI); claudyEnvoyerTexte(AU_HASARD(RELEVE)); }
     vision.posture = posture;
   }
 }
@@ -216,9 +234,12 @@ String corpsPourClaude() {
 
 // ---------------- réagir ----------------
 void appliquer(JsonDocument& r) {
+  String son = r["son"] | "aucun";
+  bruit(son);
   String h = r["humeur"] | "neutre";
   for (int k = 0; k < 7; k++) if (h == HUMEURS[k]) claudyEnvoyerHumeur((ClaudyExpression)k);
   String a = r["animation"] | "aucune";
+  if (son != "aucun" && a != "aucune") delay(1200);   // le bruitage d'abord, puis l'animation et son propre son
   for (const NomAnim& n : ANIMS) if (a == n.nom && n.anim != ANIM_AUCUNE) claudyEnvoyerAnimation(n.anim);
   String t = r["texte"] | "";
   t.trim();
@@ -253,7 +274,7 @@ void regarder() {
   vision.derniereVue = millis();
   if (!(r["nouveau"] | true)) return;
   String h = String((const char*)(r["expression"] | "?")) + " / " + (const char*)(r["geste"] | "?") + " -> " +
-             (const char*)(r["humeur"] | "") + ", " + (const char*)(r["animation"] | "") + ", bras " +
+             (const char*)(r["humeur"] | "") + ", son " + (const char*)(r["son"] | "") + ", " + (const char*)(r["animation"] | "") + ", bras " +
              (const char*)(r["bras"] | "") + ", « " + (const char*)(r["texte"] | "") + " »";
   if (vision.nbHisto == 4) { for (int k = 0; k < 3; k++) vision.historique[k] = vision.historique[k + 1]; vision.nbHisto = 3; }
   vision.historique[vision.nbHisto++] = h;
