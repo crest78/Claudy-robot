@@ -19,7 +19,7 @@
 // Révision 7 : 8 animations en plus (voyages d'un écran à l'autre, icônes, heure, musique),
 //              ajoutées à la fin : les anciennes cartes les ignorent simplement.
 // Révision 8 : mise à jour par Wi-Fi (ClaudyMajMsg, claudy_maj.h).
-#define CLAUDY_MESSAGES_REVISION 8
+#define CLAUDY_MESSAGES_REVISION 9
 
 #define CLAUDY_MSG_MAGIC    0xC1   // octet de reconnaissance
 #define CLAUDY_MSG_VERSION  1
@@ -108,6 +108,27 @@ enum ClaudyAnimation : uint8_t {
   ANIM_EXCLAMATION,    // ! ! (alerte, idée)
   ANIM_HEURE,          // l'heure : les heures dans un œil, les minutes dans l'autre
   ANIM_MUSIQUE,        // il chantonne : notes de musique
+  // --- révision 9 : 20 animations « à moi » (chaque fois un peu différentes) ---
+  ANIM_CHARGEMENT,     // barre de chargement qui cale à 99 %... puis ding !
+  ANIM_HYPNOSE,        // anneaux hypnotiques
+  ANIM_RADAR,          // balayage radar avec des bips
+  ANIM_LAVE,           // lampe à lave / plasma de couleurs
+  ANIM_KALEIDO,        // kaléidoscope qui tourne
+  ANIM_GALAXIE,        // galaxie spirale et étoiles
+  ANIM_CIBLE,          // une fléchette arrive dans le mille... aïe
+  ANIM_DAMIER,         // damier qui tourne et zoome
+  ANIM_FUGUE,          // l'iris s'enfuit de l'écran et revient tout penaud
+  ANIM_REBOND,         // petit iris qui rebondit sur les bords (économiseur d'écran)
+  ANIM_JACKPOT,        // machine à sous : un chiffre par œil... 7 7 ?
+  ANIM_DECOMPTE,       // 3, 2, 1... surprise !
+  ANIM_FILANTES,       // étoiles filantes que les yeux suivent
+  ANIM_PLUIE,          // averse, puis arc-en-ciel
+  ANIM_MORSE,          // cligne un message en morse (HI, OK, SOS, LOL)
+  ANIM_ZOOM,           // mise au point d'appareil photo
+  ANIM_ECLIPSE,        // éclipse : la lune passe devant le soleil
+  ANIM_TROU_NOIR,      // trou noir qui aspire tout
+  ANIM_YIN_YANG,       // deux couleurs qui tournent ensemble
+  ANIM_AQUARIUM,       // vagues et bulles, la bouche fait blub blub
   ANIM_NB
 };
 

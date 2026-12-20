@@ -51,7 +51,38 @@ static const InfoAnim ANIMS[ANIM_NB] = {
   { "exclamation",   2500 },
   { "heure",         5000 },
   { "musique",       6000 },
+  { "chargement",    6500 },
+  { "hypnose",       8000 },
+  { "radar",         7000 },
+  { "lave",          8000 },
+  { "kaleidoscope",  8000 },
+  { "galaxie",       9000 },
+  { "cible",         4500 },
+  { "damier",        7000 },
+  { "fugue",         7000 },
+  { "rebond",        10000 },
+  { "jackpot",       6500 },
+  { "decompte",      4500 },
+  { "etoiles filantes", 8000 },
+  { "pluie",         9000 },
+  { "morse",         6500 },
+  { "zoom",          5000 },
+  { "eclipse",       8000 },
+  { "trou noir",     7000 },
+  { "yin yang",      7000 },
+  { "aquarium",      9000 },
 };
+
+// Morse (ANIM_MORSE) : . = clignement court, - = long, espace = entre deux lettres
+static const char* const MESSAGES_MORSE[4] = { ".... ..", "--- -.-", "... --- ...", ".-.. --- .-.." };  // HI OK SOS LOL
+
+// Jackpot : un chiffre par œil, connu des deux yeux et de la bouche grâce à la même graine
+static inline void tirageJackpot(uint32_t graine, int& g, int& d) {
+  uint32_t h = graine * 2654435761u; h ^= h >> 15; h *= 0x2c1b3c6d; h ^= h >> 12;
+  if ((h & 3) == 0) { g = d = 7; return; }               // 1 fois sur 4 : 7 7 !
+  g = (h >> 4) % 10; d = (h >> 9) % 10;
+  if (g == d) d = (d + 3) % 10;
+}
 
 class Animateur {
 public:
@@ -67,7 +98,8 @@ public:
   bool active() const { return anim != ANIM_AUCUNE; }
 
   // dureeMs = 0 : durée normale ; 0xFFFFFFFF : en boucle jusqu'à arreter()
-  void lancer(uint8_t a, uint32_t maintenant, uint32_t dureeMs = 0) {
+  // graine : la même sur les deux yeux (et la bouche) pour que les variations soient identiques
+  void lancer(uint8_t a, uint32_t maintenant, uint32_t dureeMs = 0, uint32_t graine = 0) {
     if (a >= ANIM_NB) return;
     if (a == ANIM_AUCUNE) { arreter(maintenant); return; }
     anim = a;
@@ -75,6 +107,12 @@ public:
     duree = dureeMs ? dureeMs : ANIMS[a].dureeMs;
     prochainSpawn = 0;
     etape = 0;
+    // Variations : couleurs, vitesses, sens... chaque fois un peu différentes
+    graineAnim = graine;
+    alea = (graine + 1) * 2654435761u ^ (a * 0x9E3779B9u);
+    if (!alea) alea = 0x12345678;
+    for (int i = 0; i < 6; i++) var[i] = hasard(0, 1);
+    sens = var[2] < 0.5f ? -1.0f : 1.0f;
     for (int i = 0; i < NB_FIXES; i++) parts[i].actif = false;
   }
 
@@ -88,7 +126,9 @@ public:
   bool bloqueClignements() const {
     return anim == ANIM_DODO || anim == ANIM_BAILLE || anim == ANIM_CLIN_OEIL ||
            anim == ANIM_ETERNUE || anim == ANIM_HOQUET || estVoyage(anim) ||
-           anim == ANIM_QUESTION || anim == ANIM_EXCLAMATION || anim == ANIM_HEURE;
+           anim == ANIM_QUESTION || anim == ANIM_EXCLAMATION || anim == ANIM_HEURE ||
+           anim == ANIM_MORSE || anim == ANIM_FUGUE || anim == ANIM_JACKPOT || anim == ANIM_DECOMPTE ||
+           anim == ANIM_CHARGEMENT || anim == ANIM_ZOOM;
   }
 
   uint32_t dureeCourante() const { return duree; }
@@ -468,6 +508,289 @@ public:
         if (glitchCouleur) { cible.r = 60; cible.v = 255; cible.b = 120; formeChange = true; }
         break;
 
+      // ---------------- révision 9 : 20 animations « à moi » ----------------
+      case ANIM_CHARGEMENT: {
+        const float FIN = D * 0.78f;
+        if (ta < FIN) {
+          mode = IRIS_MOTIF; oeilMotif(cible, var[0], var[0] + 0.35f, im, M_PROGRES); formeChange = true;
+          // une vraie barre de chargement : elle avance par à-coups et cale à 99 %
+          float k = ta / FIN, p;
+          float cale = 0.45f + var[1] * 0.2f;
+          if (k < cale) p = 0.8f * lisse(k / cale) + 0.05f * sinT(k * 40);
+          else if (k < 0.62f + var[1] * 0.2f) p = 0.8f + 0.19f * lisse((k - cale) / 0.12f);
+          else if (k < 0.97f) p = 0.99f;
+          else p = 1;
+          im.param[0] = p < 0 ? 0 : p;
+          im.phase = ta * 0.001f;
+          gx = 0; gy = 0; regardChange = true;
+          fermeture = bosse(ta, FIN - 160, FIN + 120);
+        } else {
+          cible = formePour(EXPR_SURPRIS, cote); formeChange = true;      // ding !
+          fermeture = bosse(ta, FIN - 160, FIN + 120);
+          if (etape == 0) { etape = 1;
+            for (int i = 0; i < 14; i++) { float a = i * 0.4488f;
+              lacher(P_ETINCELLE, C + cosf(a) * 190, C + sinf(a) * 190, cosf(a) * 60, sinf(a) * 60, hasard(8, 14), 800, 255, 250, 200); } }
+        }
+        break;
+      }
+
+      case ANIM_HYPNOSE:
+        mode = IRIS_MOTIF; oeilMotif(cible, var[0], var[0] + 0.5f, im, M_HYPNOSE); formeChange = true;
+        im.arcEnCiel = var[3] < 0.35f;
+        im.param[0] = 3 + (int)(var[1] * 5);
+        im.phase = ta * (0.0006f + var[4] * 0.0008f) * sens;
+        gx = 0; gy = 0; regardChange = true;
+        break;
+
+      case ANIM_RADAR:
+        mode = IRIS_MOTIF; oeilMotif(cible, var[3] < 0.6f ? 0.33f : var[0], 0, im, M_RADAR); formeChange = true;
+        im.phase = ta * 0.0007f * sens;
+        gx = 0; gy = 0; regardChange = true;
+        if (ta > prochainSpawn && ta < D - 900) {           // bip !
+          prochainSpawn = ta + hasard(500, 1100);
+          float a = hasard(0, 6.283f), r = hasard(40, 140);
+          lacher(P_ROND, C + cosf(a) * r, C + sinf(a) * r, 0, 0, hasard(6, 10), 1200,
+                 cible.r * 0.5f + 128, cible.v * 0.5f + 128, cible.b * 0.5f + 128);
+        }
+        break;
+
+      case ANIM_LAVE:
+        mode = IRIS_MOTIF; oeilMotif(cible, var[0], var[0] + 0.25f + var[1] * 0.5f, im, M_LAVE); formeChange = true;
+        im.arcEnCiel = var[3] < 0.3f;
+        im.phase = ta * (0.0012f + var[4] * 0.001f);
+        gx = sinf(ta * 0.0011f) * 8; gy = 0; regardChange = true;
+        break;
+
+      case ANIM_KALEIDO:
+        mode = IRIS_MOTIF; oeilMotif(cible, var[0], var[0] + 0.4f, im, M_KALEIDO); formeChange = true;
+        im.arcEnCiel = var[3] < 0.5f;
+        im.param[0] = 5 + (int)(var[1] * 5);
+        im.rotation = ta * 0.0004f * sens;
+        im.phase = ta * 0.0015f;
+        gx = 0; gy = 0; regardChange = true;
+        break;
+
+      case ANIM_GALAXIE:
+        mode = IRIS_MOTIF; oeilMotif(cible, 0.55f + var[0] * 0.4f, 0, im, M_GALAXIE); formeChange = true;
+        im.param[0] = 2 + (int)(var[1] * 3);
+        im.phase = ta * 0.0005f * sens;
+        gx = 0; gy = 0; regardChange = true;
+        if (ta > prochainSpawn && ta < D - 600) {
+          prochainSpawn = ta + 140;
+          float a = hasard(0, 6.283f), r = hasard(30, 200);
+          lacher(P_ETINCELLE, C + cosf(a) * r, C + sinf(a) * r, 0, 0, hasard(4, 9), 900, 255, 250, 230);
+        }
+        break;
+
+      case ANIM_CIBLE: {
+        const float IMPACT = 1700;
+        mode = IRIS_MOTIF; im.motif = M_CIBLE;
+        cible.r = 235; cible.v = 40; cible.b = 50; cible.haut = -215; cible.bas = 215;
+        cible.courbe = 40; cible.courbeBas = 40; cible.pente = 0; cible.rayonIris = 165; formeChange = true;
+        gx = 0; gy = 0;
+        if (ta < IMPACT) {                                   // la fléchette arrive... (une par œil, du côté de l'oreille)
+          float k = ta / IMPACT;
+          Particule& p = parts[0];
+          p.actif = true; p.type = P_ROND; p.taille = 9 + 6 * k; p.vie = p.vieMax = 1e9f; p.vx = p.vy = 0;
+          p.x = C + oreille * 260 * (1 - k); p.y = C - 160 * (1 - k) * (1 - k); p.r = 255; p.v = 230; p.b = 90; p.eclat = 1;
+        } else {
+          parts[0].actif = true; parts[0].x = C; parts[0].y = C; parts[0].taille = 12; parts[0].eclat = 1;
+          float choc = expf(-(ta - IMPACT) / 180.0f);
+          gx = sinf(ta * 0.09f) * 14 * choc; gy = cosf(ta * 0.11f) * 10 * choc;   // ça vibre
+          if (etape == 0) { etape = 1;
+            for (int i = 0; i < 10; i++) { float a = hasard(0, 6.283f);
+              lacher(P_ETINCELLE, C, C, cosf(a) * hasard(80, 160), sinf(a) * hasard(80, 160), hasard(6, 11), 700, 255, 240, 160); } }
+        }
+        regardChange = true;
+        break;
+      }
+
+      case ANIM_DAMIER:
+        mode = IRIS_MOTIF; oeilMotif(cible, var[0], var[0] + 0.5f, im, M_DAMIER); formeChange = true;
+        im.param[0] = 2 + var[1] * 3;
+        im.rotation = ta * 0.0007f * sens;
+        im.echelle = 1 + 0.45f * sinf(ta * 0.0012f);
+        im.phase = ta * 0.0004f;
+        gx = 0; gy = 0; regardChange = true;
+        break;
+
+      case ANIM_FUGUE: {
+        // regarde à droite, à gauche... file hors de l'écran ! puis revient de l'autre côté, penaud
+        float dir = var[2] < 0.5f ? -1.0f : 1.0f;            // même côté pour les deux yeux
+        cible.haut = -150; cible.bas = 150; formeChange = true;
+        if (ta < 1500) { gx = (ta < 500 ? -50 : (ta < 1000 ? 50 : -50)) * dir; gy = 0; cible = formePour(EXPR_CURIEUX, cote); }
+        else if (ta < 2100) { gx = dir * 520 * lisse((ta - 1500) / 600.0f); gy = -10; }
+        else if (ta < 3800) { gx = dir * 600; gy = 0; }       // parti !
+        else if (ta < 5000) { float k = lisse((ta - 3800) / 1200.0f); gx = -dir * 520 * (1 - k) + dir * 12 * sinf(k * 6.28f); gy = 0;
+                              cible = formePour(EXPR_SURPRIS, cote); }
+        else { gx = 0; gy = 20; cible = formePour(EXPR_CONTENT, cote); cible.haut += 30; }   // pardon...
+        regardChange = true;
+        break;
+      }
+
+      case ANIM_REBOND: {
+        // un petit iris qui rebondit comme un vieil économiseur d'écran, et change de couleur à chaque rebond
+        const float L = 130, VX = 0.11f + var[1] * 0.05f, VY = 0.08f + var[4] * 0.05f;
+        float px = ta * VX + var[0] * 4 * L, py = ta * VY + var[3] * 4 * L;
+        int nx = (int)floorf(px / (2 * L)), ny = (int)floorf(py / (2 * L));
+        float fx = px - nx * 2 * L, fy = py - ny * 2 * L;
+        gx = (fx < L ? fx : 2 * L - fx) * 2 - L; gy = (fy < L ? fy : 2 * L - fy) * 2 - L;
+        int rebonds = (int)floorf(px / L) + (int)floorf(py / L);
+        couleurVive(var[5] + rebonds * 0.27f, cible.r, cible.v, cible.b);
+        cible.rayonIris = 72; cible.rayonPupille = 26; cible.haut = -220; cible.bas = 220;
+        cible.courbe = 40; cible.courbeBas = 40; cible.pente = 0; formeChange = true;
+        regardChange = true;
+        break;
+      }
+
+      case ANIM_JACKPOT: {
+        int fg, fd; tirageJackpot(graineAnim, fg, fd);
+        int fin = cote == 0 ? fg : fd;
+        float arret = cote == 0 ? 2600 : 3400;              // l'œil gauche s'arrête en premier
+        mode = IRIS_ICONE; formeChange = true;
+        cible.rayonIris = 160; cible.r = 255; cible.v = 200; cible.b = 60;
+        if (ta < arret) {
+          float vit = 0.012f * (1 - 0.7f * ta / arret);       // ralentit
+          int ch = ((int)(ta * vit) + cote * 3) % 10;
+          im.icone[0] = (char)('0' + ch);
+          im.echelle = 1 + 0.08f * sinT(ta * 0.05f);
+        } else {
+          im.icone[0] = (char)('0' + fin);
+          im.echelle = 1 + 0.2f * expf(-(ta - arret) / 150.0f);
+          if (ta > 3500 && fg == 7 && fd == 7) {              // JACKPOT !
+            cible.r = 255; cible.v = 230; cible.b = 80;
+            if (ta > prochainSpawn) { prochainSpawn = ta + 90;
+              float r, v, b; teinte(hasard(0, 1), r, v, b);
+              lacher(P_ETINCELLE, hasard(40, 426), hasard(40, 426), 0, 0, hasard(8, 16), 700, 90 + r * 165, 90 + v * 165, 90 + b * 165); }
+          } else if (ta > 3600) { cible.r = 120; cible.v = 140; cible.b = 200; }   // perdu...
+        }
+        gx = 0; gy = 0; regardChange = true;
+        break;
+      }
+
+      case ANIM_DECOMPTE: {
+        int n = (int)(ta / 950);
+        if (n < 3) {
+          mode = IRIS_ICONE; im.icone[0] = (char)('3' - n);
+          float t0 = ta - n * 950;
+          im.echelle = lisse(t0 / 160.0f) * (1 + 0.25f * expf(-t0 / 160.0f));
+          couleurVive(var[0] + n * 0.12f, cible.r, cible.v, cible.b);
+          cible.rayonIris = 160; formeChange = true;
+          gx = 0; gy = 0; regardChange = true;
+        } else {
+          cible = formePour(EXPR_SURPRIS, cote); formeChange = true;
+          fermeture = bosse(ta, 2850 - 140, 2850 + 140);
+          if (etape == 0) { etape = 1;
+            float r, v, b; teinte(var[1], r, v, b);
+            for (int i = 0; i < 18; i++) { float a = i * 0.349f, sp = hasard(120, 190);
+              lacher(P_ROND, C, C, cosf(a) * sp, sinf(a) * sp, 7, 1100, 90 + r * 165, 90 + v * 165, 90 + b * 165); } }
+        }
+        break;
+      }
+
+      case ANIM_FILANTES:
+        cible = formePour(EXPR_CURIEUX, cote); cible.haut -= 30; formeChange = true;
+        if (ta > prochainSpawn && ta < D - 1200) {
+          prochainSpawn = ta + hasard(700, 1400);
+          float sx = sens > 0 ? -20 : 486, y0 = hasard(30, 200);
+          lacher(P_ETINCELLE, sx, y0, sens * hasard(320, 420), hasard(90, 160), hasard(9, 13), 1500, 255, 250, 210);
+          cibleX = sens * 60; cibleY = -40 + (y0 - 115) * 0.3f;
+        }
+        cibleX *= 1 - dt * 0.5f;                                 // le regard suit l'étoile puis revient
+        gx = cibleX; gy = cibleY; regardChange = true;
+        break;
+
+      case ANIM_PLUIE: {
+        const float ARC = D * 0.6f;
+        if (ta < ARC) {
+          cible = formePour(EXPR_TRISTE, cote); formeChange = true;
+          gx = sinf(ta * 0.002f) * 20; gy = -45; regardChange = true;
+          if (ta > prochainSpawn) {
+            prochainSpawn = ta + 70;
+            lacher(P_GOUTTE, hasard(0, 466), -10, 0, hasard(200, 300), hasard(4, 7), 2500, 130, 190, 255);
+          }
+        } else {                                                 // le soleil revient : arc-en-ciel
+          cible = formePour(EXPR_CONTENT, cote); formeChange = true;
+          im.arcEnCiel = true; im.phase = ta * 0.0005f;
+          gy = -20; gx = 0; regardChange = true;
+        }
+        break;
+      }
+
+      case ANIM_MORSE: {
+        const char* m = MESSAGES_MORSE[(int)(var[0] * 4) & 3];
+        const float POINT = 170;
+        float tt = 500;                                          // petit temps avant de commencer
+        bool sos = m[0] == '.' && m[1] == '.' && m[2] == '.' && m[3] == ' ';
+        cible = formePour(sos ? EXPR_SURPRIS : EXPR_NEUTRE, cote); formeChange = true;
+        for (const char* c = m; *c; c++) {
+          float dur = *c == '-' ? POINT * 3 : POINT;
+          if (*c == ' ') { tt += POINT * 2; continue; }
+          if (ta >= tt && ta < tt + dur) fermeture = 1;
+          tt += dur + POINT;
+        }
+        if (ta > tt + 300) { cible = formePour(EXPR_CONTENT, cote); formeChange = true; }   // compris ?
+        gx = 0; gy = 0; regardChange = true;
+        break;
+      }
+
+      case ANIM_ZOOM: {
+        cible.rayonIris = 160 + 45 * bosse(ta, 0, D); formeChange = true;
+        cible.haut = -215; cible.bas = 215; cible.courbe = 40; cible.courbeBas = 40;
+        float k = ta / 1000.0f;                                  // mise au point qui oscille et s'amortit
+        cible.rayonPupille = 40 + 35 * expf(-k * 0.9f) * sinf(k * 9) + 15 * (k > 3.2f ? 1 : 0);
+        if (cible.rayonPupille < 12) cible.rayonPupille = 12;
+        fermeture = bosse(ta, 3200, 3450);                       // clic !
+        gx = 0; gy = 0; regardChange = true;
+        break;
+      }
+
+      case ANIM_ECLIPSE: {
+        mode = IRIS_MOTIF; im.motif = M_ECLIPSE; formeChange = true;
+        cible.r = 255; cible.v = 170 + var[1] * 40; cible.b = 40; cible.haut = -215; cible.bas = 215;
+        cible.courbe = 40; cible.courbeBas = 40; cible.pente = 0; cible.rayonIris = 165;
+        float k = (u - 0.1f) / 0.8f; k = k < 0 ? 0 : (k > 1 ? 1 : k);
+        im.param[0] = sens * (-2.0f + 4.0f * k);
+        im.param[1] = (var[0] - 0.5f) * 0.3f;
+        gx = 0; gy = 0; regardChange = true;
+        if (fabsf(im.param[0]) < 0.25f && ta > prochainSpawn) {  // totalité : la couronne scintille
+          prochainSpawn = ta + 60;
+          float a = hasard(0, 6.283f), r = hasard(150, 175);
+          lacher(P_ETINCELLE, C + cosf(a) * r, C + sinf(a) * r, 0, 0, hasard(6, 12), 500, 255, 245, 220);
+        }
+        break;
+      }
+
+      case ANIM_TROU_NOIR: {
+        mode = IRIS_MOTIF; oeilMotif(cible, 0.05f + var[0] * 0.12f, 0.7f, im, M_TROU_NOIR); formeChange = true;
+        im.param[0] = 0.18f + 0.22f * lisse(u * 1.4f);
+        im.phase = ta * 0.0011f * sens;
+        gx = 0; gy = 0; regardChange = true;
+        if (ta > prochainSpawn && ta < D - 900) {               // tout est aspiré en spirale
+          prochainSpawn = ta + 110;
+          float a = hasard(0, 6.283f);
+          lacher(P_ROND, C + cosf(a) * 225, C + sinf(a) * 225, -cosf(a) * 110 - sens * sinf(a) * 120,
+                 -sinf(a) * 110 + sens * cosf(a) * 120, hasard(3, 6), 1700, 255, 220, 170);
+        }
+        break;
+      }
+
+      case ANIM_YIN_YANG:
+        mode = IRIS_MOTIF; oeilMotif(cible, var[0], var[0] + 0.5f, im, M_YIN_YANG); formeChange = true;
+        im.rotation = ta * 0.0009f * sens * (cote ? -1 : 1);      // les deux yeux tournent en miroir
+        gx = 0; gy = 0; regardChange = true;
+        break;
+
+      case ANIM_AQUARIUM:
+        mode = IRIS_MOTIF; oeilMotif(cible, 0.5f + var[0] * 0.1f, 0.42f + var[1] * 0.1f, im, M_VAGUES); formeChange = true;
+        im.phase = ta * 0.001f;
+        gx = 0; gy = 0; regardChange = true;
+        if (ta > prochainSpawn && ta < D - 1500) {
+          prochainSpawn = ta + hasard(250, 600);
+          lacher(P_ANNEAU, hasard(120, 346), 400, hasard(-8, 8), hasard(-90, -60), hasard(6, 12), 3000, 200, 240, 255);
+        }
+        break;
+
       default: break;
     }
 
@@ -495,6 +818,22 @@ private:
   float cibleX = 0, cibleY = 0;
   float glitchNiveau = 0; uint32_t glitchGraine = 1; bool glitchCouleur = false;
   uint32_t alea = 0x12345678;
+  uint32_t graineAnim = 0;
+  float var[6] = {0, 0, 0, 0, 0, 0};       // variations tirées au lancement (0..1)
+  float sens = 1;                          // sens de rotation tiré au lancement
+
+  // Une couleur vive au hasard (teinte h en tours)
+  static void couleurVive(float h, float& r, float& v, float& b) {
+    teinte(h, r, v, b); r = 50 + r * 205; v = 50 + v * 205; b = 50 + b * 205;
+  }
+  // Iris en motif qui remplit l'œil grand ouvert
+  static void oeilMotif(FormeOeil& c, float h, float h2, ImageOeil& im, uint8_t motif) {
+    couleurVive(h, c.r, c.v, c.b);
+    float r, v, b; couleurVive(h2, r, v, b);
+    im.couleur2[0] = r; im.couleur2[1] = v; im.couleur2[2] = b;
+    c.haut = -215; c.bas = 215; c.courbe = 40; c.courbeBas = 40; c.pente = 0; c.rayonIris = 165;
+    im.motif = motif;
+  }
 
   // Regarder un point du visage (mm, repère de voyages.h) depuis cet œil
   static void regarderMm(float x, float y, int cote, float& gx, float& gy) {
@@ -581,13 +920,21 @@ private:
       switch (p.type) {
         case P_GOUTTE: p.vy += 260 * dt; break;                            // gravité
         case P_Z:      p.taille += dt * 6; break;                          // grossit en montant
-        case P_ANNEAU: p.taille += dt * 90; break;                         // onde qui s'élargit
+        case P_ANNEAU:
+          if (p.vieMax == 3000) p.vx = sinf(p.vie * 0.004f) * 20;            // bulle d'aquarium
+          else p.taille += dt * 90;                                          // onde qui s'élargit
+          break;
         case P_COEUR:  p.vx = sinf(p.vie * 0.004f) * 25; break;            // monte en zigzag
         case P_NOTE:   p.vx = sinf(p.vie * 0.006f) * 35; break;            // danse en montant
         case P_ROND:
           if (p.vieMax == 1100) { p.vy += 60 * dt; p.vx *= 1 - dt * 1.5f; p.vy *= 1 - dt * 1.5f; } // feu d'artifice
           else if (p.vieMax == 1500) p.taille += dt * 14;                  // fumée qui gonfle
           else if (p.vieMax >= 3000) p.vx = sinf(p.vie * 0.002f + p.taille) * 15; // neige, bulles
+          else if (p.vieMax == 1700) {                                     // trou noir : attiré vers le centre
+            float dx = p.x - ECRAN_TAILLE / 2.0f, dy = p.y - ECRAN_TAILLE / 2.0f;
+            p.vx -= dx * 3 * dt; p.vy -= dy * 3 * dt;
+            if (dx * dx + dy * dy < 50 * 50) p.vie = fminf(p.vie, 150);
+          }
           break;
       }
       p.x += p.vx * dt; p.y += p.vy * dt;

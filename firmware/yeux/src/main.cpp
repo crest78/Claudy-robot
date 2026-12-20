@@ -247,10 +247,12 @@ void arreterDemo() {
 }
 
 // Lance une animation. dureeDs : 0 = normale, 0xFFFF = en boucle.
-void jouerAnimation(uint8_t a, uint16_t dureeDs = 0) {
+// seq : numéro de l'animation chez le meneur (sert de graine aux variations, la même partout)
+void jouerAnimation(uint8_t a, uint16_t dureeDs = 0, int seq = -1) {
   if (a >= ANIM_NB) return;
   uint32_t dureeMs = dureeDs == CLAUDY_ANIM_EN_BOUCLE ? 0xFFFFFFFFu : (uint32_t)dureeDs * 100;
-  animateur.lancer(a, millis(), dureeMs);
+  uint8_t graine = seq >= 0 ? (uint8_t)seq : (uint8_t)(animSeq + 1);
+  animateur.lancer(a, millis(), dureeMs, graine);
   Serial.printf("Animation : %s\n", ANIMS[a].nom);
   if (MENEUR) {                       // l'œil droit fait pareil
     animDemandee = a;
@@ -265,7 +267,11 @@ void jouerAnimation(uint8_t a, uint16_t dureeDs = 0) {
 // ---------------------------------------------------------------------
 const uint8_t ANIMS_COURANTES[] = { ANIM_CLIN_OEIL, ANIM_ROULE_YEUX, ANIM_REGARD_SUIT, ANIM_LOUCHE,
                                     ANIM_RIRE, ANIM_HOQUET, ANIM_REGARD_SUIT, ANIM_CLIN_OEIL,
-                                    ANIM_QUESTION, ANIM_MUSIQUE, ANIM_BALLE, ANIM_LUCIOLE };
+                                    ANIM_QUESTION, ANIM_MUSIQUE, ANIM_BALLE, ANIM_LUCIOLE,
+                                    ANIM_CHARGEMENT, ANIM_HYPNOSE, ANIM_RADAR, ANIM_LAVE, ANIM_KALEIDO,
+                                    ANIM_GALAXIE, ANIM_CIBLE, ANIM_DAMIER, ANIM_FUGUE, ANIM_REBOND,
+                                    ANIM_JACKPOT, ANIM_DECOMPTE, ANIM_FILANTES, ANIM_MORSE, ANIM_ZOOM,
+                                    ANIM_ECLIPSE, ANIM_TROU_NOIR, ANIM_YIN_YANG, ANIM_AQUARIUM, ANIM_PLUIE };
 const uint8_t ANIMS_RARES[] = { ANIM_POMPETTE, ANIM_POMPETTE, ANIM_TOURNIS, ANIM_GLITCH,
                                 ANIM_ARC_EN_CIEL, ANIM_ETERNUE, ANIM_EBLOUI, ANIM_AMOUREUX,
                                 ANIM_FEU_ARTIFICE, ANIM_BOUDE, ANIM_COMETE, ANIM_BISOU_VOLANT,
@@ -279,7 +285,23 @@ const uint8_t ANIMS_TAPOTEMENT[] = { ANIM_SURSAUT, ANIM_SURSAUT, ANIM_RIRE, ANIM
 int saisonDuJour();
 bool anniversaire();
 
+// Jamais deux fois la même de suite : on évite les 12 dernières (et chaque
+// lancement tire ses couleurs, sa vitesse et son sens au hasard)
+uint8_t recentes[12]; uint8_t nbRecentes = 0;
+bool recente(uint8_t a) { for (int i = 0; i < nbRecentes; i++) if (recentes[i] == a) return true; return false; }
+void retenir(uint8_t a) {
+  if (nbRecentes < 12) recentes[nbRecentes++] = a;
+  else { memmove(recentes, recentes + 1, 11); recentes[11] = a; }
+}
+uint8_t animAuHasardBrut();
 uint8_t animAuHasard() {
+  uint8_t a = animAuHasardBrut();
+  for (int essai = 0; essai < 8 && recente(a); essai++) a = animAuHasardBrut();
+  retenir(a);
+  return a;
+}
+
+uint8_t animAuHasardBrut() {
   if (humeur == EXPR_ENDORMI || (nuit && hasardEntier(3) > 0)) return hasardEntier(2) ? ANIM_BAILLE : ANIM_DODO;
   if (anniversaire() && hasardEntier(2) == 0) {
     static const uint8_t FETE[] = { ANIM_FEU_ARTIFICE, ANIM_ARC_EN_CIEL, ANIM_AMOUREUX, ANIM_EBLOUI };
@@ -430,7 +452,7 @@ void appliquerSynchro(const ClaudyYeuxSync& s) {
   if (!premiereSynchro) {
     if (s.animSeq != dernierAnimSeqMeneur) {
       if (s.animation == ANIM_AUCUNE) animateur.arreter(millis());
-      else jouerAnimation(s.animation, s.animDureeDs);
+      else jouerAnimation(s.animation, s.animDureeDs, s.animSeq);
     }
     if (s.clignements != dernierCompteurMeneur) cligner();
   }
