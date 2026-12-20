@@ -78,18 +78,36 @@ bool initCamera() {
 
 void cors() { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.sendHeader("Cache-Control", "no-store"); }
 
+// ---------------- photos (une seule tâche à la fois touche la caméra) ----------------
+SemaphoreHandle_t verrouCam, verrouClaude;
+struct Photo { uint8_t* buf = nullptr; size_t len = 0; };
+Photo prendrePhoto() {                       // copie en PSRAM : la caméra est libérée tout de suite
+  Photo p;
+  if (!camOk) return p;
+  xSemaphoreTake(verrouCam, portMAX_DELAY);
+  camera_fb_t* fb = esp_camera_fb_get();
+  if (fb) {
+    p.buf = (uint8_t*)(psramFound() ? ps_malloc(fb->len) : malloc(fb->len));
+    if (p.buf) { memcpy(p.buf, fb->buf, fb->len); p.len = fb->len; }
+    esp_camera_fb_return(fb);
+  }
+  xSemaphoreGive(verrouCam);
+  return p;
+}
+void libererPhoto(Photo& p) { if (p.buf) free(p.buf); p.buf = nullptr; p.len = 0; }
+
 void routePhoto() {
   cors();
   if (!camOk) { serveur.send(503, "text/plain", "camera absente"); return; }
-  camera_fb_t* fb = esp_camera_fb_get();
-  if (!fb) { serveur.send(503, "text/plain", "pas de photo"); return; }
-  serveur.setContentLength(fb->len);
+  Photo p = prendrePhoto();
+  if (!p.buf) { serveur.send(503, "text/plain", "pas de photo"); return; }
+  serveur.setContentLength(p.len);
   serveur.send(200, "image/jpeg", "");
-  serveur.client().write(fb->buf, fb->len);
-  esp_camera_fb_return(fb);
+  serveur.client().write(p.buf, p.len);
+  libererPhoto(p);
 }
 
-// ---------------- plafond d'appels par jour ----------------
+// ---------------- plafonds d'appels par jour ----------------
 int jourActuel() { time_t t = time(nullptr); if (t < 1700000000) return -1; struct tm l; localtime_r(&t, &l); return l.tm_yday; }
 bool plafondOk() {
   int j = jourActuel();
@@ -97,59 +115,84 @@ bool plafondOk() {
   return appelsJour < prefs.getInt("max", 30);
 }
 void compterAppel() { appelsJour++; prefs.putInt(("n" + String(jourAppels)).c_str(), appelsJour); }
+// réactions : compteur à part (beaucoup de petites photos), 150 par jour par défaut
+bool plafondReacOk() { return prefs.getInt(("r" + String(jourActuel())).c_str(), 0) < prefs.getInt("rmax", 150); }
+void compterReac() { String k = "r" + String(jourActuel()); prefs.putInt(k.c_str(), prefs.getInt(k.c_str(), 0) + 1); }
 
-// ---------------- Claude regarde ----------------
+// ---------------- appel à Claude (1 ou plusieurs photos, réponse texte ou JSON imposé) ----------------
 String echapper(const String& s) { String r; for (char c : s) { if (c == '"' || c == '\\') r += '\\'; if (c == '\n') { r += "\\n"; continue; } r += c; } return r; }
 
-String decrire(const String& question, int& code) {
+String appelClaude(const Photo* photos, int n, const char* const* legendes, const String& systeme,
+                   const String& question, const char* schema, int& code) {
   String cle = prefs.getString("cle", "");
   if (!camOk) { code = 503; return "Pas de caméra."; }
   if (!cle.length()) { code = 400; return "Pas de clé API : mets-la dans les réglages de la caméra."; }
   if (!surBox) { code = 503; return "Pas d'Internet sur ce Wi-Fi : enregistre la box dans la caméra pour que Claude puisse voir."; }
-  if (!plafondOk()) { code = 429; return "Plafond du jour atteint (" + String(appelsJour) + " photos). Change-le dans les réglages."; }
-  camera_fb_t* fb = esp_camera_fb_get();
-  if (!fb) { code = 503; return "Pas de photo."; }
-  size_t n64 = 0;
-  mbedtls_base64_encode(nullptr, 0, &n64, fb->buf, fb->len);
   String modele = prefs.getString("modele", MODELE_DEFAUT);
-  String q = question.length() ? question : "Qu'est-ce que tu vois ?";
-  String avant = "{\"model\":\"" + echapper(modele) + "\",\"max_tokens\":2048,\"output_config\":{\"effort\":\"low\"},"
-                 "\"fallbacks\":\"default\",\"system\":\"" + echapper(CONSIGNE) + "\","
-                 "\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/jpeg\",\"data\":\"";
-  String apres = "\"}},{\"type\":\"text\",\"text\":\"" + echapper(q) + "\"}]}]}";
-  size_t total = avant.length() + n64 + apres.length();
-  uint8_t* corps = (uint8_t*)(psramFound() ? ps_malloc(total + 1) : malloc(total + 1));
-  if (!corps) { esp_camera_fb_return(fb); code = 500; return "Mémoire pleine."; }
-  memcpy(corps, avant.c_str(), avant.length());
-  size_t ecrit = 0;
-  mbedtls_base64_encode(corps + avant.length(), n64 + 1, &ecrit, fb->buf, fb->len);
-  esp_camera_fb_return(fb);
-  memcpy(corps + avant.length() + ecrit, apres.c_str(), apres.length());
-  total = avant.length() + ecrit + apres.length();
+  String effort = "{\"effort\":\"low\"";
+  if (schema) { effort += ",\"format\":{\"type\":\"json_schema\",\"schema\":"; effort += FPSTR(schema); effort += "}"; }
+  effort += "}";
+  String avant = "{\"model\":\"" + echapper(modele) + "\",\"max_tokens\":4096,\"output_config\":" + effort + ","
+                 "\"fallbacks\":\"default\",\"system\":\"" + echapper(systeme) + "\",\"messages\":[{\"role\":\"user\",\"content\":[";
+  String apres = "{\"type\":\"text\",\"text\":\"" + echapper(question) + "\"}]}]}";
+  // taille totale : morceaux de texte + photos en base64
+  size_t total = avant.length() + apres.length() + 1;
+  for (int k = 0; k < n; k++) {
+    size_t n64 = 0; mbedtls_base64_encode(nullptr, 0, &n64, photos[k].buf, photos[k].len);
+    total += n64 + 200 + (legendes ? strlen(legendes[k]) * 2 : 0);
+  }
+  uint8_t* corps = (uint8_t*)(psramFound() ? ps_malloc(total) : malloc(total));
+  if (!corps) { code = 500; return "Mémoire pleine."; }
+  size_t pos = 0;
+  auto ajoute = [&](const String& s) { memcpy(corps + pos, s.c_str(), s.length()); pos += s.length(); };
+  ajoute(avant);
+  for (int k = 0; k < n; k++) {
+    if (!photos[k].buf) continue;
+    if (legendes) ajoute("{\"type\":\"text\",\"text\":\"" + echapper(legendes[k]) + "\"},");
+    ajoute("{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/jpeg\",\"data\":\"");
+    size_t ecrit = 0;
+    mbedtls_base64_encode(corps + pos, total - pos, &ecrit, photos[k].buf, photos[k].len);
+    pos += ecrit;
+    ajoute("\"}},");
+  }
+  ajoute(apres);
 
+  xSemaphoreTake(verrouClaude, portMAX_DELAY);   // un appel à la fois (mémoire TLS)
   WiFiClientSecure tls;
   tls.setInsecure();                 // chiffré, mais sans vérifier le certificat (simple pour un robot de bureau)
   HTTPClient http;
-  http.setTimeout(60000);
+  http.setTimeout(90000);
   http.begin(tls, API_URL);
   http.addHeader("content-type", "application/json");
   http.addHeader("x-api-key", cle);
   http.addHeader("anthropic-version", "2026-10-21");
   http.addHeader("anthropic-beta", "server-side-fallback-2026-07-01");
-  code = http.POST(corps, total);
+  code = http.POST(corps, pos);
   free(corps);
   String rep = code > 0 ? http.getString() : String("");
   http.end();
-  compterAppel();
+  xSemaphoreGive(verrouClaude);
   if (code <= 0) return "Pas de réponse de Claude (Internet ?) : " + HTTPClient::errorToString(code);
   JsonDocument doc;
-  if (deserializeJson(doc, rep)) return "Réponse illisible (" + String(code) + ")";
+  if (deserializeJson(doc, rep)) { int c = code; code = 500; return "Réponse illisible (" + String(c) + ")"; }
   if (code != 200) { const char* m = doc["error"]["message"] | "erreur"; return "Erreur " + String(code) + " : " + m; }
-  if (String((const char*)(doc["stop_reason"] | "")) == "refusal") return "Claude préfère ne pas répondre à ça.";
+  if (String((const char*)(doc["stop_reason"] | "")) == "refusal") { code = 451; return "Claude préfère ne pas répondre à ça."; }
   String texte;
   for (JsonObject b : doc["content"].as<JsonArray>()) if (String((const char*)(b["type"] | "")) == "text") texte += (const char*)(b["text"] | "");
   texte.trim();
-  return texte.length() ? texte : "Claude n'a rien dit.";
+  if (!texte.length()) { code = 204; return "Claude n'a rien dit."; }
+  return texte;
+}
+
+// ---------------- Claude regarde (bouton « Qu'est-ce que tu vois ? ») ----------------
+String decrire(const String& question, int& code) {
+  if (!plafondOk()) { code = 429; return "Plafond du jour atteint (" + String(appelsJour) + " photos). Change-le dans les réglages."; }
+  Photo p = prendrePhoto();
+  if (!p.buf) { code = 503; return "Pas de photo."; }
+  String r = appelClaude(&p, 1, nullptr, CONSIGNE, question.length() ? question : String("Qu'est-ce que tu vois ?"), nullptr, code);
+  libererPhoto(p);
+  if (code > 0) compterAppel();
+  return r;
 }
 
 void routeDecris() {
@@ -162,6 +205,8 @@ void routeDecris() {
   serveur.send(200, "application/json", s);
 }
 
+#include "src/vision.h"     // réactions, tour d'horizon, gyroscope
+
 String jsonEtat() {
   JsonDocument d;
   d["cam"] = camOk; d["psram"] = psramFound(); d["reseau"] = reseau; d["ip"] = ip; d["internet"] = surBox;
@@ -169,6 +214,7 @@ String jsonEtat() {
   plafondOk(); d["appels"] = appelsJour; d["max"] = prefs.getInt("max", 30);
   d["box"] = prefs.getString("ssid", ""); d["vflip"] = prefs.getBool("vflip", ov3660); d["capteur"] = ov3660 ? "OV3660" : "OV2640"; d["miroir"] = prefs.getBool("miroir", false);
   d["derniere"] = derniereReponse;
+  visionEtat(d);
   String s; serializeJson(d, s); return s;
 }
 
@@ -193,17 +239,43 @@ img{width:100%;border-radius:14px;background:#000;min-height:120px}input,button{
 input{width:100%;box-sizing:border-box;background:#211c29;color:#fff}button{background:#ff2d6f;color:#fff;font-weight:600}
 .c{background:#17141d;border-radius:14px;padding:12px;margin:12px 0}p{color:#9a91a8;font-size:14px}</style></head><body>
 <h2>📷 Caméra de Claudy</h2><img id="ph" src="/photo"><div class="c"><button onclick="dec()">🤔 Qu'est-ce que tu vois ?</button>
-<p id="rep">—</p></div><div class="c"><b>Réglages</b><p id="et">…</p>
+<p id="rep">—</p></div>
+<div class="c"><b>😄 Réactions</b><p>Il te regarde et réagit (sourire, peur, grimace, coucou, bisou…), et au gyroscope (secoué, penché, couché). Personne devant = aucune dépense.</p>
+<button id="bR" onclick="reac()">…</button> <span id="eR"></span><p id="lR">—</p>
+<p><button onclick="fetch('/reaction?bras=coucou')">👋 Tester les bras</button></p></div>
+<div class="c"><b>🗺️ Tour d'horizon</b><p>La base tourne sur place (8 × 45°), une photo à chaque fois, puis Claude fait la carte de la pièce. Laisse de la place autour !</p>
+<button onclick="tour()">🔄 Faire le tour</button> <span id="eT"></span>
+<svg id="carte" viewBox="-160 -160 320 320" style="width:100%;max-width:420px;display:block;margin:auto"></svg><p id="rT"></p></div>
+<div class="c"><b>Réglages</b><p id="et">…</p>
 <input id="cle" type="password" placeholder="Clé API Claude (sk-ant-…)"><input id="mod" placeholder="Modèle (claude-opus-5-5)">
-<input id="max" type="number" placeholder="Photos par jour (30)"><button onclick="reg()">Enregistrer</button>
+<input id="max" type="number" placeholder="Photos par jour (30)"><input id="rmax" type="number" placeholder="Réactions par jour (150)">
+<input id="rsec" type="number" placeholder="Secondes entre deux regards (5)"><input id="cerv" placeholder="Adresse du cerveau (vide = automatique)">
+<input id="tms" type="number" placeholder="Attente après chaque 45° du tour, ms (3500)"><button onclick="reg()">Enregistrer</button>
 <p>Wi-Fi de la box (Internet pour Claude). Vide = Wi-Fi « Claudy robot ».</p>
 <input id="ss" placeholder="Nom de la box"><input id="md" type="password" placeholder="Mot de passe"><button onclick="wifi()">Enregistrer et redémarrer</button>
 <p><button onclick="f('vflip')">↕︎ Retourner</button> <button onclick="f('miroir')">↔︎ Miroir</button></p></div>
 <script>let e={};const $=i=>document.getElementById(i);
-function maj(){fetch('/etat').then(r=>r.json()).then(j=>{e=j;$('et').textContent=`Réseau ${j.reseau} (${j.ip}) · Internet ${j.internet?'oui':'non'} · clé ${j.cle?'OK':'manquante'} · ${j.modele} · ${j.appels}/${j.max} photos aujourd'hui`})}
+function maj(){fetch('/etat').then(r=>r.json()).then(j=>{e=j;$('et').textContent=`Réseau ${j.reseau} (${j.ip}) · Internet ${j.internet?'oui':'non'} · clé ${j.cle?'OK':'manquante'} · ${j.modele} · ${j.appels}/${j.max} photos aujourd'hui · cerveau ${j.cerveau||'?'}`;
+$('bR').textContent=j.reac?'⏸ Arrêter les réactions':'▶️ Lancer les réactions';
+$('eR').textContent=`${j.reacN}/${j.reacMax} aujourd'hui · ${j.quelquun?'quelqu\'un est là':'personne'} · gyro ${j.gyro?Math.round(j.incl)+'°'+(j.gyroMsg?' ('+j.gyroMsg+')':''):'?'}`;
+try{const r=JSON.parse(j.reaction);$('lR').textContent=r.erreur?'⚠️ '+r.erreur:r.personne?`Il voit : ${r.expression}, ${r.geste} → ${r.humeur}, ${r.animation}, bras ${r.bras} « ${r.texte} »`:'Personne devant.'}catch(x){}
+$('eT').textContent=j.tourEtape>=0?j.tourMsg:(j.tourMsg||'');if(j.carte&&j.carte!=window.dc){window.dc=j.carte;carte(j.carte)}})}
+setInterval(maj,2000);
 setInterval(()=>{$('ph').src='/photo?'+Date.now()},1500);maj();
 function dec(){$('rep').textContent='Claudy regarde…';fetch('/decris').then(r=>r.json()).then(j=>{$('rep').textContent=j.texte;maj()})}
-function reg(){const p=new URLSearchParams();if($('cle').value)p.set('cle',$('cle').value);if($('mod').value)p.set('modele',$('mod').value);if($('max').value)p.set('max',$('max').value);fetch('/reglages?'+p).then(maj);$('cle').value=''}
+function reg(){const p=new URLSearchParams();if($('cle').value)p.set('cle',$('cle').value);if($('mod').value)p.set('modele',$('mod').value);if($('max').value)p.set('max',$('max').value);fetch('/reglages?'+p).then(maj);$('cle').value='';
+const r=new URLSearchParams();if($('rmax').value)r.set('max',$('rmax').value);if($('rsec').value)r.set('sec',$('rsec').value);if($('cerv').value)r.set('cerveau',$('cerv').value);if(r.toString())fetch('/reaction?'+r);
+if($('tms').value)fetch('/tour?ms='+$('tms').value+'&juste=1')}
+function reac(){fetch('/reaction?on='+(e.reac?0:1)).then(maj)}
+function tour(){if(confirmTour())fetch('/tour').then(maj)}
+function confirmTour(){return e.tourEtape<0}
+function esc(t){return String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')}
+function carte(j){let c;try{c=JSON.parse(j)}catch(x){return}const n=c.n||8,s=$('carte');let h='<circle r="150" fill="#17141d" stroke="#333"/><text y="5" text-anchor="middle" fill="#ff2d6f" font-size="14">🤖 Claudy</text>';
+for(const d of c.directions||[]){const k=d.photo-1,a=(k*360/n-90)*Math.PI/180,x=Math.cos(a)*105,y=Math.sin(a)*105;
+h+=`<line x1="0" y1="0" x2="${Math.cos(a)*150}" y2="${Math.sin(a)*150}" stroke="#2a2433"/>`;
+(d.quoi||[]).slice(0,3).forEach((q,i)=>{h+=`<text x="${x}" y="${y-12+i*13}" text-anchor="middle" fill="#f3eff7" font-size="10">${esc(q)}</text>`})}
+h+='<text x="0" y="-152" text-anchor="middle" fill="#9a91a8" font-size="9">devant</text>';s.innerHTML=h;
+$('rT').textContent=(c.piece?c.piece+' : ':'')+(c.resume||'')+(c.blague?' — « '+c.blague+' »':'')}
 function wifi(){fetch('/reglages?ssid='+encodeURIComponent($('ss').value)+'&mdp='+encodeURIComponent($('md').value));$('et').textContent='Redémarrage…'}
 function f(k){fetch('/reglages?'+k+'='+(e[k]?0:1)).then(maj)}</script></body></html>)HTML";
 
@@ -242,13 +314,17 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   prefs.begin("camera", false);
+  verrouCam = xSemaphoreCreateMutex();
+  verrouClaude = xSemaphoreCreateMutex();
   camOk = initCamera();
   initWifi();
+  visionDemarrer();                  // réactions + tour d'horizon + gyroscope (tâche à part)
   serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); });
   serveur.on("/photo", routePhoto);
   serveur.on("/decris", routeDecris);
   serveur.on("/reglages", routeReglages);
   serveur.on("/etat", [] { cors(); serveur.send(200, "application/json", jsonEtat()); });
+  visionRoutes(serveur);
   claudyMajRoutes(serveur);          // mise à jour par Wi-Fi depuis l'appli (onglet 🔄)
   serveur.begin();
 }
