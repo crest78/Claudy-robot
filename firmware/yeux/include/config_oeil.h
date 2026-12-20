@@ -34,7 +34,7 @@
 #define ECRAN_DECALAGE_X 0
 #endif
 
-#define VITESSE_QSPI   40000000 // 40 MHz comme Waveshare ; 80 MHz = plus fluide, à tester
+#define VITESSE_QSPI   80000000 // 80 MHz : image envoyée 2x plus vite (moins de trame). Si image brouillée : 40000000
 
 // Rotation de l'image, en quarts de tour dans le sens des aiguilles d'une montre
 // (0, 1, 2 ou 3). Tête v1.12 (yeux vissés par l'avant) : 1, vérifié sur la photo
