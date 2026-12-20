@@ -349,13 +349,14 @@ void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
   if (n == (int)sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC) {
     ClaudyYeuxSync s; memcpy(&s, d, sizeof s);
     if (s.version == CLAUDY_SYNC_VERSION) lumieres::recuSync(visageLum, s, millis());
+    bruitagesRecu(d, n);                       // les bruitages écoutent aussi l'œil meneur
   } else if (n == (int)sizeof(ClaudyCorpsMsg) && d[0] == CLAUDY_CORPS_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
     memcpy(&corpsEtat, d, sizeof corpsEtat); corpsVuMs = millis();
   } else if (n == (int)sizeof(ClaudyRadarMsg) && d[0] == CLAUDY_RADAR_MAGIC && d[1] == CLAUDY_CORPS_VERSION && !radarDistant) {
     memcpy(trameDistante, ((const ClaudyRadarMsg*)d)->trame, 30); radarDistant = true;
   } else if (n == (int)sizeof(ClaudyMpuMsg) && d[0] == CLAUDY_MPU_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
     memcpy(&mpuDistant, d, sizeof mpuDistant); mpuNouveau = true;
-  } else bruitagesRecu(d, n);
+  }
 }
 void corpsSurveiller() {
   bool ok = corpsVuMs && millis() - corpsVuMs < 1500;

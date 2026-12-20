@@ -134,7 +134,7 @@ uint8_t animSeqVu = 0, tapVu = 0, animEnCours = 0;
 uint32_t dernierAuto = 0, dernierDodo = 0, dernierTap = 0;
 
 void recu(const uint8_t* d, int n) {          // appelé par la réception ESP-NOW (tâche Wi-Fi) : juste copier
-  if (n != (int)sizeof(ClaudyYeuxSync) || d[0] != CLAUDY_SYNC_MAGIC) return;
+  if (n != (int)sizeof(ClaudyYeuxSync) || d[0] != CLAUDY_SYNC_MAGIC || d[1] != CLAUDY_SYNC_VERSION) return;
   const ClaudyYeuxSync* s = (const ClaudyYeuxSync*)d;
   if (s->source != 0) return;                 // seulement l'œil meneur
   memcpy(&syncRecu, d, sizeof syncRecu); syncNouveau = true;
