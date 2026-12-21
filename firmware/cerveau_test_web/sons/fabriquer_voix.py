@@ -13,6 +13,7 @@
 #  Lancer :
 #    python fabriquer_voix.py                      -> fabrique claudy_sons_voix.pak
 #    python fabriquer_voix.py --envoyer claudy.local   (ou 192.168.100.164)
+#    python fabriquer_voix.py --deja-faites --envoyer 192.168.100.164   (quota épuisé : envoie celles qui existent)
 #
 #  Les phrases déjà fabriquées sont gardées dans voix/ (on ne repaye rien,
 #  et le quota gratuit est petit : le script attend entre deux phrases).
@@ -175,12 +176,14 @@ def ecrire_paquet(sons, chemin):
 
 def main():
     envoyer = sys.argv[sys.argv.index("--envoyer") + 1] if "--envoyer" in sys.argv else None
-    k = cle()
+    deja = "--deja-faites" in sys.argv          # n'ajoute que les phrases déjà fabriquées (quota épuisé)
+    k = None if deja else cle()
     os.makedirs(os.path.join(ICI, "voix"), exist_ok=True)
     sons = {n: d for n, d in lire_paquet(os.path.join(ICI, "claudy_sons.pak")).items() if not n.startswith("v_")}
     taille = 8 + sum(28 + len(d) for d in sons.values())
     for nom, ton, texte in PHRASES:
         wav = os.path.join(ICI, "voix", nom + ".wav")
+        if not os.path.exists(wav) and deja: continue
         if not os.path.exists(wav):
             print("%-14s « %s » …" % (nom, texte), end=" ", flush=True)
             try: pcm, taux = demander(k, texte, ton)
