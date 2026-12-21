@@ -161,12 +161,25 @@ def coque_v118():
 # colonnes (Ø2,5 × 14, entrée chanfreinée) + colonnes épaissies vers le cou là où le disque ne passe pas. Visage, dos, cou v1.19,
 # disques : inchangés. Cassette v1.20 = tubes Ø3,4 (plus rien à percer).
 INS_D, INS_L, PIL_L = 4.0, 6.5, 14.0      # insert laiton M3 à chaud (Ø4 × 6,5) puis passage Ø3,2 pour le bout de la vis
+# v1.20b (21 déc., matt : le ruban de l'auréole « vient contre la paroi mais rien pour le coller » → scotch + glu) :
+# le ruban (12 mm, dos à 5,9 de la surface) se pose sur un REBORD le long du flanc avant et glisse par l'ARRIÈRE sous
+# 6 DOIGTS verticaux (1,2 × 3, partent du haut du flanc avant, imprimés debout : ni pont ni support) qui l'empêchent de tomber.
+DOIGTS_X = (-48.0, -28.0, -9.0, 9.0, 28.0, 48.0)
+def halo_tenue():
+    sh, ya, yb, ob, ow, LJ = g['shell_xz'], g['ya'], g['yb'], g['ob'], g['ow'], g['LJ']
+    y0 = ya - LJ - 0.01                                                       # haut du flanc avant existant
+    r = sh(2.5, ob - g['LED_PCB'] - 0.1, y0, ya + 1.5)                        # rebord sous le bord avant du ruban (hors des LED)
+    for x in DOIGTS_X:
+        r += sh(ob + 0.3, ow, y0, yb + 0.5) ^ box(x - 1.5, x + 1.5, 0, 200, 0, 200)
+    return r ^ box(-72, 72, 40, 90, g['HH'] - 11.5, 140)
+
 def coque():
     h = t16.head_v116()
     h += hull(box(7.0, COL_X1, 33.2, COL_YB, 2.0, 13.5), box(COL_X0, COL_X1, 31.0, COL_YB, 2.0, 13.5))                            # colonne basse épaissie (disque : z ≥ 14,4 à x ≥ 7) ; paroi de l'insert ≥ 1,8
     h += hull(box(6.5, COL_X1, 33.7, COL_YB, COL_UP_BOT, 50.9), box(COL_X0, COL_X1, 31.0, COL_YB, COL_UP_BOT, 50.9))   # départ à 45° (impression)                     # colonne haute épaissie
     for z in SZ:
         h -= cyly(INS_D / 2, COL_YB - INS_L, COL_YB + 1, SX, z) + cyly(1.6, COL_YB - PIL_L, COL_YB, SX, z)
+    h += halo_tenue()
     return frozen(h)
 
 def rot_head(m, a): return t16.rot_head(m, a)
