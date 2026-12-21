@@ -11,16 +11,26 @@ Compatible Python 3.7 + pygame 1.9 (ArkOS).
 """
 import io, os, sys, time, json, threading, urllib.request
 
-CERVEAU = os.environ.get("CLAUDY_CERVEAU", "http://192.168.4.200")
-BASE = os.environ.get("CLAUDY_BASE", "http://192.168.4.1")
-CAMERA = os.environ.get("CLAUDY_CAMERA", "http://192.168.4.201")
+# Chaque carte est cherchée d'abord sur la box « Matt », puis sur le Wi-Fi de secours « Claudy robot ».
+# Si une adresse change, ajoute-la en tête de liste.
+ADRESSES = {
+    "cerveau": os.environ.get("CLAUDY_CERVEAU", "http://192.168.100.164 http://claudy.local http://192.168.4.200").split(),
+    "base": os.environ.get("CLAUDY_BASE", "http://192.168.100.121 http://claudy-base.local http://192.168.4.1").split(),
+    "camera": os.environ.get("CLAUDY_CAMERA", "http://192.168.100.176 http://claudy-cam.local http://192.168.4.201").split(),
+}
+TROUVE = {k: v[0] for k, v in ADRESSES.items()}   # adresse qui répond (mise à jour toute seule)
+
+def url(carte, chemin):
+    return TROUVE[carte] + chemin
 
 # Numéros des boutons (SDL). Si un bouton ne fait pas ce qui est écrit,
 # regarde le numéro affiché en bas à droite quand tu appuies, et change-le ici.
 BOUTONS = {"A": 1, "B": 0, "X": 2, "Y": 3, "L1": 4, "R1": 5,
            "SELECT": 8, "START": 9, "L2": 10, "R2": 11}
-COU_MAX = 60       # degrés à gauche/droite quand le stick est au bout
-TETE_MAX = 22      # degrés haut/bas
+# Le stick bouge les yeux, plus les servos listés ici : (numéro, degrés au bout du stick, axe 0=gauche/droite 1=haut/bas).
+# 0 = cou, 1 = tête, 2 = bras droit, 3 = bras gauche. Cou et tête retirés tant que le servo de tête est cassé :
+# pour les remettre, ajoute (0, 60, 0) et (1, 22, 1).
+STICK_SERVOS = [(2, 60, 1), (3, 60, 1)]   # stick vers le haut = les deux bras se lèvent
 VITESSE_BASE = 250  # mm/s avec la croix (R2 tenu = 600)
 
 os.environ.setdefault("SDL_NOMOUSE", "1")
@@ -48,16 +58,30 @@ class Etat:
     fin = False
 E = Etat()
 
+def chercher(carte):
+    """Essaie chaque adresse de la carte ; garde la première qui répond."""
+    for a in ADRESSES[carte]:
+        if get(a + "/etat", 1.0) is not None:
+            TROUVE[carte] = a
+            return True
+    return False
+
+def boucle_recherche():
+    while not E.fin:
+        for carte in ("cerveau", "base"):
+            if get(TROUVE[carte] + "/etat", 1.0) is None: chercher(carte)
+        time.sleep(5)
+
 def boucle_camera():
     while not E.fin:
-        d = get(CAMERA + "/photo", 1.5)
+        d = get(url("camera", "/photo"), 1.5)
         E.cam_ok = d is not None
         if d: E.image = d
-        else: time.sleep(1)
+        elif not chercher("camera"): time.sleep(1)
 
 def boucle_etat():
     while not E.fin:
-        d = get(CERVEAU + "/etat", 1.5)
+        d = get(url("cerveau", "/etat"), 1.5)
         E.cerveau_ok = d is not None
         if d:
             try:
@@ -70,28 +94,27 @@ def boucle_etat():
 
 # ---------------- actions ----------------
 def humeur(n, nom):
-    envoyer(CERVEAU + "/humeur?n=%d" % n); E.humeur = nom
+    envoyer(url("cerveau", "/humeur?n=%d" % n)); E.humeur = nom
 def anim(n, nom):
-    envoyer(CERVEAU + "/anim?n=%d" % n); E.humeur = nom
+    envoyer(url("cerveau", "/anim?n=%d" % n)); E.humeur = nom
 def son(nom):
-    envoyer(CERVEAU + "/son?c=" + nom)
+    envoyer(url("cerveau", "/son?c=" + nom))
 
 def troll():
     """Regard fixe sur la personne, silence... puis il sursaute en criant."""
     def seq():
         E.humeur = "troll"
-        get(CERVEAU + "/regard?x=0&y=0")
-        get(CERVEAU + "/cmd?c=angle&i=0&a=0")
+        get(url("cerveau", "/regard?x=0&y=0"))
         time.sleep(2.5)
-        get(CERVEAU + "/anim?n=12")          # ANIM_SURSAUT
-        get(CERVEAU + "/son?c=alarme")
+        get(url("cerveau", "/anim?n=12"))          # ANIM_SURSAUT
+        get(url("cerveau", "/son?c=alarme"))
         time.sleep(3)
-        get(CERVEAU + "/regard?libre=1")
+        get(url("cerveau", "/regard?libre=1"))
         E.humeur = "content"
     threading.Thread(target=seq, daemon=True).start()
 
 def tout_stop():
-    envoyer(BASE + "/stop"); envoyer(CERVEAU + "/cmd?c=stop"); son("stop")
+    envoyer(url("base", "/stop")); envoyer(url("cerveau", "/cmd?c=stop")); son("stop")
     E.humeur = "STOP"
 
 ACTIONS = {
@@ -100,17 +123,17 @@ ACTIONS = {
     "X": lambda: anim(9, "colère"),
     "Y": lambda: anim(4, "pompette"),
     "L1": lambda: son("coucou"),
-    "R1": lambda: envoyer(CERVEAU + "/cligne"),
+    "R1": lambda: envoyer(url("cerveau", "/cligne")),
     "L2": troll,
     "START": tout_stop,
-    "SELECT": lambda: (envoyer(CERVEAU + "/regard?libre=1"), humeur(0, "neutre")),
+    "SELECT": lambda: (envoyer(url("cerveau", "/regard?libre=1")), humeur(0, "neutre")),
 }
 NUM_ACTION = {v: k for k, v in BOUTONS.items()}
 
 # ---------------- écran ----------------
 LEGENDE = [("A", "content"), ("B", "surpris"), ("X", "colère"), ("Y", "pompette"),
            ("L1", "son coucou"), ("R1", "clin d'oeil"), ("L2", "TROLL"), ("START", "STOP"),
-           ("stick", "tête"), ("croix", "rouler")]
+           ("stick", "yeux + bras"), ("croix", "rouler")]
 
 def main():
     pygame.init()
@@ -125,7 +148,7 @@ def main():
     W, H = ecran.get_size()
     gros = pygame.font.Font(None, 34)
     petit = pygame.font.Font(None, 22)
-    for f in (boucle_camera, boucle_etat):
+    for f in (boucle_camera, boucle_etat, boucle_recherche):
         threading.Thread(target=f, daemon=True).start()
 
     horloge = pygame.time.Clock()
@@ -157,21 +180,21 @@ def main():
                 croix = ev.value
 
         maintenant = time.time()
-        # stick -> cou (gauche/droite) + tête (haut/bas) + yeux, ~8 fois par seconde
-        cou = round(-stick[0] * COU_MAX); tete = round(-stick[1] * TETE_MAX)
-        if maintenant - dernier_cou[2] > 0.12 and (cou, tete) != tuple(dernier_cou[:2]):
-            if cou != dernier_cou[0]: envoyer(CERVEAU + "/cmd?c=angle&i=0&a=%d" % cou)
-            if tete != dernier_cou[1]: envoyer(CERVEAU + "/cmd?c=angle&i=1&a=%d" % tete)
-            envoyer(CERVEAU + "/regard?x=%d&y=%d" % (int(stick[0] * 100), int(-stick[1] * 100)))
-            dernier_cou[:] = [cou, tete, maintenant]
+        # stick -> yeux + servos de STICK_SERVOS, ~8 fois par seconde
+        angles = tuple(round(-stick[axe] * deg) for _, deg, axe in STICK_SERVOS)
+        if maintenant - dernier_cou[2] > 0.12 and (angles, stick[:]) != (dernier_cou[0], dernier_cou[1]):
+            for (i, _, _), a, avant in zip(STICK_SERVOS, angles, dernier_cou[0] or [None] * len(angles)):
+                if a != avant: envoyer(url("cerveau", "/cmd?c=angle&i=%d&a=%d" % (i, a)))
+            envoyer(url("cerveau", "/regard?x=%d&y=%d" % (int(stick[0] * 100), int(-stick[1] * 100))))
+            dernier_cou[:] = [angles, stick[:], maintenant]
         # croix -> base roulante (on répète tant qu'on appuie, /stop au relâché)
         if croix != (0, 0):
             if maintenant - base_envoi > 0.1:
                 v = 600 if r2 else VITESSE_BASE
-                envoyer(BASE + "/j?x=%.2f&y=%.2f&v=%d" % (croix[0] * 0.6, croix[1], v))
+                envoyer(url("base", "/j?x=%.2f&y=%.2f&v=%d" % (croix[0] * 0.6, croix[1], v)))
                 base_envoi = maintenant
         elif base_envoi:
-            envoyer(BASE + "/stop"); base_envoi = 0.0
+            envoyer(url("base", "/stop")); base_envoi = 0.0
 
         # --- dessin ---
         ecran.fill((18, 18, 22))
@@ -184,7 +207,7 @@ def main():
             img_vue = E.image
         if surf_img: ecran.blit(surf_img, (0, 0))
         else:
-            t = gros.render("caméra : en attente de 192.168.4.201...", True, (200, 200, 200))
+            t = gros.render("caméra : je la cherche (box puis Claudy robot)...", True, (200, 200, 200))
             ecran.blit(t, (20, H // 2 - 40))
 
         # bandeau du haut : humeur + radar
@@ -211,7 +234,7 @@ def main():
         pygame.display.flip()
         horloge.tick(30)
 
-    envoyer(BASE + "/stop"); time.sleep(0.3)
+    envoyer(url("base", "/stop")); time.sleep(0.3)
     pygame.quit()
 
 if __name__ == "__main__":

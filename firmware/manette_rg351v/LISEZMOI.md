@@ -1,12 +1,12 @@
 # Manette Claudy sur la RG351V
 
-La console devient une manette Wi-Fi : l'image de la caméra de Claudy en grand, son humeur et le radar en haut, et à quoi sert chaque bouton en bas. **Rien à reflasher sur Claudy** : la manette utilise les adresses que l'appli iPhone utilise déjà.
+La console devient une manette Wi-Fi : l'image de la caméra de Claudy en grand, son humeur et le radar en haut, et à quoi sert chaque bouton en bas. **Rien à reflasher sur Claudy.** La manette cherche toute seule chaque carte, d'abord sur la box « Matt » (cerveau 192.168.100.164, base .121, caméra .176), puis sur le Wi-Fi de secours « Claudy robot ».
 
 ## Les boutons
 
 | Bouton | Ce que fait Claudy |
 |---|---|
-| Stick | Tourne le cou et la tête, les yeux suivent (mode marionnette) |
+| Stick | Les yeux suivent le stick, vers le haut les deux bras se lèvent (cou et tête retirés tant que le servo de tête est cassé : voir `STICK_SERVOS` en haut du script) |
 | Croix | Fait rouler la base (R2 tenu = plus vite) ; on lâche = stop |
 | A / B / X / Y | Content / Surpris + bip / Colère / Pompette |
 | L1 / R1 | Son « coucou » / Clin d'œil |
@@ -24,13 +24,12 @@ En haut à droite : « RADAR : 1 personne à 1,4 m » en rouge quand quelqu'un e
 3. **Installer pygame** : Options → *Enable Remote Services*, puis depuis le PC : `ssh ark@<ip de la console>` (mot de passe `ark`) et taper :
    `sudo apt update && sudo apt install -y python3-pygame`
 4. **Copier les 2 fichiers** `Claudy.sh` et `claudy_manette.py` dans le dossier `ports` de la carte (`/roms/ports/`, ou `/roms2/ports/` si tu as 2 cartes). Via le partage réseau Windows `\\<ip>\roms` ou en mettant la carte dans le PC.
-5. **Wi-Fi de Claudy** : allumer Claudy (base + cerveau + caméra), puis sur la console Options → Wi-Fi → **« Claudy robot »**, mot de passe `claudy1234`.
+5. **Wi-Fi** : la console reste sur ta box « Matt », comme Claudy. Hors de la maison : Options → Wi-Fi → « Claudy robot » (`claudy1234`), la manette bascule toute seule.
 6. Menu **Ports → Claudy**. C'est parti 😈
 
 ## Si quelque chose cloche
 
 - **Un bouton fait autre chose que prévu** : appuie dessus, son numéro s'affiche en bas à droite (« btn 3 »). Change le numéro dans `BOUTONS` tout en haut de `claudy_manette.py`.
-- **« caméra : en attente »** : la caméra doit être sur « Claudy robot » en 192.168.4.201 (voir `firmware/camera/LISEZMOI.md`).
-- **« cerveau injoignable »** : le cerveau n'est pas sur « Claudy robot » (base éteinte ?).
+- **« caméra : je la cherche »** ou **« cerveau injoignable »** : la console et Claudy ne sont pas sur le même Wi-Fi, ou l'adresse a changé dans la box. Ajoute la nouvelle adresse en tête de `ADRESSES` en haut du script.
 - **Rien ne s'ouvre** : le message d'erreur est dans `/tmp/claudy_manette.log` sur la console.
 - L'image vient photo par photo (environ 3 à 6 images par seconde), c'est normal : assez pour voir qui est devant la porte.
