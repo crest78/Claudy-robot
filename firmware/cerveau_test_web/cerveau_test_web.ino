@@ -345,8 +345,20 @@ uint8_t trameDistante[30];
 volatile bool mpuNouveau = false;    // mesures du MPU6050 de l'ESP du corps (pieces.h)
 ClaudyMpuMsg mpuDistant = {};
 void bruitagesRecu(const uint8_t* d, int n);   // bruitages.h : le cerveau écoute les yeux
+// « Qui est là ? » (onglet Réglages de l'appli) : dernière fois qu'on a entendu chaque carte
+volatile uint32_t vuOeilG = 0, vuOeilD = 0, vuBouche = 0, vuTeleco = 0, vuBase = 0, vuManette = 0;
+String ipManette;
 void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
+  if (n == (int)sizeof(ClaudyBaliseMsg) && d[0] == CLAUDY_BALISE_MAGIC) {      // balise de canal (claudy_canal.h)
+    uint8_t r = ((const ClaudyBaliseMsg*)d)->role;
+    if (r == BALISE_TELECOMMANDE) vuTeleco = millis();
+    else if (r == BALISE_BASE) vuBase = millis();
+    return;
+  }
+  if (n == (int)sizeof(ClaudyTelecoMsg) && d[0] == CLAUDY_TELECO_MAGIC) vuTeleco = millis();
   if (n == (int)sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC) {
+    uint8_t src = ((const ClaudyYeuxSync*)d)->source;
+    (src == 0 ? vuOeilG : src == 1 ? vuOeilD : vuBouche) = millis();
     ClaudyYeuxSync s; memcpy(&s, d, sizeof s);
     if (s.version == CLAUDY_SYNC_VERSION) lumieres::recuSync(visageLum, s, millis());
     bruitagesRecu(d, n);                       // les bruitages écoutent aussi l'œil meneur
@@ -557,6 +569,24 @@ String jsonRadar() {
 }
 
 void oublierWifi();
+// ---------------- « Qui est là ? » ----------------
+// Secondes depuis le dernier signe de vie de chaque carte (-1 = jamais depuis le démarrage du cerveau).
+String jsonQui() {
+  auto age = [](uint32_t t) { return String(t ? (long)((millis() - t) / 1000) : -1L); };
+  String s = "{\"oeil_gauche\":" + age(vuOeilG) + ",\"oeil_droit\":" + age(vuOeilD) + ",\"bouche\":" + age(vuBouche);
+  s += ",\"corps\":" + age(corpsVuMs) + ",\"telecommande\":" + age(vuTeleco) + ",\"base\":" + age(vuBase);
+  s += ",\"manette\":" + age(vuManette) + ",\"manette_ip\":\"" + ipManette + "\"";
+  s += ",\"radar\":"; s += (radarTrames && millis() - radarTrameMs < 3000) ? "true" : "false";
+  s += ",\"espnow\":"; s += espnowOk ? "true" : "false";
+  s += ",\"ip\":\"" + ipMaison + "\",\"reseau\":\""; s += surBox ? "box" : (surRobot ? "claudy" : "secours");
+  return s + "\",\"depuis_s\":" + String(millis() / 1000) + "}";
+}
+// La manette RG351V (script Python) interroge /etat toutes les quelques secondes : on la reconnaît à son nom
+void noterManette() {
+  if (!serveur.header("User-Agent").startsWith("Python-urllib")) return;
+  vuManette = millis(); ipManette = serveur.client().remoteIP().toString();
+}
+
 // ---------------- page web ----------------
 String jsonEtat() {
   String s = "{\"pca\":"; s += pcaOk ? "true" : "false";      // = ESP du corps OK
@@ -753,7 +783,9 @@ void initWifi() {
   if (MDNS.begin("claudy")) MDNS.addService("http", "tcp", 80);
   serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", APPLI); });     // appli iPhone
   serveur.on("/test", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); }); // page de test complète
-  serveur.on("/etat", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
+  serveur.on("/etat", [] { noterManette(); serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
+  serveur.on("/qui", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonQui()); });
+  { static const char* entetes[] = {"User-Agent"}; serveur.collectHeaders(entetes, 1); }
   serveur.on("/cmd", pageCommande);
   routesVisage();
   piecesRoutes();
