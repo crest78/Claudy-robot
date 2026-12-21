@@ -243,8 +243,9 @@ def verif():
 
 # ------------------------------------------------------------------ export
 def to_print(m, mode):
-    t = v14.tm(m); R = trimesh.transformations.rotation_matrix
-    if mode == 'cassette': t.apply_transform(R(math.radians(-90), [1, 0, 0]))      # debout, face ARRIÈRE (y 72) sur le plateau : tout est extrudé en y
+    # v1.20c : h2g = repère RÉEL (le repère tête est en miroir : sans h2g la cassette v1.19/v1.20 sortait EN MIROIR)
+    t = v14.tm(h2g(m)); R = trimesh.transformations.rotation_matrix
+    if mode == 'cassette': t.apply_transform(R(math.radians(90), [1, 0, 0]))      # debout, face ARRIÈRE (y 72) sur le plateau : tout est extrudé en y
     if mode == 'disque': t.apply_transform(R(math.radians(90), [0, 1, 0]))         # moyeu (x 14,4) sur le plateau, languette en haut
     t.apply_translation([-t.bounds[:, 0].mean(), -t.bounds[:, 1].mean(), -t.bounds[0, 2]])
     return t
