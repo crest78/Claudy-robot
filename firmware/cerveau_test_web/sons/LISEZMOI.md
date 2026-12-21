@@ -16,3 +16,12 @@ quand la bouche avale la balle, le résultat du jackpot (calculé avec la même 
 les yeux), le morse bipé en même temps que les clignements…
 
 Dans l'appli : onglet **🤪 Bruits**. Adresses du cerveau : voir `bruitages.h`.
+
+## Phrases dites par une vraie voix (21 déc.)
+
+`fabriquer_voix.py` (Python 3 seul) demande 20 courtes phrases à la voix « Puck » de Google
+(Gemini TTS, offre gratuite), sans accent, et les ajoute aux bruitages sous les noms `v_…`
+(v_coucou, v_peur, v_rire, v_chatouille…). Résultat : `claudy_sons_voix.pak`, envoyé au
+cerveau avec `--envoyer claudy.local`. La clé Google se met dans `cle_gemini.txt` (jamais
+versionné). La caméra les utilise dans ses réactions ; si le cerveau ne les a pas, elle joue
+le bruitage le plus proche.

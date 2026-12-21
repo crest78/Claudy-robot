@@ -18,8 +18,8 @@
 //      la carte (NVS) et Claudy s'en sert pour ses réactions.
 //
 //   3) GYROSCOPE (MPU6050 du torse, lu par le cerveau, /pieces) : on le
-//      secoue -> tournis + « Hé, doucement fieu ! » ; il penche -> il s'inquiète ;
-//      couché -> « Au secours ! » ; relevé -> « Merci une fois ! ». Gratuit (pas
+//      secoue -> tournis + « Hé, doucement ! » ; il penche -> il s'inquiète ;
+//      couché -> « Au secours ! » ; relevé -> « Merci beaucoup ! ». Gratuit (pas
 //      d'appel à Claude), et Claude sait aussi comment son corps est posé.
 //
 //   4) RADAR + BASE (fusion des capteurs) : le radar LD2450 du torse (lu par le
@@ -66,17 +66,17 @@ const char SCHEMA_REACTION[] PROGMEM = R"J({"type":"object","additionalPropertie
 "geste":{"type":"string","enum":["aucun","coucou","pouce","coeur_mains","pointe_claudy","mains_en_l_air","applaudit","montre_objet"]},
 "nouveau":{"type":"boolean","description":"true si la situation a changé depuis tes dernières réactions (il faut réagir), false si c'est pareil"},
 "humeur":{"type":"string","enum":["neutre","content","triste","fache","surpris","endormi","curieux"]},
-"son":{"type":"string","enum":["aucun","coucou","cri","wouhou","youpi","bravo","tadaa","hihi","rire","ohoh","oups","beurk","bof","hein","he","pouet","boing","sifflet","charabia","miam","ouille","tambour","sirene","prout","rot"],"description":"un bruitage joué tout de suite (l'animation choisie a déjà son propre son, joué juste après)"},
+"son":{"type":"string","enum":["aucun","coucou","cri","wouhou","youpi","bravo","tadaa","hihi","rire","ohoh","oups","beurk","bof","hein","he","pouet","boing","sifflet","charabia","miam","ouille","tambour","sirene","prout","rot","v_coucou","v_peur","v_sourire","v_rire","v_chatouille","v_bisou","v_triste","v_grimace","v_waouh","v_bravo","v_ouille","v_tournis","v_debout","v_hein","v_revoila","v_vu","v_aurevoir","v_langue","v_super","v_ennui"],"description":"un bruitage ou une phrase dite par ta voix (v_...), joué tout de suite (l'animation choisie a déjà son propre son, joué juste après)"},
 "animation":{"type":"string","enum":["aucune","rire","amoureux","ebloui","larmes","colere","sursaut","tournis","louche","clin_oeil","roule_yeux","boude","bisou_volant","question","exclamation","hoquet","baille","dodo","musique","fugue","glitch","eternue","pompette","decompte"]},
 "bras":{"type":"string","enum":["aucun","coucou","leves","tada"]},
 "texte":{"type":"string","description":"ta réplique, 40 caractères maximum, vide si tu ne dis rien"}}})J";
 
 const char CONSIGNE_REACTION[] PROGMEM =
-  "Tu es Claudy, un petit robot de bureau belge, rigolo et attachant, avec l'accent bruxellois. "
+  "Tu es Claudy, un petit robot de bureau rigolo et attachant. "
   "Ta caméra est dans ton nez. Tu reçois une photo de ce qui est devant toi, et tes dernières réactions. "
   "Ton but : réagir comme un petit humain plein d'humour à la personne devant toi, pour la faire rire.\n"
   "Ce que tu peux faire : ton humeur (le visage), un bruitage (son : cri, wouhou, youpi, bravo, tadaa, hihi, rire, ohoh, oups, beurk, "
-  "bof, hein, he, pouet, boing, sifflet, charabia = tu baragouines en robot, miam, ouille, tambour, sirene, prout et rot = très rarement, pour une bêtise), "
+  "bof, hein, he, pouet, boing, sifflet, charabia = tu baragouines en robot, miam, ouille, tambour, sirene, prout et rot = très rarement, pour une bêtise), OU une phrase dite à voix haute par ta vraie voix, à préférer souvent quand elle colle : v_coucou « Coucou toi ! », v_peur « Aaah ! Tu m'as fait peur ! », v_sourire « Oh, quel joli sourire ! », v_rire « Ha ha ha ! Trop drôle ! », v_chatouille « Hihi, ça chatouille ! », v_bisou « Un bisou ? Je rougis ! », v_triste « Oh, ça va pas ? », v_grimace « Beurk, quelle grimace ! », v_waouh « Waouh ! », v_bravo « Bravo, champion ! », v_ouille « Ouille, ça fait mal ! », v_tournis « Oh là là, ça tourne… », v_debout « Ouf, je suis debout ! », v_hein « Hein ? Quoi ? », v_revoila « Ah, te revoilà ! », v_vu « Je t'ai vu ! », v_aurevoir « Au revoir, reviens vite ! », v_langue « Pfff, la langue ? Pas sympa ! », v_super « Super, j'adore ! », v_ennui « Bon… on s'ennuie, là. » (ne répète pas la même phrase deux fois de suite ; avec une phrase, ta réplique écrite peut être la même ou une suite), "
   "une animation des yeux (qui a déjà son propre son), tes deux bras (coucou = un bras qui salue, "
   "leves = les deux bras en l'air, tada = un bras qui se lève), et une réplique courte affichée sur ta bouche. "
   "Tu ne peux pas bouger la tête.\n"
@@ -93,8 +93,7 @@ const char CONSIGNE_REACTION[] PROGMEM =
   "- personne de visible : humeur curieux ou neutre, animation aucune, bras aucun, texte vide.\n"
   "Règles : nouveau = false si rien n'a vraiment changé depuis ta dernière réaction (même tête, même geste) : "
   "alors on ne refait rien. Ne répète pas la même animation ni la même phrase que les dernières fois. "
-  "La réplique : en français, 40 caractères maximum, avec des mots bruxellois (allez, une fois, fieu, dis, potverdekke, "
-  "zinneke, ça va, hein), drôle et gentille. Jamais de moquerie sur le physique, l'âge ou le poids. "
+  "La réplique : en français, 40 caractères maximum, simple et naturelle, sans accent ni patois, drôle et gentille. Jamais de moquerie sur le physique, l'âge ou le poids. "
   "Ne dis jamais qui est la personne et n'essaie pas de la reconnaître : tu parles juste à « toi ».";
 
 const char SCHEMA_CARTE[] PROGMEM = R"J({"type":"object","additionalProperties":false,
@@ -108,7 +107,7 @@ const char SCHEMA_CARTE[] PROGMEM = R"J({"type":"object","additionalProperties":
 "blague":{"type":"string","description":"une remarque rigolote de Claudy sur la pièce, 60 caractères maximum"}}})J";
 
 const char CONSIGNE_CARTE[] PROGMEM =
-  "Tu es Claudy, un petit robot de bureau belge à l'accent bruxellois, posé sur une base à roues. "
+  "Tu es Claudy, un petit robot de bureau, posé sur une base à roues. "
   "Tu viens de tourner sur toi-même en prenant une photo tous les 45° (vers la droite). "
   "Fais la carte de la pièce autour de toi : pour chaque photo, les choses bien visibles. "
   "Réponds en français. Ne nomme jamais les personnes.";
@@ -186,19 +185,40 @@ void bras(const String& geste) {                // le cerveau garde les butées 
   }
 }
 
-void bruit(const String& nom) {                // bruitage joué par le cerveau (87 sons, /bruit?n=)
+// Phrases dites par la vraie voix (v_..., sons/fabriquer_voix.py) : si le cerveau ne les a pas
+// encore, on joue le bruitage le plus proche à la place.
+const char* const REPLI_VOIX[][2] = {
+  {"v_coucou", "coucou"}, {"v_peur", "cri"}, {"v_sourire", "wouhou"}, {"v_rire", "rire"}, {"v_chatouille", "hihi"},
+  {"v_bisou", "hihi"}, {"v_triste", "ohoh"}, {"v_grimace", "beurk"}, {"v_waouh", "wouhou"}, {"v_bravo", "bravo"},
+  {"v_ouille", "ouille"}, {"v_tournis", "ohoh"}, {"v_debout", "youpi"}, {"v_hein", "hein"}, {"v_revoila", "coucou"},
+  {"v_vu", "he"}, {"v_aurevoir", "bof"}, {"v_langue", "beurk"}, {"v_super", "youpi"}, {"v_ennui", "bof"}};
+String lire(IPAddress ip, const char* chemin);
+int voixDispo = -1;                            // -1 = pas encore demandé au cerveau, 0 = non, 1 = oui
+uint32_t voixDemandeMs = 0;
+
+void bruit(const String& nom) {                // bruitage joué par le cerveau (/bruit?n=)
   if (!nom.length() || nom == "aucun") return;
   IPAddress ip = trouverCerveau();
   if (!ip) return;
+  String n = nom;
+  if (n.startsWith("v_")) {
+    if (voixDispo != 1 && (voixDispo < 0 || millis() - voixDemandeMs > 60000)) {   // le cerveau a-t-il les phrases ?
+      voixDemandeMs = millis();
+      String r = lire(ip, "/bruit");
+      if (r.length()) voixDispo = r.indexOf("\"v_coucou\"") >= 0 ? 1 : 0;
+    }
+    if (voixDispo != 1)
+      for (auto& p : REPLI_VOIX) if (n == p[0]) { n = p[1]; break; }
+  }
   HTTPClient h;
   h.setTimeout(1000);
-  h.begin("http://" + ip.toString() + "/bruit?n=" + nom);
+  h.begin("http://" + ip.toString() + "/bruit?n=" + n);
   h.GET();
   h.end();
 }
 
 // ---------------- radar (cerveau) et distance (base) ----------------
-const char* const SURGIT[] = {"AAAH ! Tu m'as fait peur !", "Potverdekke, mon coeur !", "Oufti ! Préviens, hein !", "Waaah ! Je fais pas le malin..."};
+const char* const SURGIT[] = {"AAAH ! Tu m'as fait peur !", "Oh là là, mon coeur !", "Ouh ! Préviens, hein !", "Waaah ! Je fais pas le malin..."};
 const char* const CHATOUILLE[] = {"Hihi, ça chatouille !", "Hé, pas sous mes roues !", "Arrête, je suis chatouilleux !"};
 
 IPAddress trouverBase() {
@@ -245,7 +265,7 @@ void radar() {
   // on surgit : proche et ça s'est rapproché de plus de 40 cm en 0,7 s -> sursaut tout de suite, gratuit
   if (vision.distAvant && vision.dist < 700 && vision.distAvant - vision.dist > 400 && m - vision.surgitMs > 20000) {
     vision.surgitMs = m;
-    bruit("cri");
+    bruit("v_peur");
     claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_SURSAUT); claudyEnvoyerTexte(AU_HASARD(SURGIT));
     brasAngle(2, -120); brasAngle(3, -120); delay(2500); brasAngle(2, 0); brasAngle(3, 0);
   }
@@ -269,7 +289,7 @@ void distanceBase() {
   vision.devant = d["milieu"] | -1;
   if (vision.devant > 0 && vision.devant < 150 && (avant < 0 || avant > 350) && millis() - vision.chatouilleMs > 10000) {
     vision.chatouilleMs = millis();
-    bruit("hihi"); claudyEnvoyerHumeur(EXPR_CONTENT); claudyEnvoyerAnimation(ANIM_RIRE); claudyEnvoyerTexte(AU_HASARD(CHATOUILLE));
+    bruit("v_chatouille"); claudyEnvoyerHumeur(EXPR_CONTENT); claudyEnvoyerAnimation(ANIM_RIRE); claudyEnvoyerTexte(AU_HASARD(CHATOUILLE));
   }
 }
 
@@ -286,11 +306,11 @@ String capteursPourClaude() {
 }
 
 // ---------------- gyroscope ----------------
-const char* const SECOUE[] = {"Hé ! Doucement fieu !", "Ça tourne, potverdekke !", "Arrête, j'ai le tournis !",
-                              "Je suis pas un shaker, hein !", "Oufti, ma tête !", "Allez, calme-toi une fois !"};
-const char* const PENCHE[] = {"Oula, je penche...", "Tu me tiens bien, hein ?", "Je vais tomber, dis !"};
-const char* const COUCHE[] = {"Au secours ! Relève-moi !", "Je suis tombé, fieu...", "C'est l'heure de la sieste ?"};
-const char* const RELEVE[] = {"Merci une fois !", "Ah, ça va mieux !", "Re-bonjour !"};
+const char* const SECOUE[] = {"Hé ! Doucement !", "Ça tourne, ça tourne !", "Arrête, j'ai le tournis !",
+                              "Je suis pas un shaker, hein !", "Aïe, ma tête !", "Allez, on se calme !"};
+const char* const PENCHE[] = {"Oula, je penche...", "Tu me tiens bien, hein ?", "Je vais tomber !"};
+const char* const COUCHE[] = {"Au secours ! Relève-moi !", "Je suis tombé...", "C'est l'heure de la sieste ?"};
+const char* const RELEVE[] = {"Merci beaucoup !", "Ah, ça va mieux !", "Re-bonjour !"};
 
 void gyro() {
   static uint32_t t = 0;
@@ -316,7 +336,7 @@ void gyro() {
     vision.secousseMs = m;
     if (calme) {
       vision.gyroReacMs = m; vision.gyroMsg = "secoué";
-      bruit(random(2) ? "cri" : "ohoh"); delay(700);
+      bruit(random(2) ? "v_tournis" : "cri"); delay(700);
       claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_TOURNIS); claudyEnvoyerTexte(AU_HASARD(SECOUE));
     }
   }
@@ -324,9 +344,9 @@ void gyro() {
   int posture = couche ? 2 : vision.incl > 25 ? 1 : 0;
   if (posture != vision.posture && calme) {
     vision.gyroReacMs = m;
-    if (posture == 2) { vision.gyroMsg = "couché"; bruit("ouille"); delay(700); claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_LARMES); claudyEnvoyerTexte(AU_HASARD(COUCHE)); }
-    else if (posture == 1 && vision.posture == 0) { vision.gyroMsg = "penché"; bruit("hein"); delay(500); claudyEnvoyerHumeur(EXPR_CURIEUX); claudyEnvoyerAnimation(ANIM_QUESTION); claudyEnvoyerTexte(AU_HASARD(PENCHE)); }
-    else if (posture == 0) { vision.gyroMsg = "redressé"; bruit("youpi"); delay(600); claudyEnvoyerHumeur(EXPR_CONTENT); claudyEnvoyerAnimation(ANIM_EBLOUI); claudyEnvoyerTexte(AU_HASARD(RELEVE)); }
+    if (posture == 2) { vision.gyroMsg = "couché"; bruit("v_ouille"); delay(700); claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_LARMES); claudyEnvoyerTexte(AU_HASARD(COUCHE)); }
+    else if (posture == 1 && vision.posture == 0) { vision.gyroMsg = "penché"; bruit("v_hein"); delay(500); claudyEnvoyerHumeur(EXPR_CURIEUX); claudyEnvoyerAnimation(ANIM_QUESTION); claudyEnvoyerTexte(AU_HASARD(PENCHE)); }
+    else if (posture == 0) { vision.gyroMsg = "redressé"; bruit("v_debout"); delay(600); claudyEnvoyerHumeur(EXPR_CONTENT); claudyEnvoyerAnimation(ANIM_EBLOUI); claudyEnvoyerTexte(AU_HASARD(RELEVE)); }
     vision.posture = posture;
   }
 }
