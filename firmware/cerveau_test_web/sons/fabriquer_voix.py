@@ -52,6 +52,7 @@ PHRASES = [
 ]
 
 PLACE = 0x160000       # partition des sons du cerveau (1,375 Mo)
+SR_PAQUET = 8000       # les phrases sont rangées à 8 kHz (2 fois plus petites ; le cerveau les relit à 16 kHz)
 
 
 def cle():
@@ -137,7 +138,10 @@ def adpcm(x16):                      # identique à fabriquer_sons.py (et au dé
     if len(nib) % 2: nib.append(0)
     return bytes((nib[i] | (nib[i + 1] << 4)) for i in range(0, len(nib), 2))
 
-def cla2(x):
+def vers_8k(x):                       # petit filtre puis 1 échantillon sur 2
+    return [(x[i - 1] if i else 0) * 0.25 + x[i] * 0.5 + (x[i + 1] if i + 1 < len(x) else 0) * 0.25 for i in range(0, len(x), 2)]
+
+def cla2(x, taux=SR):
     x16 = [int(round(s * 32767)) for s in x]
     B = 256; n = len(x16) // B * B; x16 = x16[:n]
     fort = [max(abs(v) for v in x16[k:k + B]) > 0.008 * 32767 for k in range(0, n, B)]
@@ -148,7 +152,7 @@ def cla2(x):
         m = (j - i) * B
         out += (b"\x01" + struct.pack("<H", m) + adpcm(x16[i * B:j * B])) if fort[i] else (b"\x00" + struct.pack("<H", m))
         i = j
-    return b"CLA2" + struct.pack("<II", SR, n) + bytes(out), x16
+    return b"CLA2" + struct.pack("<II", taux, n) + bytes(out), x16
 
 
 # ------------------------------------------------------------ paquet
@@ -187,7 +191,7 @@ def main():
                 w.writeframes(struct.pack("<%dh" % len(x), *[int(round(s * 32767)) for s in x]))
             print("%.1f s" % (len(x) / SR)); time.sleep(7)                  # quota gratuit : ~10 par minute
         with wave.open(wav) as w: x16 = struct.unpack("<%dh" % w.getnframes(), w.readframes(w.getnframes()))
-        donnees, _ = cla2([s / 32767 for s in x16])
+        donnees, _ = cla2(vers_8k([s / 32767 for s in x16]), SR_PAQUET)
         if taille + 28 + len(donnees) > PLACE: print("%s : plus de place, pas ajoutée" % nom); continue
         sons[nom] = donnees; taille += 28 + len(donnees)
     sortie = os.path.join(ICI, "claudy_sons_voix.pak")

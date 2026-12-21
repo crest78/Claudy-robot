@@ -62,12 +62,15 @@ static void jouerFichier(int fic) {
   uint32_t taille = tailleFichier(fic), pos = 12;
   uint8_t tete[12];
   if (taille < 12 || lireFichier(fic, 0, tete, 12) != 12 || memcmp(tete, "CLA2", 4)) return;
+  uint32_t taux; memcpy(&taux, tete + 4, 4);
+  const int fois = (taux > 0 && taux <= TAUX / 2) ? 2 : 1;   // fichiers à 8 kHz (voix) : chaque échantillon doublé
+  int32_t avant = 0;
   static uint8_t lu[512];
   int32_t gain = (int32_t)(65536.0f * (volume / 100.0f) * (volume / 100.0f));
   while (pos + 3 <= taille && !couper) {
     uint8_t m[3]; lireFichier(fic, pos, m, 3); pos += 3;
     uint32_t n = m[1] | (m[2] << 8);
-    if (m[0] == 0) { for (uint32_t i = 0; i < n && !couper; i++) pousser(0); continue; }
+    if (m[0] == 0) { for (uint32_t i = 0; i < n * fois && !couper; i++) pousser(0); avant = 0; continue; }
     int32_t pred = 0; int idx = 0; uint32_t k = 0;
     while (k < n && !couper) {
       size_t a = min<uint32_t>(sizeof lu, (n - k + 1) / 2);
@@ -77,7 +80,9 @@ static void jouerFichier(int fic) {
         if (c & 4) d += pas; if (c & 2) d += pas >> 1; if (c & 1) d += pas >> 2;
         pred += (c & 8) ? -d : d; pred = constrain(pred, -32768, 32767);
         idx = constrain(idx + IDX_IMA[c], 0, 88);
-        pousser((int16_t)((pred * gain) >> 16));
+        int32_t v = (pred * gain) >> 16;
+        if (fois == 2) pousser((int16_t)((avant + v) / 2));     // point du milieu : son plus doux qu'un simple doublement
+        pousser((int16_t)v); avant = v;
       }
     }
   }
