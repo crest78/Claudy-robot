@@ -423,6 +423,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <div class="quiResume" id="quiResume">Je regarde…</div>
       <div id="quiListe"></div>
     </div>
+    <h2>💤 Éteindre</h2>
+    <div class="carte">
+      <div class="ligne"><button class="bouton" id="dodoOn" style="flex:1">💤 Éteindre Claudy</button><button class="bouton plein" id="dodoOff" style="flex:1">☀️ Réveiller</button></div>
+      <p class="note">Claudy se met au repos : roues et bras lâchés, LED et néons éteints, yeux endormis, sons et caméra en pause. Pour couper vraiment le courant : débranche la prise.</p>
+    </div>
     <h2>Connexion</h2>
     <div class="carte" id="infos" style="font-size:14px;line-height:1.7;color:var(--doux)">…</div>
     <h2>🔄 Mettre à jour une carte (sans câble)</h2>
@@ -1219,6 +1224,31 @@ $("obFrein").onchange = () => pcGet("/obstacle?frein=" + ($("obFrein").checked ?
 // caméra
 let camAdr = localStorage["camAdr" + CLE_ADR] || ADR.camera, camOcc = false, camE = null;
 function camUrl(q) { return "http://" + camAdr.replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
+
+// ---------- 💤 éteindre / réveiller (repos complet, le courant reste branché) ----------
+async function dodo(on) {
+  const ok = () => {}, get = u => fetch(u, {cache: "no-store"}).then(r => r.ok ? r.json() : null).catch(ok);
+  if (on) {
+    const p = await get(cvUrl("/pieces")), b = await get(cvUrl("/bruit"));
+    localStorage.dodoAvant = JSON.stringify({led: p && p.led ? p.led.zones : null, auto: b ? b.auto : 2});
+    envoyer("/stop"); envoyer("/libre");
+    envoyer(`/neons?a=9&c=${neon.c}&l=${neon.l}&s=${neon.s}&suit=0`);       // 9 = éteint
+    get(cvUrl("/cmd?c=relacher")); get(cvUrl("/led?z=-1&e=0"));
+    get(cvUrl("/bruit?c=stop")).then(() => get(cvUrl("/bruit?auto=0")));
+    get(cvUrl("/humeur?n=5")).then(() => get(cvUrl("/anim?n=10")));          // endormi + dodo
+    fetch(camUrl("/reaction?on=0"), {cache: "no-store"}).catch(ok);
+    toast("💤 Claudy dort");
+  } else {
+    let a = {}; try { a = JSON.parse(localStorage.dodoAvant || "{}"); } catch (e) {}
+    envoyerNeons();
+    (a.led || []).forEach((z, k) => get(cvUrl(`/led?z=${k}&e=${z.e}&c=${z.c}`)));
+    get(cvUrl("/bruit?auto=" + (a.auto ?? 2))).then(() => get(cvUrl("/bruit?n=coucou")));
+    get(cvUrl("/humeur?n=1")).then(() => get(cvUrl("/anim?n=0")));           // content, réveillé
+    toast("☀️ Claudy se réveille");
+  }
+}
+$("dodoOn").onclick = () => dodo(true);
+$("dodoOff").onclick = () => dodo(false);
 function camEtat() {
   if (!camOcc) $("camImg").src = camUrl("/photo?" + Date.now());
   return pcGet(camUrl("/etat")).then(e => {

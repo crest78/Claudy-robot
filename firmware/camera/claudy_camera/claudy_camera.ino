@@ -62,7 +62,7 @@ bool initCamera() {
   c.xclk_freq_hz = 20000000;
   c.pixel_format = PIXFORMAT_JPEG;
   c.grab_mode = CAMERA_GRAB_LATEST;
-  if (psramFound()) { c.frame_size = FRAMESIZE_VGA; c.jpeg_quality = 12; c.fb_count = 2; c.fb_location = CAMERA_FB_IN_PSRAM; }
+  if (psramFound()) { c.frame_size = FRAMESIZE_VGA; c.jpeg_quality = 14; c.fb_count = 2; c.fb_location = CAMERA_FB_IN_PSRAM; }
   else { c.frame_size = FRAMESIZE_QVGA; c.jpeg_quality = 14; c.fb_count = 1; c.fb_location = CAMERA_FB_IN_DRAM; }
   esp_err_t e = esp_camera_init(&c);
   if (e != ESP_OK) { Serial.printf("caméra : erreur 0x%x (nappe bien enfoncée ? brochage ?)\n", e); return false; }
@@ -122,11 +122,74 @@ void compterReac() { String k = "r" + String(jourActuel()); prefs.putInt(k.c_str
 // ---------------- appel à Claude (1 ou plusieurs photos, réponse texte ou JSON imposé) ----------------
 String echapper(const String& s) { String r; for (char c : s) { if (c == '"' || c == '\\') r += '\\'; if (c == '\n') { r += "\\n"; continue; } r += c; } return r; }
 
+// ---------------- Gemini (Google, offre gratuite) : même travail, autre format ----------------
+// Clé gratuite : aistudio.google.com -> Get API key. Si une clé Gemini est enregistrée, elle passe avant Claude.
+const char* GEMINI_DEFAUT = "gemini-flash-latest";
+String appelGemini(const Photo* photos, int n, const char* const* legendes, const String& systeme,
+                   const String& question, const char* schema, int& code) {
+  if (!surBox) { code = 503; return "Pas d'Internet sur ce Wi-Fi : enregistre la box dans la caméra."; }
+  String modele = prefs.getString("modeleG", GEMINI_DEFAUT);
+  String avant = "{\"system_instruction\":{\"parts\":[{\"text\":\"" + echapper(systeme) + "\"}]},\"contents\":[{\"role\":\"user\",\"parts\":[";
+  String apres = "{\"text\":\"" + echapper(question) + "\"}]}]";
+  if (schema) { apres += ",\"generationConfig\":{\"responseMimeType\":\"application/json\",\"responseJsonSchema\":"; apres += FPSTR(schema); apres += "}"; }
+  apres += "}";
+  size_t total = avant.length() + apres.length() + 1;
+  for (int k = 0; k < n; k++) {
+    size_t n64 = 0; mbedtls_base64_encode(nullptr, 0, &n64, photos[k].buf, photos[k].len);
+    total += n64 + 120 + (legendes ? strlen(legendes[k]) * 2 : 0);
+  }
+  uint8_t* corps = (uint8_t*)(psramFound() ? ps_malloc(total) : malloc(total));
+  if (!corps) { code = 500; return "Mémoire pleine."; }
+  size_t pos = 0;
+  auto ajoute = [&](const String& s) { memcpy(corps + pos, s.c_str(), s.length()); pos += s.length(); };
+  ajoute(avant);
+  for (int k = 0; k < n; k++) {
+    if (!photos[k].buf) continue;
+    if (legendes) ajoute("{\"text\":\"" + echapper(legendes[k]) + "\"},");
+    ajoute("{\"inline_data\":{\"mime_type\":\"image/jpeg\",\"data\":\"");
+    size_t ecrit = 0;
+    mbedtls_base64_encode(corps + pos, total - pos, &ecrit, photos[k].buf, photos[k].len);
+    pos += ecrit;
+    ajoute("\"}},");
+  }
+  ajoute(apres);
+  xSemaphoreTake(verrouClaude, portMAX_DELAY);
+  WiFiClientSecure tls;
+  tls.setInsecure();
+  HTTPClient http;
+  http.setTimeout(90000);
+  http.begin(tls, "https://generativelanguage.googleapis.com/v1beta/models/" + modele + ":generateContent");
+  http.addHeader("content-type", "application/json");
+  http.addHeader("x-goog-api-key", prefs.getString("cleG", ""));
+  code = http.POST(corps, pos);
+  free(corps);
+  String rep = code > 0 ? http.getString() : String("");
+  http.end();
+  xSemaphoreGive(verrouClaude);
+  if (code <= 0) return "Pas de réponse de Gemini (Internet ?) : " + HTTPClient::errorToString(code);
+  JsonDocument doc;
+  if (deserializeJson(doc, rep)) { int c = code; code = 500; return "Réponse illisible (" + String(c) + ")"; }
+  if (code != 200) {
+    const char* m = doc["error"]["message"] | "erreur";
+    return code == 429 ? String("Gemini : trop de photos pour l'offre gratuite, on réessaie plus tard.") : "Erreur " + String(code) + " : " + m;
+  }
+  String texte;
+  for (JsonObject b : doc["candidates"][0]["content"]["parts"].as<JsonArray>()) {
+    if (b["thought"] | false) continue;
+    texte += (const char*)(b["text"] | "");
+  }
+  texte.trim();
+  if (!texte.length()) { code = 204; return "Gemini n'a rien dit."; }
+  return texte;
+}
+
 String appelClaude(const Photo* photos, int n, const char* const* legendes, const String& systeme,
                    const String& question, const char* schema, int& code) {
   String cle = prefs.getString("cle", "");
+  String cleG = prefs.getString("cleG", "");
   if (!camOk) { code = 503; return "Pas de caméra."; }
-  if (!cle.length()) { code = 400; return "Pas de clé API : mets-la dans les réglages de la caméra."; }
+  if (cleG.length()) return appelGemini(photos, n, legendes, systeme, question, schema, code);   // gratuit : prioritaire
+  if (!cle.length()) { code = 400; return "Pas de clé API : mets une clé Gemini (gratuite) ou Claude dans les réglages de la caméra."; }
   if (!surBox) { code = 503; return "Pas d'Internet sur ce Wi-Fi : enregistre la box dans la caméra pour que Claude puisse voir."; }
   String modele = prefs.getString("modele", MODELE_DEFAUT);
   String effort = "{\"effort\":\"low\"";
@@ -211,6 +274,7 @@ String jsonEtat() {
   JsonDocument d;
   d["cam"] = camOk; d["psram"] = psramFound(); d["reseau"] = reseau; d["ip"] = ip; d["internet"] = surBox;
   d["cle"] = prefs.getString("cle", "").length() > 0; d["modele"] = prefs.getString("modele", MODELE_DEFAUT);
+  d["cleG"] = prefs.getString("cleG", "").length() > 0; d["modeleG"] = prefs.getString("modeleG", GEMINI_DEFAUT);
   plafondOk(); d["appels"] = appelsJour; d["max"] = prefs.getInt("max", 30);
   d["box"] = prefs.getString("ssid", ""); d["vflip"] = prefs.getBool("vflip", ov3660); d["capteur"] = ov3660 ? "OV3660" : "OV2640"; d["miroir"] = prefs.getBool("miroir", false);
   d["derniere"] = derniereReponse;
@@ -221,6 +285,8 @@ String jsonEtat() {
 void routeReglages() {
   cors();
   if (serveur.hasArg("cle")) prefs.putString("cle", serveur.arg("cle"));
+  if (serveur.hasArg("cleG")) prefs.putString("cleG", serveur.arg("cleG"));          // vide = on repasse à Claude
+  if (serveur.hasArg("modeleG") && serveur.arg("modeleG").length()) prefs.putString("modeleG", serveur.arg("modeleG"));
   if (serveur.hasArg("modele") && serveur.arg("modele").length()) prefs.putString("modele", serveur.arg("modele"));
   if (serveur.hasArg("max")) prefs.putInt("max", constrain(serveur.arg("max").toInt(), 0, 500));
   sensor_t* s = esp_camera_sensor_get();
@@ -235,19 +301,20 @@ void routeReglages() {
 const char PAGE[] PROGMEM = R"HTML(<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Caméra de Claudy</title>
 <style>body{font:16px -apple-system,sans-serif;background:#0d0b10;color:#f3eff7;margin:0;padding:14px}
-img{width:100%;border-radius:14px;background:#000;min-height:120px}input,button{font:inherit;border:0;border-radius:10px;padding:10px;margin:4px 0}
+img{display:block;width:100%;max-width:320px;margin:0 auto;border-radius:14px;background:#000;min-height:90px}input,button{font:inherit;border:0;border-radius:10px;padding:10px;margin:4px 0}
 input{width:100%;box-sizing:border-box;background:#211c29;color:#fff}button{background:#ff2d6f;color:#fff;font-weight:600}
 .c{background:#17141d;border-radius:14px;padding:12px;margin:12px 0}p{color:#9a91a8;font-size:14px}</style></head><body>
-<h2>📷 Caméra de Claudy</h2><img id="ph" src="/photo"><div class="c"><button onclick="dec()">🤔 Qu'est-ce que tu vois ?</button>
+<h2>📷 Caméra de Claudy</h2><img id="ph" src="/photo"><p style="text-align:center;margin:4px 0"><button id="bA" onclick="apercu=!apercu;bA.textContent=apercu?'⏸️ Arrêter l\'aperçu':'▶️ Aperçu';if(apercu)suite()">⏸️ Arrêter l'aperçu</button></p><div class="c"><button onclick="dec()">🤔 Qu'est-ce que tu vois ?</button>
 <p id="rep">—</p></div>
 <div class="c"><b>😄 Réactions</b><p>Il te regarde et réagit (sourire, peur, grimace, coucou, bisou…), et au gyroscope (secoué, penché, couché). Personne devant = aucune dépense.</p>
 <button id="bR" onclick="reac()">…</button> <span id="eR"></span><p id="lR">—</p>
-<p><button onclick="fetch('/reaction?bras=coucou')">👋 Tester les bras</button></p></div>
+<p><button onclick="fetch('/reaction?bras=coucou')">👋 Tester les bras</button> <button id="bB" onclick="fetch('/reaction?base='+(e.baseSuit?0:1)).then(maj)">…</button></p><p id="cap"></p></div>
 <div class="c"><b>🗺️ Tour d'horizon</b><p>La base tourne sur place (8 × 45°), une photo à chaque fois, puis Claude fait la carte de la pièce. Laisse de la place autour !</p>
 <button onclick="tour()">🔄 Faire le tour</button> <span id="eT"></span>
 <svg id="carte" viewBox="-160 -160 320 320" style="width:100%;max-width:420px;display:block;margin:auto"></svg><p id="rT"></p></div>
 <div class="c"><b>Réglages</b><p id="et">…</p>
-<input id="cle" type="password" placeholder="Clé API Claude (sk-ant-…)"><input id="mod" placeholder="Modèle (claude-opus-5-5)">
+<input id="cleG" type="password" placeholder="Clé Gemini GRATUITE (aistudio.google.com → Get API key)">
+<input id="cle" type="password" placeholder="Clé API Claude (sk-ant-…), payante"><input id="mod" placeholder="Modèle (claude-opus-5-5)">
 <input id="max" type="number" placeholder="Photos par jour (30)"><input id="rmax" type="number" placeholder="Réactions par jour (150)">
 <input id="rsec" type="number" placeholder="Secondes entre deux regards (5)"><input id="cerv" placeholder="Adresse du cerveau (vide = automatique)">
 <input id="tms" type="number" placeholder="Attente après chaque 45° du tour, ms (3500)"><button onclick="reg()">Enregistrer</button>
@@ -255,15 +322,17 @@ input{width:100%;box-sizing:border-box;background:#211c29;color:#fff}button{back
 <input id="ss" placeholder="Nom de la box"><input id="md" type="password" placeholder="Mot de passe"><button onclick="wifi()">Enregistrer et redémarrer</button>
 <p><button onclick="f('vflip')">↕︎ Retourner</button> <button onclick="f('miroir')">↔︎ Miroir</button></p></div>
 <script>let e={};const $=i=>document.getElementById(i);
-function maj(){fetch('/etat').then(r=>r.json()).then(j=>{e=j;$('et').textContent=`Réseau ${j.reseau} (${j.ip}) · Internet ${j.internet?'oui':'non'} · clé ${j.cle?'OK':'manquante'} · ${j.modele} · ${j.appels}/${j.max} photos aujourd'hui · cerveau ${j.cerveau||'?'}`;
+function maj(){fetch('/etat').then(r=>r.json()).then(j=>{e=j;$('et').textContent=`Réseau ${j.reseau} (${j.ip}) · Internet ${j.internet?'oui':'non'} · ${j.cleG?'Gemini (gratuit) '+j.modeleG:j.cle?'Claude '+j.modele:'⚠️ aucune clé'} · ${j.appels}/${j.max} photos aujourd'hui · cerveau ${j.cerveau||'?'}`;
 $('bR').textContent=j.reac?'⏸ Arrêter les réactions':'▶️ Lancer les réactions';
 $('eR').textContent=`${j.reacN}/${j.reacMax} aujourd'hui · ${j.quelquun?'quelqu\'un est là':'personne'} · gyro ${j.gyro?Math.round(j.incl)+'°'+(j.gyroMsg?' ('+j.gyroMsg+')':''):'?'}`;
-try{const r=JSON.parse(j.reaction);$('lR').textContent=r.erreur?'⚠️ '+r.erreur:r.personne?`Il voit : ${r.expression}, ${r.geste} → ${r.humeur}, ${r.animation}, bras ${r.bras} « ${r.texte} »`:'Personne devant.'}catch(x){}
+try{const r=JSON.parse(j.reaction);$('lR').textContent=r.erreur?'⚠️ '+r.erreur:r.personne?`Il voit : ${r.expression}, ${r.geste} → ${r.humeur}, 🔊 ${r.son}, ${r.animation}, bras ${r.bras} « ${r.texte} »`:'Personne devant.'}catch(x){}
+$('bB').textContent=j.baseSuit?'🛞 La base se tourne vers toi : oui':'🛞 La base se tourne vers toi : non';
+$('cap').textContent=`Radar : ${j.radar?(j.radarVoit?Math.round(j.dist/10)+' cm, '+j.angle+'°':'personne'):'?'} · devant la base : ${j.devant>0?Math.round(j.devant/10)+' cm':'—'}`;
 $('eT').textContent=j.tourEtape>=0?j.tourMsg:(j.tourMsg||'');if(j.carte&&j.carte!=window.dc){window.dc=j.carte;carte(j.carte)}})}
 setInterval(maj,2000);
-setInterval(()=>{$('ph').src='/photo?'+Date.now()},1500);maj();
+let apercu=true,tA=0;function suite(){clearTimeout(tA);tA=setTimeout(()=>{if(apercu&&!document.hidden)$('ph').src='/photo?'+Date.now();else if(apercu)suite()},3000)}$('ph').onload=$('ph').onerror=()=>{if(apercu)suite()};suite();maj();
 function dec(){$('rep').textContent='Claudy regarde…';fetch('/decris').then(r=>r.json()).then(j=>{$('rep').textContent=j.texte;maj()})}
-function reg(){const p=new URLSearchParams();if($('cle').value)p.set('cle',$('cle').value);if($('mod').value)p.set('modele',$('mod').value);if($('max').value)p.set('max',$('max').value);fetch('/reglages?'+p).then(maj);$('cle').value='';
+function reg(){const p=new URLSearchParams();if($('cle').value)p.set('cle',$('cle').value);if($('cleG').value)p.set('cleG',$('cleG').value);if($('mod').value)p.set('modele',$('mod').value);if($('max').value)p.set('max',$('max').value);fetch('/reglages?'+p).then(maj);$('cle').value='';$('cleG').value='';
 const r=new URLSearchParams();if($('rmax').value)r.set('max',$('rmax').value);if($('rsec').value)r.set('sec',$('rsec').value);if($('cerv').value)r.set('cerveau',$('cerv').value);if(r.toString())fetch('/reaction?'+r);
 if($('tms').value)fetch('/tour?ms='+$('tms').value+'&juste=1')}
 function reac(){fetch('/reaction?on='+(e.reac?0:1)).then(maj)}
