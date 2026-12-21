@@ -21,9 +21,10 @@ import base64, json, math, os, struct, sys, time, urllib.request, urllib.error, 
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 SR = 16000
-VOIX = "Puck"          # voix Google « enjouée » (celle choisie pour Claudy)
+VOIX = "Leda"          # voix Google jeune et claire (choisie le 21 déc. ; Puck avait un accent)
 MODELES = ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]   # gratuits (offre gratuite Google)
-STYLE = ("Dis cette réplique en français standard, sans accent régional, comme un petit robot "
+STYLE = ("Dis cette réplique en français de France, prononcé comme par un comédien parisien natif, "
+         "sans accent anglais, étranger ni régional, comme un petit robot "
          "très expressif, drôle et attachant, ton naturel et vivant ({ton}) : ")
 
 # nom (moins de 20 caractères, commence par v_) , ton, texte — dans l'ordre de priorité
