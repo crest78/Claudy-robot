@@ -60,13 +60,13 @@ CH_Y1 = YP + MG['D'] / 2 - 2.0 + 0.6   # le pont s'arrête à y 56,2 : la plaque
 # passants de colliers du fond de tête (v1.18f) à x 19 → 25, z ≤ 7,6, y 30-43 et 60-73 : la plaque passe par-dessus
 PT_X0, PT_Z1 = 18.6, 8.2
 # 2 vis M3 dans l'axe y, dans le dos des colonnes
-SX = (COL_X0 + COL_X1) / 2         # 11,9 (colonne de 5,4 : 1,45 de paroi autour d'un avant-trou Ø2,5)
+SX = 10.8                          # v1.20 : axe des vis/inserts (colonnes épaissies vers le cou dans la coque v1.20)
 SZ = (11.5, 45.0)                  # colonne basse (z 2 → 16,1) et colonne haute (z 38,9 → 50,9) ; v1.19b : basse remontée à 11,5
                                    # → le mandrin de la perceuse (Ø16) passe au-dessus du fond de tête dès y 74 : foret standard
 T_R = 3.8                          # tubes Ø7,6
 T_Y0 = COL_YB + 0.1                # les tubes butent sur le dos des colonnes
-GUIDE_D = 2.6                      # revue : les tubes servent eux-mêmes de guide de perçage (plus de douille)
-VIS_L = 25.0                       # M3 × 25 (CHC inox du coffret) → 11,6 mm dans la colonne
+GUIDE_D = 3.4                      # v1.20 : passage libre de la vis M3 (les avant-trous sont imprimés dans la coque v1.20)
+VIS_L = 20.0                       # M3 × 20 (CHC inox du coffret) → 6,6 mm dans la colonne (insert 6,5)
 
 def cassette():
     c = box(P_X0, X_TAB, P_Y0, P_Y1, P_Z0, P_Z1)
@@ -154,8 +154,20 @@ def vis_m3(z, head=True):
     if head: s += cyly(2.75, P_Y1, P_Y1 + 3, SX, z)
     return s
 
-def coque():
+def coque_v118():
     return frozen(t16.head_v116())                                              # coque v1.18 (= ce qui est imprimé chez matt)
+
+# v1.20 (21 déc., matt : « on arrête de percer ») : coque neuve = v1.18 + les 2 avant-trous DÉJÀ IMPRIMÉS dans le dos des
+# colonnes (Ø2,5 × 14, entrée chanfreinée) + colonnes épaissies vers le cou là où le disque ne passe pas. Visage, dos, cou v1.19,
+# disques : inchangés. Cassette v1.20 = tubes Ø3,4 (plus rien à percer).
+INS_D, INS_L, PIL_L = 4.0, 6.5, 14.0      # insert laiton M3 à chaud (Ø4 × 6,5) puis passage Ø3,2 pour le bout de la vis
+def coque():
+    h = t16.head_v116()
+    h += hull(box(7.0, COL_X1, 33.2, COL_YB, 2.0, 13.5), box(COL_X0, COL_X1, 31.0, COL_YB, 2.0, 13.5))                            # colonne basse épaissie (disque : z ≥ 14,4 à x ≥ 7) ; paroi de l'insert ≥ 1,8
+    h += hull(box(6.5, COL_X1, 33.7, COL_YB, COL_UP_BOT, 50.9), box(COL_X0, COL_X1, 31.0, COL_YB, COL_UP_BOT, 50.9))   # départ à 45° (impression)                     # colonne haute épaissie
+    for z in SZ:
+        h -= cyly(INS_D / 2, COL_YB - INS_L, COL_YB + 1, SX, z) + cyly(1.6, COL_YB - PIL_L, COL_YB, SX, z)
+    return frozen(h)
 
 def rot_head(m, a): return t16.rot_head(m, a)
 min_gap = t16.min_gap
@@ -171,12 +183,13 @@ def verif():
         nonlocal ok
         ok &= v <= lim
         print(f'  {n:34s} {v:8.3f} {"OK" if v <= lim else "<<< COLLISION"}')
+    print(f'--- coque v1.20 vs v1.18 : +{(head - coque_v118()).volume():.0f} mm³ / −{(coque_v118() - head).volume():.0f} mm³ (colonnes + avant-trous)')
     print('--- assemblage au repos (mm³, 0 attendu)')
     for n, a, b in (('coque × cassette', head, cas), ('coque × servo', head, srv), ('coque × disque', head, dsk),
                     ('visage × cassette', face, cas), ('visage × servo', face, srv), ('dos × cassette', dos, cas),
                     ('cassette × servo', cas, srv), ('cassette × disque', cas, dsk), ('servo × disque (hors axe)', srv - cylx(2.5, 0, 20, YP, ZP), dsk),
                     ('cou × disque', capH, dsk), ('cou × cassette', capH, cas), ('cou × servo', capH, srv),
-                    ('vis × coque (hors avant-trou)', head - U(*[cyly(1.55, 0, 100, SX, z) for z in SZ]), U(*[vis_m3(z, False) for z in SZ]))):
+                    ('vis × coque (hors avant-trou)', head - U(*[cyly(2.05, 0, 100, SX, z) for z in SZ]), U(*[vis_m3(z, False) for z in SZ]))):
         chk(n, (a ^ b).volume())
     d, p = min_gap(dsk, capH - box(-30, 30, YP - 10, YP + 10, ZP - 6, ZP + 6))
     print(f'  jeu disque ↔ cou (hors rainure) {d:.2f} mm en {p}')
@@ -226,12 +239,16 @@ def to_print(m, mode):
 def export():
     os.makedirs(OUT, exist_ok=True)
     out = {}
-    out['cassette_servo_tete_GRIS'] = to_print(cassette(), 'cassette')
+    out['cassette_servo_tete_v1_20_GRIS'] = to_print(cassette(), 'cassette')
     ds = []
     for k, b in enumerate((4.2, 4.35, 4.5, 4.65)):
         t = to_print(disque(b, k + 1), 'disque'); t.apply_translation([k * 21.0, 0, 0]); ds.append(t)
     out['disque_servo_tete_x4_GRIS'] = trimesh.util.concatenate(ds)
     out['cou_chapeau_v1_19_GRIS'] = v14.tm(v14.place(cou_v119()))
+    t = v14.tm(h2g(coque())); t.apply_transform(   # = orient 'tete' de v1_18_finale (avant sur le plateau)
+        trimesh.transformations.rotation_matrix(math.radians(-90), [1, 0, 0]))
+    t.apply_translation([-t.bounds[:, 0].mean(), -t.bounds[:, 1].mean(), -t.bounds[0, 2]])
+    out['tete_coque_v1_20_IVOIRE'] = t
     for n, t in out.items():
         t.export(os.path.join(OUT, n + '.stl'))
         print(f'{n:30s} {t.volume / 1000:6.1f} cm³  taille {np.round(t.bounds[1] - t.bounds[0], 1)}  étanche={t.is_watertight}')

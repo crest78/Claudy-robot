@@ -1,3 +1,10 @@
+# v1.20 (21 déc.) — coque neuve avec INSERTS : plus rien à percer
+
+matt : « on arrête de percer ». **Coque `tete_coque_v1_20_IVOIRE`** = coque v1.18 + **2 logements d'insert M3 (Ø4 × 6,5) déjà imprimés**
+au dos des 2 colonnes du servo, colonnes épaissies vers le cou. **Cassette `cassette_servo_tete_v1_20_GRIS`** : tubes Ø3,4 (vis libre).
+Vis : **2 × M3 × 20** dans les inserts. Visage, dos de tête, cou v1.19 et disques : inchangés (vérifié : 0 mm³ avec le visage et le dos).
+Notice en images : `renders/v1_19/notice_montage_cassette.png`. Les étapes « percer » ci-dessous ne concernent que l'ancienne coque v1.18.
+
 # Claudy v1.19 — cassette du servo de tête (démontable par le dos)
 
 **Pourquoi** : le servo de tête était vissé dans l'axe gauche-droite, au fond de la tête : aucun tournevis n'y allait.
