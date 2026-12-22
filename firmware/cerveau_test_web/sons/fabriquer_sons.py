@@ -298,9 +298,7 @@ def C(nom, vitesse=1.0, duree=None):
             taux = w.getframerate(); z = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768
         from math import gcd
         g = gcd(SR, taux); z = resample_poly(z, SR // g, taux // g)
-        fort = np.where(np.abs(z) > .03 * np.abs(z).max())[0]
-        z = z[max(0, fort[0] - 160):fort[-1] + 800]
-        z = passe_haut(z, 300, 4)
+        z = resserrer(passe_haut(z, 300, 4))
         z = z / (np.sqrt(np.mean(z ** 2)) + 1e-9) * .2                 # tous les cris au même niveau
         _cris[nom] = z
     z = _cris[nom]
@@ -308,14 +306,38 @@ def C(nom, vitesse=1.0, duree=None):
     if duree and len(z) > duree * SR: z = z[:int(duree * SR)] * env(int(duree * SR), .001, .08)
     return z * env(len(z), .003, .03)
 
+def resserrer(z, trame=320, seuil=-32, blanc_max=.14):
+    """Garde les morceaux où il parle, enlève les petits bruits parasites (bouche, souffle) et raccourcit
+    les longs blancs entre deux morceaux (la voix de Google en laisse parfois une seconde)."""
+    n = len(z) // trame
+    db = 20 * np.log10(np.sqrt(np.mean(z[:n * trame].reshape(n, trame) ** 2, 1)) + 1e-9)
+    db -= db.max(); actif = db > seuil
+    morceaux = []; i = 0
+    while i < n:
+        if not actif[i]: i += 1; continue
+        j = i
+        while j < n and (actif[j] or (j + 2 < n and actif[j + 1:j + 3].any())): j += 1   # ne coupe pas sur un creux de 1-2 trames
+        if (j - i) * trame >= .08 * SR or db[i:j].max() > -12: morceaux.append((i, j))
+        i = j
+    if not morceaux: return z
+    out = []; fin_avant = None
+    for i, j in morceaux:
+        if fin_avant is not None: out.append(np.zeros(min(int(blanc_max * SR), (i - fin_avant) * trame)))
+        a, b = max(0, i * trame - 160), min(len(z), j * trame + 480)
+        m = z[a:b].copy(); m *= env(len(m), .008, .03); out.append(m); fin_avant = j
+    return np.concatenate(out)
+
+
 def ou(nom, repli, **kw):
     c = C(nom, **kw)
     return c if c is not None else repli()
 
 def poser_pic(buf, son, t, g=1.0):
     """Pose le son pour que son moment le plus fort tombe à t (ex. le « TCHOUM » quand les yeux se ferment)."""
-    e = np.convolve(son ** 2, np.ones(480), "same")
-    return poser(buf, son, max(0, t - np.argmax(e) / SR), g)
+    e = np.convolve(son ** 2, np.ones(480), "same"); pic = np.argmax(e) / SR
+    if pic > t:                                   # trop de préparation : on garde la fin, en douceur
+        son = son[int((pic - t) * SR):]; son = son * env(len(son), .15, .01)
+    return poser(buf, son, max(0, t - pic), g)
 
 # les petits mots : la vraie voix si elle est là, sinon la voix synthétique d'avant
 _synth = dict(hihi=hihi, haha=haha, hehe=hehe, gloups=gloups, miam=miam, oh=oh, aie=aie, ouille=ouille, wouhou=wouhou,
