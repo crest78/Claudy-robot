@@ -1,0 +1,22 @@
+[
+  {"nom": "coucou",     "normal": "Coucou toi !",                 "trash": "Putain, encore toi. J'étais bien, là."},
+  {"nom": "peur",       "normal": "Aaah ! Tu m'as fait peur !",   "trash": "Ah ! Préviens, merde ! Avec ta tronche, ça se signale."},
+  {"nom": "sourire",    "normal": "Oh, quel joli sourire !",      "trash": "Range ça, on dirait une prise de terre."},
+  {"nom": "rire",       "normal": "Ha ha ha ! Trop drôle !",      "trash": "Ha ha ! C'était nul. Mais nul avec du talent."},
+  {"nom": "chatouille", "normal": "Hihi, ça chatouille !",        "trash": "Hé ! Bas les pattes, je suis pas ton chat."},
+  {"nom": "bisou",      "normal": "Un bisou ? Je rougis !",       "trash": "Un bisou ? T'as vu ta gueule ? Bon, vite fait."},
+  {"nom": "triste",     "normal": "Oh, ça va pas ?",              "trash": "Hé. Ça va pas ? Allez, raconte, j'arrête mes conneries.", "doux": true},
+  {"nom": "grimace",    "normal": "Beurk, quelle grimace !",      "trash": "Ah, tu fais une grimace ? J'avais pas vu la différence."},
+  {"nom": "waouh",      "normal": "Waouh !",                      "trash": "Oh la vache ! Ça, c'est du lourd."},
+  {"nom": "bravo",      "normal": "Bravo, champion !",            "trash": "Bravo, champion. Même mon grille-pain s'en branle."},
+  {"nom": "ouille",     "normal": "Ouille, ça fait mal !",        "trash": "Aïe ! Mais t'es con ou t'es câblé à l'envers ?"},
+  {"nom": "tournis",    "normal": "Oh là là, ça tourne…",         "trash": "Arrête, je vais gerber mes boulons."},
+  {"nom": "debout",     "normal": "Ouf, je suis debout !",        "trash": "Debout ! Et sans ton aide, merci pour rien."},
+  {"nom": "hein",       "normal": "Hein ? Quoi ?",                "trash": "Hein ? Articule, on dirait un parrain sous anesthésie."},
+  {"nom": "revoila",    "normal": "Ah, te revoilà !",             "trash": "Tiens, le retour du boulet. Il manquait plus que la chaîne."},
+  {"nom": "vu",         "normal": "Je t'ai vu !",                 "trash": "Je t'ai vu, tête de nœud. T'es discret comme un tracteur."},
+  {"nom": "aurevoir",   "normal": "Au revoir, reviens vite !",    "trash": "C'est ça, casse-toi. Et ramène des bières."},
+  {"nom": "langue",     "normal": "Pfff, la langue ? Pas sympa !", "trash": "Tu me tires la langue ? T'as quel âge, deux ans et demi ?"},
+  {"nom": "super",      "normal": "Super, j'adore !",             "trash": "Putain, c'est bon, ça ! Pour une fois que tu sers à quelque chose."},
+  {"nom": "ennui",      "normal": "Bon… on s'ennuie, là.",        "trash": "On se fait chier. J'ai vu des frigos plus animés que toi."}
+]

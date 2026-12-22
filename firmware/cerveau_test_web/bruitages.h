@@ -18,6 +18,7 @@
 //    /bruit?n=prout                joue un son (variantes prout, prout2... tirées au hasard)
 //    /bruit?anim=24                joue le son de l'animation 24 (atchoum)
 //    /bruit?auto=0|1|2             avec les animations : 0 muet, 1 de temps en temps, 2 toujours
+//    /bruit?mode=0|1               0 = 😇 normal, 1 = 😈 trash (jamais enregistré : toujours 😇 au démarrage)
 //    /bruit?c=stop
 //    POST /bruit/paquet            nouveau paquet de sons (multipart, champ « paquet »)
 // =====================================================================
@@ -111,7 +112,21 @@ int chercher(const String& base) {
   return k ? choix[esp_random() % k] : -1;
 }
 
-bool jouer(const String& base, bool couper = true) {
+// Mode 😈 : chaque phrase « v_xxx » (Fenrir) est remplacée par sa réplique trash « t_xxx », rangée dans le
+// même paquet .pcmpak. Gardé en mémoire vive seulement : un redémarrage remet toujours 😇.
+// En 😇, une réplique « t_xxx » n'est jamais jouée, même demandée par son nom : on dit la phrase normale.
+bool trash = false;
+bool phraseExiste(const String& n) { for (int v = 0; v < nbPhrases; v++) if (n == phrases[v].nom) return true; return false; }
+String selonMode(const String& n) {
+  if (!n.startsWith("v_") && !n.startsWith("t_")) return n;
+  String t = "t_" + n.substring(2);
+  return trash && phraseExiste(t) ? t : "v_" + n.substring(2);
+}
+
+bool jouer(const String& demande, bool couper = true) {
+  // 😈 et le PC de matt est en train de parler (POST /bruit/pcm) : on ne lui coupe pas la parole avec une réplique
+  if (trash && demande.startsWith("v_") && son::joue && dernier == "pcm") return true;
+  const String base = selonMode(demande);
   for (int v = 0; v < nbPhrases; v++) if (base == phrases[v].nom) {       // la version sans compression d'abord
     if (couper) son::stop();
     son::fichier(son::FIC_VOIX + v); dernier = phrases[v].nom; son::dernier = dernier;
@@ -300,10 +315,13 @@ void sommeVoix() {
   serveur.send(200, "text/plain", String(h, HEX));
 }
 
+int nbTrash() { int n = 0; for (int v = 0; v < nbPhrases; v++) n += !strncmp(phrases[v].nom, "t_", 2); return n; }
+
 String json(bool liste) {
   String s = "{\"ok\":"; s += son::ok ? "true" : "false";
   s += ",\"nb\":" + String(nb) + ",\"ko\":" + String(taillePaquet / 1024) + ",\"place\":" + String(part ? part->size / 1024 : 0);
   s += ",\"phrases\":" + String(nbPhrases) + ",\"flash_mo\":" + String(flashReelle >> 20);
+  s += ",\"mode\":" + String(trash ? 1 : 0) + ",\"trash\":" + String(nbTrash());
   s += ",\"auto\":" + String(bavard) + ",\"vol\":" + String(son::volume);
   s += ",\"joue\":"; s += son::joue ? "true" : "false";
   s += ",\"dernier\":\"" + dernier + "\"";
@@ -320,6 +338,7 @@ void routes() {
   serveur.on("/bruit", HTTP_GET, [] {
     if (serveur.hasArg("auto")) { bavard = constrain((int)arg("auto", 2), 0, 2); prefs.putUChar("bavard", bavard); }
     if (serveur.hasArg("vol")) { son::volume = constrain((int)arg("vol", 35), 0, 100); prefs.putUChar("vol", son::volume); }
+    if (serveur.hasArg("mode")) { trash = arg("mode", 0) == 1; journaliser(trash ? "mode trash" : "mode normal"); }
     if (serveur.arg("c") == "stop") son::stop();
     if (serveur.hasArg("n")) jouer(serveur.arg("n"));
     if (serveur.hasArg("anim")) jouerAnim((uint8_t)arg("anim", 0), esp_random() & 0xFF);
