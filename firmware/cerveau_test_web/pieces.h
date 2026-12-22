@@ -60,7 +60,8 @@ static void pousser(int16_t s) {                       // même son sur les 2 vo
 static void vider() { if (nbuf) { size_t e; i2s_write(I2S_NUM_0, buf, nbuf * 4, &e, portMAX_DELAY); nbuf = 0; } }
 
 // Fichier « CLA2 » : en-tête (CLA2, taux, nb) puis morceaux : 0x00 + n = n échantillons de silence,
-// 0x01 + n = n échantillons en IMA ADPCM 4 bits (l'état repart de zéro à chaque morceau).
+// 0x01 + n = n échantillons en IMA ADPCM 4 bits (l'état repart de zéro à chaque morceau),
+// 0x02 + n = n échantillons PCM 16 bits sans compression (22 déc. : plus de souffle ni de grain).
 static void jouerFichier(int fic) {
   if (!lireFichier || !tailleFichier) return;
   uint32_t taille = tailleFichier(fic), pos = 12;
@@ -75,6 +76,20 @@ static void jouerFichier(int fic) {
     uint8_t m[3]; lireFichier(fic, pos, m, 3); pos += 3;
     uint32_t n = m[1] | (m[2] << 8);
     if (m[0] == 0) { for (uint32_t i = 0; i < n * fois && !couper; i++) pousser(0); avant = 0; continue; }
+    if (m[0] == 2) {
+      static int16_t ech[256];
+      for (uint32_t k = 0; k < n && !couper;) {
+        size_t a = min<uint32_t>(256, n - k);
+        if (lireFichier(fic, pos, (uint8_t*)ech, a * 2) != a * 2) return;
+        pos += a * 2; k += a;
+        for (size_t j = 0; j < a; j++) {
+          int32_t v = (ech[j] * (int64_t)gain) >> 16;
+          if (fois == 2) pousser((int16_t)((avant + v) / 2));
+          pousser((int16_t)v); avant = v;
+        }
+      }
+      continue;
+    }
     int32_t pred = 0; int idx = 0; uint32_t k = 0;
     while (k < n && !couper) {
       size_t a = min<uint32_t>(sizeof lu, (n - k + 1) / 2);
