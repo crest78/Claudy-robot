@@ -33,7 +33,7 @@ const uint32_t VIDE_MS = 500;          // plus mesurée depuis ça : une personn
 const uint32_t DOUTE_MS = 2500;        // figée depuis ça : quelqu'un qui bouge passe devant
 const float COLLE = 450;               // mm : si près, c'est une main ou un reste d'écho : quelqu'un d'autre qui bouge passe devant
 const uint32_t FIGE_MS = 20000;        // point rigoureusement immobile : un meuble, pas quelqu'un
-const uint32_t VISAGE_MS = 1500;       // un visage vu il y a moins longtemps : la caméra confirme
+const uint32_t VISAGE_MS = 2500;       // un visage vu il y a moins longtemps : la caméra confirme
 
 struct Point { float x, y; };          // mm, x sur le côté, y devant (repère du radar)
 
@@ -88,8 +88,9 @@ class Pisteur {
   }
 
   // un visage vu par la caméra : angle depuis l'axe du corps (degrés), distance estimée (mm)
+  // calme = la tête ne bougeait pas : seulement là on apprend l'écart radar/tête
   // ageMs = temps écoulé depuis la photo : on compare avec l'endroit où était la personne à ce moment-là
-  void visage(float deg, float dist, uint32_t ms, uint32_t ageMs = 0) {
+  void visage(float deg, float dist, uint32_t ms, uint32_t ageMs = 0, bool calme = true) {
     int b = -1; float be = 24;         // la même personne si l'angle radar est à moins de 24° (écart mesuré : jusqu'à 21°)
     for (int i = 0; i < NP; i++) if (p[i].prise) {
       float brut;
@@ -109,7 +110,8 @@ class Pisteur {
       if (q.brutX < 1e8f && ms - q.radarMs < 300) {    // le radar garde la vivacité, la caméra donne la justesse
         float brut;
         if (avant(q, ms - ageMs, brut)) {
-          decalage = borne(decalage + 0.08f * (deg - brut), -25, 25);     // lent : ce qui est vrai pour tout le monde
+          // de près (torse et visage pas dans le même axe) ou en marchant, l'écart ne vaut rien pour les autres
+          if (calme && distance(b) > 800 && hypotf(q.vx, q.vy) < 200) decalage = borne(decalage + 0.08f * (deg - brut), -25, 25);     // lent : ce qui est vrai pour tout le monde
           q.biais = borne(q.biais + 0.25f * (deg - brut - q.biais), -18, 18);         // rapide : cette personne
         }
       } else { q.x += 0.6f * (x - q.x); q.y += 0.6f * (y - q.y); }
@@ -132,7 +134,7 @@ class Pisteur {
     int b = -1; float bs = 1e9f;
     for (int i = 0; i < NP; i++) {
       if (!valable(i, ms)) continue;
-      float s = distance(i) - (i == suivie ? 500 : 0) - (p[i].visage ? 400 : 0) + (ms - p[i].vuMs > VIDE_MS ? 5000 : 0);
+      float s = distance(i) - (i == suivie ? 500 : 0) - (p[i].visage ? 1200 : 0) + (!p[i].visage && ms - p[i].vuMs > VIDE_MS ? 5000 : 0);
       if (vif && !p[i].visage && (distance(i) < COLLE || ms - p[i].bougeMs > DOUTE_MS)) s += 5000;
       if (s < bs) { bs = s; b = i; }
     }
@@ -184,8 +186,9 @@ class Pisteur {
     q.vy += kv * ((m.y - q.brutY) / dt - q.vy);
     if (q.brutX > 1e8f) q.vx = q.vy = 0;
     float vit = hypotf(q.vx, q.vy);    // sous 150 mm/s c'est du bruit, pas quelqu'un qui marche
-    float coupure = 0.6f + 0.008f * (vit > 150 ? vit - 150 : 0);   // Hz : 0,6 immobile, ~3,4 à 0,5 m/s
+    float coupure = 0.5f + 0.008f * (vit > 150 ? vit - 150 : 0);   // Hz : 0,5 immobile, ~3,4 à 0,5 m/s
     float k = dt / (dt + 1.0f / (6.2832f * coupure));
+    if (ms - q.visageMs > 2000) q.biais *= 1 - dt / 2;      // plus de visage : la correction de cette personne s'efface
     float bx = m.x, by = m.y;
     if (q.biais != 0) {                // même distance, angle corrigé par la caméra
       float d = hypotf(m.x, m.y + DEPORT), a = atan2f(m.x, m.y + DEPORT) + q.biais / 57.2958f;
@@ -209,7 +212,7 @@ class SuiviCou {
   // a = angle de la personne, cou = angle demandé au cou, zone = zone morte réglée, dist en mm
   // rend true quand il faut donner l'ordre a au cou
   bool pas(float a, float cou, float zone, float dist, uint32_t ms) {
-    zone *= borne(900.0f / (dist < 1 ? 1 : dist), 1.0f, 2.5f);   // tout près, un petit geste fait un grand angle
+    zone *= borne(900.0f / (dist < 1 ? 1 : dist), 1.0f, 1.5f);   // tout près, un petit geste fait un grand angle
     float e = fabsf(a - cou);
     if (!enRoute) {
       if (e <= zone) { horsMs = 0; return false; }

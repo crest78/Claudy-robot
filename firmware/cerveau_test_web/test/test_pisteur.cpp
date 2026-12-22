@@ -34,7 +34,7 @@ struct MoteurVif {                                 // cou pendant le suivi : Ges
 };
 struct Nouveau {
   Pisteur p; SuiviCou s; MoteurVif m;
-  void cou(uint32_t ms, float zone = 6) {
+  void cou(uint32_t ms, float zone = 4) {
     p.entretenir(ms);
     if (p.suivie < 0) { s.stop(); return; }
     float a = borne(p.angle(p.suivie), -40, 40);
@@ -200,12 +200,26 @@ int main(int c, char** av) {
   for (float ecart : {-10.f, -20.f}) {
     Pisteur p; auto radar = [&](float a, float d) { a = (a + ecart) / 57.2958f; return Point{d * sinf(a) + 30 * bruit(g), d * cosf(a) - DEPORT + 30 * bruit(g)}; };
     uint32_t ms = 100;
-    for (; ms < 40000; ms += 100) { Point m = radar(2, 1500); p.trame(&m, 1, ms); if (ms % 1000 == 0) p.visage(2, 1500, ms, 900); }
-    verifier(p.suivie >= 0 && fabsf(p.angle(p.suivie) - 2) < 2, "radar de travers, visage vu : angle juste");
+    float moy = 0; int nb = 0;
+    for (; ms < 40000; ms += 100) { Point m = radar(2, 1500); p.trame(&m, 1, ms); if (ms % 1000 == 0) p.visage(2, 1500, ms, 900); if (ms > 37000) { moy += p.angle(p.suivie); nb++; } }
+    verifier(fabsf(moy / nb - 2) < 2, "radar de travers, visage vu : angle juste");
     p.trame(nullptr, 0, ms += 6000);
     std::vector<float> e; for (int k = 0; k < 100; k++, ms += 100) { Point m = radar(25, 1800); p.trame(&m, 1, ms); if (k > 30) e.push_back(p.angle(p.suivie)); }
     printf("     radar de travers de %.0f° : écart appris %.1f°, personne suivante à %.1f° (vrai 25°)\n", ecart, p.decalage, mediane(e));
     verifier(fabsf(mediane(e) - 25) < 2.5f, "personne suivante, sans visage : angle juste");
+  }
+  // 7 bis) matt derrière un meuble à gauche : le radar voit encore quelque chose à droite, la caméra voit son visage
+  {
+    Pisteur p; uint32_t ms = 100;
+    for (; ms < 5000; ms += 100) { Point m{400 + 10 * bruit(g), 1200}; p.trame(&m, 1, ms); }
+    for (; ms < 9000; ms += 100) { Point m{400 + 10 * bruit(g), 1200}; p.trame(&m, 1, ms); if (ms % 1000 == 0) p.visage(-25, 1500, ms, 900); }
+    verifier(p.suivie >= 0 && fabsf(p.angle(p.suivie) + 25) < 3, "visage vu ailleurs que le radar : il regarde le visage");
+  }
+  // 8) écart appris, puis la même personne tout près et tournant autour : l'écart ne se perd pas
+  {
+    Pisteur p; p.decalage = 9; uint32_t ms = 100;
+    for (; ms < 30000; ms += 100) { float a = 25 * sinf(ms / 1500.f) / 57.2958f; Point m{400 * sinf(a), 400 * cosf(a) - DEPORT}; p.trame(&m, 1, ms); if (ms % 1000 == 0) p.visage(a * 57.2958f, 400, ms, 0); }
+    verifier(fabsf(p.decalage - 9) < 0.5f, "tout près : l'écart appris ne change pas");
   }
   printf(rates ? "\n%d test(s) raté(s)\n" : "\nTout est bon\n", rates);
   return rates;

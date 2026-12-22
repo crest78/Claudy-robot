@@ -64,8 +64,8 @@ table{border-collapse:collapse;font-size:13px;width:100%}td,th{border-bottom:1px
         <label><input type="checkbox" id="rdSuivi" onchange="suivi()"> Le cou suit une personne</label>
         <label><input type="checkbox" id="rdInv" onchange="suivi()"> sens inversé</label>
       </div>
-      <div class="ligne">Zone morte <input type="range" id="rdZ" min="2" max="30" value="6" style="max-width:180px"
-        oninput="rdZt.textContent=this.value" onchange="suivi()"> <b id="rdZt">6</b>° <span class="gris">(plus grand = plus calme)</span></div>
+      <div class="ligne">Zone morte <input type="range" id="rdZ" min="2" max="30" value="4" style="max-width:180px"
+        oninput="rdZt.textContent=this.value" onchange="suivi()"> <b id="rdZt">4</b>° <span class="gris">(plus grand = plus calme)</span></div>
       <div class="gris">Vue de dessus : Claudy en bas, arcs tous les mètres. x = gauche/droite, y = distance devant, en cm. Le suivi s'arrête avec STOP.</div>
     </div>
   </div>

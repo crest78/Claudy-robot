@@ -409,7 +409,7 @@ void chargerConfig() {
     journaliser("réglages passés à l'ESP du corps : tête sur GPIO 6 (voie 8), cou voie " + String(cfg.voie[0]));
   }
   visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
-  camSens = prefs.getChar("camSens2", 1); piste.portee = prefs.getFloat("portee", 2500); gesteCou.vmax = prefs.getFloat("vif", 130); piste.decalage = decalageNote = prefs.getFloat("camDec", 0);
+  camSens = prefs.getChar("camSens2", 1); piste.portee = prefs.getFloat("portee", 2500); gesteCou.vmax = prefs.getFloat("vif", 130); piste.decalage = decalageNote = prefs.getFloat("camDec2", 8);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
 }
 void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
@@ -429,7 +429,7 @@ uint8_t trame[30]; int trameN = 0;
 uint32_t radarOctets = 0, radarTrames = 0, radarTrameMs = 0, radarModeMs = 0;
 float octetsS = 0, tramesS = 0;
 // Suivi des personnes : src/pisteur.h (pistes lissées, une seule personne regardée, caméra en renfort)
-float zoneMorte = 6;                 // degrés : le cou ne bouge pas pour moins que ça
+float zoneMorte = 4;                 // degrés : le cou ne bouge pas pour moins que ça
 uint32_t horsZoneMs = 0;             // personne trop loin sur le côté pour le cou : depuis quand
 bool personneLa() { return piste.suivie >= 0; }
 float personneAngle() { return piste.angle(piste.suivie) * (radarSuiviInv ? -1 : 1); }   // comme le cou, depuis l'axe du corps
@@ -473,11 +473,12 @@ void visagesTraiter() {
   float cou = couAvant(millis() - age);          // où regardait la tête au moment de la photo
   if (!visagesN || baseTourne() || fabsf(couAvant(millis() - age + 150) - couAvant(millis() - age - 150)) > 4) return;   // photo prise en pleine rotation : floue, angle douteux
   float inv = radarSuiviInv ? -1 : 1;
+  bool calme = fabsf(cou - pos[0]) < 1 && fabsf(couAvant(millis() - age - 800) - cou) < 1;
   for (int k = 0; k < visagesN; k++)
-    piste.visage((cou + camSens * visageCopie.v[k].a10 / 10.0f) * inv, visageCopie.v[k].mm, millis(), age);
+    piste.visage((cou + camSens * visageCopie.v[k].a10 / 10.0f) * inv, visageCopie.v[k].mm, millis(), age, calme);
   static uint32_t decMs = 0;                                  // enregistré au plus une fois par minute, s'il a changé
   if (fabsf(piste.decalage - decalageNote) > 1.5f && millis() - decMs > 60000) {
-    decMs = millis(); decalageNote = piste.decalage; prefs.putFloat("camDec", decalageNote);
+    decMs = millis(); decalageNote = piste.decalage; prefs.putFloat("camDec2", decalageNote);
   }
   if (personneLa() && piste.p[piste.suivie].visage) {        // hauteur du visage le plus proche de la direction suivie
     float be = 1e9f;
@@ -781,7 +782,7 @@ void pageCommande() {
     journaliser("radar : regarde jusqu'à " + String(piste.portee / 1000, 1) + " m"); }
   else if (c == "camera") {                        // sens de l'image et écart radar/tête (degrés, 0 = à réapprendre)
     camSens = arg("sens", camSens) < 0 ? -1 : 1; piste.decalage = decalageNote = constrain((float)arg("dec", piste.decalage), -25.0f, 25.0f);
-    prefs.putChar("camSens2", camSens); prefs.putFloat("camDec", decalageNote);
+    prefs.putChar("camSens2", camSens); prefs.putFloat("camDec2", decalageNote);
     journaliser(String("caméra : image ") + (camSens > 0 ? "normale" : "en miroir") + ", écart du radar " + String(piste.decalage, 1) + "°"); }
   else if (c == "vif") { gesteCou.vmax = constrain(arg("v", 130), 30, 250); prefs.putFloat("vif", gesteCou.vmax);
     journaliser("cou : jusqu'à " + String(gesteCou.vmax, 0) + " °/s pendant le suivi"); }
