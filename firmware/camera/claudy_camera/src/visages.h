@@ -28,8 +28,9 @@ int largeurJpeg(const uint8_t* b, size_t n) {
 }
 
 const int VIS_L = 320, VIS_H = 240;      // photo VGA réduite de moitié au décodage
-const float VISAGE_LARGE_MM = 150;       // côté du carré que pico pose sur un visage
-const float VISAGE_NOTE = 5;             // note minimale (essais PC : rien au-dessus de 3 sans visage)
+const float VISAGE_LARGE_MM = 220;       // côté du carré que pico pose sur un visage (mesuré : 45 px à 1,5 m)
+const float VISAGE_NOTE = 3;             // note minimale (rien au-dessus sans visage : essais PC et 900 images sur Claudy)
+const int   VISAGE_MIN = 22;             // px : ~3 m
 
 void tacheVisages(void*) {
   uint8_t* im565 = (uint8_t*)ps_malloc(VIS_L * VIS_H * 2);
@@ -56,8 +57,7 @@ void tacheVisages(void*) {
       uint16_t c = im565[2 * k] | (im565[2 * k + 1] << 8);
       gris[k] = ((c >> 11) * 8 * 77 + ((c >> 5) & 0x3F) * 4 * 150 + (c & 0x1F) * 8 * 29) >> 8;
     }
-    // de 18 px (~2,5 m) à toute la hauteur
-    int n = find_objects(r, PICO_BRUTES_MAX, (void*)pico_visages, 0, gris, VIS_H, VIS_L, VIS_L, 1.1f, 0.1f, 18, VIS_H);
+    int n = find_objects(r, PICO_BRUTES_MAX, (void*)pico_visages, 0, gris, VIS_H, VIS_L, VIS_L, 1.1f, 0.1f, VISAGE_MIN, VIS_H);
     n = cluster_detections(r, n);
     ClaudyVisageMsg m = {}; m.magic = CLAUDY_VISAGE_MAGIC; m.version = CLAUDY_CORPS_VERSION;
     float f = VIS_L / 2.0f / tanf(visages.fov / 2 / 57.2958f);          // focale en pixels
@@ -74,6 +74,7 @@ void tacheVisages(void*) {
     int b = 0; for (int k = 1; k < m.n; k++) if (m.v[k].mm < m.v[b].mm) b = k;
     if (m.n) { visages.angle = m.v[b].a10 / 10.0f; visages.haut = m.v[b].h10 / 10.0f; visages.mm = m.v[b].mm; }
     visages.n = m.n; visages.note = note; visages.ms = millis(); visages.dureeMs = millis() - t; visages.images++;
+    m.ageMs = min(visages.dureeMs, (uint32_t)5000);
     esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof m);
   }
 }

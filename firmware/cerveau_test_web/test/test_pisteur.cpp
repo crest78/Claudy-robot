@@ -146,6 +146,15 @@ int main(int c, char** av) {
     verifier(fabsf(p.angle(p.suivie) - vrai) < 1.5f, "la caméra ramène l'angle vers le visage");
     for (uint32_t ms = 6000; ms < 30000; ms += 100) { p.trame(nullptr, 0, ms); if (ms % 400 == 0) p.visage(vrai, 1500, ms); }
     verifier(p.suivie >= 0 && fabsf(p.angle(p.suivie) - vrai) < 0.5f, "caméra seule : la personne immobile reste suivie, angle juste");
+    // quelqu'un marche, image vieille de 1 s : la caméra ne doit pas fausser l'angle
+    Pisteur w; float pire = 0;
+    auto xm = [](uint32_t ms) { return -900 + 0.6f * ms; };
+    for (uint32_t ms = 100; ms < 3000; ms += 100) {
+      Point m{xm(ms), 1500}; w.trame(&m, 1, ms); if (ms % 700 == 0 && ms > 1000) w.visage(angCou(xm(ms - 1000), 1500), 1500, ms, 1000);
+      if (ms > 1000) pire = std::max(pire, fabsf(w.angle(w.suivie) - angCou(xm(ms), 1500)));
+    }
+    printf("     image en retard d'1 s pendant la marche : erreur maxi %.1f°\n", pire);
+    verifier(pire < 8, "caméra en retard : ne fausse pas le suivi de quelqu'un qui marche");
     Pisteur q; for (uint32_t ms = 100; ms < 3000; ms += 400) q.visage(-12, 1700, ms);
     verifier(q.suivie >= 0 && fabsf(q.angle(q.suivie) + 12) < 0.5f && fabsf(q.distance(q.suivie) - 1700) < 5, "visage sans radar : suivi quand même");
   }

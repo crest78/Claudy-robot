@@ -95,7 +95,7 @@ String ipMaison = "";
 bool radarSuivi = false, radarSuiviInv = false;   // le cou suit la personne la plus proche (radar)
 pisteur::Pisteur piste;               // les personnes devant Claudy (radar + caméra)
 pisteur::SuiviCou suiviCou;
-int8_t camSens = 0;                  // sens de l'image de la caméra, 0 = pas encore appris : elle ne corrige rien
+int8_t camSens = 1;                  // sens de l'image de la caméra, 1 = normal (constaté le 22 déc.), se corrige tout seul
 bool visageVivant = true, visageInv = false;       // les yeux suivent la personne (radar), voir visage()
 
 // ---------------- base roulante (ESP-NOW) : « cou puis base » ----------------
@@ -405,7 +405,7 @@ void chargerConfig() {
     journaliser("réglages passés à l'ESP du corps : tête sur GPIO 6 (voie 8), cou voie " + String(cfg.voie[0]));
   }
   visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
-  camSens = prefs.getChar("camSens", 0); piste.portee = prefs.getFloat("portee", 2500);
+  camSens = prefs.getChar("camSens", 1); piste.portee = prefs.getFloat("portee", 2500);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
 }
 void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
@@ -450,21 +450,33 @@ int cibleSuivie() {                  // numéro du point radar le plus proche de
 volatile bool visageNouveau = false;
 ClaudyVisageMsg visageRecu = {}, visageCopie = {};
 int8_t camVote = 0;                  // (camSens : en haut du fichier)
-uint32_t camVuMs = 0, visageVuMs = 0, couBougeMs = 0;
+uint32_t camVuMs = 0, visageVuMs = 0;
+const int COU_N = 40;                // positions du cou des 4 dernières secondes
+float couA[COU_N] = {}; uint32_t couT[COU_N] = {}; int couN = 0;
+float couAvant(uint32_t t) {
+  int b = 0; uint32_t bd = 0xFFFFFFFF;
+  for (int k = 0; k < COU_N; k++) { uint32_t d = couT[k] > t ? couT[k] - t : t - couT[k]; if (d < bd) { bd = d; b = k; } }
+  return couA[b];
+}
 float visageHaut = 0;                // degrés, + = au-dessus de la caméra
 int visagesN = 0;
 void visagesTraiter() {
-  if (fabsf(pos[0] - cible[0]) > 0.5f) couBougeMs = millis();
+  static uint32_t noteMs = 0;
+  if (millis() - noteMs >= 100) { noteMs = millis(); couA[couN] = pos[0]; couT[couN] = noteMs; couN = (couN + 1) % COU_N; }
   if (!visageNouveau) return;
   visageCopie = visageRecu; visageNouveau = false;
   camVuMs = millis(); visagesN = min((int)visageCopie.n, CLAUDY_VISAGE_MAX);
-  if (!visagesN || baseTourne() || millis() - couBougeMs < 600) return;   // image prise pendant un mouvement : angle faux
+  uint32_t age = visageCopie.ageMs;
+  float cou = couAvant(millis() - age);          // où regardait la tête au moment de la photo
+  if (!visagesN || baseTourne() || fabsf(couAvant(millis() - age + 150) - couAvant(millis() - age - 150)) > 4) return;   // photo prise en pleine rotation : floue, angle douteux
   int points = 0; for (int k = 0; k < 3; k++) if (cibleOk(k)) points++;
   float inv = radarSuiviInv ? -1 : 1;
   if (visagesN == 1 && points == 1 && personneLa()) {
     const pisteur::Piste& q = piste.p[piste.suivie];
-    float r = atan2f(q.brutX, q.brutY + pisteur::DEPORT) * 57.2958f * inv - pos[0], c = visageCopie.v[0].a10 / 10.0f;
-    if (q.brutX < 1e8f && millis() - q.radarMs < 300 && fabsf(r) > 8 && fabsf(c) > 8) {
+    float r = 0, c = visageCopie.v[0].a10 / 10.0f;
+    bool ok = pisteur::Pisteur::avant(q, millis() - age, r);
+    r = r * inv - cou;
+    if (ok && fabsf(r) > 6 && fabsf(c) > 6) {
       int8_t s = r * c > 0 ? 1 : -1;
       camVote = camVote * s < 0 ? s : constrain(camVote + s, -6, 6);
       if (abs(camVote) == 6 && s != camSens) {
@@ -473,13 +485,12 @@ void visagesTraiter() {
       }
     }
   }
-  if (!camSens) return;
   for (int k = 0; k < visagesN; k++)
-    piste.visage((pos[0] + camSens * visageCopie.v[k].a10 / 10.0f) * inv, visageCopie.v[k].mm, millis());
+    piste.visage((cou + camSens * visageCopie.v[k].a10 / 10.0f) * inv, visageCopie.v[k].mm, millis(), age);
   if (personneLa() && piste.p[piste.suivie].visage) {        // hauteur du visage le plus proche de la direction suivie
     float be = 1e9f;
     for (int k = 0; k < visagesN; k++) {
-      float e = fabsf(pos[0] + camSens * visageCopie.v[k].a10 / 10.0f - personneAngle());
+      float e = fabsf(cou + camSens * visageCopie.v[k].a10 / 10.0f - personneAngle());
       if (e < be) { be = e; visageHaut = visageCopie.v[k].h10 / 10.0f; }
     }
     if (be < 18) visageVuMs = millis();

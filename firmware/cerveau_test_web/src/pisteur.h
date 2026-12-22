@@ -27,6 +27,7 @@ const float ANGLE_MAX = 65;            // degrés : au-delà le LD2450 n'est plu
 const float SAUT_MAX = 450;            // mm : plus loin que ça, ce n'est pas la même personne
 const int   CONFIRME = 4;              // trames avant de croire à une personne
 const uint32_t OUBLI_MS = 4000;        // personne confirmée sans aucune mesure
+const int NH = 24;                     // mémoire des angles radar (2,4 s) : l'image de la caméra a du retard
 const uint32_t VIDE_MS = 500;          // plus mesurée depuis ça : une personne visible passe devant
 const uint32_t FIGE_MS = 20000;        // point rigoureusement immobile : un meuble, pas quelqu'un
 const uint32_t VISAGE_MS = 1500;       // un visage vu il y a moins longtemps : la caméra confirme
@@ -43,6 +44,7 @@ struct Piste {
   int vues = 0;
   uint32_t vuMs = 0, radarMs = 0, bougeMs = 0, visageMs = 0;
   bool visage = false;
+  float hA[NH] = {}; uint32_t hT[NH] = {}; uint8_t hN = 0;   // angle brut du radar (degrés, axe du cou) et son heure
 };
 
 inline float borne(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
@@ -80,10 +82,12 @@ class Pisteur {
   }
 
   // un visage vu par la caméra : angle depuis l'axe du corps (degrés), distance estimée (mm)
-  void visage(float deg, float dist, uint32_t ms) {
+  // ageMs = temps écoulé depuis la photo : on compare avec l'endroit où était la personne à ce moment-là
+  void visage(float deg, float dist, uint32_t ms, uint32_t ageMs = 0) {
     int b = -1; float be = 18;         // la même personne si l'angle radar est à moins de 18°
     for (int i = 0; i < NP; i++) if (p[i].prise) {
-      float e = fabsf(angle(i) - deg);
+      float brut;
+      float e = fabsf((avant(p[i], ms - ageMs, brut) ? brut + p[i].biais : angle(i)) - deg);
       if (e < be) { be = e; b = i; }
     }
     float r = b >= 0 ? distance(b) : dist;
@@ -96,9 +100,10 @@ class Pisteur {
       p[b].brutX = p[b].brutY = 1e9f;
     } else {                           // la caméra est bien plus précise en angle, pas en distance
       Piste& q = p[b];
-      if (q.brutX < 1e8f && ms - q.radarMs < 300)      // le radar garde la vivacité, la caméra donne la justesse
-        q.biais = borne(q.biais + 0.4f * (deg - atan2f(q.brutX, q.brutY + DEPORT) * 57.2958f - q.biais), -18, 18);
-      else { q.x += 0.6f * (x - q.x); q.y += 0.6f * (y - q.y); }
+      if (q.brutX < 1e8f && ms - q.radarMs < 300) {    // le radar garde la vivacité, la caméra donne la justesse
+        float brut;
+        if (avant(q, ms - ageMs, brut)) q.biais = borne(q.biais + 0.4f * (deg - brut - q.biais), -18, 18);
+      } else { q.x += 0.6f * (x - q.x); q.y += 0.6f * (y - q.y); }
     }
     Piste& q = p[b];
     if (++q.vues >= CONFIRME) q.sure = true;
@@ -130,6 +135,16 @@ class Pisteur {
   }
   float angle(int i) const { return atan2f(p[i].x, p[i].y + DEPORT) * 57.2958f; }   // vu de l'axe du cou
   float distance(int i) const { return hypotf(p[i].x, p[i].y + DEPORT); }
+
+  // angle brut du radar au moment t (la mesure la plus proche, à 300 ms près)
+  static bool avant(const Piste& q, uint32_t t, float& a) {
+    uint32_t b = 300; bool ok = false;
+    for (int k = 0; k < NH; k++) if (q.hT[k]) {
+      uint32_t d = q.hT[k] > t ? q.hT[k] - t : t - q.hT[k];
+      if (d < b) { b = d; a = q.hA[k]; ok = true; }
+    }
+    return ok;
+  }
 
  private:
   uint32_t tMs = 0;
@@ -163,6 +178,7 @@ class Pisteur {
     q.x += k * (bx - q.x); q.y += k * (by - q.y);
     if (m.x != q.brutX || m.y != q.brutY) q.bougeMs = ms;
     q.brutX = m.x; q.brutY = m.y;
+    q.hA[q.hN] = atan2f(m.x, m.y + DEPORT) * 57.2958f; q.hT[q.hN] = ms; q.hN = (q.hN + 1) % NH;
     q.vuMs = q.radarMs = ms;
     if (++q.vues >= CONFIRME) q.sure = true;
   }

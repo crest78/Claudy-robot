@@ -78,4 +78,5 @@ struct __attribute__((packed)) ClaudyVisageMsg {
     int16_t  h10;                        // angle en hauteur, dixièmes de degré, + = vers le haut
     uint16_t mm;                         // distance estimée d'après la taille du visage
   } v[CLAUDY_VISAGE_MAX];
+  uint16_t ageMs;                        // temps écoulé entre la photo et cet envoi
 };
