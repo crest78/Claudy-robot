@@ -103,7 +103,7 @@ class Pisteur {
     if (b < 0) {
       if (dist > portee * 1.15f) return;
       b = libre(); if (b < 0) return;
-      p[b] = Piste(); p[b].prise = true; p[b].id = ++compteur; p[b].x = x; p[b].y = y; p[b].vues = CONFIRME - 1;
+      p[b] = Piste(); p[b].prise = true; p[b].id = ++compteur; p[b].x = x; p[b].y = y; p[b].vues = CONFIRME - 2;
       p[b].brutX = p[b].brutY = 1e9f;
     } else {                           // la caméra est bien plus précise en angle, pas en distance
       Piste& q = p[b];
@@ -111,8 +111,8 @@ class Pisteur {
         float brut;
         if (avant(q, ms - ageMs, brut)) {
           // de près (torse et visage pas dans le même axe) ou en marchant, l'écart ne vaut rien pour les autres
-          if (calme && distance(b) > 800 && hypotf(q.vx, q.vy) < 200) decalage = borne(decalage + 0.08f * (deg - brut), -25, 25);     // lent : ce qui est vrai pour tout le monde
-          q.biais = borne(q.biais + 0.25f * (deg - brut - q.biais), -18, 18);         // rapide : cette personne
+          if (calme && distance(b) > 800 && hypotf(q.vx, q.vy) < 200) decalage = borne(decalage + 0.04f * (deg - brut), -25, 25);     // lent : ce qui est vrai pour tout le monde
+          q.biais = borne(q.biais + 0.7f * (deg - brut - q.biais), -18, 18);         // rapide : cette personne
         }
       } else { q.x += 0.6f * (x - q.x); q.y += 0.6f * (y - q.y); }
     }
@@ -127,7 +127,7 @@ class Pisteur {
       Piste& q = p[i];
       if (!q.prise) continue;
       if (q.visage && ms - q.visageMs > VISAGE_MS) q.visage = false;
-      if (ms - q.vuMs > (q.sure ? OUBLI_MS : 350)) { q = Piste(); if (suivie == i) suivie = -1; }
+      if (ms - q.vuMs > (q.sure ? OUBLI_MS : q.visage ? VISAGE_MS : 350)) { q = Piste(); if (suivie == i) suivie = -1; }
     }
     bool vif = false;                  // quelqu'un bouge, au-delà de COLLE
     for (int i = 0; i < NP; i++) if (valable(i, ms) && ms - p[i].bougeMs < 1000 && distance(i) > COLLE) vif = true;
@@ -188,7 +188,7 @@ class Pisteur {
     float vit = hypotf(q.vx, q.vy);    // sous 150 mm/s c'est du bruit, pas quelqu'un qui marche
     float coupure = 0.5f + 0.008f * (vit > 150 ? vit - 150 : 0);   // Hz : 0,5 immobile, ~3,4 à 0,5 m/s
     float k = dt / (dt + 1.0f / (6.2832f * coupure));
-    if (ms - q.visageMs > 2000) q.biais *= 1 - dt / 2;      // plus de visage : la correction de cette personne s'efface
+    if (ms - q.visageMs > 2000 && vit > 200) q.biais *= 1 - dt / 2;      // il est reparti sans qu'on voie son visage : la correction s'efface
     float bx = m.x, by = m.y;
     if (q.biais != 0) {                // même distance, angle corrigé par la caméra
       float d = hypotf(m.x, m.y + DEPORT), a = atan2f(m.x, m.y + DEPORT) + q.biais / 57.2958f;

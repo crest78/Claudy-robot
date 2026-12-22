@@ -198,10 +198,11 @@ int main(int c, char** av) {
   }
   // 7) mesuré le 22 déc. : le radar vise 9 à 18° à gauche de la caméra. L'écart est appris, et reste juste sans visage
   for (float ecart : {-10.f, -20.f}) {
-    Pisteur p; auto radar = [&](float a, float d) { a = (a + ecart) / 57.2958f; return Point{d * sinf(a) + 30 * bruit(g), d * cosf(a) - DEPORT + 30 * bruit(g)}; };
+    Pisteur p; p.decalage = 8;                       // valeur de départ sur Claudy
+    auto radar = [&](float a, float d) { a = (a + ecart) / 57.2958f; return Point{d * sinf(a) + 30 * bruit(g), d * cosf(a) - DEPORT + 30 * bruit(g)}; };
     uint32_t ms = 100;
     float moy = 0; int nb = 0;
-    for (; ms < 40000; ms += 100) { Point m = radar(2, 1500); p.trame(&m, 1, ms); if (ms % 1000 == 0) p.visage(2, 1500, ms, 900); if (ms > 37000) { moy += p.angle(p.suivie); nb++; } }
+    for (; ms < 80000; ms += 100) { Point m = radar(2, 1500); p.trame(&m, 1, ms); if (ms % 1000 == 0) p.visage(2, 1500, ms, 900); if (ms > 77000) { moy += p.angle(p.suivie); nb++; } }
     verifier(fabsf(moy / nb - 2) < 2, "radar de travers, visage vu : angle juste");
     p.trame(nullptr, 0, ms += 6000);
     std::vector<float> e; for (int k = 0; k < 100; k++, ms += 100) { Point m = radar(25, 1800); p.trame(&m, 1, ms); if (k > 30) e.push_back(p.angle(p.suivie)); }
@@ -214,6 +215,21 @@ int main(int c, char** av) {
     for (; ms < 5000; ms += 100) { Point m{400 + 10 * bruit(g), 1200}; p.trame(&m, 1, ms); }
     for (; ms < 9000; ms += 100) { Point m{400 + 10 * bruit(g), 1200}; p.trame(&m, 1, ms); if (ms % 1000 == 0) p.visage(-25, 1500, ms, 900); }
     verifier(p.suivie >= 0 && fabsf(p.angle(p.suivie) + 25) < 3, "visage vu ailleurs que le radar : il regarde le visage");
+  }
+  // 7 ter) mesuré le 22 déc. : visage à 19,7°, la personne restait placée à 6,5°. Deux images doivent suffire
+  {
+    Pisteur p; p.decalage = 8; uint32_t ms = 100; float avant = 0, apres = 0;
+    auto pt = [&](float a) { a = (a - 8) / 57.2958f; return Point{1070 * sinf(a) + 10 * bruit(g), 1070 * cosf(a) - DEPORT + 10 * bruit(g)}; };
+    for (; ms < 5000; ms += 100) { Point m = pt(6.5f); p.trame(&m, 1, ms); }
+    avant = p.angle(p.suivie);
+    for (; ms < 7800; ms += 100) { Point m = pt(6.5f); p.trame(&m, 1, ms); if (ms == 5500 || ms == 6700) p.visage(19.7f, 1070, ms, 900); }
+    apres = p.angle(p.suivie);
+    for (; ms < 15000; ms += 100) { Point m = pt(6.5f); p.trame(&m, 1, ms); }
+    printf("     visage 13° à côté du radar : %.1f° avant, %.1f° après 2 images, %.1f° 8 s plus tard sans bouger (vrai 19,7°)\n", avant, apres, p.angle(p.suivie));
+    verifier(fabsf(apres - 19.7f) < 3 && fabsf(p.angle(p.suivie) - 19.7f) < 3, "la caméra commande vite, et ça tient tant qu'on ne bouge pas");
+    verifier(fabsf(p.decalage - 8) < 1.5f, "l'écart commun ne s'emballe pas");
+    Pisteur q; q.visage(-15, 1700, 100); q.entretenir(200);
+    verifier(q.suivie < 0, "un seul visage isolé, sans radar : on attend une deuxième image");
   }
   // 8) écart appris, puis la même personne tout près et tournant autour : l'écart ne se perd pas
   {
