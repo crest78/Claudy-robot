@@ -71,7 +71,7 @@ Chaque étape : brancher **alimentation coupée**, rallumer, ouvrir l'appli (Wi-
 5. **MPU6050** : brancher sur SDA 4 / SCL 5. L'appli (Équilibre) montre la bulle. Claudy droit → « zéro ici ». Pencher Claudy : la bulle suit. Les servos doivent toujours répondre (même bus I2C).
 6. **Servos MF90** : un à la fois. Test du bip d'abord. Page /test, « Voie libre » voie 4 à 1500 µs : le servo va au milieu, poser le palonnier droit. Puis le monter, et dans Moteurs → « Régler les moteurs » : zéro, butées, Enregistrer.
 7. **VL53L5CX** : brancher sur la base (3,3 V !). Obstacles : la grille se remplit en ~3 s. Main devant le capteur : le carré du milieu devient rouge. Puis « Frein auto » à 20 cm, avancer doucement vers un mur : la base s'arrête, reculer marche toujours.
-8. **Caméra** : flasher le bin complet à 0x0. Elle se met sur « Claudy robot » en 192.168.4.201 : onglet Caméra, l'image arrive (lente, c'est voulu). Image à l'envers : bouton Retourner dans ses réglages.
+8. **Caméra** : flasher le bin complet à 0x0. Elle se met sur « Claudy robot » en 192.168.100.201 : onglet Caméra, l'image arrive (lente, c'est voulu). Image à l'envers : bouton Retourner dans ses réglages.
 9. **Claude voit** : la caméra a besoin d'Internet. Dans ses réglages (bouton « Ouvrir les réglages de la caméra ») : clé API, plafond par jour (30 par défaut), Wi-Fi de la box. Elle redémarre sur la box : iPhone sur la box aussi, adresse de la caméra : `claudy-cam.local`. « Qu'est-ce que tu vois ? » → 2 phrases de Claudy.
 
 Après chaque étape OK : le noter dans le fil, on corrige si besoin avant la suivante.

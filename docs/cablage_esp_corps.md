@@ -131,7 +131,7 @@ L'ESP du corps lit le MPU et envoie les mesures au cerveau : l'onglet Équilibre
 ## 5. Comment ça marche
 
 - L'ESP du corps rejoint le Wi-Fi « Claudy robot » (base, ou cerveau seul) en
-  **192.168.4.215**. LED bleue de la carte : clignote vite = il reçoit le cerveau,
+  **192.168.100.215**. LED bleue de la carte : clignote vite = il reçoit le cerveau,
   lentement = Wi-Fi OK sans cerveau, éteinte = pas de Wi-Fi.
 - Le cerveau garde tous les réglages (zéros, butées, vitesse, presets, suivi radar).
   Dans la page de test : pastille « Corps OK », bouton « Vérifier le corps ».

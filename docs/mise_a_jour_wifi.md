@@ -20,16 +20,20 @@ Yeux, bouche, télécommande : avant, on les flashait à 0x0 avec un fichier com
 
 ## 2. Ensuite, tout se fait depuis l'appli
 
-1. iPhone (ou PC) sur le Wi-Fi **Claudy robot**, appli ouverte (http://192.168.4.1).
+1. iPhone (ou PC) sur le Wi-Fi **Claudy robot**, appli ouverte (http://192.168.100.1).
 2. Onglet ⚙️ **Réglages** → **🔄 Mettre à jour une carte**.
 3. Choisis le fichier `…_0x10000.bin` : l'appli devine la carte d'après le nom.
 4. **Envoyer**. La barre se remplit, la carte redémarre sur le nouveau programme.
 
 - Cerveau, base, caméra : ils sont déjà sur le Wi-Fi, l'envoi part tout de suite.
 - Yeux, bouche, télécommande (ESP-NOW seulement) : l'appli demande au cerveau (ou à la base) de les réveiller. La carte rejoint « Claudy robot » à son adresse fixe, son écran montre la mise à jour (anneau bleu puis vert sur les yeux, barre sur la bouche et la télécommande), puis elle redémarre normalement. Sans fichier pendant 10 minutes, elle redémarre seule.
-- Sur PC : même chose dans le navigateur, sur le Wi-Fi « Claudy robot » → http://192.168.4.1.
+- Sur PC : même chose dans le navigateur, sur le Wi-Fi « Claudy robot » → http://192.168.100.1.
 
-Adresses : base 192.168.4.1, cerveau .200, caméra .201, œil gauche .211, œil droit .212, bouche .213, télécommande .214.
+Le cerveau a la même adresse à la maison et ailleurs : **http://192.168.100.164** (un seul raccourci iPhone).
+Sur « Claudy robot », les adresses sont depuis le 22 déc. 2026 en 192.168.100.x (avant : 192.168.4.x). Les yeux, la bouche et la télécommande
+programmés avant cette date se mettent à jour sur la box ; hors de la maison il faut d'abord leur nouvelle version.
+
+Adresses : base 192.168.100.1, cerveau .164, caméra .201, œil gauche .211, œil droit .212, bouche .213, télécommande .214.
 
 ## Sécurité
 
