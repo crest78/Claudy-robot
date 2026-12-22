@@ -4,9 +4,9 @@
 
 La console se met sur le Wi-Fi « Claudy robot » (claudy1234), comme l'iPhone.
 Rien à changer dans les cartes de Claudy : on utilise les adresses qui existent déjà.
-  cerveau  192.168.4.200  (/cmd, /humeur, /anim, /regard, /son, /etat)
-  base     192.168.4.1    (/j, /stop)
-  caméra   192.168.4.201  (/photo)
+  cerveau  192.168.100.164  (/cmd, /humeur, /anim, /regard, /son, /etat)
+  base     192.168.100.1    (/j, /stop)
+  caméra   192.168.100.201  (/photo)
 Compatible Python 3.7 + pygame 1.9 (ArkOS).
 """
 import io, os, sys, time, json, threading, urllib.request
@@ -14,9 +14,9 @@ import io, os, sys, time, json, threading, urllib.request
 # Chaque carte est cherchée d'abord sur la box « Matt », puis sur le Wi-Fi de secours « Claudy robot ».
 # Si une adresse change, ajoute-la en tête de liste.
 ADRESSES = {
-    "cerveau": os.environ.get("CLAUDY_CERVEAU", "http://192.168.100.164 http://claudy.local http://192.168.4.200").split(),
-    "base": os.environ.get("CLAUDY_BASE", "http://192.168.100.121 http://claudy-base.local http://192.168.4.1").split(),
-    "camera": os.environ.get("CLAUDY_CAMERA", "http://192.168.100.176 http://claudy-cam.local http://192.168.4.201").split(),
+    "cerveau": os.environ.get("CLAUDY_CERVEAU", "http://192.168.100.164 http://claudy.local").split(),
+    "base": os.environ.get("CLAUDY_BASE", "http://192.168.100.121 http://claudy-base.local http://192.168.100.1").split(),
+    "camera": os.environ.get("CLAUDY_CAMERA", "http://192.168.100.176 http://claudy-cam.local http://192.168.100.201").split(),
 }
 TROUVE = {k: v[0] for k, v in ADRESSES.items()}   # adresse qui répond (mise à jour toute seule)
 
@@ -58,10 +58,15 @@ class Etat:
     fin = False
 E = Etat()
 
+def repond(carte, a):
+    # 192.168.100.1 = la base sur « Claudy robot », mais la box à la maison : la vraie base donne "skr"
+    d = get(a + "/etat", 1.0)
+    return d is not None and (carte != "base" or b'"skr"' in d)
+
 def chercher(carte):
     """Essaie chaque adresse de la carte ; garde la première qui répond."""
     for a in ADRESSES[carte]:
-        if get(a + "/etat", 1.0) is not None:
+        if repond(carte, a):
             TROUVE[carte] = a
             return True
     return False
@@ -69,7 +74,7 @@ def chercher(carte):
 def boucle_recherche():
     while not E.fin:
         for carte in ("cerveau", "base"):
-            if get(TROUVE[carte] + "/etat", 1.0) is None: chercher(carte)
+            if not repond(carte, TROUVE[carte]): chercher(carte)
         time.sleep(5)
 
 def boucle_camera():

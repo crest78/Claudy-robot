@@ -3,7 +3,7 @@
 Carte reçue le 19 déc., pas encore testée. Fiche de test : `docs/pieces_19dec.md`, étapes 8 et 9.
 
 - **Flasher** : `claudy_camera_COMPLET_0x0.bin` à l'adresse **0x0** (esptool-js dans Chrome, port USB de la carte ; si elle ne se connecte pas : tenir BOOT, appuyer RST, lâcher BOOT).
-- **Wi-Fi** : la box si elle est enregistrée (Internet, http://claudy-cam.local), sinon « Claudy robot » en **192.168.4.201**, sinon son propre Wi-Fi « Claudy-cam » (claudy1234) → http://192.168.4.1.
+- **Wi-Fi** : la box si elle est enregistrée (Internet, http://claudy-cam.local), sinon « Claudy robot » en **192.168.100.201**, sinon son propre Wi-Fi « Claudy-cam » (claudy1234) → http://192.168.4.1.
 - **Page** `/` : image, « Qu'est-ce que tu vois ? », réglages (clé API, modèle, plafond de photos par jour, Wi-Fi de la box, retourner/miroir).
 - **Adresses** pour l'appli : `/photo` (JPEG), `/decris?q=...` (JSON `texte`), `/etat`, `/reglages`.
 - **API Claude** : modèle `claude-opus-5-5` par défaut, effort bas, 2 phrases max. Une photo ≈ 1 centime ; `claude-haiku-5-5` (à taper dans « Modèle ») coûte beaucoup moins. Plafond par défaut : 30 photos par jour, compté dans la carte.
@@ -21,4 +21,6 @@ Sur la page de la caméra (http://claudy-cam.local), deux nouveaux blocs :
 - **Gemini gratuit** : si une clé Gemini (aistudio.google.com → Get API key) est enregistrée, elle passe avant Claude (modèle `gemini-flash-latest`, réglable). Effacer la clé Gemini = retour à Claude.
 - **Radar + base** : le radar du torse (via le cerveau /etat) dit où est la personne : pas d'appel quand il ne voit personne, regard immédiat quand quelqu'un arrive, sursaut instantané (gratuit) quand on surgit, coucou du bras du bon côté, la base se tourne vers la personne (bouton 🛞, mêmes sens que le suivi du cerveau, jamais le cou). Capteur de distance de la base : main tout près → il glousse.
 - **Plafond** : réactions comptées à part, 150 par jour par défaut (réglable). Le modèle est celui des réglages (`claude-opus-5-5` par défaut, environ 1 centime par réaction ; `claude-haiku-5-5` coûte bien moins).
-- **Adresses** : `/reaction?on=1|0&sec=5&max=150&cerveau=IP` (`&bras=coucou|leves|tada` pour tester), `/tour` (lance), `/tour?ms=3500&juste=1` (réglage), `/tourphoto?k=0..7`. Le cerveau est trouvé tout seul (claudy.local sur la box, 192.168.4.200 sur « Claudy robot »).
+- **Adresses** : `/reaction?on=1|0&sec=5&max=150&cerveau=IP` (`&bras=coucou|leves|tada` pour tester), `/tour` (lance), `/tour?ms=3500&juste=1` (réglage), `/tourphoto?k=0..7`. Le cerveau est trouvé tout seul (claudy.local sur la box, 192.168.100.164 sur « Claudy robot »).
+
+- **Compiler avec arduino-cli** : si « 'Photo' does not name a type » apparaît, copier le contenu du `.ino` dans un `principal.cpp` (avec `#include <Arduino.h>` en tête) et laisser le `.ino` presque vide.

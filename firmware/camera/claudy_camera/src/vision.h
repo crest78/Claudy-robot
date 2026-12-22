@@ -151,7 +151,7 @@ IPAddress trouverCerveau() {
   String reg = prefs.getString("cerveau", "");
   IPAddress ip;
   if (reg.length() && ip.fromString(reg)) return ip;
-  if (!surBox) return IPAddress(192, 168, 4, 200);
+  if (!surBox) return IPAddress(192, 168, 100, 164);
   if (vision.cerveau && millis() - vision.cerveauMs < 600000) return vision.cerveau;
   IPAddress q = MDNS.queryHost("claudy", 1500);      // claudy.local
   if (q) { vision.cerveau = q; vision.cerveauMs = millis(); }
@@ -222,7 +222,7 @@ const char* const SURGIT[] = {"AAAH ! Tu m'as fait peur !", "Oh là là, mon coe
 const char* const CHATOUILLE[] = {"Hihi, ça chatouille !", "Hé, pas sous mes roues !", "Arrête, je suis chatouilleux !"};
 
 IPAddress trouverBase() {
-  if (!surBox) return IPAddress(192, 168, 4, 1);
+  if (!surBox) return IPAddress(192, 168, 100, 1);
   if (vision.base && millis() - vision.baseMs < 600000) return vision.base;
   IPAddress q = MDNS.queryHost("claudy-base", 1500);
   if (q) { vision.base = q; vision.baseMs = millis(); }

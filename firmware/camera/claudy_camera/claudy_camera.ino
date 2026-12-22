@@ -4,7 +4,7 @@
 //
 //  Ce que fait la carte :
 //   - se met sur le Wi-Fi « Claudy robot » de la base, adresse fixe
-//     http://192.168.4.201 (sinon la box si on l'a enregistrée,
+//     http://192.168.100.201 (sinon la box si on l'a enregistrée,
 //     sinon son propre Wi-Fi « Claudy-cam » / claudy1234 -> http://192.168.4.1)
 //   - /photo : une photo JPEG (l'appli iPhone la rafraîchit = vidéo lente)
 //   - /decris : prend une photo et demande à Claude ce qu'il voit
@@ -34,7 +34,7 @@
 // ---------------- Wi-Fi ----------------
 const char* ROBOT_NOM = "Claudy robot";
 const char* ROBOT_MDP = "claudy1234";
-const IPAddress CAM_IP(192, 168, 4, 201), PASSERELLE(192, 168, 4, 1), MASQUE(255, 255, 255, 0);
+const IPAddress CAM_IP(192, 168, 100, 201), PASSERELLE(192, 168, 100, 1), MASQUE(255, 255, 255, 0);
 const char* AP_NOM = "Claudy-cam";
 const char* AP_MDP = "claudy1234";
 

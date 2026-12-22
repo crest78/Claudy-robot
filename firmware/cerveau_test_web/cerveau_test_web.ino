@@ -2,7 +2,7 @@
 //  Claudy : PAGE WEB DE TEST de la PCA9685 (cerveau ESP32-S3-DevKitC-1 N16R8)
 //
 //  Le cerveau crée son propre Wi-Fi :  « Claudy robot »  mot de passe  claudy1234
-//  -> connecte le PC (ou le téléphone) dessus, puis ouvre  http://192.168.4.1
+//  -> connecte le PC (ou le téléphone) dessus, puis ouvre  http://192.168.100.164
 //  (optionnel : dans la page, « Wi-Fi de la maison » -> ensuite http://claudy.local
 //   ou l'adresse affichée au moniteur série ; BOOT tenu 5 s = oublier ce Wi-Fi)
 //
@@ -52,7 +52,7 @@ const int   AP_CANAL = 11;
 // Wi-Fi unique de Claudy, créé par la base roulante : le cerveau s'y met en premier, à une adresse fixe
 const char* ROBOT_NOM = "Claudy robot";
 const char* ROBOT_MDP = "claudy1234";
-const IPAddress ROBOT_IP(192, 168, 4, 200), ROBOT_PASSERELLE(192, 168, 4, 1), ROBOT_MASQUE(255, 255, 255, 0);
+const IPAddress ROBOT_IP(192, 168, 100, 164), ROBOT_PASSERELLE(192, 168, 100, 1), ROBOT_MASQUE(255, 255, 255, 0);
 bool surRobot = false;          // même canal que la box / l'ESP-NOW de Claudy
 bool surBox = false;            // sur la box de la maison (prioritaire depuis le 20 déc.)
 
@@ -732,6 +732,14 @@ void oublierWifi() {
 #include "pieces.h"     // pièces du 19 déc. : son, micros, LED par zone, MPU6050
 #include "bruitages.h"  // bruitages (cris, bêtises, rires) avec les animations des yeux
 
+// Wi-Fi de secours : le cerveau y a la même adresse que partout ailleurs (192.168.100.164)
+void demarrerSecours(int canal) {
+  const IPAddress premier(192, 168, 100, 2);     // téléphones : .2 à .12
+  WiFi.softAPConfig(ROBOT_IP, ROBOT_IP, ROBOT_MASQUE, premier);
+  WiFi.softAP(AP_NOM, AP_MDP, canal);
+  if (WiFi.softAPIP() != ROBOT_IP) WiFi.softAPConfig(ROBOT_IP, ROBOT_IP, ROBOT_MASQUE, premier);
+}
+
 void routesVisage();
 void initWifi() {
   String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
@@ -757,7 +765,7 @@ void initWifi() {
       journaliser("Wi-Fi maison « " + ssid + " » introuvable : je prends « Claudy robot »");
     }
   }
-  // 2) sinon le Wi-Fi « Claudy robot » de la base (adresse fixe 192.168.4.200)
+  // 2) sinon le Wi-Fi « Claudy robot » de la base (adresse fixe 192.168.100.164)
   if (!ipMaison.length()) {
     WiFi.mode(WIFI_STA);
     WiFi.config(ROBOT_IP, ROBOT_PASSERELLE, ROBOT_MASQUE);
@@ -774,14 +782,20 @@ void initWifi() {
       journaliser(String("pas de Wi-Fi « ") + ROBOT_NOM + " » (base éteinte ?)");
     }
   }
-  // 3) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.4.1, page de test sur /test)
+  // 3) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.100.164, page de test sur /test)
   if (!ipMaison.length()) {
     WiFi.mode(WIFI_AP_STA);            // STA gardé pour chercher « Claudy robot »
-    WiFi.softAP(AP_NOM, AP_MDP, canal);
-    journaliser(String("Wi-Fi de secours « ") + AP_NOM + " » (mot de passe " + AP_MDP + ") -> http://192.168.4.1");
+    demarrerSecours(canal);
+    journaliser(String("Wi-Fi de secours « ") + AP_NOM + " » (mot de passe " + AP_MDP + ") -> http://192.168.100.164");
   }
   if (MDNS.begin("claudy")) MDNS.addService("http", "tcp", 80);
   serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", APPLI); });     // appli iPhone
+  // icône du raccourci iPhone (Safari -> Sur l'écran d'accueil) et onglet du navigateur
+  for (const char* u : {"/icone.png", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/favicon.ico"})
+    serveur.on(u, [] { serveur.sendHeader("Cache-Control", "max-age=86400"); serveur.send_P(200, "image/png", (const char*)ICONE_PNG, sizeof(ICONE_PNG)); });
+  serveur.on("/manifest.json", [] { serveur.send(200, "application/manifest+json",
+    "{\"name\":\"Claudy\",\"short_name\":\"Claudy\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0b0a0f\",\"theme_color\":\"#0b0a0f\","
+    "\"icons\":[{\"src\":\"/icone.png\",\"sizes\":\"180x180\",\"type\":\"image/png\"}]}"); });
   serveur.on("/test", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); }); // page de test complète
   serveur.on("/etat", [] { noterManette(); serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
   serveur.on("/qui", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonQui()); });
@@ -830,7 +844,7 @@ void serie() {
   else if (c == 'd') demo();
   else if (c == 'x') { relacherTout(); journaliser("TOUT relâché"); }
   else if (c == 'i') scanI2C();
-  else if (c == 'w') { if (l.indexOf('-') > 0) oublierWifi(); journaliser("Wi-Fi maison : " + (ipMaison.length() ? "http://" + ipMaison : String("non connecté")) + " ; Claudy robot : http://192.168.4.1"); }
+  else if (c == 'w') { if (l.indexOf('-') > 0) oublierWifi(); journaliser("Wi-Fi maison : " + (ipMaison.length() ? "http://" + ipMaison : String("non connecté")) + " ; Claudy robot : http://192.168.100.164"); }
   else if (c == 'v') { cfg.vitesse = constrain(l.substring(1).toFloat(), 5, 240); journaliser("vitesse " + String(cfg.vitesse, 0) + " °/s"); }
   else if (c >= '0' && c <= '3') { int i = c - '0'; aller(i, l.substring(1).toFloat()); journaliser(String(NOM[i]) + " -> " + String(cible[i], 0) + "°"); }
   else Serial.println("? commandes : m, d, x, i, v 40, 0 45");
@@ -880,7 +894,7 @@ void pairEspnow(wifi_interface_t ifx) {   // ESP-NOW : diffusion par l'interface
 // si elle est enregistrée, sinon recrée son Wi-Fi de secours « Claudy robot ». Il continue ensuite de guetter la base.
 void quitterRobot() {
   journaliser(String("« ") + ROBOT_NOM + " » de la base perdu : le cerveau reprend la main");
-  surRobot = false; ipMaison = "";
+  surRobot = false; surBox = false; ipMaison = "";
   if (espnowOk) esp_now_deinit();
   WiFi.disconnect(false, false);       // false : le Wi-Fi reste démarré (sinon le cœur 2.0.17 le désinitialise)
   WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
@@ -896,9 +910,11 @@ void quitterRobot() {
       journaliser("Wi-Fi maison OK : http://" + ipMaison + "  ou  http://claudy.local");
     } else WiFi.disconnect(false, false);
   }
-  WiFi.mode(WIFI_AP_STA);              // comme au démarrage : Wi-Fi de secours en plus (et STA pour guetter la base)
-  WiFi.softAP(AP_NOM, AP_MDP, canal);
-  journaliser(String("Wi-Fi de secours « ") + AP_NOM + " » -> http://192.168.4.1");
+  if (!surBox) {                       // sur la box : pas de Wi-Fi de secours (même réseau 192.168.100.x, les deux se gêneraient)
+    WiFi.mode(WIFI_AP_STA);            // comme au démarrage (STA pour guetter la base)
+    demarrerSecours(canal);
+    journaliser(String("Wi-Fi de secours « ") + AP_NOM + " » -> http://192.168.100.164");
+  }
   espnowOk = esp_now_init() == ESP_OK;
   if (espnowOk) esp_now_register_recv_cb(recuEspnow);
   pairEspnow(ipMaison.length() ? WIFI_IF_STA : WIFI_IF_AP);

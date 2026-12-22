@@ -26,7 +26,7 @@
 //     un ClaudyMajMsg à son nom ; la carte rejoint alors la BOX (si le cerveau
 //     ou la base la connaît : nom et mot de passe dans le message, version 2,
 //     adresse http://claudy-<carte>.local) ou sinon « Claudy robot » à son
-//     adresse fixe (192.168.4.211 à .214), ouvre /maj, et reçoit le
+//     adresse fixe (192.168.100.211 à .214), ouvre /maj, et reçoit le
 //     fichier. Sans fichier dans les 10 minutes, elle redémarre normalement.
 //       - au début du callback ESP-NOW :   if (claudyMajRecu(d, n)) return;
 //       - au début de loop() :             if (claudyMajBoucle()) return;
@@ -74,14 +74,14 @@ inline int claudyCarteMajParNom(const String& s) {
 // Adresses fixes : cerveau .200, caméra .201, base .1, corps .215 ; yeux, bouche, télécommande :
 inline IPAddress claudyIpCarteMaj(uint8_t c) {
   switch (c) {
-    case MAJ_CERVEAU: return IPAddress(192, 168, 4, 200);
-    case MAJ_CAMERA: return IPAddress(192, 168, 4, 201);
-    case MAJ_OEIL_GAUCHE: return IPAddress(192, 168, 4, 211);
-    case MAJ_OEIL_DROIT: return IPAddress(192, 168, 4, 212);
-    case MAJ_BOUCHE: return IPAddress(192, 168, 4, 213);
-    case MAJ_TELECOMMANDE: return IPAddress(192, 168, 4, 214);
-    case MAJ_CORPS: return IPAddress(192, 168, 4, 215);
-    default: return IPAddress(192, 168, 4, 1);
+    case MAJ_CERVEAU: return IPAddress(192, 168, 100, 164);
+    case MAJ_CAMERA: return IPAddress(192, 168, 100, 201);
+    case MAJ_OEIL_GAUCHE: return IPAddress(192, 168, 100, 211);
+    case MAJ_OEIL_DROIT: return IPAddress(192, 168, 100, 212);
+    case MAJ_BOUCHE: return IPAddress(192, 168, 100, 213);
+    case MAJ_TELECOMMANDE: return IPAddress(192, 168, 100, 214);
+    case MAJ_CORPS: return IPAddress(192, 168, 100, 215);
+    default: return IPAddress(192, 168, 100, 1);
   }
 }
 
@@ -334,7 +334,7 @@ inline bool claudyMajBoucle() {
     if (WiFi.status() != WL_CONNECTED) {            // 2) « Claudy robot », adresse fixe
       Serial.printf("[MAJ] mode mise à jour : je rejoins « %s » en %s\n", CLAUDY_MAJ_WIFI,
                     claudyIpCarteMaj(CLAUDY_MAJ_CARTE).toString().c_str());
-      WiFi.config(claudyIpCarteMaj(CLAUDY_MAJ_CARTE), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+      WiFi.config(claudyIpCarteMaj(CLAUDY_MAJ_CARTE), IPAddress(192, 168, 100, 1), IPAddress(255, 255, 255, 0));
       WiFi.begin(CLAUDY_MAJ_WIFI, CLAUDY_MAJ_MDP, canal);
       t0 = millis();
       while (WiFi.status() != WL_CONNECTED && millis() - t0 < 12000) delay(100);

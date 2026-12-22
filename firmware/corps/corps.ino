@@ -19,7 +19,7 @@
 //                                     lent = Wi-Fi OK mais pas de cerveau, fixe éteinte = pas de Wi-Fi
 //
 //  Wi-Fi : la box si elle est enregistrée (appli : Réglages > Wi-Fi de la box),
-//  http://claudy-corps.local ; sinon « Claudy robot » (base ou cerveau seul) en 192.168.4.215.
+//  http://claudy-corps.local ; sinon « Claudy robot » (base ou cerveau seul) en 192.168.100.215.
 //  Il essaie l'un puis l'autre tant qu'il n'est pas connecté.
 //  Mise à jour par Wi-Fi : /maj (appli : Réglages > Mettre à jour > Corps).
 //  Sans ordre du cerveau, les servos gardent leur dernière position.
@@ -42,7 +42,7 @@
 const int PIN_VOIE[CLAUDY_CORPS_NB_VOIES] = {25, 26, 32, 33, 27, 13, 4, 19};
 #define PIN_LED 2
 #define RESOLUTION 16                  // LEDC 50 Hz sur 16 bits : 1 pas = 0,3 µs
-const IPAddress IP_CORPS(192, 168, 4, 215), PASSERELLE(192, 168, 4, 1), MASQUE(255, 255, 255, 0);
+const IPAddress IP_CORPS(192, 168, 100, 215), PASSERELLE(192, 168, 100, 1), MASQUE(255, 255, 255, 0);
 const uint8_t DIFFUSION[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 WebServer serveur(80);
