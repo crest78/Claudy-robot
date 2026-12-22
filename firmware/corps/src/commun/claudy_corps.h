@@ -63,3 +63,20 @@ struct __attribute__((packed)) ClaudyMpuMsg {
   uint8_t  id;                           // registre WHO_AM_I
   int16_t  v[7];                         // ax ay az temp gx gy gz (±4 g, ±500 °/s)
 };
+
+// Visages vus par la caméra du nez (détection dans la carte, sans Internet). Seulement OÙ ils
+// sont, jamais QUI : aucune photo ne circule. Le cerveau s'en sert pour corriger le radar.
+#define CLAUDY_VISAGE_MAGIC 0xD3  // caméra -> cerveau, après chaque image analysée (2 à 3 fois/s)
+#define CLAUDY_VISAGE_MAX   3
+
+struct __attribute__((packed)) ClaudyVisageMsg {
+  uint8_t  magic;                        // CLAUDY_VISAGE_MAGIC
+  uint8_t  version;
+  uint8_t  n;                            // nombre de visages (0 = personne)
+  struct __attribute__((packed)) {
+    int16_t  a10;                        // angle de côté, dixièmes de degré, + = à droite de l'image
+    int16_t  h10;                        // angle en hauteur, dixièmes de degré, + = vers le haut
+    uint16_t mm;                         // distance estimée d'après la taille du visage
+  } v[CLAUDY_VISAGE_MAX];
+  uint16_t ageMs;                        // temps écoulé entre la photo et cet envoi
+};

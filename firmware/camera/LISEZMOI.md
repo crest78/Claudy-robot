@@ -25,3 +25,17 @@ Sur la page de la caméra (http://claudy-cam.local), deux nouveaux blocs :
 
 - **Compiler avec arduino-cli** : si « 'Photo' does not name a type » apparaît, copier le contenu du `.ino` dans un `principal.cpp` (avec `#include <Arduino.h>` en tête) et laisser le `.ino` presque vide.
 - **Wi-Fi lent (réglé le 22 déc.)** : l’horloge du capteur à 20 MHz brouillait le Wi-Fi (canal 6). Elle est à 8 MHz, sortie la plus faible : photo en 0,1 s au lieu de 1 à 8 s. Ne pas remonter sans mesurer. `/etat` donne le signal (`rssi`). L’antenne externe est nécessaire (sans elle : presque plus de liaison).
+
+## Visages : la caméra aide le radar (22 déc.)
+
+`src/visages.h` cherche les visages dans la carte (détecteur [pico](https://github.com/nenadmarkus/pico), licence MIT, copié et adapté dans `src/pico/`) et envoie leur **angle** au cerveau en ESP-NOW (`ClaudyVisageMsg`). Gratuit, sans Internet, aucune photo gardée ni envoyée, et il ne sait pas qui c'est. Le cerveau mélange avec le radar (`cerveau_test_web/src/pisteur.h`) : distance = radar, angle = caméra. Il apprend tout seul si l'image est en miroir.
+
+- **Mise à jour par Wi-Fi comme d'habitude** (`binaires/claudy_camera_0x10000.bin`) : la caméra est collée, donc pas de version à flasher par USB. Attention, l'appli occupe 99 % de sa place (1,30 Mo sur 1,31) : le prochain gros ajout demandera de déplacer le modèle (210 Ko) dans la partition spiffs, vide.
+- **Essais sur PC** : visages trouvés 100 % à 26 px (~1,8 m), 91 % à 22 px (~2,1 m), 62 % à 18 px ; aucune fausse alerte sur 14 images et 100 vignettes sans visage. Visages de face seulement, pas de profil.
+- **Sur Claudy (22 déc.)** : visage de matt, de face, vu sur 12 images sur 12 à 1 m, 7 sur 7 à 1,5 m, 7 sur 8 à 2 m ; environ 1 image par seconde. 900 images sans visage : aucune fausse alerte.
+- **Sur Claudy (22 déc.)** : visage de matt, de face, vu sur 12 images sur 12 à 1 m, 7 sur 7 à 1,5 m, 7 sur 8 à 2 m ; environ 1 image par seconde. 900 images sans visage : aucune fausse alerte.
+- **Caméra et cerveau se mettent à jour ensemble** quand `ClaudyVisageMsg` change (taille vérifiée à la réception).
+- **Garde-fou** : si la carte plante pendant la 1re minute de détection, elle redémarre sans, pour rester joignable (`/etat` : `visages.bloque`).
+- `/reglages?visages=0|1` coupe ou rallume, `/reglages?fov=55` règle l'angle de vue de l'objectif. `/etat`, bloc `visages` : `n`, `angle`, `note`, `images`, `calcul_ms`.
+
+« La base se tourne vers toi » est maintenant **coupé** au départ (bouton 🛞).

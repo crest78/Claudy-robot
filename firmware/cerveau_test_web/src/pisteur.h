@@ -1,0 +1,267 @@
+// =====================================================================
+//  pisteur.h — qui est devant Claudy, et où exactement (22 déc.)
+//
+//  Le LD2450 donne jusqu'à 3 points 10 fois par seconde, mais bruts : un point
+//  saute de quelques centimètres, change de numéro, disparaît une trame quand la
+//  personne ne bouge plus. Ici chaque personne devient une PISTE suivie dans le temps :
+//   - un point n'est une personne qu'après 4 trames (un reflet isolé ne compte pas)
+//   - une piste garde son identité même si le radar change le numéro du point
+//   - une personne qui ne bouge plus reste là 4 s sans mesure, puis elle est oubliée
+//   - position lissée : très stable quand on est immobile, rapide quand on marche
+//   - l'angle est vu de l'axe du COU (le radar est 58 mm devant), sinon il est faux de près
+//   - Claudy garde la même personne : il ne change que si une autre est nettement plus proche
+//   - un point figé au millimètre depuis 20 s (veste sur une chaise) ne compte plus
+//   - si quelqu'un bouge, un point figé depuis 2,5 s ou collé au torse passe après lui
+//   - la CAMÉRA, quand elle voit un visage, corrige l'angle et garde la personne immobile
+//
+//  Aucune dépendance Arduino : testé sur PC par test/test_pisteur.cpp.
+// =====================================================================
+#pragma once
+#include <math.h>
+#include <stdint.h>
+
+namespace pisteur {
+
+const int   NP = 4;                    // pistes en même temps (3 points radar + 1 vue par la caméra seule)
+const float DEPORT = 58;               // mm : l'axe du cou est derrière le radar
+const float ANGLE_MAX = 65;            // degrés : au-delà le LD2450 n'est plus fiable (±60° annoncés)
+const float SAUT_MAX = 450;            // mm : plus loin que ça, ce n'est pas la même personne
+const int   CONFIRME = 4;              // trames avant de croire à une personne
+const uint32_t OUBLI_MS = 4000;        // personne confirmée sans aucune mesure
+const int NH = 24;                     // mémoire des angles radar (2,4 s) : l'image de la caméra a du retard
+const float MARCHE = 350;              // mm/s : au-dessus, la personne marche vraiment
+const uint32_t VIDE_MS = 500;          // plus mesurée depuis ça : une personne visible passe devant
+const uint32_t DOUTE_MS = 2500;        // figée depuis ça : quelqu'un qui bouge passe devant
+const float COLLE = 450;               // mm : si près, c'est une main ou un reste d'écho : quelqu'un d'autre qui bouge passe devant
+const uint32_t FIGE_MS = 20000;        // point rigoureusement immobile : un meuble, pas quelqu'un
+const uint32_t VISAGE_MS = 3000;       // un visage vu il y a moins longtemps : la caméra confirme
+
+struct Point { float x, y; };          // mm, x sur le côté, y devant (repère du radar)
+
+struct Piste {
+  bool prise = false, sure = false;
+  uint8_t id = 0;
+  float x = 0, y = 0;                  // position lissée
+  float vx = 0, vy = 0;                // mm/s, lissée
+  float brutX = 0, brutY = 0;          // dernière mesure, remise droite (decalage)
+  float srcX = 0, srcY = 0;            // la même, telle que le radar l'a donnée
+  float biais = 0;                     // degrés : écart caméra - radar, ajouté aux mesures du radar
+  int vues = 0;
+  uint32_t vuMs = 0, radarMs = 0, bougeMs = 0, visageMs = 0;
+  bool visage = false;
+  // visage vu : la direction est fixée par la caméra, le radar ne sert plus qu'à voir un vrai départ
+  bool ancre = false; float ancreDeg = 0, ancreX = 0, ancreY = 0; uint32_t partMs = 0;
+  float hA[NH] = {}; uint32_t hT[NH] = {}; uint8_t hN = 0;   // angle brut du radar (degrés, axe du cou) et son heure
+};
+
+inline float borne(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
+
+class Pisteur {
+ public:
+  float portee = 2500;                 // mm : au-delà on ne s'intéresse pas (réglable)
+  Piste p[NP];
+  float decalage = 0;                  // degrés : radar monté de travers par rapport à la tête, appris avec les visages
+  int suivie = -1;                     // piste regardée, -1 = personne
+
+  void oublier() { for (auto& q : p) q = Piste(); suivie = -1; }   // la base a tourné : tout a bougé
+
+  // une trame du radar : n points valables, à l'instant ms
+  void trame(const Point* m, int n, uint32_t ms) {
+    float dt = tMs ? borne((ms - tMs) / 1000.0f, 0.02f, 0.5f) : 0.1f;
+    tMs = ms;
+    bool pris[8] = {};
+    if (n > 8) n = 8;
+    for (int k = 0; k < n; k++) pris[k] = !recevable(m[k]);
+    bool mesuree[NP] = {};
+    // chaque piste prend le point le plus proche d'elle, en commençant par la paire la plus serrée
+    for (;;) {
+      int bi = -1, bk = -1; float bd = SAUT_MAX;
+      for (int i = 0; i < NP; i++) if (p[i].prise && !mesuree[i]) for (int k = 0; k < n; k++) if (!pris[k]) {
+        Point c = droit(m[k]);
+        float d = hypotf(c.x - p[i].x - p[i].vx * dt, c.y - p[i].y - p[i].vy * dt);
+        if (d < bd) { bd = d; bi = i; bk = k; }
+      }
+      if (bi < 0) break;
+      mesuree[bi] = pris[bk] = true;
+      mesurer(p[bi], m[bk], dt, ms);
+    }
+    for (int k = 0; k < n; k++) if (!pris[k]) naitre(m[k], ms);
+    for (int i = 0; i < NP; i++) if (p[i].prise && !mesuree[i]) { p[i].vx *= 0.7f; p[i].vy *= 0.7f; }
+    entretenir(ms);
+  }
+
+  // un visage vu par la caméra : angle depuis l'axe du corps (degrés), distance estimée (mm)
+  // calme = la tête ne bougeait pas : seulement là on apprend l'écart radar/tête
+  // ageMs = temps écoulé depuis la photo : on compare avec l'endroit où était la personne à ce moment-là
+  void visage(float deg, float dist, uint32_t ms, uint32_t ageMs = 0, bool calme = true) {
+    int b = -1; float be = 24;         // la même personne si l'angle radar est à moins de 24° (écart mesuré : jusqu'à 21°)
+    for (int i = 0; i < NP; i++) if (p[i].prise) {
+      float brut;
+      float e = fabsf((avant(p[i], ms - ageMs, brut) ? brut + p[i].biais : angle(i)) - deg);
+      if (p[i].ancre) e = fminf(e, fabsf(p[i].ancreDeg - deg));
+      if (e < be) { be = e; b = i; }
+    }
+    float r = b >= 0 ? distance(b) : dist;
+    float a = deg / 57.2958f;
+    float x = r * sinf(a), y = r * cosf(a) - DEPORT;
+    if (b < 0) {
+      if (dist > portee * 1.15f) return;
+      b = libre(); if (b < 0) return;
+      p[b] = Piste(); p[b].prise = true; p[b].id = ++compteur; p[b].x = x; p[b].y = y; p[b].vues = CONFIRME - 2;
+      p[b].brutX = p[b].brutY = 1e9f;
+    } else {                           // la caméra est bien plus précise en angle, pas en distance
+      Piste& q = p[b];
+      if (q.brutX < 1e8f && ms - q.radarMs < 300) {    // le radar garde la vivacité, la caméra donne la justesse
+        float brut;
+        if (avant(q, ms - ageMs, brut)) {
+          // de près (torse et visage pas dans le même axe) ou en marchant, l'écart ne vaut rien pour les autres
+          if (calme && distance(b) > 800 && hypotf(q.vx, q.vy) < 200) decalage = borne(decalage + 0.04f * (deg - brut), -25, 25);     // lent : ce qui est vrai pour tout le monde
+          q.biais = borne(q.biais + 0.7f * (deg - brut - q.biais), -18, 18);         // rapide : cette personne
+        }
+      } else { q.x += 0.6f * (x - q.x); q.y += 0.6f * (y - q.y); }
+    }
+    Piste& q = p[b];
+    if (hypotf(q.vx, q.vy) < MARCHE || !q.radarMs || ms - q.radarMs > 300) {   // en marche, la photo a déjà 1 s : trop tard
+      q.ancreDeg = q.ancre && fabsf(deg - q.ancreDeg) < 3 ? q.ancreDeg + 0.5f * (deg - q.ancreDeg) : deg;
+      q.ancre = true; q.ancreX = q.x; q.ancreY = q.y; q.partMs = 0;
+    }
+    if (++q.vues >= CONFIRME) q.sure = true;
+    q.vuMs = q.bougeMs = q.visageMs = ms; q.visage = true;
+    entretenir(ms);
+  }
+
+  void entretenir(uint32_t ms) {       // oublie les absents, choisit la personne regardée
+    for (int i = 0; i < NP; i++) {
+      Piste& q = p[i];
+      if (!q.prise) continue;
+      if (q.visage && ms - q.visageMs > VISAGE_MS) q.visage = q.ancre = false;
+      if (ms - q.vuMs > (q.sure ? OUBLI_MS : q.visage ? VISAGE_MS : 350)) { q = Piste(); if (suivie == i) suivie = -1; }
+    }
+    bool vif = false;                  // quelqu'un bouge, au-delà de COLLE
+    for (int i = 0; i < NP; i++) if (valable(i, ms) && ms - p[i].bougeMs < 1000 && distance(i) > COLLE) vif = true;
+    int b = -1; float bs = 1e9f;
+    for (int i = 0; i < NP; i++) {
+      if (!valable(i, ms)) continue;
+      float s = distance(i) - (i == suivie ? 500 : 0) - (p[i].visage ? 1200 : 0) + (!p[i].visage && ms - p[i].vuMs > VIDE_MS ? 5000 : 0);
+      if (vif && !p[i].visage && (distance(i) < COLLE || ms - p[i].bougeMs > DOUTE_MS)) s += 5000;
+      if (s < bs) { bs = s; b = i; }
+    }
+    // la piste quittée était vide et tout près de la nouvelle : même personne, le radar a sauté
+    if (suivie >= 0 && b >= 0 && b != suivie && ms - p[suivie].vuMs > VIDE_MS &&
+        hypotf(p[suivie].x - p[b].x, p[suivie].y - p[b].y) < 1000) p[suivie] = Piste();
+    suivie = b;
+  }
+
+  bool valable(int i, uint32_t ms) const {
+    return p[i].prise && p[i].sure && (ms - p[i].bougeMs < FIGE_MS || p[i].visage);
+  }
+  float angle(int i) const { return p[i].ancre ? p[i].ancreDeg : atan2f(p[i].x, p[i].y + DEPORT) * 57.2958f; }   // vu de l'axe du cou
+  float distance(int i) const { return hypotf(p[i].x, p[i].y + DEPORT); }
+
+  // angle brut du radar au moment t : moyenne des mesures à 250 ms près (une seule est trop bruitée)
+  static bool avant(const Piste& q, uint32_t t, float& a) {
+    float somme = 0; int n = 0;
+    for (int k = 0; k < NH; k++) if (q.hT[k] && (q.hT[k] > t ? q.hT[k] - t : t - q.hT[k]) <= 250) { somme += q.hA[k]; n++; }
+    if (n) a = somme / n;
+    return n > 0;
+  }
+
+ private:
+  uint32_t tMs = 0;
+  uint8_t compteur = 0;
+
+  bool recevable(const Point& m) const {
+    if (m.y < 60) return false;
+    if (hypotf(m.x, m.y) > portee * (suivie >= 0 ? 1.15f : 1.0f)) return false;   // marge : ne clignote pas à la limite
+    return fabsf(atan2f(m.x, m.y)) * 57.2958f < ANGLE_MAX;
+  }
+  int libre() const { for (int i = 0; i < NP; i++) if (!p[i].prise) return i; return -1; }
+  void naitre(const Point& src, uint32_t ms) {
+    Point m = droit(src);
+    int i = libre(); if (i < 0) return;
+    p[i] = Piste(); p[i].prise = true; p[i].id = ++compteur; p[i].x = p[i].brutX = m.x; p[i].y = p[i].brutY = m.y;
+    p[i].srcX = src.x; p[i].srcY = src.y; p[i].vues = 1; p[i].vuMs = p[i].radarMs = p[i].bougeMs = ms;
+  }
+  Point droit(const Point& m) const {    // point remis droit, autour de l'axe du cou
+    float d = hypotf(m.x, m.y + DEPORT), a = atan2f(m.x, m.y + DEPORT) + decalage / 57.2958f;
+    return {d * sinf(a), d * cosf(a) - DEPORT};
+  }
+  void mesurer(Piste& q, const Point& src, float dt, uint32_t ms) {
+    Point m = droit(src);
+    // filtre « 1 euro » : il coupe bas à l'arrêt (stable) et s'ouvre avec la vitesse (pas de retard)
+    float kv = dt / (dt + 0.25f);      // vitesse lissée
+    q.vx += kv * ((m.x - q.brutX) / dt - q.vx);
+    q.vy += kv * ((m.y - q.brutY) / dt - q.vy);
+    if (q.brutX > 1e8f) q.vx = q.vy = 0;
+    float vit = hypotf(q.vx, q.vy);    // sous 150 mm/s c'est du bruit, pas quelqu'un qui marche
+    float coupure = 0.5f + 0.008f * (vit > 150 ? vit - 150 : 0);   // Hz : 0,5 immobile, ~3,4 à 0,5 m/s
+    float k = dt / (dt + 1.0f / (6.2832f * coupure));
+    if (ms - q.visageMs > 2000 && vit > 200) q.biais *= 1 - dt / 2;      // il est reparti sans qu'on voie son visage : la correction s'efface
+    float bx = m.x, by = m.y;
+    if (q.biais != 0) {                // même distance, angle corrigé par la caméra
+      float d = hypotf(m.x, m.y + DEPORT), a = atan2f(m.x, m.y + DEPORT) + q.biais / 57.2958f;
+      bx = d * sinf(a); by = d * cosf(a) - DEPORT;
+    }
+    q.x += k * (bx - q.x); q.y += k * (by - q.y);
+    if (q.ancre) {                     // parti pour de bon : vite, loin de là où on a vu son visage, et 0,3 s de suite
+      if (vit > MARCHE && hypotf(q.x - q.ancreX, q.y - q.ancreY) > 200) { if (!q.partMs) q.partMs = ms; else if (ms - q.partMs >= 300) q.ancre = false; }
+      else q.partMs = 0;
+    }
+    if (src.x != q.srcX || src.y != q.srcY) q.bougeMs = ms;
+    q.srcX = src.x; q.srcY = src.y; q.brutX = m.x; q.brutY = m.y;
+    q.hA[q.hN] = atan2f(m.x, m.y + DEPORT) * 57.2958f; q.hT[q.hN] = ms; q.hN = (q.hN + 1) % NH;
+    q.vuMs = q.radarMs = ms;
+    if (++q.vues >= CONFIRME) q.sure = true;
+  }
+};
+
+// ---------------- le cou : part vite, suit sans à-coups, s'arrête net ----------------
+// Avant : attendre 0,6 s hors de la zone morte, faire UN pas, recommencer (saccadé, en retard).
+// Maintenant : dès que la personne sort de la zone, il la suit en continu jusqu'à être en face.
+class SuiviCou {
+ public:
+  bool enRoute = false;
+  // a = angle de la personne, cou = angle demandé au cou, zone = zone morte réglée, dist en mm
+  // rend true quand il faut donner l'ordre a au cou
+  bool pas(float a, float cou, float zone, float dist, uint32_t ms) {
+    zone *= borne(900.0f / (dist < 1 ? 1 : dist), 1.0f, 1.5f);   // tout près, un petit geste fait un grand angle
+    float e = fabsf(a - cou);
+    if (!enRoute) {
+      if (e <= zone) { horsMs = 0; return false; }
+      if (!horsMs) horsMs = ms ? ms : 1;
+      if (ms - horsMs < 80) return false;
+      enRoute = true; pretMs = 0;
+    }
+    if (e < 1.5f) {
+      if (!pretMs) pretMs = ms ? ms : 1;
+      if (ms - pretMs > 500) { enRoute = false; horsMs = 0; }
+      return false;
+    }
+    pretMs = 0;
+    return true;
+  }
+  void stop() { enRoute = false; horsMs = pretMs = 0; }
+ private:
+  uint32_t horsMs = 0, pretMs = 0;
+};
+
+// Le geste : départ et freinage progressifs (rien ne claque), mais une vraie vitesse au milieu.
+// Avant : 40 °/s constants, quelle que soit la distance à faire.
+class GesteCou {
+ public:
+  float vmax = 130;                    // °/s, réglable
+  float v = 0;
+  float pas(float pos, float cible, float dt) {   // rend la nouvelle position
+    const float ACC = 700;             // °/s²
+    float e = cible - pos;
+    if (fabsf(e) < 0.3f && fabsf(v) < 20) { v = 0; return cible; }
+    float voulu = borne(sqrtf(2 * 0.5f * ACC * fabsf(e)), 0, borne(fabsf(e) * 9, 6, vmax));   // assez lent pour s'arrêter pile
+    if (e < 0) voulu = -voulu;
+    v += borne(voulu - v, -ACC * dt, ACC * dt);
+    float p = pos + v * dt;
+    if ((cible - p) * e <= 0) { v = 0; p = cible; }
+    return p;
+  }
+};
+
+}  // namespace pisteur
