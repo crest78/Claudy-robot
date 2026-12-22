@@ -11,6 +11,7 @@
 //   - l'angle est vu de l'axe du COU (le radar est 58 mm devant), sinon il est faux de près
 //   - Claudy garde la même personne : il ne change que si une autre est nettement plus proche
 //   - un point figé au millimètre depuis 20 s (veste sur une chaise) ne compte plus
+//   - si quelqu'un bouge, un point figé depuis 2,5 s ou collé au torse passe après lui
 //   - la CAMÉRA, quand elle voit un visage, corrige l'angle et garde la personne immobile
 //
 //  Aucune dépendance Arduino : testé sur PC par test/test_pisteur.cpp.
@@ -29,6 +30,8 @@ const int   CONFIRME = 4;              // trames avant de croire à une personne
 const uint32_t OUBLI_MS = 4000;        // personne confirmée sans aucune mesure
 const int NH = 24;                     // mémoire des angles radar (2,4 s) : l'image de la caméra a du retard
 const uint32_t VIDE_MS = 500;          // plus mesurée depuis ça : une personne visible passe devant
+const uint32_t DOUTE_MS = 2500;        // figée depuis ça : quelqu'un qui bouge passe devant
+const float COLLE = 450;               // mm : si près, c'est une main ou un reste d'écho : quelqu'un d'autre qui bouge passe devant
 const uint32_t FIGE_MS = 20000;        // point rigoureusement immobile : un meuble, pas quelqu'un
 const uint32_t VISAGE_MS = 1500;       // un visage vu il y a moins longtemps : la caméra confirme
 
@@ -118,10 +121,13 @@ class Pisteur {
       if (q.visage && ms - q.visageMs > VISAGE_MS) q.visage = false;
       if (ms - q.vuMs > (q.sure ? OUBLI_MS : 350)) { q = Piste(); if (suivie == i) suivie = -1; }
     }
+    bool vif = false;                  // quelqu'un bouge, au-delà de COLLE
+    for (int i = 0; i < NP; i++) if (valable(i, ms) && ms - p[i].bougeMs < 1000 && distance(i) > COLLE) vif = true;
     int b = -1; float bs = 1e9f;
     for (int i = 0; i < NP; i++) {
       if (!valable(i, ms)) continue;
       float s = distance(i) - (i == suivie ? 500 : 0) - (p[i].visage ? 400 : 0) + (ms - p[i].vuMs > VIDE_MS ? 5000 : 0);
+      if (vif && !p[i].visage && (distance(i) < COLLE || ms - p[i].bougeMs > DOUTE_MS)) s += 5000;
       if (s < bs) { bs = s; b = i; }
     }
     // la piste quittée était vide et tout près de la nouvelle : même personne, le radar a sauté

@@ -138,6 +138,24 @@ int main(int c, char** av) {
     p.trame(nullptr, 0, 7800);
     verifier(p.suivie >= 0 && fabsf(p.angle(p.suivie) - vrai) < 2, "puis un trou de mesure : ne revient pas sur l'ancienne position");
   }
+  // 5 ter) mesuré le 22 déc. : après un passage tout près, le radar garde un point à 30 cm, lent puis figé,
+  //        pendant que la personne bouge à 2,4 m. Claudy restait tourné vers le point
+  {
+    auto essai = [&](bool lent, float xp, float yp) {
+      Pisteur p; uint32_t ms = 100; int faux = 0, tot = 0;
+      for (; ms < 5000; ms += 100) { Point m{123.f + (ms / 100) % 3, 264}; p.trame(&m, 1, ms); }
+      for (; ms < 20000; ms += 100) {
+        Point m[2] = {{xp + (lent ? (ms - 5000) / 250.f : 0), yp}, {-300 + 250 * sinf(ms / 1500.f), 2380 + 20 * bruit(g)}};
+        p.trame(m, 2, ms); if (ms > 9000) { tot++; if (p.suivie < 0 || p.distance(p.suivie) < 1500) faux++; }
+      }
+      return faux * 100 / tot;
+    };
+    verifier(essai(true, 123, 264) == 0, "point lent à 30 cm : regarde la personne qui bouge plus loin");
+    verifier(essai(false, 217, 154) == 0, "point figé à 30 cm : regarde la personne qui bouge plus loin");
+    verifier(essai(false, 300, 900) == 0, "point figé à 90 cm : regarde la personne qui bouge plus loin");
+    Pisteur q; for (uint32_t ms = 100; ms < 9000; ms += 100) { Point m{100, 300}; q.trame(&m, 1, ms); }
+    verifier(q.suivie >= 0, "seul et immobile à 30 cm : toujours regardé");
+  }
   // 6) la caméra corrige l'angle, et suffit seule si le radar perd la personne
   {
     Pisteur p; float vrai = angCou(500, 1800);
