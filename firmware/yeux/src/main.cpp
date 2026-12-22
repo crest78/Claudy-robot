@@ -1120,6 +1120,12 @@ void loop() {
     derniereSynchroEnvoyee = t;
     dernierCompteurEnvoye = compteurClignements;
   }
+  // L'œil droit, lui, suit : toutes les 2 s il dit juste « je suis là » (« Qui est connecté ? » dans l'appli).
+  // Les autres cartes n'y voient ni tapotement ni geste : les compteurs n'ont pas bougé.
+  if (SYNCHRO_ENTRE_YEUX && OEIL_DROIT && t - derniereSynchroEnvoyee >= 2000) {
+    envoyerSynchro();
+    derniereSynchroEnvoyee = t;
+  }
 
   // Animation : la forme et le regard glissent vers leur cible
   approcheForme(forme, formePour(humeur, COTE), 1 - expf(-dt * 9));
