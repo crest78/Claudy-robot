@@ -104,10 +104,8 @@ def main():
     d = tete + b"".join(sons)
     with open(SORTIE, "wb") as f: f.write(d)
     print("claudy_voix.pcmpak : %d phrases, %d Ko, somme %s" % (len(noms), len(d) // 1024, somme(d)))
-    if envoyer:
-        subprocess.run(["curl", "-f", "-s", "-S", "-F", "paquet=@" + SORTIE, "http://%s/bruit/voix" % envoyer], check=True)
-        with urllib.request.urlopen("http://%s/bruit/voix/somme?n=%d" % (envoyer, len(d)), timeout=60) as r: lu = r.read().decode()
-        print("\nEnvoyé et vérifié." if lu == somme(d) else "\nATTENTION : le cerveau a lu %s, recommence l'envoi." % lu)
+    # l'envoi remplace tout : on passe par le paquet complet (phrases + répliques trash)
+    subprocess.run([sys.executable, os.path.join(ICI, "assembler_paquet.py")] + (["--envoyer", envoyer] if envoyer else []), check=True)
 
 
 if __name__ == "__main__":

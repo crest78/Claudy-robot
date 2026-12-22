@@ -33,11 +33,22 @@ narquois) et rangées en PCM 16 bits 48 kHz, sans compression, dans la flash du 
 (carte N16R8, table des partitions inchangée). Le cerveau les joue avant les phrases compressées
 ci-dessus, qui ne servent plus que de secours.
 
-- `claudy_voix.pcmpak` : le paquet prêt à envoyer :
-  `curl -F paquet=@claudy_voix.pcmpak http://claudy.local/bruit/voix`. Il reste dans la carte quand on
-  met à jour le programme.
+- `claudy_voix.pcmpak` : les 20 phrases seules. **Ne plus l'envoyer** : c'est `claudy_voix_trash.pcmpak`
+  (ci-dessous) qui va dans la carte. Un envoi remplace tout.
 - `fabriquer_phrases.py [--envoyer adresse]` : refait les phrases (numpy + clé Google), nettoie le son
   (coupe-bas 350 Hz, car le petit haut-parleur déforme en dessous) et relit la carte après l'envoi.
 - Contrôle : `GET /bruit/voix/somme?n=<taille du paquet>` donne la somme de ce qui est en flash.
 - L'auréole se fige pendant qu'il parle : son rafraîchissement toutes les 25 ms s'entendait
   (`/led?son=1` remet l'ancien comportement jusqu'au redémarrage).
+
+## Mode 😈 trash (22 déc.)
+
+Dans l'appli : onglet 🤪 Bruits → 😇 Normal / 😈 Trash (`/bruit?mode=0|1`). Toujours 😇 au démarrage, rien n'est
+enregistré. En 😈, chaque phrase `v_xxx` (caméra, gyroscope, appli) devient sa réplique `t_xxx`.
+`v_triste` reste douce. En 😇, une réplique `t_xxx` ne sort jamais, même demandée par son nom.
+Si le PC de matt est en train de faire parler Claudy (`POST /bruit/pcm`), les répliques ne lui coupent pas la parole.
+
+- `repliques_trash/` : les 20 répliques (textes dans `repliques.json`, voix Supertonic choisie par matt, 16 kHz).
+  Aucune ne vise une origine, une religion, un sexe ou une orientation : garder cette règle pour les suivantes.
+- `claudy_voix_trash.pcmpak` : LE paquet à envoyer (20 phrases + 20 répliques, 5,5 Mo sur 12) :
+  `python assembler_paquet.py --envoyer claudy.local` le refait, l'envoie et relit la carte.

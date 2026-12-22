@@ -475,6 +475,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <button class="bouton" id="brStop" style="flex:1">⏹ Chut</button>
       </div>
     </div>
+    <h2>Il parle</h2>
+    <div class="carte">
+      <div class="puces" id="brMode">
+        <button class="puce" data-m="0">😇 Normal</button><button class="puce" data-m="1">😈 Trash</button>
+      </div>
+      <p class="note" id="brModeInfo" style="margin-bottom:0">Il revient toujours en 😇 quand il redémarre.</p>
+    </div>
+    <div class="grille petite" id="brPhrases" style="margin-top:10px"></div>
     <h2>Bêtises</h2>
     <div class="grille petite" id="brBetises"></div>
     <h2>Animation + bruitage</h2>
@@ -1115,6 +1123,12 @@ const ANIMS_BR = [[23, "😂", "Rire"], [24, "🤧", "Atchoum"], [15, "😖", "H
   [45, "⏳", "3, 2, 1…"], [34, "📶", "Chargement"], [42, "🏃", "Fugue"], [48, "📡", "Morse"], [17, "🎆", "Feu d'artifice"],
   [8, "😭", "Larmes"], [9, "😡", "Colère"], [20, "🎃", "Halloween"], [22, "🥱", "Bâille"], [12, "😲", "Sursaut"],
   [33, "🎵", "Chantonne"], [47, "🌧️", "Pluie"], [53, "🐠", "Aquarium"], [51, "🕳️", "Trou noir"]];
+// ses 20 phrases : le cerveau joue v_xxx en 😇 et la réplique t_xxx en 😈
+const PHRASES = [["coucou", "👋", "Coucou"], ["revoila", "🔁", "Te revoilà"], ["vu", "👀", "Je t'ai vu"], ["aurevoir", "🚪", "Au revoir"],
+  ["sourire", "😁", "Sourire"], ["rire", "😂", "Rire"], ["bisou", "💋", "Bisou"], ["langue", "😛", "Langue"],
+  ["grimace", "😝", "Grimace"], ["chatouille", "🤭", "Chatouille"], ["bravo", "👏", "Bravo"], ["super", "🤩", "Super"],
+  ["waouh", "😮", "Waouh"], ["peur", "😱", "Peur"], ["ouille", "🤕", "Ouille"], ["tournis", "😵", "Tournis"],
+  ["debout", "🧍", "Debout"], ["hein", "🤨", "Hein ?"], ["ennui", "🥱", "Ennui"], ["triste", "🫂", "Ça va pas ?"]];
 let brD = null, brPret = false;
 function br(q) { return pcGet(cvUrl("/bruit" + q)).then(e => { brMaj(e); return e; }).catch(() => { $("brEtat").textContent = "Cerveau injoignable (" + cvAdr + ") : adresse dans l'onglet Moteurs"; }); }
 function brMaj(e) {
@@ -1124,6 +1138,11 @@ function brMaj(e) {
     : `${e.nb} sons dans le cerveau (${e.ko} Ko)` + (e.joue && e.dernier ? ` · 🔊 ${e.dernier}` : "");
   if (document.activeElement !== $("brVol")) { $("brVol").value = e.vol; cBrVol.maj(); }
   document.querySelectorAll("#brAuto .puce").forEach(x => x.classList.toggle("choisi", +x.dataset.a === e.auto));
+  if (e.mode !== undefined) {
+    document.querySelectorAll("#brMode .puce").forEach(x => x.classList.toggle("choisi", +x.dataset.m === e.mode));
+    $("brModeInfo").textContent = e.mode && !e.trash ? "Ses répliques 😈 ne sont pas encore dans sa mémoire : il garde ses phrases normales."
+      : e.mode ? "😈 Gros mots en vue. Il revient en 😇 quand il redémarre." : "Il revient toujours en 😇 quand il redémarre.";
+  }
   if (e.sons && !$("brTous").children.length) e.sons.forEach(([n, ms]) => {
     const b = document.createElement("button"); b.className = "puce"; b.textContent = n; b.title = (ms / 1000).toFixed(1) + " s";
     b.onclick = () => br("?n=" + encodeURIComponent(n)); $("brTous").appendChild(b);
@@ -1138,6 +1157,10 @@ BETISES.forEach(([n, ic, nom]) => brTuile("brBetises", ic, nom, () => br("?n=" +
 ANIMS_BR.forEach(([k, ic, nom]) => brTuile("brAnims", ic, nom, () => {
   pcGet(cvUrl("/anim?n=" + k)).catch(() => {});                       // le visage joue l'animation...
   if (brD && brD.auto === 0) br("?anim=" + k);                         // ...et si les bruitages auto sont coupés, on le demande
+}));
+PHRASES.forEach(([n, ic, nom]) => brTuile("brPhrases", ic, nom, () => br("?n=v_" + n)));
+document.querySelectorAll("#brMode .puce").forEach(b => b.onclick = () => br("?mode=" + b.dataset.m + "&n=v_coucou").then(e => {
+  if (e && e.mode === undefined) toast("Le cerveau doit d'abord être mis à jour");
 }));
 document.querySelectorAll("#brAuto .puce").forEach(b => b.onclick = () => br("?auto=" + b.dataset.a));
 $("brStop").onclick = () => br("?c=stop");
