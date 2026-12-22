@@ -42,7 +42,8 @@ struct Piste {
   uint8_t id = 0;
   float x = 0, y = 0;                  // position lissée
   float vx = 0, vy = 0;                // mm/s, lissée
-  float brutX = 0, brutY = 0;          // dernière mesure, pour voir si elle est figée
+  float brutX = 0, brutY = 0;          // dernière mesure, remise droite (decalage)
+  float srcX = 0, srcY = 0;            // la même, telle que le radar l'a donnée
   float biais = 0;                     // degrés : écart caméra - radar, ajouté aux mesures du radar
   int vues = 0;
   uint32_t vuMs = 0, radarMs = 0, bougeMs = 0, visageMs = 0;
@@ -56,6 +57,7 @@ class Pisteur {
  public:
   float portee = 2500;                 // mm : au-delà on ne s'intéresse pas (réglable)
   Piste p[NP];
+  float decalage = 0;                  // degrés : radar monté de travers par rapport à la tête, appris avec les visages
   int suivie = -1;                     // piste regardée, -1 = personne
 
   void oublier() { for (auto& q : p) q = Piste(); suivie = -1; }   // la base a tourné : tout a bougé
@@ -72,7 +74,8 @@ class Pisteur {
     for (;;) {
       int bi = -1, bk = -1; float bd = SAUT_MAX;
       for (int i = 0; i < NP; i++) if (p[i].prise && !mesuree[i]) for (int k = 0; k < n; k++) if (!pris[k]) {
-        float d = hypotf(m[k].x - p[i].x - p[i].vx * dt, m[k].y - p[i].y - p[i].vy * dt);
+        Point c = droit(m[k]);
+        float d = hypotf(c.x - p[i].x - p[i].vx * dt, c.y - p[i].y - p[i].vy * dt);
         if (d < bd) { bd = d; bi = i; bk = k; }
       }
       if (bi < 0) break;
@@ -87,7 +90,7 @@ class Pisteur {
   // un visage vu par la caméra : angle depuis l'axe du corps (degrés), distance estimée (mm)
   // ageMs = temps écoulé depuis la photo : on compare avec l'endroit où était la personne à ce moment-là
   void visage(float deg, float dist, uint32_t ms, uint32_t ageMs = 0) {
-    int b = -1; float be = 18;         // la même personne si l'angle radar est à moins de 18°
+    int b = -1; float be = 24;         // la même personne si l'angle radar est à moins de 24° (écart mesuré : jusqu'à 21°)
     for (int i = 0; i < NP; i++) if (p[i].prise) {
       float brut;
       float e = fabsf((avant(p[i], ms - ageMs, brut) ? brut + p[i].biais : angle(i)) - deg);
@@ -105,7 +108,10 @@ class Pisteur {
       Piste& q = p[b];
       if (q.brutX < 1e8f && ms - q.radarMs < 300) {    // le radar garde la vivacité, la caméra donne la justesse
         float brut;
-        if (avant(q, ms - ageMs, brut)) q.biais = borne(q.biais + 0.4f * (deg - brut - q.biais), -18, 18);
+        if (avant(q, ms - ageMs, brut)) {
+          decalage = borne(decalage + 0.08f * (deg - brut), -25, 25);     // lent : ce qui est vrai pour tout le monde
+          q.biais = borne(q.biais + 0.25f * (deg - brut - q.biais), -18, 18);         // rapide : cette personne
+        }
       } else { q.x += 0.6f * (x - q.x); q.y += 0.6f * (y - q.y); }
     }
     Piste& q = p[b];
@@ -160,12 +166,18 @@ class Pisteur {
     return fabsf(atan2f(m.x, m.y)) * 57.2958f < ANGLE_MAX;
   }
   int libre() const { for (int i = 0; i < NP; i++) if (!p[i].prise) return i; return -1; }
-  void naitre(const Point& m, uint32_t ms) {
+  void naitre(const Point& src, uint32_t ms) {
+    Point m = droit(src);
     int i = libre(); if (i < 0) return;
     p[i] = Piste(); p[i].prise = true; p[i].id = ++compteur; p[i].x = p[i].brutX = m.x; p[i].y = p[i].brutY = m.y;
-    p[i].vues = 1; p[i].vuMs = p[i].radarMs = p[i].bougeMs = ms;
+    p[i].srcX = src.x; p[i].srcY = src.y; p[i].vues = 1; p[i].vuMs = p[i].radarMs = p[i].bougeMs = ms;
   }
-  void mesurer(Piste& q, const Point& m, float dt, uint32_t ms) {
+  Point droit(const Point& m) const {    // point remis droit, autour de l'axe du cou
+    float d = hypotf(m.x, m.y + DEPORT), a = atan2f(m.x, m.y + DEPORT) + decalage / 57.2958f;
+    return {d * sinf(a), d * cosf(a) - DEPORT};
+  }
+  void mesurer(Piste& q, const Point& src, float dt, uint32_t ms) {
+    Point m = droit(src);
     // filtre « 1 euro » : il coupe bas à l'arrêt (stable) et s'ouvre avec la vitesse (pas de retard)
     float kv = dt / (dt + 0.25f);      // vitesse lissée
     q.vx += kv * ((m.x - q.brutX) / dt - q.vx);
@@ -180,8 +192,8 @@ class Pisteur {
       bx = d * sinf(a); by = d * cosf(a) - DEPORT;
     }
     q.x += k * (bx - q.x); q.y += k * (by - q.y);
-    if (m.x != q.brutX || m.y != q.brutY) q.bougeMs = ms;
-    q.brutX = m.x; q.brutY = m.y;
+    if (src.x != q.srcX || src.y != q.srcY) q.bougeMs = ms;
+    q.srcX = src.x; q.srcY = src.y; q.brutX = m.x; q.brutY = m.y;
     q.hA[q.hN] = atan2f(m.x, m.y + DEPORT) * 57.2958f; q.hT[q.hN] = ms; q.hN = (q.hN + 1) % NH;
     q.vuMs = q.radarMs = ms;
     if (++q.vues >= CONFIRME) q.sure = true;

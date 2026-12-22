@@ -158,10 +158,11 @@ int main(int c, char** av) {
   }
   // 6) la caméra corrige l'angle, et suffit seule si le radar perd la personne
   {
-    Pisteur p; float vrai = angCou(500, 1800);
-    for (uint32_t ms = 100; ms < 6000; ms += 100) { Point m{620 + 60 * bruit(g), 1800}; p.trame(&m, 1, ms); if (ms % 400 == 0) p.visage(vrai, 1500, ms); }
-    printf("     radar décalé de 3,5° : %.1f° au lieu de %.1f°\n", p.angle(p.suivie), vrai);
-    verifier(fabsf(p.angle(p.suivie) - vrai) < 1.5f, "la caméra ramène l'angle vers le visage");
+    Pisteur p; float vrai = angCou(500, 1800), moy = 0; int nb = 0;   // moyenne des 2 dernières s : le tremblement est jugé au test 2
+    for (uint32_t ms = 100; ms < 6000; ms += 100) { Point m{620 + 60 * bruit(g), 1800}; p.trame(&m, 1, ms); if (ms % 400 == 0) p.visage(vrai, 1500, ms); if (ms > 4000) { moy += p.angle(p.suivie); nb++; } }
+    moy /= nb;
+    printf("     radar décalé de 3,5° : %.1f° au lieu de %.1f°\n", moy, vrai);
+    verifier(fabsf(moy - vrai) < 1.5f, "la caméra ramène l'angle vers le visage");
     for (uint32_t ms = 6000; ms < 30000; ms += 100) { p.trame(nullptr, 0, ms); if (ms % 400 == 0) p.visage(vrai, 1500, ms); }
     verifier(p.suivie >= 0 && fabsf(p.angle(p.suivie) - vrai) < 0.5f, "caméra seule : la personne immobile reste suivie, angle juste");
     // quelqu'un marche, image vieille de 1 s : la caméra ne doit pas fausser l'angle
@@ -175,6 +176,17 @@ int main(int c, char** av) {
     verifier(pire < 8, "caméra en retard : ne fausse pas le suivi de quelqu'un qui marche");
     Pisteur q; for (uint32_t ms = 100; ms < 3000; ms += 400) q.visage(-12, 1700, ms);
     verifier(q.suivie >= 0 && fabsf(q.angle(q.suivie) + 12) < 0.5f && fabsf(q.distance(q.suivie) - 1700) < 5, "visage sans radar : suivi quand même");
+  }
+  // 7) mesuré le 22 déc. : le radar vise 9 à 18° à gauche de la caméra. L'écart est appris, et reste juste sans visage
+  for (float ecart : {-10.f, -20.f}) {
+    Pisteur p; auto radar = [&](float a, float d) { a = (a + ecart) / 57.2958f; return Point{d * sinf(a) + 30 * bruit(g), d * cosf(a) - DEPORT + 30 * bruit(g)}; };
+    uint32_t ms = 100;
+    for (; ms < 40000; ms += 100) { Point m = radar(2, 1500); p.trame(&m, 1, ms); if (ms % 1000 == 0) p.visage(2, 1500, ms, 900); }
+    verifier(p.suivie >= 0 && fabsf(p.angle(p.suivie) - 2) < 2, "radar de travers, visage vu : angle juste");
+    p.trame(nullptr, 0, ms += 6000);
+    std::vector<float> e; for (int k = 0; k < 100; k++, ms += 100) { Point m = radar(25, 1800); p.trame(&m, 1, ms); if (k > 30) e.push_back(p.angle(p.suivie)); }
+    printf("     radar de travers de %.0f° : écart appris %.1f°, personne suivante à %.1f° (vrai 25°)\n", ecart, p.decalage, mediane(e));
+    verifier(fabsf(mediane(e) - 25) < 2.5f, "personne suivante, sans visage : angle juste");
   }
   printf(rates ? "\n%d test(s) raté(s)\n" : "\nTout est bon\n", rates);
   return rates;

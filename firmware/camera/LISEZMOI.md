@@ -32,7 +32,7 @@ Sur la page de la caméra (http://claudy-cam.local), deux nouveaux blocs :
 
 - **Mise à jour par Wi-Fi comme d'habitude** (`binaires/claudy_camera_0x10000.bin`) : la caméra est collée, donc pas de version à flasher par USB. Attention, l'appli occupe 99 % de sa place (1,30 Mo sur 1,31) : le prochain gros ajout demandera de déplacer le modèle (210 Ko) dans la partition spiffs, vide.
 - **Essais sur PC** : visages trouvés 100 % à 26 px (~1,8 m), 91 % à 22 px (~2,1 m), 62 % à 18 px ; aucune fausse alerte sur 14 images et 100 vignettes sans visage. Visages de face seulement, pas de profil.
-- **Sur Claudy (22 déc.)** : visage de matt repéré à 0,8-0,9 m et 1,5 m ; pas encore à plus de 2 m. 900 images sans visage : aucune fausse alerte.
+- **Sur Claudy (22 déc.)** : visage de matt, de face, vu sur 12 images sur 12 à 1 m, 7 sur 7 à 1,5 m, 7 sur 8 à 2 m ; environ 1 image par seconde. 900 images sans visage : aucune fausse alerte.
 - **Garde-fou** : si la carte plante pendant la 1re minute de détection, elle redémarre sans, pour rester joignable (`/etat` : `visages.bloque`).
 - `/reglages?visages=0|1` coupe ou rallume, `/reglages?fov=55` règle l'angle de vue de l'objectif. `/etat`, bloc `visages` : `n`, `angle`, `note`, `images`, `calcul_ms`.
 

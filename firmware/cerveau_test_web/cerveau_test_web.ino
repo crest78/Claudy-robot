@@ -95,6 +95,7 @@ String ipMaison = "";
 bool radarSuivi = false, radarSuiviInv = false;   // le cou suit la personne la plus proche (radar)
 pisteur::Pisteur piste;               // les personnes devant Claudy (radar + caméra)
 pisteur::SuiviCou suiviCou;
+float decalageNote = 0;              // écart radar/tête enregistré dans la carte
 int8_t camSens = 1;                  // sens de l'image de la caméra, 1 = normal (constaté le 22 déc.), se corrige tout seul
 bool visageVivant = true, visageInv = false;       // les yeux suivent la personne (radar), voir visage()
 
@@ -405,7 +406,7 @@ void chargerConfig() {
     journaliser("réglages passés à l'ESP du corps : tête sur GPIO 6 (voie 8), cou voie " + String(cfg.voie[0]));
   }
   visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
-  camSens = prefs.getChar("camSens", 1); piste.portee = prefs.getFloat("portee", 2500);
+  camSens = prefs.getChar("camSens", 1); piste.portee = prefs.getFloat("portee", 2500); piste.decalage = decalageNote = prefs.getFloat("camDec", 0);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
 }
 void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
@@ -438,7 +439,7 @@ void suiviTrame() {
 int cibleSuivie() {                  // numéro du point radar le plus proche de la personne suivie (-1 = aucun), pour les dessins
   int b = -1; float bd = 400;
   if (personneLa()) for (int k = 0; k < 3; k++) if (cibles[k].y > 0) {
-    float d = hypotf(cibles[k].x - piste.p[piste.suivie].brutX, cibles[k].y - piste.p[piste.suivie].brutY);
+    float d = hypotf(cibles[k].x - piste.p[piste.suivie].srcX, cibles[k].y - piste.p[piste.suivie].srcY);
     if (d < bd) { bd = d; b = k; }
   }
   return b;
@@ -487,6 +488,10 @@ void visagesTraiter() {
   }
   for (int k = 0; k < visagesN; k++)
     piste.visage((cou + camSens * visageCopie.v[k].a10 / 10.0f) * inv, visageCopie.v[k].mm, millis(), age);
+  static uint32_t decMs = 0;                                  // enregistré au plus une fois par minute, s'il a changé
+  if (fabsf(piste.decalage - decalageNote) > 1.5f && millis() - decMs > 60000) {
+    decMs = millis(); decalageNote = piste.decalage; prefs.putFloat("camDec", decalageNote);
+  }
   if (personneLa() && piste.p[piste.suivie].visage) {        // hauteur du visage le plus proche de la direction suivie
     float be = 1e9f;
     for (int k = 0; k < visagesN; k++) {
@@ -634,7 +639,7 @@ String jsonRadar() {
   if (personneLa()) { s += "{\"a\":" + String(personneAngle(), 1) + ",\"d\":" + String(personneDist(), 0) + ",\"visage\":"; s += piste.p[piste.suivie].visage ? "true}" : "false}"; }
   else s += "null";
   s += ",\"camera\":{\"ok\":"; s += camVuMs && millis() - camVuMs < 3000 ? "true" : "false";
-  s += ",\"visages\":" + String(visagesN) + ",\"sens\":" + String(camSens) + "}";
+  s += ",\"visages\":" + String(visagesN) + ",\"sens\":" + String(camSens) + ",\"decalage\":" + String(piste.decalage, 1) + "}";
   s += ",\"cibles\":[";
   bool premier = true;
   for (int k = 0; k < 3; k++) {
