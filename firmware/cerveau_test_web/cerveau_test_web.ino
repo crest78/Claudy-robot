@@ -96,7 +96,8 @@ bool radarSuivi = false, radarSuiviInv = false;   // le cou suit la personne la 
 pisteur::Pisteur piste;               // les personnes devant Claudy (radar + caméra)
 pisteur::SuiviCou suiviCou;
 float decalageNote = 0;              // écart radar/tête enregistré dans la carte
-int8_t camSens = 1;                  // sens de l'image de la caméra, 1 = normal (constaté le 22 déc.), se corrige tout seul
+int8_t camSens = 1;                  // sens de l'image, 1 = normal (vérifié en tournant le cou, 22 déc.). Pas appris avec le radar :
+                                     // son écart de 10° passait pour un miroir. Réglable : /cmd?c=camera&sens=1|-1&dec=0
 bool visageVivant = true, visageInv = false;       // les yeux suivent la personne (radar), voir visage()
 
 // ---------------- base roulante (ESP-NOW) : « cou puis base » ----------------
@@ -406,7 +407,7 @@ void chargerConfig() {
     journaliser("réglages passés à l'ESP du corps : tête sur GPIO 6 (voie 8), cou voie " + String(cfg.voie[0]));
   }
   visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
-  camSens = prefs.getChar("camSens", 1); piste.portee = prefs.getFloat("portee", 2500); piste.decalage = decalageNote = prefs.getFloat("camDec", 0);
+  camSens = prefs.getChar("camSens2", 1); piste.portee = prefs.getFloat("portee", 2500); piste.decalage = decalageNote = prefs.getFloat("camDec", 0);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
 }
 void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
@@ -450,7 +451,6 @@ int cibleSuivie() {                  // numéro du point radar le plus proche de
 // ou non) est appris tout seul : 6 fois de suite d'accord avec le radar, et il est gardé en mémoire.
 volatile bool visageNouveau = false;
 ClaudyVisageMsg visageRecu = {}, visageCopie = {};
-int8_t camVote = 0;                  // (camSens : en haut du fichier)
 uint32_t camVuMs = 0, visageVuMs = 0;
 const int COU_N = 40;                // positions du cou des 4 dernières secondes
 float couA[COU_N] = {}; uint32_t couT[COU_N] = {}; int couN = 0;
@@ -470,22 +470,7 @@ void visagesTraiter() {
   uint32_t age = visageCopie.ageMs;
   float cou = couAvant(millis() - age);          // où regardait la tête au moment de la photo
   if (!visagesN || baseTourne() || fabsf(couAvant(millis() - age + 150) - couAvant(millis() - age - 150)) > 4) return;   // photo prise en pleine rotation : floue, angle douteux
-  int points = 0; for (int k = 0; k < 3; k++) if (cibleOk(k)) points++;
   float inv = radarSuiviInv ? -1 : 1;
-  if (visagesN == 1 && points == 1 && personneLa()) {
-    const pisteur::Piste& q = piste.p[piste.suivie];
-    float r = 0, c = visageCopie.v[0].a10 / 10.0f;
-    bool ok = pisteur::Pisteur::avant(q, millis() - age, r);
-    r = r * inv - cou;
-    if (ok && fabsf(r) > 6 && fabsf(c) > 6) {
-      int8_t s = r * c > 0 ? 1 : -1;
-      camVote = camVote * s < 0 ? s : constrain(camVote + s, -6, 6);
-      if (abs(camVote) == 6 && s != camSens) {
-        camSens = s; prefs.putChar("camSens", s);
-        journaliser(s > 0 ? "caméra : sens appris (normal)" : "caméra : sens appris (miroir)");
-      }
-    }
-  }
   for (int k = 0; k < visagesN; k++)
     piste.visage((cou + camSens * visageCopie.v[k].a10 / 10.0f) * inv, visageCopie.v[k].mm, millis(), age);
   static uint32_t decMs = 0;                                  // enregistré au plus une fois par minute, s'il a changé
@@ -792,6 +777,10 @@ void pageCommande() {
     journaliser(radarSuivi ? "le cou suit la personne (zone morte " + String(zoneMorte, 0) + "°)" : "suivi coupé"); }
   else if (c == "portee") { piste.portee = constrain(arg("mm", 2500), 500, 6000); prefs.putFloat("portee", piste.portee);
     journaliser("radar : regarde jusqu'à " + String(piste.portee / 1000, 1) + " m"); }
+  else if (c == "camera") {                        // sens de l'image et écart radar/tête (degrés, 0 = à réapprendre)
+    camSens = arg("sens", camSens) < 0 ? -1 : 1; piste.decalage = decalageNote = constrain((float)arg("dec", piste.decalage), -25.0f, 25.0f);
+    prefs.putChar("camSens2", camSens); prefs.putFloat("camDec", decalageNote);
+    journaliser(String("caméra : image ") + (camSens > 0 ? "normale" : "en miroir") + ", écart du radar " + String(piste.decalage, 1) + "°"); }
   else if (c == "vivant") { visageVivant = arg("on") > 0; visageInv = arg("inv") > 0;
     prefs.putBool("vivant", visageVivant); prefs.putBool("vinv", visageInv);
     if (!visageVivant && espnowOk) claudyRegardLibre(CIBLE_YEUX);

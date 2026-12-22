@@ -77,7 +77,7 @@ Compiler avec `compiler_arduino_cli.bat` : il recopie `claudy_envoi.h` et `claud
 
 Mesure sur le vrai Claudy : pièce vide, chaise et veste devant = 0 cible en 60 s, donc le radar est sain. L'effet « aléatoire » venait du calcul : le cou attendait 0,6 s, faisait un pas, et visait une position lissée en retard.
 
-`src/pisteur.h` (sans Arduino) : une piste lissée par personne, une seule regardée, le cou suit en continu, angle vu de l'axe du cou (radar 58 mm devant), portée 2,5 m (`/cmd?c=portee&mm=2500`), zone morte 6°. Une personne immobile reste 4 s sans mesure ; un point figé 20 s (meuble) est ignoré. Si quelqu'un bouge, un point figé depuis 2,5 s ou à moins de 45 cm passe après lui. `/etat` → `radar.personne` = `{a, d, visage}`. L'écart d'angle entre le radar et la tête (mesuré : 9 à 18°) est appris quand un visage est vu, et gardé dans la carte (`radar.camera.decalage`).
+`src/pisteur.h` (sans Arduino) : une piste lissée par personne, une seule regardée, le cou suit en continu, angle vu de l'axe du cou (radar 58 mm devant), portée 2,5 m (`/cmd?c=portee&mm=2500`), zone morte 6°. Une personne immobile reste 4 s sans mesure ; un point figé 20 s (meuble) est ignoré. Si quelqu'un bouge, un point figé depuis 2,5 s ou à moins de 45 cm passe après lui. `/etat` → `radar.personne` = `{a, d, visage}`. L'écart d'angle entre le radar et la tête (mesuré : 9 à 18°) est appris quand un visage est vu, et gardé dans la carte (`radar.camera.decalage`). Le sens de l’image est fixe (`/cmd?c=camera&sens=1`, `&dec=0` pour réapprendre l’écart).
 
 Test sur PC : `g++ -std=c++17 -O2 -o /tmp/tp test/test_pisteur.cpp && /tmp/tp test/mesure_2026-12-22.csv` (rejoue la mesure réelle dans l'ancien et le nouveau calcul).
 
