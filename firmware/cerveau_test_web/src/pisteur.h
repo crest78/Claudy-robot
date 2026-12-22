@@ -184,7 +184,7 @@ class Pisteur {
     q.vy += kv * ((m.y - q.brutY) / dt - q.vy);
     if (q.brutX > 1e8f) q.vx = q.vy = 0;
     float vit = hypotf(q.vx, q.vy);    // sous 150 mm/s c'est du bruit, pas quelqu'un qui marche
-    float coupure = 0.4f + 0.005f * (vit > 150 ? vit - 150 : 0);   // Hz : 0,4 immobile, ~2 à 0,5 m/s
+    float coupure = 0.6f + 0.008f * (vit > 150 ? vit - 150 : 0);   // Hz : 0,6 immobile, ~3,4 à 0,5 m/s
     float k = dt / (dt + 1.0f / (6.2832f * coupure));
     float bx = m.x, by = m.y;
     if (q.biais != 0) {                // même distance, angle corrigé par la caméra
@@ -202,7 +202,7 @@ class Pisteur {
 
 // ---------------- le cou : part vite, suit sans à-coups, s'arrête net ----------------
 // Avant : attendre 0,6 s hors de la zone morte, faire UN pas, recommencer (saccadé, en retard).
-// Maintenant : dès que la personne sort de la zone 0,2 s, il la suit en continu jusqu'à être en face.
+// Maintenant : dès que la personne sort de la zone, il la suit en continu jusqu'à être en face.
 class SuiviCou {
  public:
   bool enRoute = false;
@@ -214,7 +214,7 @@ class SuiviCou {
     if (!enRoute) {
       if (e <= zone) { horsMs = 0; return false; }
       if (!horsMs) horsMs = ms ? ms : 1;
-      if (ms - horsMs < 200) return false;
+      if (ms - horsMs < 80) return false;
       enRoute = true; pretMs = 0;
     }
     if (e < 1.5f) {
@@ -228,6 +228,25 @@ class SuiviCou {
   void stop() { enRoute = false; horsMs = pretMs = 0; }
  private:
   uint32_t horsMs = 0, pretMs = 0;
+};
+
+// Le geste : départ et freinage progressifs (rien ne claque), mais une vraie vitesse au milieu.
+// Avant : 40 °/s constants, quelle que soit la distance à faire.
+class GesteCou {
+ public:
+  float vmax = 130;                    // °/s, réglable
+  float v = 0;
+  float pas(float pos, float cible, float dt) {   // rend la nouvelle position
+    const float ACC = 700;             // °/s²
+    float e = cible - pos;
+    if (fabsf(e) < 0.3f && fabsf(v) < 20) { v = 0; return cible; }
+    float voulu = borne(sqrtf(2 * 0.5f * ACC * fabsf(e)), 0, borne(fabsf(e) * 9, 6, vmax));   // assez lent pour s'arrêter pile
+    if (e < 0) voulu = -voulu;
+    v += borne(voulu - v, -ACC * dt, ACC * dt);
+    float p = pos + v * dt;
+    if ((cible - p) * e <= 0) { v = 0; p = cible; }
+    return p;
+  }
 };
 
 }  // namespace pisteur

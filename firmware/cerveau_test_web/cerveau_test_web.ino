@@ -95,6 +95,7 @@ String ipMaison = "";
 bool radarSuivi = false, radarSuiviInv = false;   // le cou suit la personne la plus proche (radar)
 pisteur::Pisteur piste;               // les personnes devant Claudy (radar + caméra)
 pisteur::SuiviCou suiviCou;
+pisteur::GesteCou gesteCou;          // vitesse du cou pendant le suivi : /cmd?c=vif&v=130
 float decalageNote = 0;              // écart radar/tête enregistré dans la carte
 int8_t camSens = 1;                  // sens de l'image, 1 = normal (vérifié en tournant le cou, 22 déc.). Pas appris avec le radar :
                                      // son écart de 10° passait pour un miroir. Réglable : /cmd?c=camera&sens=1|-1&dec=0
@@ -214,7 +215,8 @@ void rampe() {                       // toutes les 20 ms, vitesse constante
     if (!actif[i]) continue;
     float e = cible[i] - pos[i];
     if (fabs(e) < 0.01f) continue;
-    pos[i] += constrain(e, -pas, pas);
+    if (i == 0 && radarSuivi) pos[0] = gesteCou.pas(pos[0], cible[0], 0.02f);   // il suit quelqu'un : geste vif
+    else { pos[i] += constrain(e, -pas, pas); if (i == 0) gesteCou.v = 0; }
     ecrire(i);
   }
 }
@@ -407,7 +409,7 @@ void chargerConfig() {
     journaliser("réglages passés à l'ESP du corps : tête sur GPIO 6 (voie 8), cou voie " + String(cfg.voie[0]));
   }
   visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
-  camSens = prefs.getChar("camSens2", 1); piste.portee = prefs.getFloat("portee", 2500); piste.decalage = decalageNote = prefs.getFloat("camDec", 0);
+  camSens = prefs.getChar("camSens2", 1); piste.portee = prefs.getFloat("portee", 2500); gesteCou.vmax = prefs.getFloat("vif", 130); piste.decalage = decalageNote = prefs.getFloat("camDec", 0);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
 }
 void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
@@ -781,6 +783,8 @@ void pageCommande() {
     camSens = arg("sens", camSens) < 0 ? -1 : 1; piste.decalage = decalageNote = constrain((float)arg("dec", piste.decalage), -25.0f, 25.0f);
     prefs.putChar("camSens2", camSens); prefs.putFloat("camDec", decalageNote);
     journaliser(String("caméra : image ") + (camSens > 0 ? "normale" : "en miroir") + ", écart du radar " + String(piste.decalage, 1) + "°"); }
+  else if (c == "vif") { gesteCou.vmax = constrain(arg("v", 130), 30, 250); prefs.putFloat("vif", gesteCou.vmax);
+    journaliser("cou : jusqu'à " + String(gesteCou.vmax, 0) + " °/s pendant le suivi"); }
   else if (c == "vivant") { visageVivant = arg("on") > 0; visageInv = arg("inv") > 0;
     prefs.putBool("vivant", visageVivant); prefs.putBool("vinv", visageInv);
     if (!visageVivant && espnowOk) claudyRegardLibre(CIBLE_YEUX);

@@ -27,8 +27,13 @@ struct Ancien {                                    // copie de suiviTrame() + ra
     if (fabsf(g - m.cible) > 8) { if (!hors) hors = ms; else if (ms - hors > 600) { hors = 0; m.aller(g); ordres++; } } else hors = 0;
   }
 };
+struct MoteurVif {                                 // cou pendant le suivi : GesteCou toutes les 20 ms
+  float pos = 0, cible = 0; GesteCou g;
+  void avance(float dt) { for (float t = 0; t < dt - 1e-4f; t += .02f) pos = g.pas(pos, cible, .02f); }
+  void aller(float a) { cible = borne(a, -40, 40); }
+};
 struct Nouveau {
-  Pisteur p; SuiviCou s; Moteur m;
+  Pisteur p; SuiviCou s; MoteurVif m;
   void cou(uint32_t ms, float zone = 6) {
     p.entretenir(ms);
     if (p.suivie < 0) { s.stop(); return; }
@@ -94,6 +99,20 @@ int main(int c, char** av) {
     }
     printf("     traversée : plus gros retard du cou %.0f° avant, %.0f° après\n", ra, rn);
     verifier(rn < 0.7f * ra, "traversée à 1,5 m : bien moins de retard");
+  }
+  // 3 bis) matt, 22 déc. : « pas assez franc, réaction pas super rapide ». Quelqu'un fait un grand pas de côté à 1,5 m
+  {
+    Nouveau n; float t90 = 99, dep = 99, trop = 0;
+    for (uint32_t ms = 100; ms < 6000; ms += 100) {
+      float x = ms < 3000 ? -500 : std::min(500.f, -500 + 1.5f * (ms - 3000));
+      Point m{x + 15 * bruit(g), 1500 + 15 * bruit(g)}; n.p.trame(&m, 1, ms); n.cou(ms); float av = n.m.pos; n.m.avance(.1f);
+      if (ms <= 3000) continue;
+      if (dep > 90 && n.m.pos - av > 1) dep = (ms - 3000) / 1000.f;
+      if (t90 > 90 && n.m.pos > angCou(500, 1500) - 3) t90 = (ms - 3000) / 1000.f;
+      trop = std::max(trop, n.m.pos - angCou(500, 1500));
+    }
+    printf("     pas de côté de 1 m en 0,7 s : le cou part après %.1f s, arrivé après %.1f s, dépasse de %.1f°\n", dep, t90, trop);
+    verifier(dep <= 0.3f && t90 <= 1.1f && trop < 4, "pas de côté : réaction franche");
   }
   // 4) deux personnes dont le radar échange les numéros : on garde la même
   {
