@@ -126,6 +126,18 @@ int main(int c, char** av) {
     for (int k = 0; k < 300; k++, ms += 100) { Point m{245, 1000}; s.trame(&m, 1, ms); if (k % 5 == 0) s.visage(angCou(245, 1000), 1000, ms); }
     verifier(s.suivie >= 0, "immobile mais visage vu : c'est bien quelqu'un");
   }
+  // 5 bis) mesuré le 22 déc. : le point saute de 60 cm (la personne recule d'un coup). L'ancienne piste, plus
+  //        proche mais vide, gardait le regard 4 s : il doit passer sur la personne visible en moins de 1 s
+  {
+    Pisteur p; float a = 0; const float vrai = angCou(-524, 1510);
+    for (uint32_t ms = 100; ms < 6000; ms += 100) { Point m{-615 + 10 * bruit(g), 920 + 10 * bruit(g)}; p.trame(&m, 1, ms); }
+    for (uint32_t ms = 6000; ms < 6900; ms += 100) { Point m{-524 + 10 * bruit(g), 1510 + 10 * bruit(g)}; p.trame(&m, 1, ms); }
+    a = p.suivie < 0 ? 99 : p.angle(p.suivie);
+    printf("     saut de 60 cm : regarde à %.1f° (vrai %.1f°) après 0,9 s\n", a, vrai);
+    verifier(fabsf(a - vrai) < 2, "saut du radar : ne reste pas bloqué sur l'ancienne position");
+    p.trame(nullptr, 0, 7800);
+    verifier(p.suivie >= 0 && fabsf(p.angle(p.suivie) - vrai) < 2, "puis un trou de mesure : ne revient pas sur l'ancienne position");
+  }
   // 6) la caméra corrige l'angle, et suffit seule si le radar perd la personne
   {
     Pisteur p; float vrai = angCou(500, 1800);

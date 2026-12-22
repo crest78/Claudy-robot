@@ -2,7 +2,7 @@
  *  Copie de https://github.com/nenadmarkus/pico (core/picornt.c, licence MIT : voir LICENCE.txt),
  *  ADAPTEE A L'ESP32-S3 pour Claudy (22 dec.) : l'original pose ~260 Ko de tableaux sur la
  *  pile, impossible ici. Changements : images reduites fournies par l'appelant (PSRAM, voir
- *  pico_memoire), petits tableaux statiques et plus courts, 512 detections brutes maximum,
+ *  pico_memoire), petits tableaux statiques et plus courts, noeuds sur 16 bits, 512 detections brutes maximum,
  *  update_memory retire. Le calcul est le meme. UNE SEULE tache a la fois (tableaux statiques).
  */
 /*
@@ -27,7 +27,7 @@
  *      [444..447]  1  x int32_t   thr     (quantized threshold; V6_SENTINEL for internal)
  *
  *  Key design notes:
- *    - Each precomputed node packs (o0:28 | o1:28 | tau:8) into one uint64_t,
+ *    - Each precomputed node (original : 64 bits ; ici noeud_t, 2 x 16 bits + tau),
  *      covering signed pixel offsets up to +-134M pixels (>100 MP images) with
  *      a single L1 load per tree level.
  *    - Leaf accumulation and threshold checks are 100% int32_t (zero FPU ops in
@@ -41,6 +41,7 @@
  *  zero SIMD/assembly intrinsics.
  */
 
+#pragma GCC optimize ("O3")      /* le reste du programme est compile pour la taille */
 #include <stddef.h>
 #include <stdint.h>
 #include "pico.h"
@@ -125,19 +126,19 @@ static void build_soft_thresholds(
 	}
 }
 
-/* Pack signed 28-bit pixel offsets (o0, o1) and int8_t tau into one uint64_t. */
-static inline uint64_t pack_off_tau(int32_t o0, int32_t o1, int8_t tau)
+/* ESP32 : les decalages tiennent sur 16 bits (image de 320 de large, visage < 96 px par niveau),
+   deux lectures de 32 bits au lieu d'un mot de 64 bits a decouper : bien plus rapide sur Xtensa. */
+typedef struct { int16_t o0, o1; int32_t tau; } noeud_t;
+static inline noeud_t pack_off_tau(int32_t o0, int32_t o1, int8_t tau)
 {
-	return ((uint64_t)((uint32_t)o0 & 0x0FFFFFFFu))
-	     | ((uint64_t)((uint32_t)o1 & 0x0FFFFFFFu) << 28)
-	     | ((uint64_t)(uint8_t)tau << 56);
+	noeud_t e = { (int16_t)o0, (int16_t)o1, tau };
+	return e;
 }
 
 static inline void precompute_tree6_upright(
-	uint64_t* restrict pt, const int8_t* restrict ptree, int s, int ldim, int flip_sign)
+	noeud_t* restrict pt, const int8_t* restrict ptree, int s, int ldim, int flip_sign)
 {
 	const int8_t* tau = ptree + V6_TAU_OFF;
-	pt[0] = 0;
 	for(int idx = 1; idx < 64; ++idx)
 	{
 		const int8_t* tc = ptree + 4*(idx - 1);
@@ -148,10 +149,9 @@ static inline void precompute_tree6_upright(
 }
 
 static inline void precompute_tree6_rotated(
-	uint64_t* restrict pt, const int8_t* restrict ptree, int qcos, int qsin, int ldim, int flip_sign)
+	noeud_t* restrict pt, const int8_t* restrict ptree, int qcos, int qsin, int ldim, int flip_sign)
 {
 	const int8_t* tau = ptree + V6_TAU_OFF;
-	pt[0] = 0;
 	for(int idx = 1; idx < 64; ++idx)
 	{
 		const int8_t* tc = ptree + 4*(idx - 1);
@@ -164,32 +164,22 @@ static inline void precompute_tree6_rotated(
 	}
 }
 
-static inline void unpack_entry(uint64_t e, int64_t* o0, int64_t* o1, int32_t* tau)
+static inline void unpack_entry(noeud_t e, int32_t* o0, int32_t* o1, int32_t* tau)
 {
-#if defined(__GNUC__) || defined(__clang__)
-	*o0  = ((int64_t)(e << 36)) >> 36;
-	*o1  = ((int64_t)(e << 8))  >> 36;
-	*tau = (int32_t)(((int64_t)e) >> 56);
-#else
-	uint32_t u0 = (uint32_t)(e & 0x0FFFFFFFu);
-	uint32_t u1 = (uint32_t)((e >> 28) & 0x0FFFFFFFu);
-	*o0  = (int64_t)(int32_t)((u0 ^ 0x08000000u) - 0x08000000u);
-	*o1  = (int64_t)(int32_t)((u1 ^ 0x08000000u) - 0x08000000u);
-	*tau = (int32_t)(int8_t)(e >> 56);
-#endif
+	*o0 = e.o0; *o1 = e.o1; *tau = e.tau;
 }
 
-static inline int tree_step_packed(const uint8_t* restrict b, int idx, const uint64_t* restrict pt)
+static inline int tree_step_packed(const uint8_t* restrict b, int idx, const noeud_t* restrict pt)
 {
-	int64_t o0, o1; int32_t t;
+	int32_t o0, o1, t;
 	unpack_entry(pt[idx], &o0, &o1, &t);
 	return (idx << 1) + ((int32_t)b[o0] - (int32_t)b[o1] <= t);
 }
 #define TREE_STEP(b, idx, pt) ((idx) = tree_step_packed((b), (idx), (pt)))
 
-static inline int eval_tree6_1x(const uint8_t* restrict b, const uint64_t* restrict pt)
+static inline int eval_tree6_1x(const uint8_t* restrict b, const noeud_t* restrict pt)
 {
-	int64_t r0, r1; int32_t t0;
+	int32_t r0, r1, t0;
 	unpack_entry(pt[1], &r0, &r1, &t0);
 	int idx = 2 + ((int32_t)b[r0] - (int32_t)b[r1] <= t0);
 	for(int lv = 1; lv < 6; ++lv)
@@ -200,10 +190,10 @@ static inline int eval_tree6_1x(const uint8_t* restrict b, const uint64_t* restr
 static inline void eval_tree6_4x(
 	const uint8_t* restrict b0, const uint8_t* restrict b1,
 	const uint8_t* restrict b2, const uint8_t* restrict b3,
-	const uint64_t* restrict pt,
+	const noeud_t* restrict pt,
 	int* l0, int* l1, int* l2, int* l3)
 {
-	int64_t r0, r1; int32_t t0;
+	int32_t r0, r1, t0;
 	unpack_entry(pt[1], &r0, &r1, &t0);
 	int i0 = 2 + ((int32_t)b0[r0] - (int32_t)b0[r1] <= t0);
 	int i1 = 2 + ((int32_t)b1[r0] - (int32_t)b1[r1] <= t0);
@@ -222,11 +212,11 @@ static inline void eval_tree6_8x(
 	const uint8_t* restrict b2, const uint8_t* restrict b3,
 	const uint8_t* restrict b4, const uint8_t* restrict b5,
 	const uint8_t* restrict b6, const uint8_t* restrict b7,
-	const uint64_t* restrict pt,
+	const noeud_t* restrict pt,
 	int* l0, int* l1, int* l2, int* l3,
 	int* l4, int* l5, int* l6, int* l7)
 {
-	int64_t r0, r1; int32_t t0;
+	int32_t r0, r1, t0;
 	unpack_entry(pt[1], &r0, &r1, &t0);
 	int i0 = 2 + ((int32_t)b0[r0] - (int32_t)b0[r1] <= t0);
 	int i1 = 2 + ((int32_t)b1[r0] - (int32_t)b1[r1] <= t0);
@@ -293,7 +283,7 @@ static inline float recover_exact_coord(int target_i, float start, float step)
 static int apply_precomp_tree_q16(
 	int n, uint32_t* restrict bp, int32_t* restrict bq,
 	const uint8_t* restrict pix,
-	const uint64_t* restrict pt, const int16_t* restrict lut, int32_t thr)
+	const noeud_t* restrict pt, const int16_t* restrict lut, int32_t thr)
 {
 	int out = 0, k = 0;
 	for(; k + 7 < n; k += 8)
@@ -336,7 +326,7 @@ static void flush_tier2(
 	int is, int qcos, int qsin, int ldim, float s_lvl, float dr, float dc, float pyr_scale,
 	float* restrict rcsq, int* restrict ndetections, int maxndetections)
 {
-	uint64_t tmp_pt[64];
+	noeud_t tmp_pt[64];
 	int ti = start_ti;
 	const int8_t* ptree = cascade_trees + (size_t)ti * V6_TREE_STRIDE;
 
@@ -386,7 +376,7 @@ static inline void flush_tier1(
 	uint32_t* restrict s3_pix, int32_t* restrict s3_q, int* restrict ns3,
 	const uint8_t* restrict pix, const int8_t* restrict cascade_trees,
 	const int32_t* restrict soft_thr, float inv_scale,
-	int t1_end, int ntrees, uint64_t t1_pts[][64], uint8_t* restrict t1_ready,
+	int t1_end, int ntrees, noeud_t t1_pts[][64], uint8_t* restrict t1_ready,
 	int is_rot, int flip_sign, int is, int qcos, int qsin, int ldim,
 	float s_lvl, float dr, float dc, float pyr_scale,
 	float* restrict rcsq, int* restrict ndetections, int maxndetections)
@@ -433,7 +423,7 @@ static int find_objects_view(
 	const int16_t* l16 = (const int16_t*)(cascade_trees + V6_LUT_OFF);
 	for(int i = 0; i < 64; ++i) lut0_i32[i] = (int32_t)l16[i];
 
-	static uint64_t t1_pts[TIER1_TREES][64];
+	static noeud_t t1_pts[TIER1_TREES][64];
 	static uint8_t  t1_ready[TIER1_TREES];
 	static uint32_t t1_pix[T1_CAP], s3_pix[S3_CAP];
 	static int32_t  t1_q[T1_CAP],   s3_q[S3_CAP];
@@ -503,7 +493,7 @@ static int find_objects_view(
 
 			uint32_t row_off = (uint32_t)ir * (uint32_t)ld;
 			const uint8_t* restrict row_ptr = pix + row_off;
-			const uint64_t* restrict pt0 = t1_pts[0];
+			const noeud_t* restrict pt0 = t1_pts[0];
 			int ci = 0;
 
 			for(; ci + 7 < n_cols; ci += 8)

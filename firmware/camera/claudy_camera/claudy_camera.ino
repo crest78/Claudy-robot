@@ -278,7 +278,7 @@ struct EtatVisages {
   bool bloque = false;                   // coupé d'office : la carte a planté pendant l'essai
   int n = 0;                             // visages sur la dernière image
   float angle = 0, haut = 0; int mm = 0; // le plus proche
-  uint32_t ms = 0, dureeMs = 0;          // dernière image analysée, temps de calcul
+  uint32_t ms = 0, dureeMs = 0, photoMs = 0;   // dernière image analysée, temps total, dont photo + décodage
   uint32_t images = 0; float note = 0;   // images analysées depuis le démarrage, meilleure note de la dernière
   float fov = 55;                        // angle de vue horizontal de l'objectif, réglable (/reglages?fov=)
 } visages;

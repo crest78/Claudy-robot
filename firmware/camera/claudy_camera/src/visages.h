@@ -50,6 +50,7 @@ void tacheVisages(void*) {
     // la taille est vérifiée dans l'en-tête : le décodage écrit directement dans im565
     bool ok = largeurJpeg(p.buf, p.len) == VIS_L * 2 && jpg2rgb565(p.buf, p.len, im565, JPG_SCALE_2X);
     libererPhoto(p);
+    visages.photoMs = millis() - t;
     if (!ok) { delay(500); continue; }
     for (int k = 0; k < VIS_L * VIS_H; k++) {          // gris = 0,30 R + 0,59 V + 0,11 B
       uint16_t c = im565[2 * k] | (im565[2 * k + 1] << 8);

@@ -496,7 +496,7 @@ void visionEtat(JsonDocument& d) {
   d["radar"] = vision.radarOk; d["radarVoit"] = vision.radarVoit; d["dist"] = vision.dist; d["angle"] = (int)vision.angle;
   JsonObject v = d["visages"].to<JsonObject>();
   v["dispo"] = visages.dispo; v["bloque"] = visages.bloque; v["actif"] = visages.actif; v["n"] = visages.n; v["angle"] = visages.angle; v["haut"] = visages.haut;
-  v["mm"] = visages.mm; v["calcul_ms"] = visages.dureeMs; v["fov"] = visages.fov; v["images"] = visages.images; v["note"] = visages.note; v["il_y_a_ms"] = visages.ms ? millis() - visages.ms : 0;
+  v["mm"] = visages.mm; v["calcul_ms"] = visages.dureeMs; v["photo_ms"] = visages.photoMs; v["fov"] = visages.fov; v["images"] = visages.images; v["note"] = visages.note; v["il_y_a_ms"] = visages.ms ? millis() - visages.ms : 0;
   d["devant"] = vision.devant; d["baseSuit"] = vision.baseSuit;
   d["gyro"] = vision.gyroOk; d["incl"] = vision.incl; d["gyroMsg"] = vision.gyroMsg;
   d["cerveau"] = vision.cerveau ? vision.cerveau.toString() : prefs.getString("cerveau", "");

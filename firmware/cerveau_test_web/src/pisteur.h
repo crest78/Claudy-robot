@@ -27,6 +27,7 @@ const float ANGLE_MAX = 65;            // degrés : au-delà le LD2450 n'est plu
 const float SAUT_MAX = 450;            // mm : plus loin que ça, ce n'est pas la même personne
 const int   CONFIRME = 4;              // trames avant de croire à une personne
 const uint32_t OUBLI_MS = 4000;        // personne confirmée sans aucune mesure
+const uint32_t VIDE_MS = 500;          // plus mesurée depuis ça : une personne visible passe devant
 const uint32_t FIGE_MS = 20000;        // point rigoureusement immobile : un meuble, pas quelqu'un
 const uint32_t VISAGE_MS = 1500;       // un visage vu il y a moins longtemps : la caméra confirme
 
@@ -115,9 +116,12 @@ class Pisteur {
     int b = -1; float bs = 1e9f;
     for (int i = 0; i < NP; i++) {
       if (!valable(i, ms)) continue;
-      float s = distance(i) - (i == suivie ? 500 : 0) - (p[i].visage ? 400 : 0);
+      float s = distance(i) - (i == suivie ? 500 : 0) - (p[i].visage ? 400 : 0) + (ms - p[i].vuMs > VIDE_MS ? 5000 : 0);
       if (s < bs) { bs = s; b = i; }
     }
+    // la piste quittée était vide et tout près de la nouvelle : même personne, le radar a sauté
+    if (suivie >= 0 && b >= 0 && b != suivie && ms - p[suivie].vuMs > VIDE_MS &&
+        hypotf(p[suivie].x - p[b].x, p[suivie].y - p[b].y) < 1000) p[suivie] = Piste();
     suivie = b;
   }
 
