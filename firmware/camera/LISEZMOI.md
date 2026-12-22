@@ -24,3 +24,4 @@ Sur la page de la caméra (http://claudy-cam.local), deux nouveaux blocs :
 - **Adresses** : `/reaction?on=1|0&sec=5&max=150&cerveau=IP` (`&bras=coucou|leves|tada` pour tester), `/tour` (lance), `/tour?ms=3500&juste=1` (réglage), `/tourphoto?k=0..7`. Le cerveau est trouvé tout seul (claudy.local sur la box, 192.168.100.164 sur « Claudy robot »).
 
 - **Compiler avec arduino-cli** : si « 'Photo' does not name a type » apparaît, copier le contenu du `.ino` dans un `principal.cpp` (avec `#include <Arduino.h>` en tête) et laisser le `.ino` presque vide.
+- **Wi-Fi lent (réglé le 22 déc.)** : l’horloge du capteur à 20 MHz brouillait le Wi-Fi (canal 6). Elle est à 8 MHz, sortie la plus faible : photo en 0,1 s au lieu de 1 à 8 s. Ne pas remonter sans mesurer. `/etat` donne le signal (`rssi`). L’antenne externe est nécessaire (sans elle : presque plus de liaison).
