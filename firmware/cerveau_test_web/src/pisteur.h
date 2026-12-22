@@ -142,14 +142,12 @@ class Pisteur {
   float angle(int i) const { return atan2f(p[i].x, p[i].y + DEPORT) * 57.2958f; }   // vu de l'axe du cou
   float distance(int i) const { return hypotf(p[i].x, p[i].y + DEPORT); }
 
-  // angle brut du radar au moment t (la mesure la plus proche, à 300 ms près)
+  // angle brut du radar au moment t : moyenne des mesures à 250 ms près (une seule est trop bruitée)
   static bool avant(const Piste& q, uint32_t t, float& a) {
-    uint32_t b = 300; bool ok = false;
-    for (int k = 0; k < NH; k++) if (q.hT[k]) {
-      uint32_t d = q.hT[k] > t ? q.hT[k] - t : t - q.hT[k];
-      if (d < b) { b = d; a = q.hA[k]; ok = true; }
-    }
-    return ok;
+    float somme = 0; int n = 0;
+    for (int k = 0; k < NH; k++) if (q.hT[k] && (q.hT[k] > t ? q.hT[k] - t : t - q.hT[k]) <= 250) { somme += q.hA[k]; n++; }
+    if (n) a = somme / n;
+    return n > 0;
   }
 
  private:
