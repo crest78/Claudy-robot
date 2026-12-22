@@ -326,9 +326,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     </div>
     <h2>Adresse du cerveau</h2>
     <div class="carte">
-      <div class="ligne"><input class="champ" id="cvAdr" placeholder="claudy.local ou 192.168.4.200" autocomplete="off" autocapitalize="off">
+      <div class="ligne"><input class="champ" id="cvAdr" placeholder="claudy.local ou 192.168.100.164" autocomplete="off" autocapitalize="off">
         <button class="bouton plein" id="cvAdrOk">OK</button></div>
-      <p class="note">Sur la box : claudy.local. Sur le Wi-Fi « Claudy robot » : 192.168.4.200. Vide = automatique.</p>
+      <p class="note">Sur la box : claudy.local. Sur le Wi-Fi « Claudy robot » : 192.168.100.164. Vide = automatique.</p>
     </div>
   </section>
 
@@ -408,9 +408,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       </div>
       <h2>Adresse de la caméra</h2>
       <div class="carte">
-        <div class="ligne"><input class="champ" id="camAdr" placeholder="claudy-cam.local ou 192.168.4.201" autocomplete="off" autocapitalize="off">
+        <div class="ligne"><input class="champ" id="camAdr" placeholder="claudy-cam.local ou 192.168.100.201" autocomplete="off" autocapitalize="off">
           <button class="bouton plein" id="camAdrOk">OK</button></div>
-        <p class="note">Sur la box : claudy-cam.local. Sur « Claudy robot » : 192.168.4.201. Clé API et plafond par jour : page de la caméra (bouton ci-dessous).</p>
+        <p class="note">Sur la box : claudy-cam.local. Sur « Claudy robot » : 192.168.100.201. Clé API et plafond par jour : page de la caméra (bouton ci-dessous).</p>
         <button class="bouton" id="camPage" style="width:100%;margin-top:6px">⚙️ Ouvrir les réglages de la caméra</button>
       </div>
     </div>
@@ -444,7 +444,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     </div>
     <h2>Wi-Fi de la box</h2>
     <div class="carte">
-      <p class="note" style="margin-top:0">À la maison, tout Claudy va sur la box (Internet pour Claude) : le bouton envoie la box au cerveau, à la caméra, au corps et à la base, qui redémarrent. iPhone sur la box → <b>http://claudy-base.local</b>. Box absente (ailleurs, ou box en panne 1 min) : Claudy refait tout seul son Wi-Fi « Claudy robot » (claudy1234) → http://192.168.4.1. Yeux, bouche et télécommande n'ont besoin de rien.</p>
+      <p class="note" style="margin-top:0">À la maison, tout Claudy va sur la box (Internet pour Claude) : le bouton envoie la box au cerveau, à la caméra, au corps et à la base, qui redémarrent. iPhone sur la box → <b>http://claudy-base.local</b>. Box absente (ailleurs, ou box en panne 1 min) : Claudy refait tout seul son Wi-Fi « Claudy robot » (claudy1234) → http://192.168.100.1. Yeux, bouche et télécommande n'ont besoin de rien.</p>
       <input class="champ" id="ssid" placeholder="Nom de la box" style="width:100%;margin:6px 0" autocomplete="off" autocapitalize="off">
       <input class="champ" id="mdp" placeholder="Mot de passe" type="password" style="width:100%;margin:6px 0">
       <div class="ligne" style="margin-top:6px">
@@ -511,18 +511,29 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 const $ = id => document.getElementById(id);
 let enLigne = false;
 // Sur la box (20 déc.) : l'appli est ouverte par un nom claudy-….local ou une adresse de la box,
-// et chaque carte se trouve par son nom (claudy.local, claudy-cam.local…). Sur « Claudy robot » : adresses fixes 192.168.4.x.
-const SUR_BOX = !/^192\.168\.4\./.test(location.hostname);
+// et chaque carte se trouve par son nom (claudy.local, claudy-cam.local…). Sur « Claudy robot » : adresses fixes 192.168.100.x.
+// Le cerveau a la même adresse partout (192.168.100.164) : c'est /etat qui dit sur quel Wi-Fi on est
+// (base : ap = 1 ; cerveau : reseau = "claudy" ou "secours"). Sans réponse : la box.
+const SUR_BOX = (() => {
+  try { const x = new XMLHttpRequest(); x.open("GET", "/etat", false); x.send(); const e = JSON.parse(x.responseText);
+    return "reseau" in e ? e.reseau === "box" : !e.ap; } catch (_) { return true; }
+})();
 const CLE_ADR = SUR_BOX ? "Box" : "";
 const ADR = SUR_BOX
   ? {base: "claudy-base.local", cerveau: "claudy.local", camera: "claudy-cam.local", corps: "claudy-corps.local",
      oeil_gauche: "claudy-oeil-gauche.local", oeil_droit: "claudy-oeil-droit.local", bouche: "claudy-bouche.local", telecommande: "claudy-telecommande.local"}
-  : {base: "192.168.4.1", cerveau: "192.168.4.200", camera: "192.168.4.201", corps: "192.168.4.215",
-     oeil_gauche: "192.168.4.211", oeil_droit: "192.168.4.212", bouche: "192.168.4.213", telecommande: "192.168.4.214"};
+  : {base: "192.168.100.1", cerveau: "192.168.100.164", camera: "192.168.100.201", corps: "192.168.100.215",
+     oeil_gauche: "192.168.100.211", oeil_droit: "192.168.100.212", bouche: "192.168.100.213", telecommande: "192.168.100.214"};
 
 // ---------- envoi ----------
+// Appli ouverte sur le cerveau (même adresse partout) : ce qui concerne les roues et les néons part à la base,
+// dès qu'elle répond. BASE = "" quand c'est la base qui sert l'appli.
+let BASE = "";
+const POUR_BASE = /^\/(j|stop|libre|figure|neons|obstacle)\b/;
+function urlBase(chemin) { return (POUR_BASE.test(chemin) ? BASE : "") + chemin; }
 function envoyer(chemin) {
-  return fetch(chemin, {cache: "no-store"}).then(r => { if (!r.ok) throw 0; return r; })
+  if (surCerveau && !BASE && POUR_BASE.test(chemin)) return Promise.resolve();   // cerveau seul : pas de roues
+  return fetch(urlBase(chemin), {cache: "no-store"}).then(r => { if (!r.ok) throw 0; return r; })
     .catch(() => { marquer(false); });
 }
 let toastT;
@@ -607,10 +618,11 @@ let padConduit = false;      // la manette conduit (joystick gauche)
 let vitesseFacteur = 1;      // R2 turbo / L2 précision
 function boucleJoy() {
   if (!tenu && !padConduit) return;
+  if (surCerveau && !BASE) return;
   if (!enVol) {
     enVol = true;
     const v = Math.round(Math.min(1000, $("vmax").value * 10 * vitesseFacteur));
-    fetch(`/j?x=${joyX.toFixed(2)}&y=${joyY.toFixed(2)}&v=${v}${conduiteArgs()}`, {cache: "no-store"})
+    fetch(BASE + `/j?x=${joyX.toFixed(2)}&y=${joyY.toFixed(2)}&v=${v}${conduiteArgs()}`, {cache: "no-store"})
       .then(() => { if (!enLigne) marquer(true, true); }).catch(() => marquer(false)).finally(() => enVol = false);
   }
   affLecture();
@@ -878,8 +890,8 @@ window.addEventListener("gamepaddisconnected", () => { $("padEtat").textContent 
 requestAnimationFrame(bouclePad);
 
 // ---------- moteurs : servos, radar et presets du cerveau (il garde tout, l'appli ne fait que demander) ----------
-// cerveau : claudy.local sur la box, adresse fixe 192.168.4.200 sur le Wi-Fi « Claudy robot » de la base
-if (localStorage.cvAdr === "192.168.100.164") localStorage.removeItem("cvAdr");
+// cerveau : claudy.local sur la box, adresse fixe 192.168.100.164 sur le Wi-Fi « Claudy robot » de la base
+["cvAdr", "camAdr"].forEach(k => { if (/^192\.168\.4\./.test(localStorage[k] || "")) localStorage.removeItem(k); });   // anciennes adresses
 let cvAdr = localStorage["cvAdr" + CLE_ADR] || ADR.cerveau, cvDernier = null, cvEnVol = false;
 const SERVOS = ["Cou", "Tête", "Bras droit", "Bras gauche"];
 function cvUrl(q) { return "http://" + cvAdr.replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
@@ -1087,7 +1099,7 @@ function pcBoucle() {
   clearTimeout(pcT);
   if (!$("p-pieces").classList.contains("active")) return;
   let p;
-  if (pcVue === "obst") p = surCerveau ? Promise.resolve($("obInfo").textContent = "Base absente : le capteur est sur la base roulante.") : pcGet("/obstacle").then(obMaj).catch(() => $("obInfo").textContent = "Base injoignable");
+  if (pcVue === "obst") p = surCerveau && !BASE ? Promise.resolve($("obInfo").textContent = "Base absente : le capteur est sur la base roulante.") : pcGet(BASE + "/obstacle").then(obMaj).catch(() => $("obInfo").textContent = "Base injoignable");
   else if (pcVue === "cam") p = camEtat();
   else p = pc("/pieces");
   Promise.resolve(p).finally(() => { pcT = setTimeout(pcBoucle, pcVue === "mpu" || (pcVue === "son" && $("micOn").checked) ? 150 : pcVue === "cam" ? 1200 : 700); });
@@ -1306,7 +1318,7 @@ function majAdr(c) {
   if (MAJ_ESPNOW[c]) return ADR[c];
   if (c === "cerveau") return cvAdr;
   if (c === "camera") return camAdr;
-  if (c === "corps") return ADR.corps;                             // ESP du corps : claudy-corps.local ou 192.168.4.215
+  if (c === "corps") return ADR.corps;                             // ESP du corps : claudy-corps.local ou 192.168.100.215
   return surCerveau ? ADR.base : location.host;                    // la base
 }
 function majUrl(c, q) { return "http://" + majAdr(c).replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
@@ -1374,7 +1386,7 @@ let surCerveau = false;
 function infosCerveau(e) {                    // onglet Réglages quand le cerveau sert l'appli (base éteinte)
   const v = (ok, oui, non) => `<b style="color:${ok ? "var(--vert)" : "var(--orange)"}">${ok ? oui : non}</b>`;
   const c = e.corps || {}, r = e.radar || {};
-  $("infos").innerHTML = `Cerveau : <b style="color:var(--texte)">${e.ip || location.host}</b> (base éteinte : Wi-Fi « Claudy robot » de secours)` +
+  $("infos").innerHTML = `Cerveau : <b style="color:var(--texte)">${e.ip || location.host}</b> ${BASE ? "" : "(base éteinte ou injoignable)"}` +
     `<br>ESP du corps (socle) : ${v(c.ok, "répond", "muet (5 V du socle ? GPIO 23 / 25 / 32 / 33)")}` +
     (c.ok ? ` · ${c.ordres_s} ordres/s` : "") +
     `<br>Radar : ${v(r.ok, r.trames_s + " mesures/s", "muet")}`;
@@ -1384,21 +1396,43 @@ function infosCerveau(e) {                    // onglet Réglages quand le cerve
 function modeCerveau() {
   if (surCerveau) return;
   surCerveau = true; cvAdr = location.host;
-  ["conduire", "figures", "neons"].forEach(n => document.querySelector(`nav button[data-p="${n}"]`).style.display = "none");
-  document.querySelector('nav button[data-p="moteurs"]').click();
-  $("point").className = "point alerte"; $("etatTexte").textContent = "cerveau seul";
   $("cvAdr").value = cvAdr;
+  $("point").className = "point alerte"; $("etatTexte").textContent = "je cherche la base…";
+}
+function ongletsBase(oui) {                   // conduire, figures, néons : seulement si la base répond
+  ["conduire", "figures", "neons"].forEach(n => {
+    const b = document.querySelector(`nav button[data-p="${n}"]`);
+    b.style.display = oui ? "" : "none";
+    if (!oui && b.classList.contains("active")) document.querySelector('nav button[data-p="moteurs"]').click();
+  });
+}
+let baseOcc = false, baseRates = 0;
+function chercherBase() {                     // le cerveau sert l'appli : la base est-elle là ?
+  if (baseOcc) return; baseOcc = true;
+  pcGet((BASE || "http://" + ADR.base) + "/etat").then(b => {
+    if (!("skr" in b)) throw 0;
+    baseRates = 0;
+    if (!BASE) { BASE = "http://" + b.ip; ongletsBase(true); }
+    marquer(true, !!b.skr); neonsDeLaBase(b);
+    if (!b.fig) document.querySelectorAll(".tuile.joue").forEach(t => t.classList.remove("joue"));
+  }).catch(() => {
+    if (BASE && ++baseRates < 3) return;       // un raté isolé ne compte pas
+    BASE = ""; premier = true; ongletsBase(false); enLigne = false;
+    $("point").className = "point alerte"; $("etatTexte").textContent = "cerveau seul";
+  }).finally(() => baseOcc = false);
+}
+function neonsDeLaBase(e) {
+  if (!premier) return;
+  premier = false;
+  neon = {a: e.amb, c: e.coul, l: e.lum, s: e.vit, suit: e.suit};
+  $("lum").value = e.lum; cLum.maj(); $("vit").value = e.vit; cVit.maj(); $("suit").checked = !!e.suit; affNeons();
 }
 function etat() {
   fetch("/etat", {cache: "no-store"}).then(r => r.json()).then(e => {
-    if ("pca" in e) { modeCerveau(); return infosCerveau(e); }
+    if ("pca" in e) { modeCerveau(); chercherBase(); return infosCerveau(e); }
     if (surCerveau) return location.reload();          // la base a pris le relais : appli complète
     marquer(true, !!e.skr);
-    if (premier) {
-      premier = false;
-      neon = {a: e.amb, c: e.coul, l: e.lum, s: e.vit, suit: e.suit};
-      $("lum").value = e.lum; cLum.maj(); $("vit").value = e.vit; cVit.maj(); $("suit").checked = !!e.suit; affNeons();
-    }
+    neonsDeLaBase(e);
     $("infos").innerHTML = (e.ap ? `Wi-Fi de Claudy : <b style="color:var(--texte)">Claudy robot</b>` : `Box : <b style="color:var(--texte)">${e.box}</b> (signal ${e.rssi} dBm)`) +
       `<br>Adresse : <b style="color:var(--texte)">${e.ip}</b> · canal ${e.canal}` +
       `<br>Cartes Mini E3 (SKR) : <b style="color:${e.skr ? "var(--vert)" : "var(--orange)"}">${e.skr ? "répond" : "muette (24 V branché ?)"}</b>` +
@@ -1418,8 +1452,6 @@ let quiOcc = false;
 function quiAge(a, k) {
   if (a === undefined) return [null, "?"];
   if (a >= 0 && a <= (QUI_DELAI[k] || 5)) return [true, "OK"];
-  // l'œil droit ne parle que quand on le touche : orange (pas rouge) tant qu'on ne l'a pas touché
-  if (k === "oeil_droit") return [null, a < 0 ? "touche-le pour vérifier" : "touché il y a " + (a < 120 ? a + " s" : Math.round(a / 60) + " min")];
   if (a < 0) return [false, "pas entendu"];
   return [false, "perdu depuis " + (a < 120 ? a + " s" : Math.round(a / 60) + " min")];
 }
@@ -1449,8 +1481,8 @@ function quiMaj() {
   });
   const camera = pcGet(camUrl("/etat")).then(k => r.camera = [true, k.internet ? "OK · Internet" : "OK · sans Internet"])
     .catch(() => r.camera = [false, "injoignable"]);
-  const base = (surCerveau ? pcGet(majUrl("base", "/etat")) : Promise.resolve(enLigne ? {} : Promise.reject()))
-    .then(e => r.base = [true, e && e.skr === false ? "OK · moteurs muets (24 V ?)" : "OK"])
+  const base = (surCerveau ? pcGet((BASE || "http://" + ADR.base) + "/etat") : Promise.resolve(enLigne ? {} : Promise.reject()))
+    .then(e => r.base = [true, e && "skr" in e && !e.skr ? "OK · moteurs muets (24 V ?)" : "OK"])
     .catch(() => { if (!r.base || !r.base[0]) r.base = [false, "éteinte ou injoignable"]; });
   Promise.all([cerveau, camera]).then(() => base).finally(() => { quiOcc = false; quiAffiche(r); });
 }
@@ -1464,3 +1496,147 @@ document.addEventListener("gesturestart", e => e.preventDefault());
 </body>
 </html>
 )appli";
+
+static const uint8_t ICONE_PNG[] PROGMEM = {
+137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,180,0,0,0,180,
+8,3,0,0,0,10,19,246,0,0,0,0,192,80,76,84,69,255,255,255,251,254,255,246,
+250,254,242,249,252,239,245,248,236,240,244,233,239,243,232,236,240,232,236,239,232,231,236,231,
+247,248,231,235,239,230,235,238,230,234,238,229,233,237,223,227,231,218,221,225,92,228,251,0,
+229,255,1,220,255,0,220,255,0,220,254,0,219,254,180,186,194,1,211,245,198,90,126,54,
+92,104,255,41,92,255,40,91,255,40,90,255,40,89,253,45,95,138,51,84,235,35,82,45,
+31,43,28,26,32,23,21,30,20,22,33,21,19,29,43,18,31,20,18,29,20,18,28,20,
+18,25,18,18,27,55,14,30,16,14,22,14,12,18,8,15,22,51,11,25,16,11,17,14,
+11,16,13,11,19,13,11,16,10,11,15,7,11,15,125,10,41,120,10,40,118,10,40,114,
+0,29,48,7,21,12,9,16,10,8,15,1,9,12,3,2,7,234,98,16,189,0,0,12,
+36,73,68,65,84,120,218,237,157,13,119,162,58,19,128,17,164,190,87,94,168,109,109,177,
+116,235,7,34,187,126,32,27,42,86,170,212,255,255,175,238,36,160,2,34,9,136,220,221,
+115,152,115,118,183,167,142,240,56,78,38,147,48,147,229,86,127,161,112,53,116,13,93,67,
+215,208,53,116,13,93,67,215,208,53,116,13,93,67,215,208,53,116,13,93,67,215,208,53,
+116,13,93,67,215,208,53,116,73,208,203,171,164,122,232,165,101,45,151,254,85,178,36,215,
+168,10,26,110,182,219,99,153,141,175,17,114,9,31,192,43,128,94,90,254,126,239,232,218,
+171,170,118,174,18,85,85,53,125,70,184,111,12,189,180,246,123,83,83,213,255,241,188,32,
+136,87,137,32,240,188,216,81,53,48,249,210,186,33,52,70,214,95,59,2,223,108,41,32,
+210,85,66,174,32,242,252,189,170,229,197,206,3,13,200,154,170,52,68,69,145,91,37,9,
+160,223,241,77,140,157,199,183,185,28,1,110,175,171,77,190,165,72,173,82,69,82,100,129,
+7,108,223,42,31,26,198,159,166,240,178,210,186,129,200,138,208,84,103,123,171,108,104,107,
+63,86,249,187,155,32,99,81,228,70,71,223,179,134,109,142,149,89,235,240,101,59,70,28,
+187,41,106,251,213,178,68,104,96,22,68,165,117,83,145,165,134,202,72,205,177,50,183,228,
+214,141,69,82,88,169,185,63,134,25,187,8,35,53,247,7,49,7,212,165,64,87,200,12,
+212,156,198,16,249,168,208,75,127,220,17,47,50,23,158,196,47,93,79,110,50,80,211,161,
+247,42,175,92,152,129,101,169,104,182,4,243,73,122,46,32,139,157,177,191,188,18,26,156,
+163,161,164,17,227,92,71,16,139,230,165,48,115,227,172,43,133,91,225,233,110,205,209,236,
+172,43,119,210,57,178,72,178,74,77,31,235,133,100,172,107,144,223,182,248,102,10,182,194,
+83,29,132,163,25,58,197,57,0,25,231,193,254,222,223,89,5,229,3,222,108,66,150,11,
+216,73,147,200,205,206,106,183,188,2,26,156,163,41,159,205,92,124,231,85,223,251,115,3,
+196,44,40,248,189,211,15,188,158,56,79,104,232,166,230,242,26,90,17,155,234,120,111,1,
+239,148,136,57,153,152,51,16,252,239,52,67,82,244,12,99,238,207,53,69,72,220,65,18,
+59,179,236,177,200,209,60,58,105,6,161,3,118,56,16,3,202,20,33,52,1,129,127,102,
+151,177,47,233,25,83,72,210,147,153,152,34,80,76,205,101,27,250,53,17,58,96,108,235,
+254,17,121,58,153,33,83,211,122,68,52,109,130,172,73,58,115,134,158,241,97,169,124,60,
+110,43,2,37,128,112,153,243,138,217,17,165,196,52,251,97,25,39,22,52,209,122,143,32,
+221,110,23,254,238,105,99,100,166,25,59,83,15,140,13,83,174,20,119,16,61,211,212,28,
+101,2,87,18,118,134,241,119,252,202,77,132,81,94,136,60,193,159,46,224,160,217,25,53,
+77,207,52,224,62,255,143,223,231,245,10,232,248,48,132,175,237,35,194,60,69,26,70,1,
+235,117,159,128,5,255,1,156,137,149,160,102,208,51,18,55,146,155,234,106,87,16,122,183,
+82,163,1,15,102,88,61,226,27,96,191,16,165,11,24,15,109,65,104,63,60,189,0,77,
+194,214,12,122,166,225,171,241,239,84,210,179,188,154,203,140,29,113,79,107,106,126,212,159,
+181,199,94,200,242,244,212,230,136,180,31,122,143,61,100,198,253,153,65,207,176,244,88,86,
+70,9,213,92,166,75,71,191,52,156,20,196,153,95,158,187,33,76,155,107,52,128,165,193,
+181,193,134,26,154,76,243,234,97,183,150,227,247,42,10,29,13,120,16,242,199,39,55,52,
+103,147,222,227,75,200,242,242,192,53,2,11,54,184,206,203,211,179,142,114,235,77,227,14,
+66,9,122,153,238,17,187,14,140,232,132,161,187,7,152,246,1,134,227,4,236,174,39,24,
+86,61,128,142,38,12,82,118,130,202,10,45,225,81,120,188,199,175,105,212,128,79,2,119,
+146,135,168,9,89,245,200,36,19,191,91,49,232,165,63,139,12,142,184,71,155,49,3,38,
+96,34,222,202,170,23,152,58,58,130,196,172,240,193,101,175,179,164,211,103,79,134,142,3,
+76,48,190,14,44,60,132,181,199,222,44,167,30,254,124,243,232,237,228,204,244,227,2,180,
+227,56,49,104,252,125,205,205,136,165,123,17,152,232,0,107,195,220,209,61,198,96,86,189,
+112,40,158,76,77,160,1,34,7,52,66,46,72,20,26,79,224,17,239,136,196,132,48,252,
+54,2,22,236,170,221,151,131,179,178,234,29,162,94,28,122,9,12,14,98,133,70,223,223,
+56,243,253,158,71,161,181,125,28,186,123,132,193,38,12,39,141,6,102,233,98,103,53,243,
+232,29,227,199,201,61,96,81,142,25,214,223,105,214,230,210,152,23,195,17,22,239,254,8,
+13,159,220,191,8,141,199,216,3,12,50,190,77,88,46,66,95,212,11,46,106,233,209,251,
+13,63,3,134,245,202,97,128,70,223,222,219,219,219,143,31,63,6,253,215,211,154,86,212,
+119,151,161,113,82,241,244,240,128,255,238,102,65,95,210,59,141,196,48,90,73,109,245,7,
+97,120,27,12,215,12,208,96,231,183,247,254,59,72,255,173,255,218,150,83,166,195,196,0,
+59,164,111,56,129,35,44,221,99,10,199,170,151,152,20,165,118,167,79,16,222,251,253,193,
+231,55,98,128,30,189,5,111,120,127,235,15,254,9,108,29,159,90,112,40,75,192,144,97,
+246,20,252,4,161,204,204,169,119,6,253,218,127,11,24,222,127,140,102,174,67,129,118,220,
+217,232,71,168,15,212,157,246,5,104,45,9,115,146,200,164,193,170,23,135,150,238,254,25,
+28,161,251,111,139,51,83,23,131,198,206,250,252,146,1,99,230,211,171,4,58,203,132,177,
+137,142,85,175,18,104,211,26,95,50,97,204,128,172,122,149,64,95,54,97,60,227,100,214,
+171,4,250,60,154,29,89,226,139,68,86,189,106,160,73,94,241,114,206,162,199,66,2,179,
+94,37,208,224,174,64,19,247,215,151,52,22,86,189,74,160,193,134,72,123,38,123,48,1,
+8,160,192,119,126,198,194,172,87,9,52,222,58,210,123,207,143,143,221,103,178,109,244,72,
+54,142,82,118,243,24,245,170,129,198,177,1,233,90,175,71,64,122,154,54,75,223,202,99,
+212,171,10,26,27,17,140,166,107,154,54,129,159,166,147,139,91,189,12,122,149,65,227,157,
+231,95,51,132,55,157,167,180,77,117,154,94,133,208,196,140,88,126,77,105,66,209,171,22,
+186,36,169,161,107,232,26,186,134,254,99,160,199,127,29,116,171,37,235,31,6,195,236,145,
+255,149,200,102,141,17,62,151,42,11,58,190,45,118,201,84,182,109,94,2,178,169,216,38,
+126,88,36,149,9,29,223,128,76,71,158,219,186,103,27,233,159,6,94,177,105,239,255,208,
+197,112,83,172,52,104,149,102,105,123,60,28,12,126,166,88,212,52,108,107,52,24,234,54,
+205,165,15,91,189,210,221,125,62,104,160,142,110,139,117,194,45,72,185,169,154,243,204,123,
+206,189,1,22,221,182,167,198,9,220,52,13,211,182,245,17,126,105,72,29,135,199,253,233,
+187,19,244,123,255,231,218,161,239,229,121,131,35,244,97,3,18,75,246,72,52,237,33,129,
+30,140,244,185,109,219,115,146,210,77,231,248,103,253,240,74,246,167,158,206,143,207,135,255,
+105,171,7,232,254,96,200,176,1,185,114,214,195,193,91,31,228,180,255,120,246,68,46,213,
+61,66,182,193,104,232,233,99,176,47,160,143,127,234,195,209,225,215,198,220,204,246,142,211,
+51,57,233,238,181,79,24,222,7,35,116,182,255,152,6,237,174,63,71,111,32,163,225,49,
+224,145,202,34,138,127,156,168,9,34,145,232,47,12,59,51,126,196,30,234,75,173,54,124,
+88,194,128,214,136,229,73,128,227,124,207,22,32,219,73,180,218,3,226,71,246,80,52,227,
+212,9,25,102,219,25,199,14,41,81,92,131,25,126,126,187,136,245,65,145,251,141,37,250,
+140,12,15,197,57,45,210,30,221,55,41,35,221,206,102,78,86,79,224,7,69,107,64,88,
+35,135,249,145,156,131,87,115,177,231,136,108,161,218,178,79,62,28,177,178,110,219,38,45,
+116,232,119,177,146,52,252,72,14,24,156,171,30,126,226,193,161,80,167,114,19,198,223,84,
+31,70,192,97,84,142,109,234,116,104,154,86,188,224,163,208,195,79,2,109,196,43,152,20,
+65,181,166,212,201,216,152,66,216,48,113,101,228,66,215,199,99,28,67,232,137,71,178,180,
+166,149,93,39,203,92,133,112,246,124,60,131,27,2,180,77,100,62,55,13,134,228,48,81,
+237,81,90,21,194,201,173,217,50,212,96,187,128,53,39,213,101,177,36,232,243,242,71,73,
+2,87,51,140,114,211,104,211,216,235,247,137,46,9,8,85,126,177,194,171,68,57,80,16,
+244,5,213,183,74,165,54,204,189,38,39,59,59,138,151,3,45,247,186,40,157,85,166,243,
+170,94,162,177,13,195,135,184,113,86,9,95,188,240,138,84,169,156,213,78,227,98,83,223,
+55,12,179,20,228,15,92,106,42,159,21,81,75,98,209,18,183,244,226,233,150,34,10,170,
+182,35,149,200,102,97,114,82,140,60,245,1,249,78,56,191,5,173,174,151,82,182,153,214,
+14,32,201,66,51,168,249,182,72,13,117,17,153,91,31,190,63,215,84,137,111,41,233,37,
+246,69,203,54,97,78,188,191,147,82,219,195,4,62,168,174,247,119,69,122,130,63,124,67,
+215,53,149,52,10,166,54,142,80,106,145,185,220,197,245,193,101,21,145,231,155,247,184,81,
+182,152,116,238,224,253,23,26,5,33,13,182,50,11,236,185,188,213,245,145,142,17,9,55,
+202,22,147,166,216,186,220,63,74,173,175,231,104,77,46,66,70,115,92,208,40,91,68,228,
+140,46,65,88,215,142,175,40,175,191,52,20,111,220,10,69,25,134,12,125,46,153,166,190,
+73,135,31,189,167,136,218,231,114,217,171,111,214,41,119,109,115,14,14,32,141,74,77,13,
+89,187,75,235,73,164,65,47,125,171,211,172,144,90,106,81,154,24,152,186,228,44,156,54,
+73,127,146,115,48,54,81,86,231,32,247,76,173,159,12,237,170,203,234,220,26,162,221,204,
+47,7,122,85,21,53,102,102,233,211,103,233,102,14,168,111,239,215,247,140,204,108,125,227,
+152,154,147,111,28,175,113,219,56,227,121,8,108,29,250,64,173,53,111,219,162,175,180,152,
+153,89,207,66,88,46,201,97,8,242,237,204,44,136,236,167,101,176,31,149,129,143,157,104,
+222,198,179,37,69,108,168,236,135,78,228,56,148,4,31,240,209,225,197,242,173,45,43,119,
+60,44,150,247,55,56,148,132,156,88,179,3,108,65,42,147,27,50,242,38,127,175,142,247,
+171,28,167,214,228,58,104,199,218,237,103,154,42,146,115,118,228,107,231,118,73,146,201,73,
+59,66,71,27,231,57,251,37,47,116,112,8,147,254,74,78,52,18,69,73,142,8,62,43,
+64,206,146,228,235,162,216,12,206,52,178,0,57,223,9,82,121,15,143,90,90,75,114,118,
+20,62,58,42,92,33,54,137,180,219,237,102,166,156,20,130,119,225,227,163,200,233,81,187,
+220,135,94,21,58,166,107,133,79,216,50,12,92,177,22,200,144,93,142,239,25,143,225,91,
+3,226,2,231,116,229,133,118,112,155,143,235,218,182,187,67,8,109,183,139,197,87,110,89,
+44,182,219,45,66,59,184,140,235,186,171,139,141,67,165,64,19,222,245,218,69,51,204,234,
+121,159,71,217,176,203,241,61,158,7,244,191,183,104,181,94,175,115,130,115,236,196,248,234,
+104,246,251,136,187,241,2,217,120,57,152,65,249,240,182,77,112,17,108,120,228,230,2,231,
+216,137,157,45,240,110,136,93,195,187,94,39,39,116,76,190,69,240,29,50,98,179,64,99,
+98,180,93,120,71,243,110,202,148,3,185,247,245,27,17,123,151,1,13,200,171,128,184,116,
+222,152,209,55,33,183,235,92,15,237,172,87,191,189,192,194,155,155,74,200,189,64,105,45,
+102,185,160,193,204,91,143,216,120,83,133,96,110,111,225,210,140,77,179,180,187,192,200,155,
+202,4,99,127,33,10,53,13,250,171,82,228,0,251,211,163,80,115,217,254,188,248,172,24,
+153,96,127,126,93,1,189,66,255,1,50,161,222,174,157,162,208,238,223,8,253,159,185,135,
+119,205,64,4,83,87,79,13,241,35,219,208,20,104,199,69,95,159,27,175,234,224,177,189,
+46,228,57,107,180,216,224,233,176,42,98,152,201,96,78,188,114,114,129,41,113,182,216,84,
+50,39,6,243,248,215,150,158,125,48,36,76,46,88,219,251,188,113,250,65,108,12,83,248,
+214,93,211,243,60,142,37,153,118,73,158,183,185,17,120,152,226,97,98,200,77,203,73,77,
+15,107,128,213,236,176,6,240,202,202,81,189,3,239,103,184,10,88,177,173,2,88,151,91,
+193,242,16,109,241,106,43,92,22,122,133,225,15,11,174,227,90,17,3,179,18,231,91,216,
+58,193,50,209,13,200,195,91,30,225,105,31,32,166,21,89,218,6,43,91,55,215,202,54,
+231,22,66,184,32,7,215,11,183,15,188,243,69,185,151,144,196,42,28,7,162,175,96,33,
+142,237,187,46,176,135,80,96,179,198,113,142,232,224,48,120,243,227,247,34,216,254,8,32,
+63,19,18,178,147,13,15,188,229,49,67,40,120,179,27,94,234,230,155,53,9,118,188,113,
+179,62,136,139,136,108,19,66,218,16,145,115,82,115,93,199,41,136,123,45,116,28,62,252,
+0,88,214,9,9,126,27,213,187,86,202,255,31,25,156,51,41,253,22,245,255,125,81,67,
+215,208,53,116,13,93,67,215,208,127,45,244,191,107,77,25,246,21,3,36,199,0,0,0,
+0,73,69,78,68,174,66,96,130,
+};

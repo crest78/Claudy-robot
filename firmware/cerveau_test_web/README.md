@@ -18,7 +18,7 @@ Fichier : `claudy_test_web.bin` (complet, à écrire à l'adresse **0x0**), dans
 
 1. Alim 5 V branchée sur la PCA, GND commun avec le cerveau.
 2. Sur le PC : Wi-Fi **Claudy-test**, mot de passe **claudy1234**.
-3. Ouvre **http://192.168.4.1**.
+3. Ouvre **http://192.168.100.164**.
 4. Au démarrage **rien ne bouge** (servos relâchés). Clique **Activer** ou bouge un curseur.
 5. Gros bouton rouge **STOP** (ou bouton BOOT de la carte) = tout relâché.
 
@@ -61,9 +61,9 @@ Option du suivi (`c=suivi&...&b=1`, `binv=1` = sens de la base inversé), coupé
 
 ### Un seul Wi-Fi « Claudy robot » (15 déc.)
 
-Au démarrage le cerveau essaie d'abord le Wi-Fi **« Claudy robot »** (mot de passe claudy1234) créé par la base roulante, à l'adresse fixe **http://192.168.4.200** (pas de Wi-Fi Claudy-test dans ce cas). Sinon la box enregistrée, sinon son Wi-Fi de secours « Claudy-test » (192.168.4.1) ; dans ce dernier cas il regarde toutes les 30 s si « Claudy robot » est apparu et redémarre pour s'y mettre (seulement si aucun servo n'est tenu). Bin : `claudy_test_web_wifi_robot_0x10000.bin` (0x10000).
+Au démarrage le cerveau essaie d'abord le Wi-Fi **« Claudy robot »** (mot de passe claudy1234) créé par la base roulante, à l'adresse fixe **http://192.168.100.164** (pas de Wi-Fi Claudy-test dans ce cas). Sinon la box enregistrée, sinon son Wi-Fi de secours « Claudy-test » (192.168.100.164) ; dans ce dernier cas il regarde toutes les 30 s si « Claudy robot » est apparu et redémarre pour s'y mettre (seulement si aucun servo n'est tenu). Bin : `claudy_test_web_wifi_robot_0x10000.bin` (0x10000).
 
-**Claudy sans sa base** : si « Claudy robot » de la base n'est pas là (ni la box), le cerveau crée lui-même le Wi-Fi **« Claudy robot »** (claudy1234) et sert l'appli iPhone sur **http://192.168.4.1** (onglets Moteurs et Visage : servos, presets, radar, humeurs, regard, animations, panneau ; le cerveau envoie lui-même les visages en ESP-NOW). La page de test complète est maintenant sur **/test**. L'appli est une copie (`appli/telecommande.html` → `appli.h` par `appli/generer_appli.py`) de celle de robot-claudy-deplacement.
+**Claudy sans sa base** : si « Claudy robot » de la base n'est pas là (ni la box), le cerveau crée lui-même le Wi-Fi **« Claudy robot »** (claudy1234) et sert l'appli iPhone sur **http://192.168.100.164** (onglets Moteurs et Visage : servos, presets, radar, humeurs, regard, animations, panneau ; le cerveau envoie lui-même les visages en ESP-NOW). La page de test complète est maintenant sur **/test**. L'appli est une copie (`appli/telecommande.html` → `appli.h` par `appli/generer_appli.py`) de celle de robot-claudy-deplacement.
 
 **La base a la priorité** : si le cerveau a démarré avant elle (sur son Wi-Fi de secours ou sur la box), il cherche toutes les 30 s le Wi-Fi « Claudy robot » de la base et la rejoint sans redémarrer (servos tenus). L'appli ouverte sur l'iPhone se recharge alors toute seule en version complète.
 

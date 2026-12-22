@@ -761,7 +761,7 @@ void dessinMaj(uint8_t etat, int pct) {
     d.drawString("MISE", 67, 70);
     d.drawString("A JOUR", 67, 95);
     d.setTextSize(1);
-    d.drawString(etat == MAJ_ECRAN_CONNEXION ? "connexion Wi-Fi..." : etat == MAJ_ECRAN_PRETE ? "192.168.4.214"
+    d.drawString(etat == MAJ_ECRAN_CONNEXION ? "connexion Wi-Fi..." : etat == MAJ_ECRAN_PRETE ? "192.168.100.214"
                : etat == MAJ_ECRAN_RECOIT ? "reception..." : etat == MAJ_ECRAN_OK ? "OK, redemarrage" : "rate", 67, 130);
     d.drawRect(10, 150, 115, 16, TFT_DARKGREY);
   }

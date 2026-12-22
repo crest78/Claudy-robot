@@ -323,9 +323,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     </div>
     <h2>Adresse du cerveau</h2>
     <div class="carte">
-      <div class="ligne"><input class="champ" id="cvAdr" placeholder="claudy.local ou 192.168.4.200" autocomplete="off" autocapitalize="off">
+      <div class="ligne"><input class="champ" id="cvAdr" placeholder="claudy.local ou 192.168.100.164" autocomplete="off" autocapitalize="off">
         <button class="bouton plein" id="cvAdrOk">OK</button></div>
-      <p class="note">Sur la box : claudy.local. Sur le Wi-Fi « Claudy robot » : 192.168.4.200. Vide = automatique.</p>
+      <p class="note">Sur la box : claudy.local. Sur le Wi-Fi « Claudy robot » : 192.168.100.164. Vide = automatique.</p>
     </div>
   </section>
 
@@ -405,9 +405,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       </div>
       <h2>Adresse de la caméra</h2>
       <div class="carte">
-        <div class="ligne"><input class="champ" id="camAdr" placeholder="claudy-cam.local ou 192.168.4.201" autocomplete="off" autocapitalize="off">
+        <div class="ligne"><input class="champ" id="camAdr" placeholder="claudy-cam.local ou 192.168.100.201" autocomplete="off" autocapitalize="off">
           <button class="bouton plein" id="camAdrOk">OK</button></div>
-        <p class="note">Sur la box : claudy-cam.local. Sur « Claudy robot » : 192.168.4.201. Clé API et plafond par jour : page de la caméra (bouton ci-dessous).</p>
+        <p class="note">Sur la box : claudy-cam.local. Sur « Claudy robot » : 192.168.100.201. Clé API et plafond par jour : page de la caméra (bouton ci-dessous).</p>
         <button class="bouton" id="camPage" style="width:100%;margin-top:6px">⚙️ Ouvrir les réglages de la caméra</button>
       </div>
     </div>
@@ -441,7 +441,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     </div>
     <h2>Wi-Fi de la box</h2>
     <div class="carte">
-      <p class="note" style="margin-top:0">À la maison, tout Claudy va sur la box (Internet pour Claude) : le bouton envoie la box au cerveau, à la caméra, au corps et à la base, qui redémarrent. iPhone sur la box → <b>http://claudy-base.local</b>. Box absente (ailleurs, ou box en panne 1 min) : Claudy refait tout seul son Wi-Fi « Claudy robot » (claudy1234) → http://192.168.4.1. Yeux, bouche et télécommande n'ont besoin de rien.</p>
+      <p class="note" style="margin-top:0">À la maison, tout Claudy va sur la box (Internet pour Claude) : le bouton envoie la box au cerveau, à la caméra, au corps et à la base, qui redémarrent. iPhone sur la box → <b>http://claudy-base.local</b>. Box absente (ailleurs, ou box en panne 1 min) : Claudy refait tout seul son Wi-Fi « Claudy robot » (claudy1234) → http://192.168.100.1. Yeux, bouche et télécommande n'ont besoin de rien.</p>
       <input class="champ" id="ssid" placeholder="Nom de la box" style="width:100%;margin:6px 0" autocomplete="off" autocapitalize="off">
       <input class="champ" id="mdp" placeholder="Mot de passe" type="password" style="width:100%;margin:6px 0">
       <div class="ligne" style="margin-top:6px">
@@ -508,18 +508,29 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 const $ = id => document.getElementById(id);
 let enLigne = false;
 // Sur la box (20 déc.) : l'appli est ouverte par un nom claudy-….local ou une adresse de la box,
-// et chaque carte se trouve par son nom (claudy.local, claudy-cam.local…). Sur « Claudy robot » : adresses fixes 192.168.4.x.
-const SUR_BOX = !/^192\.168\.4\./.test(location.hostname);
+// et chaque carte se trouve par son nom (claudy.local, claudy-cam.local…). Sur « Claudy robot » : adresses fixes 192.168.100.x.
+// Le cerveau a la même adresse partout (192.168.100.164) : c'est /etat qui dit sur quel Wi-Fi on est
+// (base : ap = 1 ; cerveau : reseau = "claudy" ou "secours"). Sans réponse : la box.
+const SUR_BOX = (() => {
+  try { const x = new XMLHttpRequest(); x.open("GET", "/etat", false); x.send(); const e = JSON.parse(x.responseText);
+    return "reseau" in e ? e.reseau === "box" : !e.ap; } catch (_) { return true; }
+})();
 const CLE_ADR = SUR_BOX ? "Box" : "";
 const ADR = SUR_BOX
   ? {base: "claudy-base.local", cerveau: "claudy.local", camera: "claudy-cam.local", corps: "claudy-corps.local",
      oeil_gauche: "claudy-oeil-gauche.local", oeil_droit: "claudy-oeil-droit.local", bouche: "claudy-bouche.local", telecommande: "claudy-telecommande.local"}
-  : {base: "192.168.4.1", cerveau: "192.168.4.200", camera: "192.168.4.201", corps: "192.168.4.215",
-     oeil_gauche: "192.168.4.211", oeil_droit: "192.168.4.212", bouche: "192.168.4.213", telecommande: "192.168.4.214"};
+  : {base: "192.168.100.1", cerveau: "192.168.100.164", camera: "192.168.100.201", corps: "192.168.100.215",
+     oeil_gauche: "192.168.100.211", oeil_droit: "192.168.100.212", bouche: "192.168.100.213", telecommande: "192.168.100.214"};
 
 // ---------- envoi ----------
+// Appli ouverte sur le cerveau (même adresse partout) : ce qui concerne les roues et les néons part à la base,
+// dès qu'elle répond. BASE = "" quand c'est la base qui sert l'appli.
+let BASE = "";
+const POUR_BASE = /^\/(j|stop|libre|figure|neons|obstacle)\b/;
+function urlBase(chemin) { return (POUR_BASE.test(chemin) ? BASE : "") + chemin; }
 function envoyer(chemin) {
-  return fetch(chemin, {cache: "no-store"}).then(r => { if (!r.ok) throw 0; return r; })
+  if (surCerveau && !BASE && POUR_BASE.test(chemin)) return Promise.resolve();   // cerveau seul : pas de roues
+  return fetch(urlBase(chemin), {cache: "no-store"}).then(r => { if (!r.ok) throw 0; return r; })
     .catch(() => { marquer(false); });
 }
 let toastT;
@@ -604,10 +615,11 @@ let padConduit = false;      // la manette conduit (joystick gauche)
 let vitesseFacteur = 1;      // R2 turbo / L2 précision
 function boucleJoy() {
   if (!tenu && !padConduit) return;
+  if (surCerveau && !BASE) return;
   if (!enVol) {
     enVol = true;
     const v = Math.round(Math.min(1000, $("vmax").value * 10 * vitesseFacteur));
-    fetch(`/j?x=${joyX.toFixed(2)}&y=${joyY.toFixed(2)}&v=${v}${conduiteArgs()}`, {cache: "no-store"})
+    fetch(BASE + `/j?x=${joyX.toFixed(2)}&y=${joyY.toFixed(2)}&v=${v}${conduiteArgs()}`, {cache: "no-store"})
       .then(() => { if (!enLigne) marquer(true, true); }).catch(() => marquer(false)).finally(() => enVol = false);
   }
   affLecture();
@@ -875,8 +887,8 @@ window.addEventListener("gamepaddisconnected", () => { $("padEtat").textContent 
 requestAnimationFrame(bouclePad);
 
 // ---------- moteurs : servos, radar et presets du cerveau (il garde tout, l'appli ne fait que demander) ----------
-// cerveau : claudy.local sur la box, adresse fixe 192.168.4.200 sur le Wi-Fi « Claudy robot » de la base
-if (localStorage.cvAdr === "192.168.100.164") localStorage.removeItem("cvAdr");
+// cerveau : claudy.local sur la box, adresse fixe 192.168.100.164 sur le Wi-Fi « Claudy robot » de la base
+["cvAdr", "camAdr"].forEach(k => { if (/^192\.168\.4\./.test(localStorage[k] || "")) localStorage.removeItem(k); });   // anciennes adresses
 let cvAdr = localStorage["cvAdr" + CLE_ADR] || ADR.cerveau, cvDernier = null, cvEnVol = false;
 const SERVOS = ["Cou", "Tête", "Bras droit", "Bras gauche"];
 function cvUrl(q) { return "http://" + cvAdr.replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
@@ -1084,7 +1096,7 @@ function pcBoucle() {
   clearTimeout(pcT);
   if (!$("p-pieces").classList.contains("active")) return;
   let p;
-  if (pcVue === "obst") p = surCerveau ? Promise.resolve($("obInfo").textContent = "Base absente : le capteur est sur la base roulante.") : pcGet("/obstacle").then(obMaj).catch(() => $("obInfo").textContent = "Base injoignable");
+  if (pcVue === "obst") p = surCerveau && !BASE ? Promise.resolve($("obInfo").textContent = "Base absente : le capteur est sur la base roulante.") : pcGet(BASE + "/obstacle").then(obMaj).catch(() => $("obInfo").textContent = "Base injoignable");
   else if (pcVue === "cam") p = camEtat();
   else p = pc("/pieces");
   Promise.resolve(p).finally(() => { pcT = setTimeout(pcBoucle, pcVue === "mpu" || (pcVue === "son" && $("micOn").checked) ? 150 : pcVue === "cam" ? 1200 : 700); });
@@ -1303,7 +1315,7 @@ function majAdr(c) {
   if (MAJ_ESPNOW[c]) return ADR[c];
   if (c === "cerveau") return cvAdr;
   if (c === "camera") return camAdr;
-  if (c === "corps") return ADR.corps;                             // ESP du corps : claudy-corps.local ou 192.168.4.215
+  if (c === "corps") return ADR.corps;                             // ESP du corps : claudy-corps.local ou 192.168.100.215
   return surCerveau ? ADR.base : location.host;                    // la base
 }
 function majUrl(c, q) { return "http://" + majAdr(c).replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
@@ -1371,7 +1383,7 @@ let surCerveau = false;
 function infosCerveau(e) {                    // onglet Réglages quand le cerveau sert l'appli (base éteinte)
   const v = (ok, oui, non) => `<b style="color:${ok ? "var(--vert)" : "var(--orange)"}">${ok ? oui : non}</b>`;
   const c = e.corps || {}, r = e.radar || {};
-  $("infos").innerHTML = `Cerveau : <b style="color:var(--texte)">${e.ip || location.host}</b> (base éteinte : Wi-Fi « Claudy robot » de secours)` +
+  $("infos").innerHTML = `Cerveau : <b style="color:var(--texte)">${e.ip || location.host}</b> ${BASE ? "" : "(base éteinte ou injoignable)"}` +
     `<br>ESP du corps (socle) : ${v(c.ok, "répond", "muet (5 V du socle ? GPIO 23 / 25 / 32 / 33)")}` +
     (c.ok ? ` · ${c.ordres_s} ordres/s` : "") +
     `<br>Radar : ${v(r.ok, r.trames_s + " mesures/s", "muet")}`;
@@ -1381,21 +1393,43 @@ function infosCerveau(e) {                    // onglet Réglages quand le cerve
 function modeCerveau() {
   if (surCerveau) return;
   surCerveau = true; cvAdr = location.host;
-  ["conduire", "figures", "neons"].forEach(n => document.querySelector(`nav button[data-p="${n}"]`).style.display = "none");
-  document.querySelector('nav button[data-p="moteurs"]').click();
-  $("point").className = "point alerte"; $("etatTexte").textContent = "cerveau seul";
   $("cvAdr").value = cvAdr;
+  $("point").className = "point alerte"; $("etatTexte").textContent = "je cherche la base…";
+}
+function ongletsBase(oui) {                   // conduire, figures, néons : seulement si la base répond
+  ["conduire", "figures", "neons"].forEach(n => {
+    const b = document.querySelector(`nav button[data-p="${n}"]`);
+    b.style.display = oui ? "" : "none";
+    if (!oui && b.classList.contains("active")) document.querySelector('nav button[data-p="moteurs"]').click();
+  });
+}
+let baseOcc = false, baseRates = 0;
+function chercherBase() {                     // le cerveau sert l'appli : la base est-elle là ?
+  if (baseOcc) return; baseOcc = true;
+  pcGet((BASE || "http://" + ADR.base) + "/etat").then(b => {
+    if (!("skr" in b)) throw 0;
+    baseRates = 0;
+    if (!BASE) { BASE = "http://" + b.ip; ongletsBase(true); }
+    marquer(true, !!b.skr); neonsDeLaBase(b);
+    if (!b.fig) document.querySelectorAll(".tuile.joue").forEach(t => t.classList.remove("joue"));
+  }).catch(() => {
+    if (BASE && ++baseRates < 3) return;       // un raté isolé ne compte pas
+    BASE = ""; premier = true; ongletsBase(false); enLigne = false;
+    $("point").className = "point alerte"; $("etatTexte").textContent = "cerveau seul";
+  }).finally(() => baseOcc = false);
+}
+function neonsDeLaBase(e) {
+  if (!premier) return;
+  premier = false;
+  neon = {a: e.amb, c: e.coul, l: e.lum, s: e.vit, suit: e.suit};
+  $("lum").value = e.lum; cLum.maj(); $("vit").value = e.vit; cVit.maj(); $("suit").checked = !!e.suit; affNeons();
 }
 function etat() {
   fetch("/etat", {cache: "no-store"}).then(r => r.json()).then(e => {
-    if ("pca" in e) { modeCerveau(); return infosCerveau(e); }
+    if ("pca" in e) { modeCerveau(); chercherBase(); return infosCerveau(e); }
     if (surCerveau) return location.reload();          // la base a pris le relais : appli complète
     marquer(true, !!e.skr);
-    if (premier) {
-      premier = false;
-      neon = {a: e.amb, c: e.coul, l: e.lum, s: e.vit, suit: e.suit};
-      $("lum").value = e.lum; cLum.maj(); $("vit").value = e.vit; cVit.maj(); $("suit").checked = !!e.suit; affNeons();
-    }
+    neonsDeLaBase(e);
     $("infos").innerHTML = (e.ap ? `Wi-Fi de Claudy : <b style="color:var(--texte)">Claudy robot</b>` : `Box : <b style="color:var(--texte)">${e.box}</b> (signal ${e.rssi} dBm)`) +
       `<br>Adresse : <b style="color:var(--texte)">${e.ip}</b> · canal ${e.canal}` +
       `<br>Cartes Mini E3 (SKR) : <b style="color:${e.skr ? "var(--vert)" : "var(--orange)"}">${e.skr ? "répond" : "muette (24 V branché ?)"}</b>` +
@@ -1415,8 +1449,6 @@ let quiOcc = false;
 function quiAge(a, k) {
   if (a === undefined) return [null, "?"];
   if (a >= 0 && a <= (QUI_DELAI[k] || 5)) return [true, "OK"];
-  // l'œil droit ne parle que quand on le touche : orange (pas rouge) tant qu'on ne l'a pas touché
-  if (k === "oeil_droit") return [null, a < 0 ? "touche-le pour vérifier" : "touché il y a " + (a < 120 ? a + " s" : Math.round(a / 60) + " min")];
   if (a < 0) return [false, "pas entendu"];
   return [false, "perdu depuis " + (a < 120 ? a + " s" : Math.round(a / 60) + " min")];
 }
@@ -1446,8 +1478,8 @@ function quiMaj() {
   });
   const camera = pcGet(camUrl("/etat")).then(k => r.camera = [true, k.internet ? "OK · Internet" : "OK · sans Internet"])
     .catch(() => r.camera = [false, "injoignable"]);
-  const base = (surCerveau ? pcGet(majUrl("base", "/etat")) : Promise.resolve(enLigne ? {} : Promise.reject()))
-    .then(e => r.base = [true, e && e.skr === false ? "OK · moteurs muets (24 V ?)" : "OK"])
+  const base = (surCerveau ? pcGet((BASE || "http://" + ADR.base) + "/etat") : Promise.resolve(enLigne ? {} : Promise.reject()))
+    .then(e => r.base = [true, e && "skr" in e && !e.skr ? "OK · moteurs muets (24 V ?)" : "OK"])
     .catch(() => { if (!r.base || !r.base[0]) r.base = [false, "éteinte ou injoignable"]; });
   Promise.all([cerveau, camera]).then(() => base).finally(() => { quiOcc = false; quiAffiche(r); });
 }

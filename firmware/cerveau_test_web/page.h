@@ -1,4 +1,4 @@
-// Page web servie par le cerveau (http://192.168.4.1). Tout est dans ce fichier.
+// Page web servie par le cerveau (http://192.168.100.164). Tout est dans ce fichier.
 #pragma once
 const char PAGE[] PROGMEM = R"HTML(<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
