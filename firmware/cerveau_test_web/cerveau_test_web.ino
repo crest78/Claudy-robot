@@ -1045,6 +1045,7 @@ void loop() {
   visage();
   piecesBoucle();
   bruit::boucle();
+  mimique::boucle();
   serie();
   if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
     delay(30);

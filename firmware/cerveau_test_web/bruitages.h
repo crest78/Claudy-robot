@@ -27,6 +27,7 @@
 #pragma once
 #include <esp_partition.h>
 #include <esp_flash.h>
+#include "mimiques.h"
 
 namespace bruit {
 // Paquet « CPK1 » : en-tête 8 octets (CPK1, nb u16, réserve u16), puis nb entrées de 28 octets
@@ -137,13 +138,15 @@ String selonMode(const String& n) {
   return trash && phraseExiste(t) ? t : "v_" + n.substring(2);
 }
 
-bool jouer(const String& demande, bool couper = true) {
+// visage : la phrase est lancée sans humeur ni animation à côté (appli) -> le cerveau s'en charge
+bool jouer(const String& demande, bool couper = true, bool visage = false) {
   // 😈 et le PC de matt est en train de parler (POST /bruit/pcm) : on ne lui coupe pas la parole avec une réplique
   if (trash && (demande.startsWith("v_") || demande.startsWith("t_")) && son::joue && dernier == "pcm") return true;
   const String base = selonMode(demande);
   for (int v = 0; v < nbPhrases; v++) if (base == phrases[v].nom) {       // la version sans compression d'abord
     if (couper) son::stop();
     son::fichier(son::FIC_VOIX + v); dernier = phrases[v].nom; son::dernier = dernier;
+    if (visage) mimique::lancer(dernier, (uint64_t)phrases[v].nb * 1000 / phrases[v].taux);
     return true;
   }
   int f = chercher(base);
@@ -215,7 +218,8 @@ void boucle() {
   if (!syncVu) { syncVu = true; animSeqVu = s.animSeq; tapVu = s.tapotements; animEnCours = s.animation; return; }
   if (s.animSeq != animSeqVu) {
     animSeqVu = s.animSeq; animEnCours = s.animation;
-    if (s.animation == ANIM_AUCUNE) { if (son::joue && dernier != "") son::stop(); }
+    if (mimique::enPhrase()) mimique::rendreLaBouche();        // il parle : la phrase continue, l'animation reste muette et sur les yeux
+    else if (s.animation == ANIM_AUCUNE) { if (son::joue && dernier != "") son::stop(); }
     else if (bavard && nb && oserParler()) { jouerAnim(s.animation, s.animSeq); dernierAuto = millis(); }
     if (s.animation == ANIM_DODO) dernierDodo = millis();
   } else if (s.animation == ANIM_DODO && bavard && nb && millis() - dernierDodo > 14000) {
@@ -364,6 +368,8 @@ String json(bool liste) {
   s += ",\"auto\":" + String(bavard) + ",\"vol\":" + String(son::volume);
   s += ",\"joue\":"; s += son::joue ? "true" : "false";
   s += ",\"dernier\":\"" + dernier + "\"";
+  // contrôle du visage : messages envoyés à la bouche, et ce que l'œil gauche dit faire en ce moment
+  s += ",\"visage\":{\"paroles\":" + String(mimique::nbParoles) + ",\"humeur\":" + String(visageLum.expr) + ",\"anim\":" + String(animEnCours) + ",\"seq\":" + String(animSeqVu) + ",\"vu\":" + String(visageLum.vuMs ? millis() - visageLum.vuMs : 999999) + "}";
   if (liste) {
     s += ",\"sons\":[";
     for (int i = 0; i < nb; i++) { if (i) s += ","; s += "[\"" + String(sons[i].nom) + "\"," + String(dureeMs(i)) + "]"; }
@@ -379,7 +385,7 @@ void routes() {
     if (serveur.hasArg("vol")) { son::volume = constrain((int)arg("vol", 35), 0, 100); prefs.putUChar("vol", son::volume); }
     if (serveur.hasArg("mode")) { trash = arg("mode", 0) == 1; journaliser(trash ? "mode trash" : "mode normal"); }
     if (serveur.arg("c") == "stop") son::stop();
-    if (serveur.hasArg("n")) jouer(serveur.arg("n"));
+    if (serveur.hasArg("n")) jouer(serveur.arg("n"), true, !serveur.header("User-Agent").startsWith("ESP32"));   // la caméra (ESP32HTTPClient) envoie déjà l'humeur et l'animation
     if (serveur.hasArg("anim")) jouerAnim((uint8_t)arg("anim", 0), esp_random() & 0xFF);
     repondre(serveur.hasArg("liste") || serveur.args() == 0);
   });
