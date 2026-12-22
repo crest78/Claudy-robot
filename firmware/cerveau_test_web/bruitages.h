@@ -165,6 +165,9 @@ static const char* const PAR_ANIM[ANIM_NB] = {
   "question", "exclamation", "heure", "musique",
   "chargement", "hypnose", "radar", "lave", "kaleido", "galaxie", "cible", "damier", "fugue", "rebond",
   "jackpot", "decompte", "filantes", "pluie", nullptr /* morse : bips calculés */, "zoom", "eclipse", "trounoir", "yinyang", "aquarium",
+  // révision 10 : des bruitages déjà dans le paquet, en attendant les leurs
+  "halloween", "filantes", "sifflet", "feu", "radar", "aquarium", "miam", "louche", "pouet", "noel", "miam", "cri",
+  "chargement", "colere", "comete", "glitch", "amoureux",
 };
 
 // Même tirage que les yeux (yeux/src/animations.h) pour la graine = animSeq du meneur

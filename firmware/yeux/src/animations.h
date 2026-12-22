@@ -71,6 +71,23 @@ static const InfoAnim ANIMS[ANIM_NB] = {
   { "trou noir",     7000 },
   { "yin yang",      7000 },
   { "aquarium",      9000 },
+  { "fantome",       7800 },
+  { "papillon",      8300 },
+  { "train",         8600 },
+  { "fusee",         7300 },
+  { "soucoupe",      8400 },
+  { "poissons",      8300 },
+  { "serpent",       7800 },
+  { "abeille",       8300 },
+  { "canards",       9200 },
+  { "traineau",      6800 },
+  { "pizza",         6800 },
+  { "araignee",      8400 },
+  { "batterie",      7500 },
+  { "flammes",       6000 },
+  { "hyperespace",   7000 },
+  { "vieille tele",  5500 },
+  { "fleur",         7500 },
 };
 
 // Morse (ANIM_MORSE) : . = clignement court, - = long, espace = entre deux lettres
@@ -128,7 +145,7 @@ public:
            anim == ANIM_ETERNUE || anim == ANIM_HOQUET || estVoyage(anim) ||
            anim == ANIM_QUESTION || anim == ANIM_EXCLAMATION || anim == ANIM_HEURE ||
            anim == ANIM_MORSE || anim == ANIM_FUGUE || anim == ANIM_JACKPOT || anim == ANIM_DECOMPTE ||
-           anim == ANIM_CHARGEMENT || anim == ANIM_ZOOM;
+           anim == ANIM_CHARGEMENT || anim == ANIM_ZOOM || anim == ANIM_BATTERIE || anim == ANIM_VIEILLE_TELE;
   }
 
   uint32_t dureeCourante() const { return duree; }
@@ -791,6 +808,82 @@ public:
         }
         break;
 
+      // ---------------- révision 10 : les visiteurs (voyages.h, personnages.h) ----------------
+      case ANIM_FANTOME: case ANIM_PAPILLON: case ANIM_TRAIN: case ANIM_FUSEE: case ANIM_SOUCOUPE: case ANIM_POISSONS:
+      case ANIM_SERPENT: case ANIM_ABEILLE: case ANIM_CANARDS: case ANIM_TRAINEAU: case ANIM_PIZZA: case ANIM_ARAIGNEE: {
+        dessinerVoyage(ta, cote);
+        float vx, vy;
+        if (regardVoyage(anim, ta, vx, vy)) { regarderMm(vx, vy, cote, gx, gy); regardChange = true; }
+        fermeture = visite(ta, D, cote, cible, im, gx, gy);
+        formeChange = true;
+        break;
+      }
+
+      case ANIM_BATTERIE: {
+        const float BRANCHE = D * 0.42f, PLEINE = D * 0.8f;
+        mode = IRIS_MOTIF; im.motif = M_BATTERIE; formeChange = true;
+        cible.rayonIris = 165; cible.pente = 0; cible.courbe = 40; cible.courbeBas = 40; cible.bas = 215;
+        float niveau, r, v, b;
+        if (ta < BRANCHE) { niveau = 0.32f * (1 - ta / BRANCHE) + 0.04f; cible.haut = -215 + 150 * lisse(ta / BRANCHE); }   // il pique du nez
+        else { niveau = 0.04f + 0.96f * lisse((ta - BRANCHE) / (PLEINE - BRANCHE)); cible.haut = -215; }
+        teinte(0.33f * niveau, r, v, b);
+        cible.r = 60 + r * 195; cible.v = 50 + v * 195; cible.b = 60 + b * 60;
+        im.param[0] = niveau;
+        im.param[1] = ta > BRANCHE && ta < PLEINE ? 1 : 0;                                     // l'éclair
+        im.echelle = 1 + 0.12f * bosse(ta, PLEINE, PLEINE + 350);
+        gx = 0; gy = ta < BRANCHE ? 20 * lisse(ta / BRANCHE) : 0; regardChange = true;
+        if (ta < BRANCHE && (int)(ta / 350) % 2 && niveau < 0.2f) im.param[0] = 0;              // elle clignote
+        fermeture = bosse(ta, BRANCHE - 120, BRANCHE + 160);
+        if (ta > PLEINE && etape == 0) { etape = 1;
+          for (int i = 0; i < 12; i++) { float a = i * 0.5236f;
+            lacher(P_ETINCELLE, C + cosf(a) * 185, C + sinf(a) * 185, cosf(a) * 60, sinf(a) * 60, hasard(8, 14), 800, 180, 255, 170); } }
+        break;
+      }
+
+      case ANIM_FLAMMES:
+        mode = IRIS_MOTIF; oeilMotif(cible, 0, 0.13f, im, M_FLAMMES); formeChange = true;
+        cible.r = 235; cible.v = 40; cible.b = 10; im.couleur2[0] = 255; im.couleur2[1] = 225; im.couleur2[2] = 70;
+        if (var[3] < 0.2f) { cible.r = 30; cible.v = 60; cible.b = 235; im.couleur2[0] = 130; im.couleur2[1] = 235; im.couleur2[2] = 255; }   // feu bleu, rare
+        cible.haut = -120; cible.pente = -28; cible.courbe = 20;                                  // regard décidé
+        im.phase = ta * 0.001f;
+        gx = 0; gy = 0; regardChange = true;
+        if (ta > prochainSpawn && ta < D - 900) {
+          prochainSpawn = ta + 130;
+          lacher(P_ROND, hasard(130, 336), hasard(180, 300), hasard(-25, 25), hasard(-190, -120), hasard(3, 6), 1000,
+                 im.couleur2[0], im.couleur2[1] * 0.8f, im.couleur2[2]);
+        }
+        break;
+
+      case ANIM_HYPERESPACE:
+        mode = IRIS_MOTIF; oeilMotif(cible, 0.52f + var[0] * 0.3f, 0, im, M_HYPERESPACE); formeChange = true;
+        cible.r = 120 + cible.r * 0.5f; cible.v = 130 + cible.v * 0.45f; cible.b = 255;
+        im.param[0] = lisse(ta / (D * 0.45f));                                                 // les étoiles s'allongent
+        im.phase = ta * 0.0004f + 0.0016f * ta * ta / D;                                       // il accélère
+        gx = hasard(-3, 3) * im.param[0]; gy = hasard(-3, 3) * im.param[0]; regardChange = true;
+        break;
+
+      case ANIM_VIEILLE_TELE:
+        mode = IRIS_MOTIF; oeilMotif(cible, 0, 0, im, M_TELE); formeChange = true;
+        cible.r = cible.v = 225; cible.b = 235;
+        im.param[0] = (ta > D * 0.4f && ta < D * 0.85f) ? 1 : 0;                                // neige, puis la mire
+        im.arcEnCiel = im.param[0] > 0;
+        im.phase = floorf(ta / 45);
+        gx = 0; gy = 0; regardChange = true;
+        fermeture = 0.35f * bosse(ta, D * 0.4f - 120, D * 0.4f + 120);
+        break;
+
+      case ANIM_FLEUR:
+        mode = IRIS_MOTIF; oeilMotif(cible, 0.78f + var[0] * 0.35f, 0.78f + var[0] * 0.35f + 0.08f, im, M_FLEUR); formeChange = true;
+        im.param[0] = 5 + (int)(var[1] * 4);                                                    // nombre de pétales
+        im.param[1] = 0.12f + 0.88f * lisse(ta / (D * 0.45f)) + 0.04f * sinf(ta * 0.004f);
+        im.rotation = sens * (0.9f * lisse(ta / (D * 0.5f)) + 0.1f * sinf(ta * 0.0015f)) * (cote ? -1 : 1);
+        gx = 0; gy = 0; regardChange = true;
+        if (ta > D * 0.5f && ta > prochainSpawn && ta < D - 1200) {
+          prochainSpawn = ta + 420;                                                              // du pollen
+          lacher(P_ROND, hasard(110, 356), 380, hasard(-20, 20), hasard(-70, -40), hasard(3, 6), 3000, 255, 230, 120);
+        }
+        break;
+
       default: break;
     }
 
@@ -835,6 +928,70 @@ private:
     im.motif = motif;
   }
 
+  // Ce que font les yeux pendant qu'un visiteur passe. Renvoie la fermeture des paupières.
+  float visite(float ta, float D, int cote, FormeOeil& c, ImageOeil& im, float& gx, float& gy) {
+    auto humeur = [&](uint8_t e) { c = formePour(e, cote); };
+    switch (anim) {
+      case ANIM_FANTOME:
+        if (ta < FANTOME_BOUH) { humeur(EXPR_CURIEUX); return 0; }
+        if (ta < FANTOME_PART) { humeur(EXPR_SURPRIS); c.rayonPupille -= 16; gx += hasard(-3, 3); gy += hasard(-3, 3); return 0; }   // il a peur !
+        humeur(EXPR_CONTENT); return 0;
+      case ANIM_PAPILLON:
+        humeur(ta < PAPILLON_POSE ? EXPR_CURIEUX : EXPR_CONTENT);
+        if (ta > PAPILLON_POSE && ta < PAPILLON_PART) {
+          if (cote == 1) return 0.55f + 0.25f * sinf(ta * 0.02f);                    // posé sur cet œil : ça chatouille
+          c.haut -= 30; gx = -62; gy = 6;                                          // l'autre œil louche vers lui
+        }
+        return 0;
+      case ANIM_TRAIN: humeur(ta < TRAIN_RETOUR ? EXPR_SURPRIS : EXPR_CONTENT); gy += 2 * sinf(ta * 0.03f); return 0;
+      case ANIM_FUSEE:
+        humeur(ta < FUSEE_DEPART ? EXPR_CURIEUX : EXPR_SURPRIS);
+        if (ta > 6000) humeur(EXPR_CONTENT);
+        return cote == 0 ? 0.5f * bosse(ta, 2750, 3150) : 0.5f * bosse(ta, 4450, 4850);  // elle passe tout près
+      case ANIM_SOUCOUPE: {
+        humeur(EXPR_SURPRIS);
+        if (cote == 0) {                                                            // l'iris est aspiré, puis rendu
+          float k = lisse((ta - SOUC_PREND_1) / (SOUC_PREND_2 - SOUC_PREND_1)) * (1 - lisse((ta - 6900) / 500));
+          c.rayonIris = fmaxf(8, c.rayonIris * (1 - k)); c.rayonPupille *= 1 - k; gy = gy * (1 - k) - 90 * k * (1 - k);
+          if (ta > 6900) { gx = 0; gy = 0; }
+        } else if (ta > SOUC_REND_1 && ta < 6900) {                                  // ... et l'autre œil en a deux fois plus !
+          float k = lisse((ta - SOUC_REND_1) / (SOUC_REND_2 - SOUC_REND_1)) * (1 - lisse((ta - 6400) / 500));
+          c.rayonIris += 45 * k; c.rayonPupille += 22 * k;
+        }
+        if (ta > 7500) humeur(EXPR_CONTENT);
+        return bosse(ta, 6850, 7050);
+      }
+      case ANIM_POISSONS:
+        humeur(EXPR_CONTENT); c.r = 60; c.v = 190; c.b = 255;
+        if (ta > prochainSpawn && ta < D - 2500) { prochainSpawn = ta + 600;
+          lacher(P_ANNEAU, hasard(110, 356), 420, 0, hasard(-90, -60), hasard(6, 12), 3000, 190, 240, 255); }
+        return 0;
+      case ANIM_SERPENT: humeur(EXPR_CURIEUX); return 0;
+      case ANIM_ABEILLE:
+        if (ta < ABEILLE_PIQUE) { humeur(EXPR_CURIEUX); return 0; }
+        if (ta < 5900) { humeur(EXPR_SURPRIS); c.rayonPupille -= 14; return 0.9f * bosse(ta, ABEILLE_PIQUE, ABEILLE_PIQUE + 500); }   // aïe !
+        humeur(EXPR_TRISTE); gx = 0; gy = 45; return 0;
+      case ANIM_CANARDS: humeur(EXPR_CONTENT); return 0;
+      case ANIM_TRAINEAU:
+        humeur(ta < CADEAU_BOUCHE ? EXPR_SURPRIS : EXPR_CONTENT);
+        if (ta > prochainSpawn && ta < D - 2500) { prochainSpawn = ta + 170;           // il neige
+          lacher(P_ROND, hasard(0, ECRAN_TAILLE), -8, hasard(-12, 12), hasard(60, 110), hasard(3, 7), 9000, 240, 245, 255); }
+        if (ta > CADEAU_LACHE && ta < CADEAU_BOUCHE + 300) { gx = cote == 0 ? -45 : 45; gy = 45; }   // le cadeau !
+        return 0;
+      case ANIM_PIZZA:
+        if (ta < PIZZA_BOUCHE) { humeur(EXPR_SURPRIS); c.rayonPupille += 14; return 0; }  // miam...
+        humeur(EXPR_CONTENT); gx = 0; gy = 25;
+        return 0.6f * lisse((ta - PIZZA_BOUCHE) / 300) * (1 - lisse((ta - PIZZA_BOUCHE - 4 * PIZZA_CROC) / 300));   // il savoure
+      case ANIM_ARAIGNEE: {
+        bool ici = cote == 1 ? ta > 700 && ta < 3100 : ta > ARAIGNEE_2 + 500 && ta < 5700;
+        humeur(ici || ta > ARAIGNEE_3 ? EXPR_SURPRIS : EXPR_CURIEUX);
+        if (ici) { c.rayonPupille -= 16; gx += hasard(-2, 2); }
+        return cote == 1 ? bosse(ta, 1700, 1950) : bosse(ta, 4500, 4750);
+      }
+      default: (void)im; return 0;
+    }
+  }
+
   // Regarder un point du visage (mm, repère de voyages.h) depuis cet œil
   static void regarderMm(float x, float y, int cote, float& gx, float& gy) {
     float ex = cote == 0 ? VOY_OEIL_X : -VOY_OEIL_X;
@@ -852,7 +1009,7 @@ private:
       Particule& p = parts[i];
       if (i >= n) { p.actif = false; continue; }
       p.actif = true;
-      p.type = o[i].forme == FV_COEUR ? P_COEUR : (o[i].forme == FV_ETINCELLE ? P_ETINCELLE : P_ROND);
+      p.type = o[i].forme == FV_PERSO ? P_PERSO : o[i].forme == FV_COEUR ? P_COEUR : (o[i].forme == FV_ETINCELLE ? P_ETINCELLE : P_ROND);
       p.x = C + (o[i].x - ex) * VOY_PX_MM_OEIL;
       p.y = C + o[i].y * VOY_PX_MM_OEIL;
       p.taille = o[i].taille * VOY_PX_MM_OEIL;

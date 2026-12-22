@@ -20,7 +20,8 @@
 #include <stdint.h>
 
 enum FormeYeux : uint8_t { YEUX_ROND = 0, YEUX_CARRE, YEUX_LOSANGE, YEUX_OVALE };
-enum Pupille : uint8_t { PUP_RONDE = 0, PUP_FENTE, PUP_AUCUNE, PUP_CARREE, PUP_CROIX, PUP_ANNEAU };
+enum Pupille : uint8_t { PUP_RONDE = 0, PUP_FENTE, PUP_AUCUNE, PUP_CARREE, PUP_CROIX, PUP_ANNEAU,
+                         PUP_EN_ETOILE, PUP_EN_COEUR, PUP_BARRE /* chèvre */, PUP_BOUTON /* 4 trous */, PUP_X };
 // Comment on colorie les zones de l'œil (bord, iris, couronne, pupille)
 enum Schema : uint8_t {
   SCH_NORMAL = 0,   // l'œil de Claudy : disque lumineux, pupille sombre
@@ -59,6 +60,9 @@ enum TraitBouche : uint8_t {
   TB_POINTILLE,     // perles lumineuses
   TB_CREUX,         // tube néon creux
   TB_LEVRES,        // vraies lèvres sur fond de peau (styles humains)
+  TB_MOUSTACHE,     // tube et grosse moustache (blanche avec PAL_GLACE)
+  TB_CROCS,         // tube et deux petits crocs
+  TB_COUTURE,       // bouche de doudou, cousue de fil
 };
 // Teint de la peau autour des yeux et de la bouche (styles humains)
 enum Peau : uint8_t { PEAU_AUCUNE = 0, PEAU_CLAIRE, PEAU_MATE, PEAU_FONCEE, PEAU_DORE };
@@ -118,6 +122,19 @@ static const StyleVisage STYLES_VISAGE[] = {
   { "Humain noisette", YEUX_ROND,    PUP_RONDE,  1.0f, SCH_HUMAIN,  PAL_H_NOISETTE, FIL_AUCUN, 1, TB_LEVRES, PEAU_FONCEE },
   { "Humain gris",     YEUX_ROND,    PUP_RONDE,  1.0f, SCH_HUMAIN,  PAL_H_GRIS,     FIL_AUCUN, 1, TB_LEVRES, PEAU_CLAIRE },
   { "Humain humeur",   YEUX_ROND,    PUP_RONDE,  1.0f, SCH_HUMAIN,  PAL_HUMEUR,     FIL_AUCUN, 1, TB_LEVRES, PEAU_DORE },
+  // Révision 10 : nouvelles pupilles, moustache, crocs, couture
+  { "Moustachu",       YEUX_ROND,    PUP_RONDE,  1.0f, SCH_CARTOON, PAL_HUMEUR, FIL_AUCUN, 1, TB_MOUSTACHE },
+  { "Papi Noel",       YEUX_ROND,    PUP_RONDE,  0.8f, SCH_CARTOON, PAL_GLACE,  FIL_AUCUN, 1, TB_MOUSTACHE },
+  { "Vampire",         YEUX_OVALE,   PUP_FENTE,  1.1f, SCH_NORMAL,  PAL_ROUGE,  FIL_AUCUN, 1, TB_CROCS },
+  { "Dragon",          YEUX_LOSANGE, PUP_FENTE,  1.2f, SCH_NORMAL,  PAL_AMBRE,  FIL_AUCUN, 1, TB_CROCS },
+  { "Doudou",          YEUX_ROND,    PUP_BOUTON, 1.3f, SCH_NORMAL,  PAL_PASTEL, FIL_AUCUN, 1, TB_COUTURE },
+  { "Zombie",          YEUX_ROND,    PUP_RONDE,  0.45f,SCH_CARTOON, PAL_VERT,   FIL_AUCUN, 0, TB_COUTURE },
+  { "Star",            YEUX_ROND,    PUP_EN_ETOILE, 1.2f, SCH_NORMAL, PAL_OR,   FIL_AUCUN, 1, TB_EPAIS },
+  { "Fee",             YEUX_OVALE,   PUP_EN_ETOILE, 0.9f, SCH_CARTOON, PAL_VIOLET, FIL_AUCUN, 1, TB_POINTILLE },
+  { "Amoureux",        YEUX_ROND,    PUP_EN_COEUR, 1.2f, SCH_CARTOON, PAL_ROSE, FIL_AUCUN, 1, TB_TUBE },
+  { "Chevre",          YEUX_OVALE,   PUP_BARRE,  0.9f, SCH_NORMAL,  PAL_OR,     FIL_AUCUN, 1, TB_FIN },
+  { "Extraterrestre",  YEUX_OVALE,   PUP_AUCUNE, 1.0f, SCH_INVERSE, PAL_VERT,   FIL_AUCUN, 1, TB_FIN },
+  { "KO",              YEUX_ROND,    PUP_X,      1.2f, SCH_CARTOON, PAL_HUMEUR, FIL_AUCUN, 0, TB_EPAIS },
 };
 static const int NB_STYLES = sizeof(STYLES_VISAGE) / sizeof(STYLES_VISAGE[0]);
 

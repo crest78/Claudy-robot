@@ -23,6 +23,7 @@
 #include <math.h>
 #include "claudy_messages.h"
 #include "styles_visage.h"
+#include "personnages.h"
 
 #ifndef BOUCHE_L
 #define BOUCHE_L 320
@@ -81,7 +82,7 @@ inline void melangerForme(FormeBouche& a, const FormeBouche& c, float k) {
 enum ModeDents : uint8_t { DENTS_RANGEE = 0, DENTS_SEPAREES, DENTS_CITROUILLE, DENTS_CLAQUENT };
 
 // Petits objets par-dessus la bouche (mêmes formes que les yeux)
-enum TypeParticuleB : uint8_t { PB_ROND = 0, PB_COEUR, PB_ETINCELLE, PB_GOUTTE, PB_Z, PB_ANNEAU, PB_NOTE };
+enum TypeParticuleB : uint8_t { PB_ROND = 0, PB_COEUR, PB_ETINCELLE, PB_GOUTTE, PB_Z, PB_ANNEAU, PB_NOTE, PB_PERSO /* personnages.h : r = Personnage, v = 1 miroir, b = angle */ };
 
 struct ParticuleB {
   bool actif;
@@ -237,6 +238,10 @@ public:
       trait(qx, qy, m, e * 0.5f + 4, sombre, false, 0, 1);
       trait(qx, qy, m, e * 0.45f, coulTube, false, 0, 1);
     }
+
+    if (tb == TB_COUTURE) coudre(n, e);
+    if (tb == TB_CROCS) crocs(ouverte, e);
+    if (tb == TB_MOUSTACHE) moustache(ouverte, e, st.palette == PAL_GLACE);
 
     // ---- 3. Fossettes : petites parenthèses aux coins ----
     if (f.fossettes > 0.03f && !ouverte_ovale()) {
@@ -404,6 +409,54 @@ private:
         if (filtre == FIL_PIXEL) { if (x - bx < 1 || y - by < 1) v = 0; }
         else { float dx = x - bx - B / 2 + 0.5f, dy = y - by - B / 2 + 0.5f; if (dx * dx + dy * dy > rr) v = 0; }
         fb[y * L + x] = v;
+      }
+    }
+  }
+
+  // Fil de doudou : des points de couture en travers de la bouche
+  void coudre(int n, float e) {
+    float fil[3] = { 245 * eclat, 240 * eclat, 225 * eclat }, noir[3] = { 10 * eclat, 8 * eclat, 14 * eclat };
+    float reste = 12;
+    for (int i = 0; i + 1 < n; i++) {
+      float dx = px[i + 1] - px[i], dy = py[i + 1] - py[i], l = sqrtf(dx * dx + dy * dy);
+      for (; reste <= l; reste += 22) {
+        float x = px[i] + dx * reste / l, y = py[i] + dy * reste / l, nx = -dy / l, ny = dx / l, d = e * 0.5f + 7;
+        capsule(x - nx * d, y - ny * d, x + nx * d, y + ny * d, 4.0f, noir);
+        capsule(x - nx * d, y - ny * d, x + nx * d, y + ny * d, 2.2f, fil);
+      }
+      reste -= l;
+    }
+  }
+
+  // Deux petits crocs qui dépassent de la lèvre du haut
+  void crocs(bool ouverte, float e) {
+    float blanc[3] = { 250 * eclat, 250 * eclat, 245 * eclat }, noir[3] = { 0, 0, 0 };
+    float h = 20 + e * 0.4f;
+    for (int passe = 0; passe < 2; passe++) for (int c = -1; c <= 1; c += 2) for (int i = 0; i <= 12; i++) {
+      float u = c * (f.largeur < 45 ? 0.35f : 0.42f), t = i / 12.0f, X, Y;
+      point(u, (ouverte ? haut(u) : ligne(u)) + e * 0.25f + h * t, X, Y);
+      capsule(X, Y, X, Y, 6.0f * (1 - t) + (passe ? 0.7f : 3.2f), passe ? blanc : noir);
+    }
+  }
+
+  // Une grosse moustache qui bouge avec la lèvre
+  void moustache(bool ouverte, float e, bool blanche) {
+    float poil[3] = { 120 * eclat, 68 * eclat, 34 * eclat }, clair[3] = { 178 * eclat, 112 * eclat, 62 * eclat }, noir[3] = { 0, 0, 0 };
+    if (blanche) { poil[0] = 215 * eclat; poil[1] = 222 * eclat; poil[2] = 238 * eclat; clair[0] = clair[1] = clair[2] = 255 * eclat; }
+    float y0 = (ouverte ? haut(0) : ligne(0)) - e * 0.5f - 13;
+    for (int passe = 0; passe < 3; passe++) for (int c = -1; c <= 1; c += 2) {
+      float ax = 0, ay = 0;
+      for (int i = 0; i <= 16; i++) {
+        float t = i / 16.0f, u = t * 88;                                   // vers l'extérieur
+        float y = y0 + 20 * sinf(t * 2.7f) - 24 * t * t * t * t;              // tombe, puis le bout remonte
+        float X = ox + c * u * ca - y * sa, Y = oy + c * u * sa + y * ca;
+        float r = 15 * sqrtf(fmaxf(0, 1 - t)) * (0.55f + 0.45f * sinf(t * 3.1416f)) + 1.5f;
+        if (i) {
+          if (passe == 0) capsule(ax, ay, X, Y, r + 3.5f, noir);
+          else if (passe == 1) capsule(ax, ay, X, Y, r, poil);
+          else if (i > 2 && i < 14) capsule(ax, ay - r * 0.35f, X, Y - r * 0.35f, 1.3f, clair);
+        }
+        ax = X; ay = Y;
       }
     }
   }
@@ -598,6 +651,19 @@ private:
   void particule(const ParticuleB& p) {
     float t = p.taille, e = p.eclat * eclat;
     if (e <= 0.02f) return;
+    if (p.type == PB_PERSO) {
+      TracePerso trace(p.r, t, p.v, p.b);
+      float m = t * PERSO_MARGE * (p.b ? 1.42f : 1);
+      int x0 = (int)(p.x - m) - 1, x1 = (int)(p.x + m) + 1, y0 = (int)(p.y - m) - 1, y1 = (int)(p.y + m) + 1;
+      if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > L - 1) x1 = L - 1; if (y1 > H - 1) y1 = H - 1;
+      for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+        uint8_t r, v, b;
+        if (!trace.point(x - p.x, y - p.y, r, v, b)) continue;
+        float c[3] = { r * eclat, v * eclat, b * eclat };
+        poser(x, y, c, p.eclat);
+      }
+      return;
+    }
     float c[3] = { p.r * e, p.v * e, p.b * e };
     float m = (p.type == PB_Z || p.type == PB_GOUTTE || p.type == PB_NOTE) ? 2.1f : 1.1f;
     int x0 = (int)(p.x - t * 1.3f) - 1, x1 = (int)(p.x + t * 1.3f) + 1;
