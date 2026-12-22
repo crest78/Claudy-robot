@@ -28,11 +28,11 @@ Sur la page de la caméra (http://claudy-cam.local), deux nouveaux blocs :
 
 ## Visages : la caméra aide le radar (22 déc.)
 
-`src/visages.h` cherche les visages dans la carte (modèle Espressif livré avec le cœur 2.0.17) et envoie leur **angle** au cerveau en ESP-NOW (`ClaudyVisageMsg`). Gratuit, sans Internet, aucune photo gardée ni envoyée, et il ne sait pas qui c'est. Le cerveau mélange avec le radar (`cerveau_test_web/src/pisteur.h`) : distance = radar, angle = caméra. Il apprend tout seul si l'image est en miroir. **Pas encore essayé sur la vraie carte** : vitesse de calcul et portée à mesurer (`/etat`, bloc `visages`, `calcul_ms`).
+`src/visages.h` cherche les visages dans la carte (détecteur [pico](https://github.com/nenadmarkus/pico), licence MIT, copié et adapté dans `src/pico/`) et envoie leur **angle** au cerveau en ESP-NOW (`ClaudyVisageMsg`). Gratuit, sans Internet, aucune photo gardée ni envoyée, et il ne sait pas qui c'est. Le cerveau mélange avec le radar (`cerveau_test_web/src/pisteur.h`) : distance = radar, angle = caméra. Il apprend tout seul si l'image est en miroir.
 
-Le modèle pèse ~700 Ko, il ne rentre pas dans l'ancienne partition (1,25 Mo). Deux versions :
+- **Mise à jour par Wi-Fi comme d'habitude** (`binaires/claudy_camera_0x10000.bin`) : la caméra est collée, donc pas de version à flasher par USB. Attention, l'appli occupe 98 % de sa place (1,29 Mo sur 1,31) : le prochain gros ajout demandera de déplacer le modèle (210 Ko) dans la partition spiffs, vide.
+- **Essais sur PC** : visages trouvés 100 % à 26 px (~1,8 m), 91 % à 22 px (~2,1 m), 62 % à 18 px (~2,5 m) ; aucune fausse alerte sur 14 images et 100 vignettes sans visage. Visages de face seulement, pas de profil.
+- **Garde-fou** : si la carte plante pendant la 1re minute de détection, elle redémarre sans, pour rester joignable (`/etat` : `visages.bloque`).
+- `/reglages?visages=0|1` coupe ou rallume, `/reglages?fov=55` règle l'angle de vue de l'objectif. `/etat`, bloc `visages` : `n`, `angle`, `note`, `images`, `calcul_ms`.
 
-- `binaires/claudy_camera_0x10000.bin` : **sans** visages, mise à jour par Wi-Fi comme d'habitude (compilé avec `-DVISAGES=0`).
-- `binaires/visages_usb/` : **avec** visages, **une seule fois par USB**, 3 fichiers aux adresses écrites dans leur nom (0x8000, 0xe000, 0x10000). Les réglages (Wi-Fi, clé) sont gardés : même zone 0x9000. Ne rien écrire à 0x0. Compilé avec `PartitionScheme=app3M_fat9M_16MB`. Ensuite les mises à jour par Wi-Fi marchent aussi pour cette version.
-
-`/reglages?visages=0|1` coupe ou rallume, `/reglages?fov=55` règle l'angle de vue de l'objectif. « La base se tourne vers toi » est maintenant **coupé** au départ (bouton 🛞).
+« La base se tourne vers toi » est maintenant **coupé** au départ (bouton 🛞).

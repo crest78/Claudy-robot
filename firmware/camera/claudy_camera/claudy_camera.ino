@@ -275,9 +275,11 @@ void routeDecris() {
 // ce que la détection de visages a trouvé (rempli par src/visages.h, montré par /etat)
 struct EtatVisages {
   bool actif = true, dispo = false;
+  bool bloque = false;                   // coupé d'office : la carte a planté pendant l'essai
   int n = 0;                             // visages sur la dernière image
   float angle = 0, haut = 0; int mm = 0; // le plus proche
   uint32_t ms = 0, dureeMs = 0;          // dernière image analysée, temps de calcul
+  uint32_t images = 0; float note = 0;   // images analysées depuis le démarrage, meilleure note de la dernière
   float fov = 55;                        // angle de vue horizontal de l'objectif, réglable (/reglages?fov=)
 } visages;
 #include "src/vision.h"     // réactions, tour d'horizon, gyroscope
@@ -297,6 +299,7 @@ String jsonEtat() {
 
 void routeReglages() {
   cors();
+  bool redemarrer = false;
   if (serveur.hasArg("cle")) prefs.putString("cle", serveur.arg("cle"));
   if (serveur.hasArg("cleG")) prefs.putString("cleG", serveur.arg("cleG"));          // vide = on repasse à Claude
   if (serveur.hasArg("modeleG") && serveur.arg("modeleG").length()) prefs.putString("modeleG", serveur.arg("modeleG"));
@@ -305,9 +308,9 @@ void routeReglages() {
   sensor_t* s = esp_camera_sensor_get();
   if (serveur.hasArg("vflip")) { bool v = serveur.arg("vflip") == "1"; prefs.putBool("vflip", v); if (s) s->set_vflip(s, v); }
   if (serveur.hasArg("miroir")) { bool v = serveur.arg("miroir") == "1"; prefs.putBool("miroir", v); if (s) s->set_hmirror(s, v); }
-  if (serveur.hasArg("visages")) { visages.actif = serveur.arg("visages") == "1"; prefs.putBool("visages", visages.actif); }
+  if (serveur.hasArg("visages")) { visages.actif = serveur.arg("visages") == "1"; prefs.putBool("visages", visages.actif);
+    if (visages.actif && visages.bloque) { prefs.putBool("visEssai", false); redemarrer = true; } }
   if (serveur.hasArg("fov")) { visages.fov = constrain(serveur.arg("fov").toFloat(), 30.0f, 120.0f); prefs.putFloat("fov", visages.fov); }
-  bool redemarrer = false;
   if (serveur.hasArg("ssid")) { prefs.putString("ssid", serveur.arg("ssid")); prefs.putString("mdp", serveur.arg("mdp")); redemarrer = true; }
   serveur.send(200, "application/json", jsonEtat());
   if (redemarrer) { delay(500); ESP.restart(); }
@@ -342,7 +345,7 @@ $('bR').textContent=j.reac?'⏸ Arrêter les réactions':'▶️ Lancer les réa
 $('eR').textContent=`${j.reacN}/${j.reacMax} aujourd'hui · ${j.quelquun?'quelqu\'un est là':'personne'} · gyro ${j.gyro?Math.round(j.incl)+'°'+(j.gyroMsg?' ('+j.gyroMsg+')':''):'?'}`;
 try{const r=JSON.parse(j.reaction);$('lR').textContent=r.erreur?'⚠️ '+r.erreur:r.personne?`Il voit : ${r.expression}, ${r.geste} → ${r.humeur}, 🔊 ${r.son}, ${r.animation}, bras ${r.bras} « ${r.texte} »`:'Personne devant.'}catch(x){}
 $('bB').textContent=j.baseSuit?'🛞 La base se tourne vers toi : oui':'🛞 La base se tourne vers toi : non';
-$('cap').textContent=`Radar : ${j.radar?(j.radarVoit?Math.round(j.dist/10)+' cm, '+j.angle+'°':'personne'):'?'} · devant la base : ${j.devant>0?Math.round(j.devant/10)+' cm':'—'} · visages : ${!j.visages.dispo?'pas dans cette version':j.visages.n?j.visages.n+' ('+Math.round(j.visages.angle)+'°)':'aucun'}`;
+$('cap').textContent=`Radar : ${j.radar?(j.radarVoit?Math.round(j.dist/10)+' cm, '+j.angle+'°':'personne'):'?'} · devant la base : ${j.devant>0?Math.round(j.devant/10)+' cm':'—'} · visages : ${!j.visages.dispo?'coupés (la carte a planté)':!j.visages.actif?'coupés':j.visages.n?j.visages.n+' ('+Math.round(j.visages.angle)+'°)':'aucun'}`;
 $('eT').textContent=j.tourEtape>=0?j.tourMsg:(j.tourMsg||'');if(j.carte&&j.carte!=window.dc){window.dc=j.carte;carte(j.carte)}})}
 setInterval(maj,2000);
 let apercu=true,tA=0;function suite(){clearTimeout(tA);tA=setTimeout(()=>{if(apercu&&!document.hidden)$('ph').src='/photo?'+Date.now();else if(apercu)suite()},3000)}$('ph').onload=$('ph').onerror=()=>{if(apercu)suite()};suite();maj();
