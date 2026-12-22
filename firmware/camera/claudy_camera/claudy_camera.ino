@@ -28,6 +28,7 @@
 #include <mbedtls/base64.h>
 #include <time.h>
 #include "esp_camera.h"
+#include <driver/gpio.h>
 #define CLAUDY_MAJ_CARTE MAJ_CAMERA
 #include "src/commun/claudy_maj.h"   // mise à jour par Wi-Fi : /maj (copie de firmware/commun)
 
@@ -59,12 +60,15 @@ bool initCamera() {
   c.pin_d0 = 11; c.pin_d1 = 9; c.pin_d2 = 8; c.pin_d3 = 10; c.pin_d4 = 12; c.pin_d5 = 18; c.pin_d6 = 17; c.pin_d7 = 16;
   c.pin_xclk = 15; c.pin_pclk = 13; c.pin_vsync = 6; c.pin_href = 7;
   c.pin_sccb_sda = 4; c.pin_sccb_scl = 5; c.pin_pwdn = -1; c.pin_reset = -1;
-  c.xclk_freq_hz = 20000000;
+  // Horloge du capteur : 8 MHz et sortie la plus faible. À 20 MHz et force normale, elle brouille le Wi-Fi
+  // (22 déc. : 0,4 s par réponse et photos de 1 à 8 s, contre ~10 ms et 0,13 s ainsi).
+  c.xclk_freq_hz = 8000000;
   c.pixel_format = PIXFORMAT_JPEG;
   c.grab_mode = CAMERA_GRAB_LATEST;
   if (psramFound()) { c.frame_size = FRAMESIZE_VGA; c.jpeg_quality = 14; c.fb_count = 2; c.fb_location = CAMERA_FB_IN_PSRAM; }
   else { c.frame_size = FRAMESIZE_QVGA; c.jpeg_quality = 14; c.fb_count = 1; c.fb_location = CAMERA_FB_IN_DRAM; }
   esp_err_t e = esp_camera_init(&c);
+  gpio_set_drive_capability(GPIO_NUM_15, GPIO_DRIVE_CAP_0);
   if (e != ESP_OK) { Serial.printf("caméra : erreur 0x%x (nappe bien enfoncée ? brochage ?)\n", e); return false; }
   sensor_t* s = esp_camera_sensor_get();
   if (s) {
@@ -272,7 +276,7 @@ void routeDecris() {
 
 String jsonEtat() {
   JsonDocument d;
-  d["cam"] = camOk; d["psram"] = psramFound(); d["reseau"] = reseau; d["ip"] = ip; d["internet"] = surBox;
+  d["cam"] = camOk; d["psram"] = psramFound(); d["reseau"] = reseau; d["ip"] = ip; d["internet"] = surBox; d["rssi"] = WiFi.RSSI();
   d["cle"] = prefs.getString("cle", "").length() > 0; d["modele"] = prefs.getString("modele", MODELE_DEFAUT);
   d["cleG"] = prefs.getString("cleG", "").length() > 0; d["modeleG"] = prefs.getString("modeleG", GEMINI_DEFAUT);
   plafondOk(); d["appels"] = appelsJour; d["max"] = prefs.getInt("max", 30);
@@ -353,6 +357,7 @@ void initWifi() {
   String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
   WiFi.setHostname("claudy-cam");
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);              // comme les autres cartes : réponses plus régulières
   if (ssid.length()) {                                   // 1) la box : Internet, donc Claude peut voir
     WiFi.begin(ssid.c_str(), mdp.c_str());
     for (uint32_t t = millis(); WiFi.status() != WL_CONNECTED && millis() - t < 15000;) delay(200);
