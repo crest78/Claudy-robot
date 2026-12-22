@@ -33,6 +33,7 @@
 #include "page.h"
 #include "appli.h"      // l'appli iPhone (onglets Moteurs + Visage) quand Claudy est sans sa base
 #include "src/commun/claudy_envoi.h"   // visages, yeux, panneau (copie de firmware/commun, refaite par compiler_arduino_cli.bat)
+#include "src/commun/claudy_canal.h"   // balise : les yeux et la bouche suivent le canal Wi-Fi du cerveau
 #include "src/pisteur.h"                // qui est devant, et où (radar + caméra)
 #include "src/commun/claudy_corps.h"    // servos du corps et radar par ESP-NOW (ESP du socle)
 #include <FastLED.h>
@@ -650,7 +651,7 @@ String jsonQui() {
   s += ",\"radar\":"; s += (radarTrames && millis() - radarTrameMs < 3000) ? "true" : "false";
   s += ",\"espnow\":"; s += espnowOk ? "true" : "false";
   s += ",\"ip\":\"" + ipMaison + "\",\"reseau\":\""; s += surBox ? "box" : (surRobot ? "claudy" : "secours");
-  return s + "\",\"depuis_s\":" + String(millis() / 1000) + "}";
+  return s + "\",\"canal\":" + String(WiFi.channel()) + ",\"depuis_s\":" + String(millis() / 1000) + "}";
 }
 // La manette RG351V (script Python) interroge /etat toutes les quelques secondes : on la reconnaît à son nom
 void noterManette() {
@@ -889,6 +890,9 @@ void initWifi() {
   espnowOk = esp_now_init() == ESP_OK;
   if (espnowOk) esp_now_register_recv_cb(recuEspnow);
   if (espnowOk) { esp_now_peer_info_t pair = {}; memcpy(pair.peer_addr, DIFFUSION, 6); pair.channel = 0; pair.ifidx = ipMaison.length() ? WIFI_IF_STA : WIFI_IF_AP; esp_now_add_peer(&pair); }
+  // Sans cette balise, les yeux et la bouche restent sur le canal 11 et n'entendent rien dès que la box en choisit un
+  // autre (22 déc. : la base l'envoyait à notre place, jusqu'à ce qu'elle soit éteinte). false : le cerveau ne cherche pas, il mène.
+  if (espnowOk) claudyCanalDemarrer(BALISE_CERVEAU, false);
   journaliser(espnowOk ? "ESP-NOW prêt (base roulante)" : "ESP-NOW indisponible");
 }
 

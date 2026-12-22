@@ -9,6 +9,7 @@ cd /d "%~dp0"
 set PORT=%1
 rem messages ESP-NOW partagés (visages) : copie fraîche de firmware\commun
 copy /Y ..\commun\claudy_envoi.h src\commun\ >nul
+copy /Y ..\commun\claudy_canal.h src\commun\ >nul
 copy /Y ..\commun\claudy_messages.h src\commun\ >nul
 copy /Y ..\commun\claudy_maj.h src\commun\ >nul
 copy /Y ..\commun\claudy_corps.h src\commun\ >nul
