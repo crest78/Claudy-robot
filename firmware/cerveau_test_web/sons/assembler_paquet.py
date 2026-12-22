@@ -9,7 +9,7 @@ sinon la voix normale (Fenrir) est effacée.
 
 Sources : claudy_voix.pcmpak (fabriquer_phrases.py) et repliques_trash/*.wav (16 bits mono).
 """
-import glob, os, struct, subprocess, sys, urllib.request, wave
+import glob, json, os, struct, subprocess, sys, urllib.request, wave
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 NORMAL = os.path.join(ICI, "claudy_voix.pcmpak")
@@ -43,7 +43,8 @@ def main():
     noms = [p[0] for p in phrases]
     normales = {n[2:] for n in noms if n.startswith("v_")}; trash = {n[2:] for n in noms if n.startswith("t_")}
     assert len(set(noms)) == len(noms) <= MAX_PHRASES and all(len(n) <= 19 for n in noms)
-    assert normales == trash, "sans équivalent : %s" % sorted(normales ^ trash)
+    boulot = {b["n"][2:] for b in json.load(open(os.path.join(TRASH, "boulot.json"), encoding="utf-8"))}   # seulement en 😈
+    assert normales | boulot == trash and not normales & boulot, "à vérifier : %s" % sorted((normales | boulot) ^ trash)
     debut = 8 + 32 * len(phrases); tete = b"CVX1" + struct.pack("<I", len(phrases))
     for nom, taux, pcm in phrases:
         tete += struct.pack("<20sIII", nom.encode(), debut, taux, len(pcm) // 2); debut += len(pcm)

@@ -127,7 +127,8 @@ int chercher(const String& base) {
 
 // Mode 😈 : chaque phrase « v_xxx » (Fenrir) est remplacée par sa réplique trash « t_xxx », rangée dans le
 // même paquet .pcmpak. Gardé en mémoire vive seulement : un redémarrage remet toujours 😇.
-// En 😇, une réplique « t_xxx » n'est jamais jouée, même demandée par son nom : on dit la phrase normale.
+// En 😇, une réplique « t_xxx » n'est jamais jouée, même demandée par son nom : on dit la phrase normale,
+// ou rien s'il n'y en a pas (répliques « Au boulot » : t_cafe, t_lundi...).
 bool trash = false;
 bool phraseExiste(const String& n) { for (int v = 0; v < nbPhrases; v++) if (n == phrases[v].nom) return true; return false; }
 String selonMode(const String& n) {
@@ -138,7 +139,7 @@ String selonMode(const String& n) {
 
 bool jouer(const String& demande, bool couper = true) {
   // 😈 et le PC de matt est en train de parler (POST /bruit/pcm) : on ne lui coupe pas la parole avec une réplique
-  if (trash && demande.startsWith("v_") && son::joue && dernier == "pcm") return true;
+  if (trash && (demande.startsWith("v_") || demande.startsWith("t_")) && son::joue && dernier == "pcm") return true;
   const String base = selonMode(demande);
   for (int v = 0; v < nbPhrases; v++) if (base == phrases[v].nom) {       // la version sans compression d'abord
     if (couper) son::stop();
@@ -234,6 +235,10 @@ uint32_t ecrit = 0, effaceJusque = 0;
 bool envoiOk = false;
 String envoiMsg = "";
 
+// Un paquet plus gros que sa zone est refusé AVANT le premier effacement (22 déc. : un envoi trop gros avait effacé
+// les phrases). Content-Length compte aussi ~200 octets d'emballage du formulaire : on refuse donc un rien trop tôt.
+bool tropGros(const esp_partition_t* p) { return serveur.clientContentLength() <= 0 || (uint32_t)serveur.clientContentLength() > p->size; }
+
 uint8_t tete4[4];
 void envoi() {
   HTTPUpload& u = serveur.upload();
@@ -243,6 +248,7 @@ void envoi() {
     // le nouveau paquet va dans la zone de 6 Mo ; sans elle (flash de 4 Mo), dans l'ancienne partition
     part = partBruits ? partBruits : esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
     nb = 0; ecrit = 0; effaceJusque = 0; envoiOk = part != nullptr; envoiMsg = part ? "" : "pas de partition";
+    if (part && tropGros(part)) { envoiOk = false; envoiMsg = "paquet trop gros, rien n'a été effacé"; }
     journaliser("bruitages : réception de " + u.filename);
   } else if (u.status == UPLOAD_FILE_WRITE && envoiOk) {
     if (ecrit + u.currentSize > part->size) { envoiOk = false; envoiMsg = "paquet trop gros"; return; }
@@ -307,6 +313,7 @@ void envoiVoix() {
     son::stop(); for (uint32_t t = millis(); son::joue && millis() - t < 400;) delay(5);
     vMsg = ""; vEcrit = vEfface = 0;
     if (!partVoix) { vMsg = "pas de place dans la flash"; return; }
+    if (tropGros(partVoix)) { vMsg = "trop gros (" + String(partVoix->size) + " octets au plus), rien n'a été effacé"; return; }
     uint8_t t[256]; bool vide = true;
     esp_partition_read(partVoix, 0, t, 256);
     for (uint8_t b : t) if (b != 0xFF) vide = false;
@@ -329,7 +336,8 @@ void envoiVoix() {
     if (esp_partition_write(partVoix, 0, vTete, 4) != ESP_OK) vMsg = "écriture ratée";
     chargerVoix();
     if (!nbPhrases && !vMsg.length()) vMsg = "paquet abîmé";
-  } else if (u.status == UPLOAD_FILE_ABORTED) vMsg = "envoi interrompu";
+  } else if (u.status == UPLOAD_FILE_END) chargerVoix();       // refusé : on garde ce qui est encore en flash
+  else if (u.status == UPLOAD_FILE_ABORTED) { vMsg = "envoi interrompu"; chargerVoix(); }
 }
 // contrôle : somme FNV-1a de ce qui est vraiment en flash
 void sommeVoix() {

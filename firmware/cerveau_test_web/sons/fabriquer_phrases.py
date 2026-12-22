@@ -1,6 +1,6 @@
 # =====================================================================
 #  Claudy : ses 20 phrases dans SA voix (Fenrir, un garçon narquois),
-#  sans compression (PCM 16 bits, 48 kHz), rangées dans la flash du
+#  sans compression (PCM 16 bits, 24 kHz), rangées dans la flash du
 #  cerveau au-delà de 4 Mo. Le cerveau les joue avant les anciennes
 #  phrases compressées de claudy_sons_voix.pak.
 #
@@ -20,7 +20,7 @@ from fabriquer_voix import ICI, MODELES, PHRASES, cle
 
 BRUT = os.path.join(ICI, "voix_fenrir")
 SORTIE = os.path.join(ICI, "claudy_voix.pcmpak")
-VOIX, SR = "Fenrir", 48000
+VOIX, SR = "Fenrir", 24000              # 24 kHz = le taux de la voix Google (en 48 kHz : même son, deux fois plus gros)
 COUPE_BAS, COUPE_HAUT = 350, 7600     # Hz : sous 350 Hz le petit haut-parleur déforme (mesuré le 22 déc.)
 STYLE = ("Dis cette réplique en français de France, comme un jeune mec sûr de lui, narquois et taquin, un peu bad boy "
          "mais attachant, sourire en coin, l'air de celui à qui on ne la fait pas, voix masculine naturelle, décontractée "
@@ -61,7 +61,7 @@ def demander(k, nom, texte):
 
 
 def nettoyer(chemin):
-    """Coupe les blancs, passe à 48 kHz, filtre 350 Hz - 7,6 kHz, met toutes les phrases au même niveau."""
+    """Coupe les blancs, filtre 350 Hz - 7,6 kHz, met toutes les phrases au même niveau."""
     with wave.open(chemin) as w:
         taux = w.getframerate(); z = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768
     fort = np.where(abs(z) > .02 * abs(z).max())[0]
