@@ -231,6 +231,23 @@ int main(int c, char** av) {
     Pisteur q; q.visage(-15, 1700, 100); q.entretenir(200);
     verifier(q.suivie < 0, "un seul visage isolé, sans radar : on attend une deuxième image");
   }
+  // 7 quater) mesuré le 22 déc. à 1 m : matt bouge à peine (-4° d'après la caméra), le radar se balade de +3 à -19°
+  //           et la tête balançait de +10 à -14°. Puis il part vraiment à droite, à 1 m/s
+  {
+    Pisteur p; p.decalage = 0; uint32_t ms = 100; float mi = 99, ma = -99;
+    auto pt = [&](float a, float d) { a /= 57.2958f; return Point{d * sinf(a) + 10 * bruit(g), d * cosf(a) - DEPORT + 10 * bruit(g)}; };
+    for (; ms < 40000; ms += 100) {
+      Point m = pt(-8 + 11 * sinf(ms / 1900.f), 1000); p.trame(&m, 1, ms);
+      if (ms % 1200 == 0) p.visage(-4 + bruit(g), 1000, ms, 1000);
+      if (ms > 6000) { mi = std::min(mi, p.angle(p.suivie)); ma = std::max(ma, p.angle(p.suivie)); }
+    }
+    printf("     radar qui se balade de 22°, visage vu : regarde entre %.1f° et %.1f° (vrai -4°)\n", mi, ma);
+    verifier(mi > -7.5f && ma < -0.5f, "visage vu : la tête ne balance pas avec le radar");
+    float a0 = -8 + 11 * sinf(40000 / 1900.f), x0 = 1000 * sinf(a0 / 57.2958f), vrai = 0;
+    for (uint32_t t0 = ms; ms < t0 + 1000; ms += 100) { Point m{x0 + 1.0f * (ms - t0), 940}; vrai = angCou(m.x, m.y); p.trame(&m, 1, ms); }
+    printf("     puis il part à 1 m/s : regarde à %.1f° après 1 s (vrai %.1f°)\n", p.angle(p.suivie), vrai);
+    verifier(fabsf(p.angle(p.suivie) - vrai) < 14, "il part vraiment : le radar reprend la main");
+  }
   // 8) écart appris, puis la même personne tout près et tournant autour : l'écart ne se perd pas
   {
     Pisteur p; p.decalage = 9; uint32_t ms = 100;

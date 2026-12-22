@@ -29,11 +29,12 @@ const float SAUT_MAX = 450;            // mm : plus loin que ça, ce n'est pas l
 const int   CONFIRME = 4;              // trames avant de croire à une personne
 const uint32_t OUBLI_MS = 4000;        // personne confirmée sans aucune mesure
 const int NH = 24;                     // mémoire des angles radar (2,4 s) : l'image de la caméra a du retard
+const float MARCHE = 350;              // mm/s : au-dessus, la personne marche vraiment
 const uint32_t VIDE_MS = 500;          // plus mesurée depuis ça : une personne visible passe devant
 const uint32_t DOUTE_MS = 2500;        // figée depuis ça : quelqu'un qui bouge passe devant
 const float COLLE = 450;               // mm : si près, c'est une main ou un reste d'écho : quelqu'un d'autre qui bouge passe devant
 const uint32_t FIGE_MS = 20000;        // point rigoureusement immobile : un meuble, pas quelqu'un
-const uint32_t VISAGE_MS = 2500;       // un visage vu il y a moins longtemps : la caméra confirme
+const uint32_t VISAGE_MS = 3000;       // un visage vu il y a moins longtemps : la caméra confirme
 
 struct Point { float x, y; };          // mm, x sur le côté, y devant (repère du radar)
 
@@ -48,6 +49,8 @@ struct Piste {
   int vues = 0;
   uint32_t vuMs = 0, radarMs = 0, bougeMs = 0, visageMs = 0;
   bool visage = false;
+  // visage vu : la direction est fixée par la caméra, le radar ne sert plus qu'à voir un vrai départ
+  bool ancre = false; float ancreDeg = 0, ancreX = 0, ancreY = 0; uint32_t partMs = 0;
   float hA[NH] = {}; uint32_t hT[NH] = {}; uint8_t hN = 0;   // angle brut du radar (degrés, axe du cou) et son heure
 };
 
@@ -95,6 +98,7 @@ class Pisteur {
     for (int i = 0; i < NP; i++) if (p[i].prise) {
       float brut;
       float e = fabsf((avant(p[i], ms - ageMs, brut) ? brut + p[i].biais : angle(i)) - deg);
+      if (p[i].ancre) e = fminf(e, fabsf(p[i].ancreDeg - deg));
       if (e < be) { be = e; b = i; }
     }
     float r = b >= 0 ? distance(b) : dist;
@@ -117,6 +121,10 @@ class Pisteur {
       } else { q.x += 0.6f * (x - q.x); q.y += 0.6f * (y - q.y); }
     }
     Piste& q = p[b];
+    if (hypotf(q.vx, q.vy) < MARCHE || !q.radarMs || ms - q.radarMs > 300) {   // en marche, la photo a déjà 1 s : trop tard
+      q.ancreDeg = q.ancre && fabsf(deg - q.ancreDeg) < 3 ? q.ancreDeg + 0.5f * (deg - q.ancreDeg) : deg;
+      q.ancre = true; q.ancreX = q.x; q.ancreY = q.y; q.partMs = 0;
+    }
     if (++q.vues >= CONFIRME) q.sure = true;
     q.vuMs = q.bougeMs = q.visageMs = ms; q.visage = true;
     entretenir(ms);
@@ -126,7 +134,7 @@ class Pisteur {
     for (int i = 0; i < NP; i++) {
       Piste& q = p[i];
       if (!q.prise) continue;
-      if (q.visage && ms - q.visageMs > VISAGE_MS) q.visage = false;
+      if (q.visage && ms - q.visageMs > VISAGE_MS) q.visage = q.ancre = false;
       if (ms - q.vuMs > (q.sure ? OUBLI_MS : q.visage ? VISAGE_MS : 350)) { q = Piste(); if (suivie == i) suivie = -1; }
     }
     bool vif = false;                  // quelqu'un bouge, au-delà de COLLE
@@ -147,7 +155,7 @@ class Pisteur {
   bool valable(int i, uint32_t ms) const {
     return p[i].prise && p[i].sure && (ms - p[i].bougeMs < FIGE_MS || p[i].visage);
   }
-  float angle(int i) const { return atan2f(p[i].x, p[i].y + DEPORT) * 57.2958f; }   // vu de l'axe du cou
+  float angle(int i) const { return p[i].ancre ? p[i].ancreDeg : atan2f(p[i].x, p[i].y + DEPORT) * 57.2958f; }   // vu de l'axe du cou
   float distance(int i) const { return hypotf(p[i].x, p[i].y + DEPORT); }
 
   // angle brut du radar au moment t : moyenne des mesures à 250 ms près (une seule est trop bruitée)
@@ -195,6 +203,10 @@ class Pisteur {
       bx = d * sinf(a); by = d * cosf(a) - DEPORT;
     }
     q.x += k * (bx - q.x); q.y += k * (by - q.y);
+    if (q.ancre) {                     // parti pour de bon : vite, loin de là où on a vu son visage, et 0,3 s de suite
+      if (vit > MARCHE && hypotf(q.x - q.ancreX, q.y - q.ancreY) > 200) { if (!q.partMs) q.partMs = ms; else if (ms - q.partMs >= 300) q.ancre = false; }
+      else q.partMs = 0;
+    }
     if (src.x != q.srcX || src.y != q.srcY) q.bougeMs = ms;
     q.srcX = src.x; q.srcY = src.y; q.brutX = m.x; q.brutY = m.y;
     q.hA[q.hN] = atan2f(m.x, m.y + DEPORT) * 57.2958f; q.hT[q.hN] = ms; q.hN = (q.hN + 1) % NH;

@@ -81,4 +81,4 @@ Mesure sur le vrai Claudy : pièce vide, chaise et veste devant = 0 cible en 60 
 
 Test sur PC : `g++ -std=c++17 -O2 -o /tmp/tp test/test_pisteur.cpp && /tmp/tp test/mesure_2026-12-22.csv` (rejoue la mesure réelle dans l'ancien et le nouveau calcul).
 
-Si la caméra envoie les visages (`firmware/camera`, version « visages »), ils corrigent l'angle et gardent quelqu'un qui ne bouge plus.
+Quand la caméra voit un visage, elle fixe la direction (le radar se balade de ±10° à 1 m) ; le radar reprend la main si la personne marche vraiment (plus de 0,35 m/s et 20 cm) ou après 3 s sans visage.
