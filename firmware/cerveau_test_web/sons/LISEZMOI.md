@@ -28,7 +28,7 @@ le bruitage le plus proche.
 ## La voix de Claudy : Fenrir, sans compression (22 déc.)
 
 Matt trouvait la voix trop robotique. Les 20 phrases sont refaites avec la voix « Fenrir » (un garçon
-narquois) et rangées en PCM 16 bits 48 kHz, sans compression, dans la flash du cerveau au-delà de 4 Mo
+narquois) et rangées en PCM 16 bits 24 kHz, sans compression, dans la flash du cerveau au-delà de 4 Mo
 (carte N16R8, table des partitions inchangée). Le cerveau les joue avant les phrases compressées
 ci-dessus, qui ne servent plus que de secours.
 
@@ -49,7 +49,7 @@ Si le PC de matt est en train de faire parler Claudy (`POST /bruit/pcm`), les r�
 
 - `repliques_trash/` : les 20 répliques (textes dans `repliques.json`, voix Supertonic choisie par matt, 16 kHz).
   Aucune ne vise une origine, une religion, un sexe ou une orientation : garder cette règle pour les suivantes.
-- `claudy_voix_trash.pcmpak` : LE paquet à envoyer (20 phrases + 20 répliques, 5,5 Mo sur 12) :
+- `claudy_voix_trash.pcmpak` : LE paquet à envoyer (20 phrases + 32 répliques, 5,3 Mo sur 6) :
   `python assembler_paquet.py --envoyer claudy.local` le refait, l'envoie et relit la carte.
 
 ## Bruitages sans compression, cris dans la voix de Claudy (22 déc.)
@@ -67,3 +67,10 @@ Matt trouvait les bruitages trop robotiques. Ils sont refaits comme la voix :
   L'ancien paquet compressé reste dans la partition « spiffs » et sert de secours tant que la zone est vide.
 - Envoi : `curl -F paquet=@claudy_sons.pak http://claudy.local/bruit/paquet` (n'écrase PAS les phrases).
   Contrôle : `GET /bruit/paquet/somme?n=<taille>` = la somme affichée par `fabriquer_sons.py`. `GET /bruit` → `"pcm":true`.
+
+## Répliques « Au boulot » (22 déc.)
+
+12 répliques 😈 sans version 😇 (`repliques_trash/boulot.json` : nom, icône, texte). L'appli ne montre leurs boutons
+qu'en 😈, et le cerveau ne les joue jamais en 😇. Pour faire de la place, les 20 phrases Fenrir sont passées de 48 à
+24 kHz, le taux d'origine de la voix Google : l'écart mesuré est de -77 dB au pire, donc inaudible.
+Zone des phrases : 6 291 456 octets, 64 phrases au plus. Un paquet trop gros est refusé avant tout effacement.

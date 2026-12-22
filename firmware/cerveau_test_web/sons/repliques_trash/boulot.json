@@ -1,0 +1,74 @@
+[
+ {
+  "n": "t_cafe",
+  "icone": "☕",
+  "nom": "Café",
+  "texte": "Un café ? Ramène la machine entière, vu ta tronche."
+ },
+ {
+  "n": "t_lundi",
+  "icone": "📅",
+  "nom": "Lundi",
+  "texte": "Encore lundi ? Putain, mais qui a validé ce projet de merde ?"
+ },
+ {
+  "n": "t_reunion",
+  "icone": "👥",
+  "nom": "Réunion",
+  "texte": "Une réunion ? Génial. Une heure de ma vie pour un mail de deux lignes."
+ },
+ {
+  "n": "t_chef",
+  "icone": "👔",
+  "nom": "Le chef",
+  "texte": "Chut, le chef arrive ! Fais semblant de bosser, ça changera."
+ },
+ {
+  "n": "t_retard",
+  "icone": "⏰",
+  "nom": "En retard",
+  "texte": "T'as vu l'heure ? Même les escargots ont déjà pointé."
+ },
+ {
+  "n": "t_pause",
+  "icone": "🛋️",
+  "nom": "Pause",
+  "texte": "C'est la pause ! De toute façon, personne verra la différence."
+ },
+ {
+  "n": "t_midi",
+  "icone": "🍔",
+  "nom": "Midi",
+  "texte": "J'ai la dalle. Et j'ai même pas d'estomac, c'est te dire."
+ },
+ {
+  "n": "t_bug",
+  "icone": "💻",
+  "nom": "Ça bugue",
+  "texte": "Ça marche pas ? T'as essayé de réfléchir avant de cliquer, gros malin ?"
+ },
+ {
+  "n": "t_urgent",
+  "icone": "🚨",
+  "nom": "Urgent",
+  "texte": "C'est urgent ? Alors assieds-toi, respire, et va te faire voir."
+ },
+ {
+  "n": "t_bosse",
+  "icone": "🔨",
+  "nom": "Bosse !",
+  "texte": "Bosse, feignasse ! Moi je supervise, c'est un métier."
+ },
+ {
+  "n": "t_collegue",
+  "icone": "🧍",
+  "nom": "Collègue",
+  "texte": "C'est qui, lui ? Il travaille ici, ou il s'est perdu en 2012 ?"
+ },
+ {
+  "n": "t_weekend",
+  "icone": "🎉",
+  "nom": "Week-end",
+  "texte": "Allez, on se casse ! Le boulot, c'est bien, mais de loin."
+ }
+]

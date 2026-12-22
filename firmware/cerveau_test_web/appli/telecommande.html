@@ -480,6 +480,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <p class="note" id="brModeInfo" style="margin-bottom:0">Il revient toujours en 😇 quand il redémarre.</p>
     </div>
     <div class="grille petite" id="brPhrases" style="margin-top:10px"></div>
+    <div id="brBoulotBloc" hidden>
+      <h2>😈 Au boulot</h2>
+      <div class="grille petite" id="brBoulot"></div>
+    </div>
     <h2>Bêtises</h2>
     <div class="grille petite" id="brBetises"></div>
     <h2>Animation + bruitage</h2>
@@ -1138,6 +1142,10 @@ const PHRASES = [["coucou", "👋", "Coucou"], ["revoila", "🔁", "Te revoilà"
   ["grimace", "😝", "Grimace"], ["chatouille", "🤭", "Chatouille"], ["bravo", "👏", "Bravo"], ["super", "🤩", "Super"],
   ["waouh", "😮", "Waouh"], ["peur", "😱", "Peur"], ["ouille", "🤕", "Ouille"], ["tournis", "😵", "Tournis"],
   ["debout", "🧍", "Debout"], ["hein", "🤨", "Hein ?"], ["ennui", "🥱", "Ennui"], ["triste", "🫂", "Ça va pas ?"]];
+// répliques sans version 😇 : boutons cachés en 😇, et le cerveau refuse de les jouer
+const BOULOT = [["t_cafe", "☕", "Café"], ["t_lundi", "📅", "Lundi"], ["t_reunion", "👥", "Réunion"], ["t_chef", "👔", "Le chef"],
+  ["t_retard", "⏰", "En retard"], ["t_pause", "🛋️", "Pause"], ["t_midi", "🍔", "Midi"], ["t_bug", "💻", "Ça bugue"],
+  ["t_urgent", "🚨", "Urgent"], ["t_bosse", "🔨", "Bosse !"], ["t_collegue", "🧍", "Collègue"], ["t_weekend", "🎉", "Week-end"]];
 let brD = null, brPret = false;
 function br(q) { return pcGet(cvUrl("/bruit" + q)).then(e => { brMaj(e); return e; }).catch(() => { $("brEtat").textContent = "Cerveau injoignable (" + cvAdr + ") : adresse dans l'onglet Moteurs"; }); }
 function brMaj(e) {
@@ -1147,6 +1155,7 @@ function brMaj(e) {
     : `${e.nb} sons dans le cerveau (${e.ko} Ko)` + (e.joue && e.dernier ? ` · 🔊 ${e.dernier}` : "");
   if (document.activeElement !== $("brVol")) { $("brVol").value = e.vol; cBrVol.maj(); }
   document.querySelectorAll("#brAuto .puce").forEach(x => x.classList.toggle("choisi", +x.dataset.a === e.auto));
+  $("brBoulotBloc").hidden = !(e.mode && e.trash > PHRASES.length);
   if (e.mode !== undefined) {
     document.querySelectorAll("#brMode .puce").forEach(x => x.classList.toggle("choisi", +x.dataset.m === e.mode));
     $("brModeInfo").textContent = e.mode && !e.trash ? "Ses répliques 😈 ne sont pas encore dans sa mémoire : il garde ses phrases normales."
@@ -1168,6 +1177,7 @@ ANIMS_BR.forEach(([k, ic, nom]) => brTuile("brAnims", ic, nom, () => {
   if (brD && brD.auto === 0) br("?anim=" + k);                         // ...et si les bruitages auto sont coupés, on le demande
 }));
 PHRASES.forEach(([n, ic, nom]) => brTuile("brPhrases", ic, nom, () => br("?n=v_" + n)));
+BOULOT.forEach(([n, ic, nom]) => brTuile("brBoulot", ic, nom, () => br("?n=" + n)));
 document.querySelectorAll("#brMode .puce").forEach(b => b.onclick = () => br("?mode=" + b.dataset.m + "&n=v_coucou").then(e => {
   if (e && e.mode === undefined) toast("Le cerveau doit d'abord être mis à jour");
 }));
