@@ -25,3 +25,14 @@ Sur la page de la caméra (http://claudy-cam.local), deux nouveaux blocs :
 
 - **Compiler avec arduino-cli** : si « 'Photo' does not name a type » apparaît, copier le contenu du `.ino` dans un `principal.cpp` (avec `#include <Arduino.h>` en tête) et laisser le `.ino` presque vide.
 - **Wi-Fi lent (réglé le 22 déc.)** : l’horloge du capteur à 20 MHz brouillait le Wi-Fi (canal 6). Elle est à 8 MHz, sortie la plus faible : photo en 0,1 s au lieu de 1 à 8 s. Ne pas remonter sans mesurer. `/etat` donne le signal (`rssi`). L’antenne externe est nécessaire (sans elle : presque plus de liaison).
+
+## Visages : la caméra aide le radar (22 déc.)
+
+`src/visages.h` cherche les visages dans la carte (modèle Espressif livré avec le cœur 2.0.17) et envoie leur **angle** au cerveau en ESP-NOW (`ClaudyVisageMsg`). Gratuit, sans Internet, aucune photo gardée ni envoyée, et il ne sait pas qui c'est. Le cerveau mélange avec le radar (`cerveau_test_web/src/pisteur.h`) : distance = radar, angle = caméra. Il apprend tout seul si l'image est en miroir. **Pas encore essayé sur la vraie carte** : vitesse de calcul et portée à mesurer (`/etat`, bloc `visages`, `calcul_ms`).
+
+Le modèle pèse ~700 Ko, il ne rentre pas dans l'ancienne partition (1,25 Mo). Deux versions :
+
+- `binaires/claudy_camera_0x10000.bin` : **sans** visages, mise à jour par Wi-Fi comme d'habitude (compilé avec `-DVISAGES=0`).
+- `binaires/visages_usb/` : **avec** visages, **une seule fois par USB**, 3 fichiers aux adresses écrites dans leur nom (0x8000, 0xe000, 0x10000). Les réglages (Wi-Fi, clé) sont gardés : même zone 0x9000. Ne rien écrire à 0x0. Compilé avec `PartitionScheme=app3M_fat9M_16MB`. Ensuite les mises à jour par Wi-Fi marchent aussi pour cette version.
+
+`/reglages?visages=0|1` coupe ou rallume, `/reglages?fov=55` règle l'angle de vue de l'objectif. « La base se tourne vers toi » est maintenant **coupé** au départ (bouton 🛞).

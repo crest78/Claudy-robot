@@ -33,6 +33,7 @@
 #include "page.h"
 #include "appli.h"      // l'appli iPhone (onglets Moteurs + Visage) quand Claudy est sans sa base
 #include "src/commun/claudy_envoi.h"   // visages, yeux, panneau (copie de firmware/commun, refaite par compiler_arduino_cli.bat)
+#include "src/pisteur.h"                // qui est devant, et où (radar + caméra)
 #include "src/commun/claudy_corps.h"    // servos du corps et radar par ESP-NOW (ESP du socle)
 #include <FastLED.h>
 #include "src/commun/claudy_lumieres.h" // les LED suivent le visage (effet « Vivant »)
@@ -92,6 +93,9 @@ volatile uint32_t corpsVuMs = 0;     // dernier état reçu de l'ESP du corps
 ClaudyCorpsMsg corpsEtat = {};
 String ipMaison = "";
 bool radarSuivi = false, radarSuiviInv = false;   // le cou suit la personne la plus proche (radar)
+pisteur::Pisteur piste;               // les personnes devant Claudy (radar + caméra)
+pisteur::SuiviCou suiviCou;
+int8_t camSens = 0;                  // sens de l'image de la caméra, 0 = pas encore appris : elle ne corrige rien
 bool visageVivant = true, visageInv = false;       // les yeux suivent la personne (radar), voir visage()
 
 // ---------------- base roulante (ESP-NOW) : « cou puis base » ----------------
@@ -104,7 +108,10 @@ const float SEUIL_BASE = 50;          // degrés : au-delà, la base aide
 const uint16_t VITESSE_BASE = 60;     // mm/s par roue : ≈ 34 °/s sur place (voie 203 mm)
 bool suiviBase = false, suiviBaseInv = false, espnowOk = false;
 uint32_t baseFinMs = 0;               // la base tourne jusqu'à cette heure : on n'écoute pas le radar
-bool baseTourne() { return baseFinMs && (int32_t)(millis() - baseFinMs) < 0; }
+volatile uint32_t baseAutreFin = 0;   // pareil quand c'est la caméra qui l'a demandé
+bool baseTourne() {
+  return (baseFinMs && (int32_t)(millis() - baseFinMs) < 0) || (baseAutreFin && (int32_t)(millis() - baseAutreFin) < 0);
+}
 void roues(uint8_t ordre, int16_t a = 0, uint16_t v = 0) {
   static uint8_t numero = 0;
   if (!espnowOk) return;
@@ -348,6 +355,7 @@ void bruitagesRecu(const uint8_t* d, int n);   // bruitages.h : le cerveau écou
 // « Qui est là ? » (onglet Réglages de l'appli) : dernière fois qu'on a entendu chaque carte
 volatile uint32_t vuOeilG = 0, vuOeilD = 0, vuBouche = 0, vuTeleco = 0, vuBase = 0, vuManette = 0;
 String ipManette;
+extern volatile bool visageNouveau; extern ClaudyVisageMsg visageRecu;   // visages de la caméra, plus bas
 void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
   if (n == (int)sizeof(ClaudyBaliseMsg) && d[0] == CLAUDY_BALISE_MAGIC) {      // balise de canal (claudy_canal.h)
     uint8_t r = ((const ClaudyBaliseMsg*)d)->role;
@@ -368,6 +376,11 @@ void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
     memcpy(trameDistante, ((const ClaudyRadarMsg*)d)->trame, 30); radarDistant = true;
   } else if (n == (int)sizeof(ClaudyMpuMsg) && d[0] == CLAUDY_MPU_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
     memcpy(&mpuDistant, d, sizeof mpuDistant); mpuNouveau = true;
+  } else if (n == (int)sizeof(ClaudyVisageMsg) && d[0] == CLAUDY_VISAGE_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
+    if (!visageNouveau) { memcpy(&visageRecu, d, sizeof visageRecu); visageNouveau = true; }
+  } else if (n == (int)sizeof(RouesMsg) && d[0] == 0xCA && d[1] == 1 && d[2] == 2) {   // la caméra fait tourner la base
+    RouesMsg r; memcpy(&r, d, sizeof r);
+    baseAutreFin = millis() + (uint32_t)(abs(r.a) / 10.0f / 34.0f * 1000) + 1200;
   }
 }
 void corpsSurveiller() {
@@ -392,6 +405,7 @@ void chargerConfig() {
     journaliser("réglages passés à l'ESP du corps : tête sur GPIO 6 (voie 8), cou voie " + String(cfg.voie[0]));
   }
   visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
+  camSens = prefs.getChar("camSens", 0); piste.portee = prefs.getFloat("portee", 2500);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
 }
 void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
@@ -410,21 +424,66 @@ Cible cibles[3];
 uint8_t trame[30]; int trameN = 0;
 uint32_t radarOctets = 0, radarTrames = 0, radarTrameMs = 0, radarModeMs = 0;
 float octetsS = 0, tramesS = 0;
-// suivi : une seule personne verrouillée, position lissée (≈1 s), zone morte en degrés
-int suiviK = -1;
-float sx = 0, sy = 0, zoneMorte = 8;
-uint32_t suiviVuMs = 0, horsZoneMs = 0;
+// Suivi des personnes : src/pisteur.h (pistes lissées, une seule personne regardée, caméra en renfort)
+float zoneMorte = 6;                 // degrés : le cou ne bouge pas pour moins que ça
+uint32_t horsZoneMs = 0;             // personne trop loin sur le côté pour le cou : depuis quand
+bool personneLa() { return piste.suivie >= 0; }
+float personneAngle() { return piste.angle(piste.suivie) * (radarSuiviInv ? -1 : 1); }   // comme le cou, depuis l'axe du corps
+float personneDist() { return piste.distance(piste.suivie); }
 void suiviTrame() {
-  if (suiviK >= 0 && cibles[suiviK].y <= 0) suiviK = -1;   // perdue
-  if (suiviK < 0) {                                         // on prend la plus proche
-    for (int k = 0; k < 3; k++) if (cibles[k].y > 0 && (suiviK < 0 || cibles[k].y < cibles[suiviK].y)) suiviK = k;
-    if (suiviK < 0) return;
-    sx = cibles[suiviK].x; sy = cibles[suiviK].y;
-  } else {
-    sx += 0.12f * (cibles[suiviK].x - sx);                  // ~11 trames/s : lissage ≈ 0,8 s
-    sy += 0.12f * (cibles[suiviK].y - sy);
+  pisteur::Point m[3]; int n = 0;
+  for (int k = 0; k < 3; k++) if (cibles[k].y > 0) m[n++] = {(float)cibles[k].x, (float)cibles[k].y};
+  piste.trame(m, n, millis());
+}
+int cibleSuivie() {                  // numéro du point radar le plus proche de la personne suivie (-1 = aucun), pour les dessins
+  int b = -1; float bd = 400;
+  if (personneLa()) for (int k = 0; k < 3; k++) if (cibles[k].y > 0) {
+    float d = hypotf(cibles[k].x - piste.p[piste.suivie].brutX, cibles[k].y - piste.p[piste.suivie].brutY);
+    if (d < bd) { bd = d; b = k; }
   }
-  suiviVuMs = millis();
+  return b;
+}
+
+// ---------------- visages vus par la caméra du nez (ESP-NOW) ----------------
+// La caméra tourne avec la tête : angle du corps = cou + angle dans l'image. Le sens (image miroir
+// ou non) est appris tout seul : 6 fois de suite d'accord avec le radar, et il est gardé en mémoire.
+volatile bool visageNouveau = false;
+ClaudyVisageMsg visageRecu = {}, visageCopie = {};
+int8_t camVote = 0;                  // (camSens : en haut du fichier)
+uint32_t camVuMs = 0, visageVuMs = 0, couBougeMs = 0;
+float visageHaut = 0;                // degrés, + = au-dessus de la caméra
+int visagesN = 0;
+void visagesTraiter() {
+  if (fabsf(pos[0] - cible[0]) > 0.5f) couBougeMs = millis();
+  if (!visageNouveau) return;
+  visageCopie = visageRecu; visageNouveau = false;
+  camVuMs = millis(); visagesN = min((int)visageCopie.n, CLAUDY_VISAGE_MAX);
+  if (!visagesN || baseTourne() || millis() - couBougeMs < 600) return;   // image prise pendant un mouvement : angle faux
+  int points = 0; for (int k = 0; k < 3; k++) if (cibleOk(k)) points++;
+  float inv = radarSuiviInv ? -1 : 1;
+  if (visagesN == 1 && points == 1 && personneLa()) {
+    const pisteur::Piste& q = piste.p[piste.suivie];
+    float r = atan2f(q.brutX, q.brutY + pisteur::DEPORT) * 57.2958f * inv - pos[0], c = visageCopie.v[0].a10 / 10.0f;
+    if (q.brutX < 1e8f && millis() - q.radarMs < 300 && fabsf(r) > 8 && fabsf(c) > 8) {
+      int8_t s = r * c > 0 ? 1 : -1;
+      camVote = camVote * s < 0 ? s : constrain(camVote + s, -6, 6);
+      if (abs(camVote) == 6 && s != camSens) {
+        camSens = s; prefs.putChar("camSens", s);
+        journaliser(s > 0 ? "caméra : sens appris (normal)" : "caméra : sens appris (miroir)");
+      }
+    }
+  }
+  if (!camSens) return;
+  for (int k = 0; k < visagesN; k++)
+    piste.visage((pos[0] + camSens * visageCopie.v[k].a10 / 10.0f) * inv, visageCopie.v[k].mm, millis());
+  if (personneLa() && piste.p[piste.suivie].visage) {        // hauteur du visage le plus proche de la direction suivie
+    float be = 1e9f;
+    for (int k = 0; k < visagesN; k++) {
+      float e = fabsf(pos[0] + camSens * visageCopie.v[k].a10 / 10.0f - personneAngle());
+      if (e < be) { be = e; visageHaut = visageCopie.v[k].h10 / 10.0f; }
+    }
+    if (be < 18) visageVuMs = millis();
+  }
 }
 
 int16_t ld(uint8_t lo, uint8_t hi) {          // bit 15 = 1 : positif, 0 : négatif
@@ -480,28 +539,30 @@ void radar() {
   if (millis() - t0 >= 1000) { octetsS = radarOctets - o0; tramesS = radarTrames - n0; o0 = radarOctets; n0 = radarTrames; t0 = millis(); }
   // rien de valable depuis 2,5 s : on essaie le réglage suivant
   if (millis() - radarTrameMs > 2500 && millis() - radarModeMs > 2500) radarOuvrir((radarMode + 1) % N_MODES_RADAR);
-  // option : le cou suit la personne (lissée, verrouillée, avec zone morte)
-  static uint32_t ts = 0;
+  piste.entretenir(millis());
+  visagesTraiter();
+  // la base tourne (nous, ou la caméra qui le lui demande) : le radar tourne avec elle, on repart de zéro après
   if (!radarSuivi && baseFinMs) baseStop();
-  if (radarSuivi && baseTourne()) { horsZoneMs = 0; suiviK = -1; }   // la base pivote : le radar tourne avec elle
-  else if (radarSuivi && millis() - ts > 100) {
-    if (baseFinMs) baseFinMs = 0;
-    ts = millis();
-    if (suiviK >= 0 && millis() - suiviVuMs < 1500) {
-      float a = atan2f(sx, sy) * 57.2958f * (radarSuiviInv ? -1 : 1);
-      if (fabs(a - cible[0]) > zoneMorte) {           // il faut sortir de la zone morte
-        if (!horsZoneMs) horsZoneMs = millis();       // ... pendant 0,6 s d'affilée
-        else if (millis() - horsZoneMs > 600) {
-          horsZoneMs = 0;
-          if (suiviBase && fabs(a) > SEUIL_BASE) {      // trop loin pour le cou : la base tourne, le cou revient au centre
-            basePivoter(suiviBaseInv ? -a : a);
-            aller(0, 0);
-            journaliser("la base tourne de " + String(a, 0) + "° vers la personne");
-          } else aller(0, a);
-        }
-      } else horsZoneMs = 0;
-    } else horsZoneMs = 0;                            // personne : la tête reste où elle est
-  }
+  if (baseTourne()) { piste.oublier(); suiviCou.stop(); horsZoneMs = 0; return; }
+  if (baseFinMs) baseFinMs = 0;
+  // option : le cou suit la personne, en continu dès qu'elle sort de la zone morte
+  static uint32_t ts = 0;
+  if (!radarSuivi || millis() - ts < 50) return;
+  ts = millis();
+  if (!personneLa()) { suiviCou.stop(); horsZoneMs = 0; return; }   // personne : la tête reste où elle est
+  float a = personneAngle();
+  if (suiviBase && fabsf(a) > SEUIL_BASE) {          // trop loin pour le cou : la base tourne, le cou revient au centre
+    if (!horsZoneMs) horsZoneMs = millis();
+    else if (millis() - horsZoneMs > 600) {
+      horsZoneMs = 0;
+      basePivoter(suiviBaseInv ? -a : a);
+      aller(0, 0);
+      journaliser("la base tourne de " + String(a, 0) + "° vers la personne");
+      return;
+    }
+  } else horsZoneMs = 0;
+  a = limite(0, a);
+  if (suiviCou.pas(a, cible[0], zoneMorte, personneDist(), millis())) aller(0, a);
 }
 
 // ---------------- visage vivant (radar -> yeux) ----------------
@@ -514,9 +575,9 @@ void visage() {
   static uint32_t t = 0, absentDepuis = 0, presentDepuis = 0, prochainLouche = 0, dernierEnvoi = 0;
   static bool present = false, dort = false, libre = true;
   static int8_t dernierX = 0, dernierY = 0;
-  if (!visageVivant || !espnowOk || millis() - t < 150) return;
+  if (!visageVivant || !espnowOk || millis() - t < 100) return;
   t = millis();
-  bool vu = suiviK >= 0 && millis() - suiviVuMs < 1500 && millis() - radarTrameMs < 1000;
+  bool vu = personneLa();
   if (vu && !present) {                                   // quelqu'un arrive
     present = true; presentDepuis = millis();
     if (dort) { claudyEnvoyerAnimation(ANIM_AUCUNE); claudyEnvoyerAnimation(ANIM_SURSAUT); dort = false; journaliser("visage : réveillé !"); }
@@ -530,9 +591,10 @@ void visage() {
     return;
   }
   // où est la personne, vue de la tête (le cou a peut-être déjà tourné vers elle)
-  float a = atan2f(sx, sy) * 57.2958f * (radarSuiviInv ? -1 : 1) - pos[0];
+  float a = personneAngle() - pos[0], sy = personneDist() - pisteur::DEPORT;
   float x = constrain(a * 2.5f, -100.0f, 100.0f) * (visageInv ? -1 : 1);
   float y = -15 - 25 * constrain((1500 - sy) / 1200.0f, 0.0f, 1.0f);     // tout près : il lève les yeux
+  if (visageVuMs && millis() - visageVuMs < 1500) y = constrain(-visageHaut * 3.0f, -80.0f, 60.0f);     // la caméra voit le visage : droit dans les yeux
   int8_t gx = (int8_t)x, gy = (int8_t)y;
   if (abs(gx - dernierX) > 3 || abs(gy - dernierY) > 3 || millis() - dernierEnvoi > 1000) {
     claudyEnvoyerRegard(gx, gy, CIBLE_YEUX);
@@ -556,7 +618,12 @@ String jsonRadar() {
   s += ",\"espnow\":"; s += espnowOk ? "true" : "false";
   s += ",\"vivant\":"; s += visageVivant ? "true" : "false";
   s += ",\"vinv\":"; s += visageInv ? "true" : "false";
-  s += ",\"zone\":" + String(zoneMorte, 0) + ",\"suivie\":" + String(suiviK + 1);
+  s += ",\"zone\":" + String(zoneMorte, 0) + ",\"suivie\":" + String(cibleSuivie() + 1) + ",\"portee\":" + String(piste.portee, 0);
+  s += ",\"personne\":";                       // la personne regardée, lissée (angle comme le cou, distance en mm)
+  if (personneLa()) { s += "{\"a\":" + String(personneAngle(), 1) + ",\"d\":" + String(personneDist(), 0) + ",\"visage\":"; s += piste.p[piste.suivie].visage ? "true}" : "false}"; }
+  else s += "null";
+  s += ",\"camera\":{\"ok\":"; s += camVuMs && millis() - camVuMs < 3000 ? "true" : "false";
+  s += ",\"visages\":" + String(visagesN) + ",\"sens\":" + String(camSens) + "}";
   s += ",\"cibles\":[";
   bool premier = true;
   for (int k = 0; k < 3; k++) {
@@ -707,6 +774,8 @@ void pageCommande() {
     suiviBase = arg("b", suiviBase) > 0; suiviBaseInv = arg("binv", suiviBaseInv) > 0; if (!radarSuivi || !suiviBase) baseStop();
     if (radarSuivi) { activerServo(0); demoPas = -1; } presetJoue = -1;
     journaliser(radarSuivi ? "le cou suit la personne (zone morte " + String(zoneMorte, 0) + "°)" : "suivi coupé"); }
+  else if (c == "portee") { piste.portee = constrain(arg("mm", 2500), 500, 6000); prefs.putFloat("portee", piste.portee);
+    journaliser("radar : regarde jusqu'à " + String(piste.portee / 1000, 1) + " m"); }
   else if (c == "vivant") { visageVivant = arg("on") > 0; visageInv = arg("inv") > 0;
     prefs.putBool("vivant", visageVivant); prefs.putBool("vinv", visageInv);
     if (!visageVivant && espnowOk) claudyRegardLibre(CIBLE_YEUX);

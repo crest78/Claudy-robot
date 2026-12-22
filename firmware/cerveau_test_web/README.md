@@ -72,3 +72,13 @@ Compiler avec `compiler_arduino_cli.bat` : il recopie `claudy_envoi.h` et `claud
 ## Pièces du 19 déc. (son, micros, LED par zone, MPU6050) — pas encore testé
 
 `pieces.h` : 2 MAX98357A (BCLK 15, LRC 16, DIN 17), micros INMP441 (12/13/14), ruban WS2812B sur GPIO 18 (auréole 17, torse 50, socle 14 + 14, 2 A maxi), MPU6050 en 0x68 sur le bus de la PCA (4/5). Tout se pilote dans l'appli, onglet 🧩 Pièces (`/pieces`, `/son`, `/micro`, `/led`, `/mpu`). Une pièce absente ne gêne rien. Bin : `claudy_test_web_pieces_0x10000.bin` à **0x10000**. Câblage et test pas à pas : `docs/pieces_19dec.md`.
+
+## Suivi précis : pistes radar + caméra (22 déc.)
+
+Mesure sur le vrai Claudy : pièce vide, chaise et veste devant = 0 cible en 60 s, donc le radar est sain. L'effet « aléatoire » venait du calcul : le cou attendait 0,6 s, faisait un pas, et visait une position lissée en retard.
+
+`src/pisteur.h` (sans Arduino) : une piste lissée par personne, une seule regardée, le cou suit en continu, angle vu de l'axe du cou (radar 58 mm devant), portée 2,5 m (`/cmd?c=portee&mm=2500`), zone morte 6°. Une personne immobile reste 4 s sans mesure ; un point figé 20 s (meuble) est ignoré. `/etat` → `radar.personne` = `{a, d, visage}`.
+
+Test sur PC : `g++ -std=c++17 -O2 -o /tmp/tp test/test_pisteur.cpp && /tmp/tp test/mesure_2026-12-22.csv` (rejoue la mesure réelle dans l'ancien et le nouveau calcul).
+
+Si la caméra envoie les visages (`firmware/camera`, version « visages »), ils corrigent l'angle et gardent quelqu'un qui ne bouge plus.

@@ -1,0 +1,142 @@
+// Test PC du suivi (aucune carte) :
+//   g++ -std=c++17 -O2 -Wall -o /tmp/tp test/test_pisteur.cpp && /tmp/tp test/mesure_2026-12-22.csv
+// Rejoue 60 s mesurées sur le vrai Claudy (22 déc., 2,5 à 5 points par seconde, complétés à 10) dans l'ancien et le nouveau calcul,
+// puis des cas fabriqués : bruit à 2 m, deux personnes, reflets, meuble, visage de la caméra.
+#include "../src/pisteur.h"
+#include <algorithm>
+#include <cstdio>
+#include <random>
+#include <vector>
+using namespace pisteur;
+
+int rates = 0;
+void verifier(bool ok, const char* quoi) { printf("%s %s\n", ok ? "OK  " : "RATÉ", quoi); if (!ok) rates++; }
+struct Mes { uint32_t ms; float x, y; };
+float angCou(float x, float y) { return atan2f(x, y + DEPORT) * 57.2958f; }
+
+struct Moteur {                                    // cou : 40 °/s, butées ±40, comme rampe()
+  float pos = 0, cible = 0;
+  void avance(float dt) { float e = cible - pos, m = 40 * dt; pos += borne(e, -m, m); }
+  void aller(float a) { cible = borne(a, -40, 40); }
+};
+struct Ancien {                                    // copie de suiviTrame() + radar() d'avant
+  float sx = 0, sy = 0; bool a = false; uint32_t hors = 0; Moteur m; int ordres = 0;
+  void trame(float x, float y) { if (!a) { sx = x; sy = y; a = true; } else { sx += .12f * (x - sx); sy += .12f * (y - sy); } }
+  void cou(uint32_t ms) {
+    float g = atan2f(sx, sy) * 57.2958f;
+    if (fabsf(g - m.cible) > 8) { if (!hors) hors = ms; else if (ms - hors > 600) { hors = 0; m.aller(g); ordres++; } } else hors = 0;
+  }
+};
+struct Nouveau {
+  Pisteur p; SuiviCou s; Moteur m;
+  void cou(uint32_t ms, float zone = 6) {
+    p.entretenir(ms);
+    if (p.suivie < 0) { s.stop(); return; }
+    float a = borne(p.angle(p.suivie), -40, 40);
+    if (s.pas(a, m.cible, zone, p.distance(p.suivie), ms)) m.aller(a);
+  }
+};
+float mediane(std::vector<float> v, float q = 0.5f) { std::sort(v.begin(), v.end()); return v[(size_t)((v.size() - 1) * q)]; }
+
+int main(int c, char** av) {
+  std::vector<Mes> l;
+  if (FILE* f = fopen(c > 1 ? av[1] : "test/mesure_2026-12-22.csv", "r")) {
+    char b[200]; if (!fgets(b, 200, f)) return 1;
+    unsigned ms; int x, y; while (fgets(b, 200, f)) if (sscanf(b, "%u,%d,%d", &ms, &x, &y) == 3) l.push_back({ms, (float)x, (float)y});
+    fclose(f);
+  }
+  verifier(l.size() > 150, "mesure réelle lue");
+  if (l.size() < 2) return 1;
+
+  // 1) mesure réelle, remise à 10 trames/s ; erreur = cou réel - vraie direction de la personne
+  {
+    Ancien a; Nouveau n; std::vector<float> ea, en, la, ln; size_t k = 0; bool toujours = true;
+    a.m.pos = a.m.cible = n.m.pos = n.m.cible = -11.5f;
+    for (uint32_t ms = l[0].ms; ms < l.back().ms; ms += 100) {
+      while (k + 2 < l.size() && l[k + 1].ms <= ms) k++;
+      float u = (ms - l[k].ms) / (float)(l[k + 1].ms - l[k].ms);
+      Point m{roundf(l[k].x + u * (l[k + 1].x - l[k].x)), roundf(l[k].y + u * (l[k + 1].y - l[k].y))};
+      a.trame(m.x, m.y); n.p.trame(&m, 1, ms); a.cou(ms); n.cou(ms);
+      a.m.avance(.1f); n.m.avance(.1f);
+      if (ms < 2000) continue;
+      if (n.p.suivie < 0) toujours = false;
+      float v = borne(angCou(m.x, m.y), -40, 40);
+      (hypotf(m.x, m.y) < 700 ? ea : la).push_back(fabsf(a.m.pos - v));
+      (hypotf(m.x, m.y) < 700 ? en : ln).push_back(fabsf(n.m.pos - v));
+    }
+    printf("     erreur du cou, plus de 70 cm : avant médiane %.1f° pire 10 %% %.1f° | après %.1f° / %.1f°\n", mediane(la), mediane(la, .9f), mediane(ln), mediane(ln, .9f));
+    printf("     erreur du cou, moins de 70 cm : avant médiane %.1f° pire 10 %% %.1f° | après %.1f° / %.1f°\n", mediane(ea), mediane(ea, .9f), mediane(en), mediane(en, .9f));
+    verifier(toujours, "mesure réelle : la personne n'est jamais perdue");
+    verifier(mediane(en) < 0.7f * mediane(ea), "mesure réelle : cou nettement plus juste de près");
+    verifier(mediane(ln, .9f) < mediane(la, .9f), "mesure réelle : cou plus juste au-delà de 70 cm");
+  }
+  std::mt19937 g(1); std::normal_distribution<float> bruit(0, 1);
+  // 2) immobile à 2 m : le regard ne tremble pas. Mesure réelle : moins de 15 mm entre deux lectures ;
+  //    ici un bruit indépendant de 30 mm à chaque trame, puis 60 mm (bien pire que le vrai radar)
+  for (float mm : {30.f, 60.f}) {
+    Nouveau n; std::vector<float> an; int bouge = 0; float avant = 0;
+    for (uint32_t ms = 100; ms < 30000; ms += 100) {
+      Point m{500 + mm * bruit(g), 1900 + mm * bruit(g)}; n.p.trame(&m, 1, ms); n.cou(ms); n.m.avance(.1f);
+      if (ms > 5000) { an.push_back(n.p.angle(n.p.suivie)); if (n.m.cible != avant) bouge++; } avant = n.m.cible;
+    }
+    float d = mediane(an, .95f) - mediane(an, .05f);
+    printf("     immobile à 2 m, bruit %.0f mm : l'angle tremble de %.1f° (90 %% du temps), centre %.1f° (vrai %.1f°), %d ordres au cou\n", mm, d, mediane(an), angCou(500, 1900), bouge);
+    verifier(d < (mm < 40 ? 1.5f : 4) && fabsf(mediane(an) - angCou(500, 1900)) < 1, "immobile à 2 m : stable et juste");
+    verifier(bouge < 10, "immobile à 2 m : le cou reste tranquille");
+  }
+  // 3) quelqu'un traverse à 1,5 m, 0,8 m/s : retard
+  {
+    Ancien a; Nouveau n; float ra = 0, rn = 0;
+    for (uint32_t ms = 100; ms < 5000; ms += 100) {
+      float x = ms < 2000 ? -800 : std::min(800.f, -800 + 0.8f * (ms - 2000));
+      Point m{x + 30 * bruit(g), 1500 + 30 * bruit(g)}; a.trame(m.x, m.y); n.p.trame(&m, 1, ms); a.cou(ms); n.cou(ms); a.m.avance(.1f); n.m.avance(.1f);
+      if (ms > 2000 && ms < 4000) { ra = std::max(ra, fabsf(a.m.pos - angCou(x, 1500))); rn = std::max(rn, fabsf(n.m.pos - angCou(x, 1500))); }
+    }
+    printf("     traversée : plus gros retard du cou %.0f° avant, %.0f° après\n", ra, rn);
+    verifier(rn < 0.7f * ra, "traversée à 1,5 m : bien moins de retard");
+  }
+  // 4) deux personnes dont le radar échange les numéros : on garde la même
+  {
+    Pisteur p; bool saute = false; uint8_t id = 0;
+    for (uint32_t ms = 100; ms < 8000; ms += 100) {
+      Point m[2] = {{-500 + 30 * bruit(g), 1400}, {600 + 30 * bruit(g), 1700}}; if ((ms / 700) & 1) std::swap(m[0], m[1]);
+      p.trame(m, 2, ms); if (ms > 1000) { if (!id) id = p.p[p.suivie].id; if (p.suivie < 0 || p.p[p.suivie].id != id) saute = true; }
+    }
+    verifier(!saute && p.angle(p.suivie) < 0, "deux personnes : ne saute pas de l'une à l'autre");
+    for (uint32_t ms = 8000; ms < 11000; ms += 100) { Point m[2] = {{-500, 1400}, {150, 600}}; p.trame(m, 2, ms); }
+    verifier(p.suivie >= 0 && p.distance(p.suivie) < 800, "une personne vient bien plus près : il la regarde");
+  }
+  // 5) reflets isolés, trous de mesure, trop loin, meuble
+  {
+    Pisteur p; bool vu = false;
+    for (uint32_t ms = 100; ms < 10000; ms += 100) { Point m{900 * bruit(g), 1200}; p.trame(&m, ms % 700 == 0, ms); if (p.suivie >= 0) vu = true; }
+    verifier(!vu, "reflets isolés : personne");
+    Pisteur q; bool perdu = false;
+    for (uint32_t ms = 100; ms < 12000; ms += 100) { Point m{300, 1500.f + ms % 300}; q.trame(&m, ms % 4000 < 1500 ? 1 : 0, ms); if (ms > 1000 && q.suivie < 0) perdu = true; }
+    verifier(!perdu, "2,5 s sans mesure : la personne est toujours là");
+    for (uint32_t ms = 12000; ms < 18000; ms += 100) q.trame(nullptr, 0, ms);
+    verifier(q.suivie < 0, "partie : oubliée");
+    Pisteur r; for (uint32_t ms = 100; ms < 5000; ms += 100) { Point m{0, 3500}; r.trame(&m, 1, ms); }
+    verifier(r.suivie < 0, "au-delà de la portée : ignorée");
+    Pisteur s; bool debut = false; uint32_t ms = 100;
+    for (; ms < 40000; ms += 100) { Point m{200, 1000}; s.trame(&m, 1, ms); if (ms == 5000) debut = s.suivie >= 0; }
+    verifier(debut && s.suivie < 0, "point figé (veste) : plus regardé après 20 s");
+    for (int k = 0; k < 10; k++, ms += 100) { Point m{200.f + 5 * k, 1000}; s.trame(&m, 1, ms); }
+    verifier(s.suivie >= 0, "il rebouge : de nouveau regardé");
+    for (int k = 0; k < 300; k++, ms += 100) { Point m{245, 1000}; s.trame(&m, 1, ms); if (k % 5 == 0) s.visage(angCou(245, 1000), 1000, ms); }
+    verifier(s.suivie >= 0, "immobile mais visage vu : c'est bien quelqu'un");
+  }
+  // 6) la caméra corrige l'angle, et suffit seule si le radar perd la personne
+  {
+    Pisteur p; float vrai = angCou(500, 1800);
+    for (uint32_t ms = 100; ms < 6000; ms += 100) { Point m{620 + 60 * bruit(g), 1800}; p.trame(&m, 1, ms); if (ms % 400 == 0) p.visage(vrai, 1500, ms); }
+    printf("     radar décalé de 3,5° : %.1f° au lieu de %.1f°\n", p.angle(p.suivie), vrai);
+    verifier(fabsf(p.angle(p.suivie) - vrai) < 1.5f, "la caméra ramène l'angle vers le visage");
+    for (uint32_t ms = 6000; ms < 30000; ms += 100) { p.trame(nullptr, 0, ms); if (ms % 400 == 0) p.visage(vrai, 1500, ms); }
+    verifier(p.suivie >= 0 && fabsf(p.angle(p.suivie) - vrai) < 0.5f, "caméra seule : la personne immobile reste suivie, angle juste");
+    Pisteur q; for (uint32_t ms = 100; ms < 3000; ms += 400) q.visage(-12, 1700, ms);
+    verifier(q.suivie >= 0 && fabsf(q.angle(q.suivie) + 12) < 0.5f && fabsf(q.distance(q.suivie) - 1700) < 5, "visage sans radar : suivi quand même");
+  }
+  printf(rates ? "\n%d test(s) raté(s)\n" : "\nTout est bon\n", rates);
+  return rates;
+}

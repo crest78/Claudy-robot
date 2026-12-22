@@ -140,7 +140,7 @@ struct Vision {
   int dist = 0, distAvant = 0;     // mm, personne la plus proche
   float angle = 0;                 // degrés, + = à la gauche de Claudy (comme la base)
   uint32_t radarVuMs = 0, radarPerduMs = 0, surgitMs = 0, baseTourneMs = 0, horsAxeMs = 0, chatouilleMs = 0;
-  bool baseSuit = true;
+  bool baseSuit = false;           // seulement si on l'allume : Claudy est souvent sur un bureau
   IPAddress base;
   uint32_t baseMs = 0;
   int devant = -1;                 // mm, distance au centre du capteur de la base (-1 = rien)
@@ -247,19 +247,16 @@ void radar() {
   JsonDocument d;
   if (deserializeJson(d, lire(trouverCerveau(), "/etat"))) { vision.radarOk = false; return; }
   vision.radarOk = true;
-  bool inv = d["inv"] | false, binv = d["binv"] | false;          // sens réglés pour le suivi du cerveau
-  int best = -1; float bx = 0, by = 0;
-  for (JsonObject c : d["cibles"].as<JsonArray>()) {
-    int y = c["y"] | 0; if (y <= 0 || y > 3000) continue;
-    if (best < 0 || y < by) { best = 1; bx = c["x"] | 0; by = y; }
-  }
+  JsonObject r = d["radar"];                                      // (jusqu'au 22 déc. on lisait à côté : la caméra ne voyait jamais personne)
+  bool binv = r["binv"] | false;                                  // sens de la base réglé pour le suivi du cerveau
+  JsonObject qui = r["personne"];                                 // la personne que le cerveau regarde, déjà lissée (radar + visage)
   uint32_t m = millis();
   bool voyait = vision.radarVoit;
-  vision.radarVoit = best >= 0;
+  vision.radarVoit = !qui.isNull();
   if (!vision.radarVoit) { if (voyait) vision.radarPerduMs = m; vision.horsAxeMs = 0; return; }
   vision.distAvant = voyait ? vision.dist : 0;
-  vision.dist = (int)by;
-  vision.angle = atan2f(bx, by) * 57.2958f * (inv ? -1 : 1) * (binv ? -1 : 1);
+  vision.dist = qui["d"] | 0;
+  vision.angle = (qui["a"] | 0.0f) * (binv ? -1 : 1);
   if (!voyait && (!vision.radarPerduMs || m - vision.radarPerduMs > 15000)) vision.dernierRegard = 0;   // quelqu'un arrive : on regarde tout de suite
   vision.radarVuMs = m;
   // on surgit : proche et ça s'est rapproché de plus de 40 cm en 0,7 s -> sursaut tout de suite, gratuit
@@ -484,7 +481,7 @@ void visionDemarrer() {
   vision.reacOn = prefs.getBool("reac", false);
   vision.reacSec = prefs.getInt("reacSec", 5);
   vision.tourAttenteMs = prefs.getInt("tourMs", 3500);
-  vision.baseSuit = prefs.getBool("baseSuit", true);
+  vision.baseSuit = prefs.getBool("baseSuit2", false);
   claudyEnvoiDemarrer();                        // ESP-NOW sur le canal de la box (comme le cerveau)
   xTaskCreatePinnedToCore(tacheVision, "vision", 16384, nullptr, 1, nullptr, 0);
 }
@@ -497,6 +494,9 @@ void visionEtat(JsonDocument& d) {
   d["tourEtape"] = vision.tourEtape; d["tourMsg"] = vision.tourMsg; d["tourMs"] = vision.tourAttenteMs;
   d["carte"] = prefs.getString("carte", "");
   d["radar"] = vision.radarOk; d["radarVoit"] = vision.radarVoit; d["dist"] = vision.dist; d["angle"] = (int)vision.angle;
+  JsonObject v = d["visages"].to<JsonObject>();
+  v["dispo"] = visages.dispo; v["actif"] = visages.actif; v["n"] = visages.n; v["angle"] = visages.angle; v["haut"] = visages.haut;
+  v["mm"] = visages.mm; v["calcul_ms"] = visages.dureeMs; v["fov"] = visages.fov; v["il_y_a_ms"] = visages.ms ? millis() - visages.ms : 0;
   d["devant"] = vision.devant; d["baseSuit"] = vision.baseSuit;
   d["gyro"] = vision.gyroOk; d["incl"] = vision.incl; d["gyroMsg"] = vision.gyroMsg;
   d["cerveau"] = vision.cerveau ? vision.cerveau.toString() : prefs.getString("cerveau", "");
@@ -509,7 +509,7 @@ void visionRoutes(WebServer& s) {
     if (s.hasArg("sec")) { vision.reacSec = constrain(s.arg("sec").toInt(), 3, 60); prefs.putInt("reacSec", vision.reacSec); }
     if (s.hasArg("max")) prefs.putInt("rmax", constrain(s.arg("max").toInt(), 0, 2000));
     if (s.hasArg("cerveau")) prefs.putString("cerveau", s.arg("cerveau"));
-    if (s.hasArg("base")) { vision.baseSuit = s.arg("base") == "1"; prefs.putBool("baseSuit", vision.baseSuit); }
+    if (s.hasArg("base")) { vision.baseSuit = s.arg("base") == "1"; prefs.putBool("baseSuit2", vision.baseSuit); }
     if (s.hasArg("bras")) bras(s.arg("bras"));  // test : /reaction?bras=coucou
     JsonDocument d; visionEtat(d); String r; serializeJson(d, r);
     s.send(200, "application/json", r);
