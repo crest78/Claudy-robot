@@ -15,7 +15,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 NORMAL = os.path.join(ICI, "claudy_voix.pcmpak")
 TRASH = os.path.join(ICI, "repliques_trash")
 SORTIE = os.path.join(ICI, "claudy_voix_trash.pcmpak")
-MAX_PHRASES, PLACE = 64, 0x1000000 - 0x400000
+MAX_PHRASES, PLACE = 64, 0xA00000 - 0x400000   # 4 à 10 Mo (10 à 16 Mo = bruitages, 22 déc.)
 
 
 def lire_paquet(chemin):
