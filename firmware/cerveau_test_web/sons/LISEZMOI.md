@@ -4,8 +4,7 @@
 fabriqués de toutes pièces par `fabriquer_sons.py` (synthèse : aucune voix ni aucun
 échantillon de quelqu'un d'autre, donc libres de droits).
 
-- `claudy_sons.pak` : tous les sons en un paquet (16 kHz, IMA ADPCM, ~1,2 Mo), écrit tel quel
-  dans la partition « spiffs » du cerveau (1,4 Mo, inutilisée avant).
+- `claudy_sons.pak` : tous les sons en un paquet (voir plus bas : PCM sans compression depuis le 22 déc.).
 - Envoi par Wi-Fi : `envoyer_sons.bat` (ou `curl -F paquet=@claudy_sons.pak http://claudy.local/bruit/paquet`).
   Le paquet reste dans la carte quand on met à jour le firmware.
 - Refaire les sons : `python fabriquer_sons.py` (numpy, scipy) → `fichiers/*.ima`, `apercu/*.wav` (pour écouter sur le PC) et le paquet.
@@ -52,3 +51,19 @@ Si le PC de matt est en train de faire parler Claudy (`POST /bruit/pcm`), les r�
   Aucune ne vise une origine, une religion, un sexe ou une orientation : garder cette règle pour les suivantes.
 - `claudy_voix_trash.pcmpak` : LE paquet à envoyer (20 phrases + 20 répliques, 5,5 Mo sur 12) :
   `python assembler_paquet.py --envoyer claudy.local` le refait, l'envoie et relit la carte.
+
+## Bruitages sans compression, cris dans la voix de Claudy (22 déc.)
+
+Matt trouvait les bruitages trop robotiques. Ils sont refaits comme la voix :
+
+- `fabriquer_cris.py` (Python 3, clé Google) fait dire 36 cris et onomatopées à **Fenrir** (hihi, atchoum, ouille,
+  gloups, ronflement, bâillement…) dans `voix_cris/`. `fabriquer_sons.py` les nettoie et les cale sur les animations
+  (le moment le plus fort de « atchoum » tombe quand les yeux se ferment). S'il manque un cri, l'ancienne petite voix
+  synthétique le remplace.
+- Les autres bruits sont plus doux (plus d'ondes carrées, prout et rot faits de vraies « vibrations » irrégulières),
+  avec un soupçon de pièce, coupe-bas 350 Hz et coupe-haut 7,6 kHz comme la voix.
+- **PCM 16 bits sans compression**, 16 kHz, silences sautés : `claudy_sons.pak` (~5 Mo) va dans la flash de **10 à 16 Mo**
+  (zone « bruits »). Les phrases (`.pcmpak`) gardent 4 à 10 Mo, donc 6 Mo (le paquet trash en fait 5,5).
+  L'ancien paquet compressé reste dans la partition « spiffs » et sert de secours tant que la zone est vide.
+- Envoi : `curl -F paquet=@claudy_sons.pak http://claudy.local/bruit/paquet` (n'écrase PAS les phrases).
+  Contrôle : `GET /bruit/paquet/somme?n=<taille>` = la somme affichée par `fabriquer_sons.py`. `GET /bruit` → `"pcm":true`.
