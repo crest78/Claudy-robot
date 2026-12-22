@@ -43,7 +43,7 @@ const char* AP_MDP = "claudy1234";
 const char* API_URL = "https://api.anthropic.com/v1/messages";
 const char* MODELE_DEFAUT = "claude-opus-5-5";
 const char* CONSIGNE =
-  "Tu es Claudy, un petit robot de bureau belge, curieux et rigolo, avec un accent bruxellois. "
+  "Tu es Claudy, un petit robot de bureau curieux et rigolo. Tu parles simplement, sans accent ni patois. "
   "Tu regardes par ta caméra. Réponds en français, en 2 phrases courtes maximum, à la première personne.";
 
 WebServer serveur(80);
@@ -420,16 +420,18 @@ void setup() {
 
 void loop() {
   serveur.handleClient();
-  // sur son propre Wi-Fi : toutes les 30 s, regarde si « Claudy robot » est apparu, et redémarre pour s'y mettre
+  // sur son propre Wi-Fi : toutes les 30 s, regarde si la box ou « Claudy robot » est apparu, et redémarre pour s'y mettre
   static uint32_t t = 0;
   if (enAP && millis() - t > 30000) {
     t = millis();
     int n = WiFi.scanNetworks();
-    for (int i = 0; i < n; i++) if (WiFi.SSID(i) == ROBOT_NOM) { Serial.println("« Claudy robot » trouvé : redémarrage"); delay(200); ESP.restart(); }
+    static String box = prefs.getString("ssid", "");
+    for (int i = 0; i < n; i++) if (WiFi.SSID(i) == ROBOT_NOM || (box.length() && WiFi.SSID(i) == box && WiFi.RSSI(i) > -82)) { Serial.println("Wi-Fi trouvé : redémarrage"); delay(200); ESP.restart(); }
   }
-  // sur la box : partie depuis 1 min → redémarrage (on retombe sur « Claudy robot »)
+  // Wi-Fi parti depuis 1 min → redémarrage : la box d'abord, sinon « Claudy robot ». Marche dans les deux sens :
+  // quand la base ou le cerveau retourne sur la box, « Claudy robot » s'arrête et la caméra les suit.
   static uint32_t perdu = 0;
-  if (!surBox || WiFi.status() == WL_CONNECTED) perdu = 0;
+  if (enAP || WiFi.status() == WL_CONNECTED) perdu = 0;
   else if (!perdu) perdu = millis();
-  else if (millis() - perdu > CLAUDY_BOX_PERDUE_MS) { Serial.println("box perdue : redémarrage"); delay(200); ESP.restart(); }
+  else if (millis() - perdu > CLAUDY_BOX_PERDUE_MS) { Serial.println("Wi-Fi perdu : redémarrage"); delay(200); ESP.restart(); }
 }

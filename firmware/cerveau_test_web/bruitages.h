@@ -373,6 +373,9 @@ String json(bool liste) {
   if (liste) {
     s += ",\"sons\":[";
     for (int i = 0; i < nb; i++) { if (i) s += ","; s += "[\"" + String(sons[i].nom) + "\"," + String(dureeMs(i)) + "]"; }
+    // les phrases à part (la caméra y cherche « v_coucou » pour savoir si elle peut le faire parler)
+    s += "],\"voix\":[";
+    for (int v = 0; v < nbPhrases; v++) { if (v) s += ","; s += "\"" + String(phrases[v].nom) + "\""; }
     s += "]";
   }
   return s + "}";

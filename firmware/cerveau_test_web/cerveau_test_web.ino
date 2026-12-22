@@ -86,6 +86,16 @@ WebServer serveur(80);
 
 float pos[4] = {0, 0, 0, 0}, cible[4] = {0, 0, 0, 0};
 bool  actif[4] = {false, false, false, false};
+// Repos automatique : un servo immobile qui ne porte rien est relâché (il ne chauffe plus, ne grogne plus), et
+// repart en douceur de là où il était. Jamais la tête : son poids la ferait tomber. /cmd?c=repos&on=0 pour couper.
+const uint32_t REPOS_MS = 30000;
+bool reposAuto = true;
+bool enRepos[4] = {false, false, false, false};      // relâché par le repos automatique (pas par matt)
+uint32_t bougeMs[4] = {0, 0, 0, 0};                  // dernier ordre ou mouvement
+// Dernières positions, gardées pendant un redémarrage (pas une coupure de courant) : pas de sursaut au 1er geste
+RTC_NOINIT_ATTR uint32_t posGardeOk;
+RTC_NOINIT_ATTR float posGarde[4];
+const uint32_t POS_GARDE = 0xC1A0B05E;
 bool  pcaOk = false;                 // = ESP du corps entendu depuis moins de 1,5 s (nom gardé pour l'appli)
 int   brutUs[NB_VOIES];              // voie libre : impulsion envoyée (0 = rien)
 uint16_t sortieUs[NB_VOIES];         // ce que chaque voie reçoit (0 = relâchée)
@@ -185,19 +195,20 @@ void ecrire(int i) {
 
 void relacherServo(int i) {
   sortie(cfg.voie[i], 0);
-  actif[i] = false;
+  actif[i] = enRepos[i] = false;
 }
 
 void relacherTout() {
   for (int v = 0; v < NB_VOIES; v++) { sortie(v, 0); brutUs[v] = 0; }
-  for (int i = 0; i < 4; i++) actif[i] = false;
+  for (int i = 0; i < 4; i++) actif[i] = enRepos[i] = false;
 }
 
 void activerServo(int i) {
+  bougeMs[i] = millis();
   if (actif[i]) return;
-  actif[i] = true;
-  pos[i] = cible[i];               // position inconnue : le servo y va directement
-  ecrire(i);
+  actif[i] = true; enRepos[i] = false;
+  if (i == 0) gesteCou.v = 0;
+  ecrire(i);                       // il reprend où il était, puis rampe() l'amène à la cible sans à-coup
 }
 
 void aller(int i, float a) { cible[i] = limite(i, a); activerServo(i); }
@@ -216,9 +227,34 @@ void rampe() {                       // toutes les 20 ms, vitesse constante
     if (!actif[i]) continue;
     float e = cible[i] - pos[i];
     if (fabs(e) < 0.01f) continue;
+    bougeMs[i] = t0;
     if (i == 0 && radarSuivi) pos[0] = gesteCou.pas(pos[0], cible[0], 0.02f);   // il suit quelqu'un : geste vif
     else { pos[i] += constrain(e, -pas, pas); if (i == 0) gesteCou.v = 0; }
     ecrire(i);
+    posGarde[i] = pos[i];
+  }
+}
+
+void chargerPositions() {            // au démarrage, avant tout mouvement
+  if (posGardeOk != POS_GARDE) { for (int i = 0; i < 4; i++) posGarde[i] = 0; posGardeOk = POS_GARDE; }
+  for (int i = 0; i < 4; i++) {
+    if (!(posGarde[i] >= -180 && posGarde[i] <= 180)) posGarde[i] = 0;
+    pos[i] = cible[i] = limite(i, posGarde[i]);
+  }
+}
+
+bool personneLa();
+extern int demoPas;
+void reposer() {
+  static uint32_t t = 0;
+  if (!reposAuto || millis() - t < 500) return;
+  t = millis();
+  if (demoPas >= 0 || presetJoue >= 0) return;
+  for (int i : {0, 2, 3}) {
+    if (!actif[i] || fabsf(pos[i] - cible[i]) > 0.5f || t - bougeMs[i] < REPOS_MS) continue;
+    if (i == 0 && radarSuivi && personneLa()) continue;       // il regarde quelqu'un : le cou tient
+    if (i >= 2 && fabsf(pos[i]) > 10) continue;               // bras levé : il tomberait
+    relacherServo(i); enRepos[i] = true;
   }
 }
 
@@ -360,6 +396,7 @@ void bruitagesRecu(const uint8_t* d, int n);   // bruitages.h : le cerveau écou
 // « Qui est là ? » (onglet Réglages de l'appli) : dernière fois qu'on a entendu chaque carte
 volatile uint32_t vuOeilG = 0, vuOeilD = 0, vuBouche = 0, vuTeleco = 0, vuBase = 0, vuManette = 0;
 String ipManette;
+uint32_t derniereDemande = 0;        // dernière demande d'une page ou de l'appli : quelqu'un se sert de Claudy
 extern volatile bool visageNouveau; extern ClaudyVisageMsg visageRecu;   // visages de la caméra, plus bas
 void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
   if (n == (int)sizeof(ClaudyBaliseMsg) && d[0] == CLAUDY_BALISE_MAGIC) {      // balise de canal (claudy_canal.h)
@@ -411,7 +448,9 @@ void chargerConfig() {
   }
   visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
   camSens = prefs.getChar("camSens2", 1); piste.portee = prefs.getFloat("portee", 2500); gesteCou.vmax = prefs.getFloat("vif", 130); piste.decalage = decalageNote = prefs.getFloat("camDec2", 8);
+  reposAuto = prefs.getBool("repos", true);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
+  chargerPositions();
 }
 void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
 
@@ -655,6 +694,7 @@ String jsonQui() {
 }
 // La manette RG351V (script Python) interroge /etat toutes les quelques secondes : on la reconnaît à son nom
 void noterManette() {
+  if (!serveur.header("User-Agent").startsWith("ESP32")) derniereDemande = millis();   // la caméra interroge sans arrêt : elle ne compte pas
   if (!serveur.header("User-Agent").startsWith("Python-urllib")) return;
   vuManette = millis(); ipManette = serveur.client().remoteIP().toString();
 }
@@ -688,7 +728,8 @@ String jsonEtat() {
     s += ",\"reglage\":" + String(cfg.reglage[i], 1) + ",\"mini\":" + String(cfg.mini[i], 0) + ",\"maxi\":" + String(cfg.maxi[i], 0);
     s += ",\"pos\":" + String(pos[i], 1) + ",\"cible\":" + String(cible[i], 1);
     s += ",\"us\":" + String(microsecondes(i, pos[i]));
-    s += ",\"actif\":"; s += actif[i] ? "true" : "false";
+    s += ",\"actif\":"; s += actif[i] || enRepos[i] ? "true" : "false";   // au repos = prêt à bouger (presets de l'appli)
+    s += ",\"repos\":"; s += enRepos[i] ? "true" : "false";
     s += "}";
   }
   s += "],\"brut\":[";
@@ -709,6 +750,7 @@ float arg(const char* n, float d = 0) { return serveur.hasArg(n) ? serveur.arg(n
 int servoArg() { int i = (int)arg("i", -1); return (i >= 0 && i < 4) ? i : -1; }
 
 void pageCommande() {
+  derniereDemande = millis();
   serveur.sendHeader("Access-Control-Allow-Origin", "*");   // l'appli iPhone (servie par la base) appelle le cerveau
   String c = serveur.arg("c");
   int i = servoArg();
@@ -750,6 +792,8 @@ void pageCommande() {
   else if (c == "montage") montage();
   else if (c == "demo") demo();
   else if (c == "vitesse") { cfg.vitesse = constrain(arg("v", 40), 5, 240); journaliser("vitesse " + String(cfg.vitesse, 0) + " °/s"); }
+  else if (c == "repos") { reposAuto = arg("on", 1) > 0; prefs.putBool("repos", reposAuto);
+    journaliser(reposAuto ? "repos automatique : cou et bras relâchés après 30 s" : "repos automatique coupé"); }
   else if (c == "scan") scanI2C();
   else if (c == "config" && i >= 0) {
     int v = (int)arg("voie", cfg.voie[i]);
@@ -760,6 +804,7 @@ void pageCommande() {
     if (mn > mx) { float t = mn; mn = mx; mx = t; }
     cfg.mini[i] = mn; cfg.maxi[i] = mx;
     cible[i] = limite(i, cible[i]);
+    if (enRepos[i]) activerServo(i); else bougeMs[i] = millis();   // on le règle : il doit tenir
     ecrire(i);
     journaliser(String(NOM[i]) + " : voie " + cfg.voie[i] + ", sens " + cfg.sens[i] + ", réglage " + String(cfg.reglage[i], 1) +
         ", butées " + String(cfg.mini[i], 0) + ".." + String(cfg.maxi[i], 0) + " (pas encore enregistré)");
@@ -975,8 +1020,8 @@ void pairEspnow(wifi_interface_t ifx) {   // ESP-NOW : diffusion par l'interface
 }
 // La base a disparu (éteinte, ou passée sur la box) : sans redémarrer, le cerveau retourne sur la box
 // si elle est enregistrée, sinon recrée son Wi-Fi de secours « Claudy robot ». Il continue ensuite de guetter la base.
-void quitterRobot() {
-  journaliser(String("« ") + ROBOT_NOM + " » de la base perdu : le cerveau reprend la main");
+void quitterRobot(const char* raison = "« Claudy robot » de la base perdu : le cerveau reprend la main") {
+  journaliser(raison);
   surRobot = false; surBox = false; ipMaison = "";
   if (espnowOk) esp_now_deinit();
   WiFi.disconnect(false, false);       // false : le Wi-Fi reste démarré (sinon le cœur 2.0.17 le désinitialise)
@@ -1017,11 +1062,32 @@ void surveillerBox() {
   if (!perdu) { perdu = millis(); journaliser("box perdue : j'attends 1 min avant de passer sur « Claudy robot »"); }
   if (millis() - perdu > CLAUDY_BOX_PERDUE_MS) { journaliser("box toujours absente : redémarrage"); delay(300); ESP.restart(); }
 }
+// La base est toujours sur le canal 11, celui de notre Wi-Fi de secours : on n'écoute que celui-là. (Chercher sur
+// tous les canaux coupait les ordres aux servos et l'appli un instant, toutes les 30 s.)
+// La box, elle, peut être partout : on la cherche rarement, et seulement quand personne ne se sert de Claudy.
+bool auCalme() {
+  if (son::joue || demoPas >= 0 || presetJoue >= 0 || personneLa() || millis() - derniereDemande < 60000) return false;
+  return arrive();
+}
 void chercherRobot() {
-  static uint32_t t = 0;
-  if (surRobot || surBox || millis() - t < 30000) return;
+  static uint32_t t = 0, tBox = 0, attenteBox = 120000;
+  static bool pourBox = false;
+  static String box = prefs.getString("ssid", "");   // changer de box redémarre la carte
+  if (surRobot || surBox) { tBox = millis(); return; }
   int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return;
+  if (n >= 0 && pourBox) {           // la box est-elle revenue (coupure de courant, redémarrage de la box) ?
+    pourBox = false;
+    bool vue = false;
+    for (int k = 0; k < n; k++) if (WiFi.SSID(k) == box && WiFi.RSSI(k) > -82) vue = true;
+    WiFi.scanDelete();
+    t = tBox = millis();
+    if (vue && auCalme()) {
+      quitterRobot("la box est revenue : j'y retourne");
+      attenteBox = surBox ? 120000 : min<uint32_t>(attenteBox * 2, 3600000);   // elle refuse : on insiste de moins en moins
+    }
+    return;
+  }
   if (n >= 0) {
     bool vu = false;
     String moi = WiFi.softAPmacAddress();
@@ -1031,8 +1097,14 @@ void chercherRobot() {
     if (vu) passerSurRobot();
     return;
   }
+  if (box.length() && millis() - tBox > attenteBox && auCalme()) {
+    tBox = millis(); pourBox = true;
+    WiFi.scanNetworks(true, false, false, 120, 0, box.c_str());
+    return;
+  }
+  if (millis() - t < 30000) return;
   t = millis();
-  WiFi.scanNetworks(true);
+  WiFi.scanNetworks(true, false, false, 120, AP_CANAL, ROBOT_NOM);
 }
 
 void loop() {
@@ -1043,6 +1115,7 @@ void loop() {
   demoAvance();
   presetAvance();
   rampe();
+  reposer();
   corpsSurveiller();
   corpsEnvoi();
   radar();
