@@ -57,6 +57,21 @@ static void pousser(int16_t s) {                       // même son sur les 2 vo
   buf[2 * nbuf] = buf[2 * nbuf + 1] = s;
   if (++nbuf == 256) { size_t e; i2s_write(I2S_NUM_0, buf, sizeof buf, &e, portMAX_DELAY); nbuf = 0; }
 }
+// Volume de la voix en ce moment (0..255) : la bouche s'ouvre avec (mimiques.h). Mesuré sur le son d'origine,
+// par rapport au plus fort de la phrase : la bouche bouge pareil quel que soit le volume choisi.
+volatile bool parle = false;
+volatile uint8_t niveau = 0;
+static float voixMax = 0;
+static void debutVoix() { voixMax = 2500; niveau = 0; parle = true; }
+static void finVoix() { niveau = 0; parle = false; }
+static void mesurerVoix(const int16_t* e, size_t n) {
+  float s = 0;
+  for (size_t i = 0; i < n; i++) s += (float)e[i] * e[i];
+  s = n ? sqrtf(s / n) : 0;
+  voixMax = max(s, voixMax * 0.997f);
+  float x = (s / voixMax - 0.03f) / 0.62f;
+  niveau = x <= 0 ? 0 : x >= 1 ? 255 : (uint8_t)(255 * powf(x, 0.7f));
+}
 static void vider() { if (nbuf) { size_t e; i2s_write(I2S_NUM_0, buf, nbuf * 4, &e, portMAX_DELAY); nbuf = 0; } }
 
 // Fichier « CLA2 » : en-tête (CLA2, taux, nb) puis morceaux : 0x00 + n = n échantillons de silence,
@@ -114,7 +129,13 @@ static void jouerPcm() {
   if (!pcm || !pcmN || !pcmTaux) return;
   int32_t gain = (int32_t)(65536.0f * (volume / 100.0f) * (volume / 100.0f));
   i2s_set_sample_rates(I2S_NUM_0, pcmTaux);
-  for (uint32_t k = 0; k < pcmN && !couper; k++) pousser((int16_t)((pcm[k] * (int64_t)gain) >> 16));
+  debutVoix();
+  const uint32_t bloc = max<uint32_t>(1, pcmTaux / 45);          // ~22 ms
+  for (uint32_t k = 0; k < pcmN && !couper; k++) {
+    if (k % bloc == 0) mesurerVoix(pcm + k, min<uint32_t>(bloc, pcmN - k));
+    pousser((int16_t)((pcm[k] * (int64_t)gain) >> 16));
+  }
+  finVoix();
   for (int k = 0; k < 6 * 256; k++) pousser(0);        // vide le DMA avant de remettre le taux des bruitages
   vider();
   i2s_set_sample_rates(I2S_NUM_0, TAUX);
@@ -130,12 +151,15 @@ static void jouerVoix(int v) {
   static int16_t lu[512];
   int32_t gain = (int32_t)(65536.0f * (volume / 100.0f) * (volume / 100.0f));
   i2s_set_sample_rates(I2S_NUM_0, taux);
+  debutVoix();
   for (uint32_t k = 0; k < nb && !couper;) {
     size_t a = min<uint32_t>(512, nb - k);
     if (!lireVoix(v, k * 2, lu, a * 2)) break;
+    mesurerVoix(lu, a);
     for (size_t j = 0; j < a; j++) pousser((int16_t)((lu[j] * (int64_t)gain) >> 16));
     k += a;
   }
+  finVoix();
   for (int k = 0; k < 6 * 256; k++) pousser(0);
   vider();
   i2s_set_sample_rates(I2S_NUM_0, TAUX);
