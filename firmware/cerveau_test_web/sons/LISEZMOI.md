@@ -25,3 +25,19 @@ Dans l'appli : onglet **🤪 Bruits**. Adresses du cerveau : voir `bruitages.h`.
 cerveau avec `--envoyer claudy.local`. La clé Google se met dans `cle_gemini.txt` (jamais
 versionné). La caméra les utilise dans ses réactions ; si le cerveau ne les a pas, elle joue
 le bruitage le plus proche.
+
+## La voix de Claudy : Fenrir, sans compression (22 déc.)
+
+Matt trouvait la voix trop robotique. Les 20 phrases sont refaites avec la voix « Fenrir » (un garçon
+narquois) et rangées en PCM 16 bits 48 kHz, sans compression, dans la flash du cerveau au-delà de 4 Mo
+(carte N16R8, table des partitions inchangée). Le cerveau les joue avant les phrases compressées
+ci-dessus, qui ne servent plus que de secours.
+
+- `claudy_voix.pcmpak` : le paquet prêt à envoyer :
+  `curl -F paquet=@claudy_voix.pcmpak http://claudy.local/bruit/voix`. Il reste dans la carte quand on
+  met à jour le programme.
+- `fabriquer_phrases.py [--envoyer adresse]` : refait les phrases (numpy + clé Google), nettoie le son
+  (coupe-bas 350 Hz, car le petit haut-parleur déforme en dessous) et relit la carte après l'envoi.
+- Contrôle : `GET /bruit/voix/somme?n=<taille du paquet>` donne la somme de ce qui est en flash.
+- L'auréole se fige pendant qu'il parle : son rafraîchissement toutes les 25 ms s'entendait
+  (`/led?son=1` remet l'ancien comportement jusqu'au redémarrage).

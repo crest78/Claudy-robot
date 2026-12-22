@@ -23,6 +23,7 @@
 // =====================================================================
 #pragma once
 #include <esp_partition.h>
+#include <esp_flash.h>
 
 namespace bruit {
 // Paquet « CPK1 » : en-tête 8 octets (CPK1, nb u16, réserve u16), puis nb entrées de 28 octets
@@ -68,6 +69,37 @@ void charger() {
   journaliser("bruitages : " + String(nb) + " sons (" + String(taillePaquet / 1024) + " Ko sur " + String(part->size / 1024) + ")");
 }
 
+// ---------------- phrases sans compression, dans la flash au-delà des 4 premiers Mo ----------------
+// La table des partitions s'arrête à 4 Mo ; la carte (N16R8) en a 16. On déclare le reste au démarrage,
+// sans toucher à la table. Paquet « CVX1 » : nb u32, puis nb entrées {nom 20, début, taux, nb échantillons} (32 octets),
+// puis le PCM 16 bits mono. La marque CVX1 est écrite en dernier : un envoi coupé ne laisse pas de paquet à moitié bon.
+struct __attribute__((packed)) Phrase { char nom[20]; uint32_t debut, taux, nb; };
+const int MAX_PHRASES = 64;
+const uint32_t VOIX_DEBUT = 0x400000;
+const esp_partition_t* partVoix = nullptr;
+Phrase phrases[MAX_PHRASES];
+int nbPhrases = 0;
+uint32_t flashReelle = 0;
+bool lireVoix(int v, uint32_t pos, void* dst, size_t n) { return partVoix && v < nbPhrases && esp_partition_read(partVoix, phrases[v].debut + pos, dst, n) == ESP_OK; }
+bool infoVoix(int v, uint32_t& taux, uint32_t& n) { if (v < 0 || v >= nbPhrases) return false; taux = phrases[v].taux; n = phrases[v].nb; return true; }
+void chargerVoix() {
+  nbPhrases = 0;
+  if (!partVoix) {
+    if (esp_flash_get_physical_size(esp_flash_default_chip, &flashReelle) != ESP_OK || flashReelle < 0x1000000) { journaliser("phrases : flash de " + String(flashReelle >> 20) + " Mo, pas de place"); return; }
+    if (esp_flash_default_chip->size < 0x1000000) esp_flash_default_chip->size = 0x1000000;   // l'en-tête annonce 4 Mo
+    if (esp_partition_register_external(esp_flash_default_chip, VOIX_DEBUT, 0x1000000 - VOIX_DEBUT, "voix", ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, &partVoix) != ESP_OK) { partVoix = nullptr; journaliser("phrases : zone refusée"); return; }
+  }
+  uint8_t t[8]; uint32_t n;
+  if (esp_partition_read(partVoix, 0, t, 8) != ESP_OK || memcmp(t, "CVX1", 4)) { journaliser("phrases sans compression : aucune"); return; }
+  memcpy(&n, t + 4, 4);
+  if (!n || n > MAX_PHRASES || esp_partition_read(partVoix, 8, phrases, n * sizeof(Phrase)) != ESP_OK) return;
+  for (uint32_t i = 0; i < n; i++) {
+    phrases[i].nom[19] = 0;
+    if (phrases[i].taux < 8000 || phrases[i].taux > 48000 || phrases[i].nb > partVoix->size / 2 || phrases[i].debut > partVoix->size - phrases[i].nb * 2) { journaliser("phrases : paquet abîmé"); return; }
+  }
+  nbPhrases = n; journaliser("phrases sans compression : " + String(nbPhrases));
+}
+
 // nom exact, ou une de ses variantes (rire, rire2, rire3...) au hasard
 int chercher(const String& base) {
   int choix[12], k = 0;
@@ -80,6 +112,11 @@ int chercher(const String& base) {
 }
 
 bool jouer(const String& base, bool couper = true) {
+  for (int v = 0; v < nbPhrases; v++) if (base == phrases[v].nom) {       // la version sans compression d'abord
+    if (couper) son::stop();
+    son::fichier(son::FIC_VOIX + v); dernier = phrases[v].nom; son::dernier = dernier;
+    return true;
+  }
   int f = chercher(base);
   if (f < 0) return false;
   if (couper) son::stop();
@@ -188,9 +225,85 @@ void envoi() {
   } else if (u.status == UPLOAD_FILE_ABORTED) { envoiOk = false; envoiMsg = "envoi interrompu"; charger(); }
 }
 
+// ---------------- son sans compression (WAV 16 bits mono), en PSRAM ----------------
+uint8_t* wav = nullptr;
+uint32_t wavN = 0;
+const uint32_t WAV_MAX = 1500000;
+String wavMsg = "";
+void envoiPcm() {
+  HTTPUpload& u = serveur.upload();
+  if (u.status == UPLOAD_FILE_START) {
+    son::stop(); for (uint32_t t = millis(); son::joue && millis() - t < 400;) delay(5);
+    son::pcmN = 0; wavN = 0; wavMsg = "";
+    if (son::joue) { wavMsg = "un son joue encore"; return; }
+    if (!wav) wav = (uint8_t*)ps_malloc(WAV_MAX);
+    if (!wav) wavMsg = "pas de PSRAM";
+  } else if (u.status == UPLOAD_FILE_WRITE && !wavMsg.length()) {
+    if (wavN + u.currentSize > WAV_MAX) { wavMsg = "trop gros"; return; }
+    memcpy(wav + wavN, u.buf, u.currentSize); wavN += u.currentSize;
+  } else if (u.status == UPLOAD_FILE_END && !wavMsg.length()) {
+    if (wavN < 44 || memcmp(wav, "RIFF", 4) || memcmp(wav + 8, "WAVE", 4)) { wavMsg = "pas un WAV"; return; }
+    uint32_t pos = 12, taux = 0; bool bon = false;
+    while (pos + 8 <= wavN) {
+      uint32_t n; memcpy(&n, wav + pos + 4, 4);
+      if (n > wavN - pos - 8) n = wavN - pos - 8;
+      const uint8_t* d = wav + pos + 8;
+      if (!memcmp(wav + pos, "fmt ", 4) && n >= 16) { memcpy(&taux, d + 4, 4); bon = d[0] == 1 && d[2] == 1 && d[14] == 16 && taux >= 8000 && taux <= 48000; }
+      else if (!memcmp(wav + pos, "data", 4)) {
+        if (!bon) break;
+        memmove(wav, d, n); son::pcm = (int16_t*)wav; son::pcmTaux = taux; son::pcmN = n / 2; return;
+      }
+      pos += 8 + n + (n & 1);
+    }
+    wavMsg = "WAV 16 bits mono attendu";
+  } else if (u.status == UPLOAD_FILE_ABORTED) wavMsg = "envoi interrompu";
+}
+
+// Envoi des phrases (POST /bruit/voix) : efface au fur et à mesure (64 Ko), refuse une zone qui contient autre chose
+uint32_t vEcrit = 0, vEfface = 0;
+uint8_t vTete[4];
+String vMsg = "";
+void envoiVoix() {
+  HTTPUpload& u = serveur.upload();
+  if (u.status == UPLOAD_FILE_START) {
+    son::stop(); for (uint32_t t = millis(); son::joue && millis() - t < 400;) delay(5);
+    vMsg = ""; vEcrit = vEfface = 0;
+    if (!partVoix) { vMsg = "pas de place dans la flash"; return; }
+    uint8_t t[256]; bool vide = true;
+    esp_partition_read(partVoix, 0, t, 256);
+    for (uint8_t b : t) if (b != 0xFF) vide = false;
+    if (!vide && memcmp(t, "CVX1", 4) && !(t[0] == 0xFF && arg("force") > 0)) { vMsg = "la zone contient autre chose"; return; }
+    nbPhrases = 0;
+  } else if (u.status == UPLOAD_FILE_WRITE && !vMsg.length()) {
+    if (vEcrit + u.currentSize > partVoix->size) { vMsg = "trop gros"; return; }
+    if (vEcrit == 0) {
+      if (u.currentSize < 8 || memcmp(u.buf, "CVX1", 4)) { vMsg = "pas un paquet de phrases"; return; }
+      memcpy(vTete, u.buf, 4); memset(u.buf, 0xFF, 4);
+    }
+    while (vEfface < vEcrit + u.currentSize) {
+      if (esp_partition_erase_range(partVoix, vEfface, 65536) != ESP_OK) { vMsg = "effacement raté"; return; }
+      vEfface += 65536; delay(1);
+    }
+    if (esp_partition_write(partVoix, vEcrit, u.buf, u.currentSize) != ESP_OK) { vMsg = "écriture ratée"; return; }
+    vEcrit += u.currentSize;
+  } else if (u.status == UPLOAD_FILE_END && !vMsg.length()) {
+    if (!vEcrit) { vMsg = "vide"; return; }
+    if (esp_partition_write(partVoix, 0, vTete, 4) != ESP_OK) vMsg = "écriture ratée";
+    chargerVoix();
+    if (!nbPhrases && !vMsg.length()) vMsg = "paquet abîmé";
+  } else if (u.status == UPLOAD_FILE_ABORTED) vMsg = "envoi interrompu";
+}
+// contrôle : somme FNV-1a de ce qui est vraiment en flash
+void sommeVoix() {
+  uint32_t n = min<uint32_t>(arg("n"), partVoix ? partVoix->size : 0), h = 2166136261u; static uint8_t t[4096];
+  for (uint32_t p = 0; p < n; p += 4096) { uint32_t a = min<uint32_t>(4096, n - p); esp_partition_read(partVoix, p, t, a); for (uint32_t i = 0; i < a; i++) h = (h ^ t[i]) * 16777619u; if (!(p & 0x3FFFF)) delay(1); }
+  serveur.send(200, "text/plain", String(h, HEX));
+}
+
 String json(bool liste) {
   String s = "{\"ok\":"; s += son::ok ? "true" : "false";
   s += ",\"nb\":" + String(nb) + ",\"ko\":" + String(taillePaquet / 1024) + ",\"place\":" + String(part ? part->size / 1024 : 0);
+  s += ",\"phrases\":" + String(nbPhrases) + ",\"flash_mo\":" + String(flashReelle >> 20);
   s += ",\"auto\":" + String(bavard) + ",\"vol\":" + String(son::volume);
   s += ",\"joue\":"; s += son::joue ? "true" : "false";
   s += ",\"dernier\":\"" + dernier + "\"";
@@ -212,6 +325,18 @@ void routes() {
     if (serveur.hasArg("anim")) jouerAnim((uint8_t)arg("anim", 0), esp_random() & 0xFF);
     repondre(serveur.hasArg("liste") || serveur.args() == 0);
   });
+  serveur.on("/bruit/voix/somme", HTTP_GET, sommeVoix);
+  serveur.on("/bruit/voix", HTTP_POST, [] {
+    serveur.sendHeader("Access-Control-Allow-Origin", "*");
+    if (vMsg.length() || !nbPhrases) { serveur.send(400, "text/plain", vMsg.length() ? vMsg : "rien reçu"); return; }
+    repondre();
+  }, envoiVoix);
+  serveur.on("/bruit/pcm", HTTP_GET, [] { son::stop(); son::jouerSonPcm(); repondre(); });        // rejoue le dernier
+  serveur.on("/bruit/pcm", HTTP_POST, [] {
+    serveur.sendHeader("Access-Control-Allow-Origin", "*");
+    if (wavMsg.length() || !son::pcmN) { serveur.send(400, "text/plain", wavMsg.length() ? wavMsg : "rien reçu"); return; }
+    son::jouerSonPcm(); dernier = "pcm"; repondre();
+  }, envoiPcm);
   serveur.on("/bruit/paquet", HTTP_OPTIONS, [] {
     serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.sendHeader("Access-Control-Allow-Methods", "POST");
     serveur.send(204);
@@ -225,6 +350,7 @@ void routes() {
 
 void demarrer() {
   bavard = constrain((int)prefs.getUChar("bavard", 2), 0, 2);
+  son::lireVoix = lireVoix; son::infoVoix = infoVoix; chargerVoix();
   son::lireFichier = lire; son::tailleFichier = taille;
   charger();
   if (nb && bavard) jouer("coucou");        // bonjour au démarrage

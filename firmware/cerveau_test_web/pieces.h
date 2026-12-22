@@ -26,6 +26,10 @@
 #pragma once
 #include <driver/i2s.h>
 #include <FastLED.h>
+#include <esp_rom_gpio.h>
+#include <soc/gpio_sig_map.h>
+#include <soc/io_mux_reg.h>
+#include <soc/gpio_periph.h>
 
 // ------------------------------------------------------------------ SON
 namespace son {
@@ -88,13 +92,49 @@ static void jouerFichier(int fic) {
   }
 }
 
+// Son sans compression (PCM 16 bits mono, reçu par POST /bruit/pcm, gardé en PSRAM) : joué à son propre taux
+int16_t* pcm = nullptr;
+volatile uint32_t pcmN = 0, pcmTaux = 0;
+static void jouerPcm() {
+  if (!pcm || !pcmN || !pcmTaux) return;
+  int32_t gain = (int32_t)(65536.0f * (volume / 100.0f) * (volume / 100.0f));
+  i2s_set_sample_rates(I2S_NUM_0, pcmTaux);
+  for (uint32_t k = 0; k < pcmN && !couper; k++) pousser((int16_t)((pcm[k] * (int64_t)gain) >> 16));
+  for (int k = 0; k < 6 * 256; k++) pousser(0);        // vide le DMA avant de remettre le taux des bruitages
+  vider();
+  i2s_set_sample_rates(I2S_NUM_0, TAUX);
+}
+
+// Phrase sans compression rangée en flash (bruitages.h) : PCM 16 bits mono
+bool (*lireVoix)(int v, uint32_t pos, void* dst, size_t n) = nullptr;
+bool (*infoVoix)(int v, uint32_t& taux, uint32_t& nb) = nullptr;
+const int FIC_VOIX = 1000;               // fic = FIC_VOIX + n° de la phrase
+static void jouerVoix(int v) {
+  uint32_t taux, nb;
+  if (!infoVoix || !infoVoix(v, taux, nb)) return;
+  static int16_t lu[512];
+  int32_t gain = (int32_t)(65536.0f * (volume / 100.0f) * (volume / 100.0f));
+  i2s_set_sample_rates(I2S_NUM_0, taux);
+  for (uint32_t k = 0; k < nb && !couper;) {
+    size_t a = min<uint32_t>(512, nb - k);
+    if (!lireVoix(v, k * 2, lu, a * 2)) break;
+    for (size_t j = 0; j < a; j++) pousser((int16_t)((lu[j] * (int64_t)gain) >> 16));
+    k += a;
+  }
+  for (int k = 0; k < 6 * 256; k++) pousser(0);
+  vider();
+  i2s_set_sample_rates(I2S_NUM_0, TAUX);
+}
+
 void tache(void*) {
   float phase = 0;
   for (;;) {
     Note n;
     if (xQueueReceive(file, &n, portMAX_DELAY) != pdTRUE) continue;
     joue = true;
-    if (n.fic >= 0) jouerFichier(n.fic);
+    if (n.fic >= FIC_VOIX) jouerVoix(n.fic - FIC_VOIX);
+    else if (n.fic >= 0) jouerFichier(n.fic);
+    else if (n.fic == -2) jouerPcm();
     else {
       uint32_t total = (uint32_t)n.ms * TAUX / 1000, rampe = TAUX / 250;   // 4 ms d'attaque / fin : pas de clic
       float amp = 32000.0f * (volume / 100.0f) * (volume / 100.0f);
@@ -133,6 +173,7 @@ bool demarrer() {
 }
 void note(uint16_t f, uint16_t ms) { if (ok) { Note n = {f, ms, -1}; xQueueSend(file, &n, 0); } }
 void fichier(int fic) { if (ok && fic >= 0) { Note n = {0, 0, (int16_t)fic}; xQueueSend(file, &n, 0); } }
+void jouerSonPcm() { if (ok) { Note n = {0, 0, -2}; xQueueSend(file, &n, 0); } }
 void stop() {
   if (!ok || !joue) return;
   couper = true;
@@ -195,6 +236,43 @@ void boucle() {
 }
 }  // namespace micro
 
+// Sonde : le 2e port I2S relit, en esclave, ce qui sort vraiment sur les broches 15/16/17 (sans rien débrancher)
+namespace sonde {
+uint8_t* d = nullptr;
+volatile uint32_t n = 0;
+volatile bool encours = false;
+uint32_t voulu = 0;
+const uint32_t MAXI = 1200000;
+void tache(void*) {
+  while (n < voulu) {
+    size_t lu = 0;
+    if (i2s_read(I2S_NUM_1, d + n, min<uint32_t>(4096, voulu - n), &lu, pdMS_TO_TICKS(300)) != ESP_OK || !lu) break;
+    n += lu;
+  }
+  i2s_driver_uninstall(I2S_NUM_1);
+  encours = false; vTaskDelete(nullptr);
+}
+bool lancer(uint32_t octets, uint32_t taux) {
+  if (encours) return false;
+  micro::allumer(false);
+  if (!d) d = (uint8_t*)ps_malloc(MAXI);
+  if (!d) return false;
+  i2s_config_t c = {};
+  c.mode = (i2s_mode_t)(I2S_MODE_SLAVE | I2S_MODE_RX);
+  c.sample_rate = taux;
+  c.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
+  c.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
+  c.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+  c.dma_buf_count = 16; c.dma_buf_len = 512;
+  if (i2s_driver_install(I2S_NUM_1, &c, 0, nullptr) != ESP_OK) return false;
+  const int br[3] = {son::PIN_BCLK, son::PIN_LRC, son::PIN_DIN}, sg[3] = {I2S1I_BCK_IN_IDX, I2S1I_WS_IN_IDX, I2S1I_SD_IN_IDX};
+  for (int k = 0; k < 3; k++) { PIN_INPUT_ENABLE(GPIO_PIN_MUX_REG[br[k]]); esp_rom_gpio_connect_in_signal(br[k], sg[k], false); }
+  n = 0; voulu = min(octets, MAXI) & ~4095u; encours = true;
+  if (xTaskCreatePinnedToCore(tache, "sonde", 4096, nullptr, 3, nullptr, 1) != pdPASS) { i2s_driver_uninstall(I2S_NUM_1); encours = false; return false; }
+  return true;
+}
+}  // namespace sonde
+
 // ------------------------------------------------------------------ LED PAR ZONE
 namespace led {
 const int PIN = 18, MAX = 150;
@@ -211,6 +289,7 @@ Reglages r = {VERSION, {{17, FIXE, 0x00A0FF}, {50, RESPIRE, 0xFF2D6F}, {32, ARC,
 CRGB leds[MAX];
 int compte = -1;                          // test : seule la LED n° compte s'allume
 bool change = true;
+bool pendantSon = false;                  // false : l'auréole se fige pendant qu'il parle (grésillement à 25 ms, 22 déc.)
 
 int total() { int t = 0; for (auto& z : r.z) t += z.n; return min(t, MAX); }
 void charger() {
@@ -249,6 +328,7 @@ void boucle() {
   static uint32_t t = 0;
   envoyerCorps();
   if (millis() - t < 25) return;
+  if (son::joue && !pendantSon) return;
   t = millis();
   bool anime = false;
   fill_solid(leds, MAX, CRGB::Black);
@@ -405,7 +485,20 @@ void piecesRoutes() {
     piecesRepondre();
   });
   serveur.on("/micro", [] { micro::allumer(arg("on", 1) > 0); piecesRepondre(); });
+  serveur.on("/sonde", [] {                        // ?ms= : écoute les broches de l'ampli ; ?lire=1 : renvoie les octets
+    if (serveur.hasArg("lire")) {
+      if (sonde::encours || !sonde::n) { serveur.send(409, "text/plain", "rien"); return; }
+      serveur.setContentLength(sonde::n); serveur.send(200, "application/octet-stream", "");
+      for (uint32_t p = 0; p < sonde::n; p += 8192) serveur.sendContent((const char*)sonde::d + p, min<uint32_t>(8192, sonde::n - p));
+      return;
+    }
+    if (serveur.hasArg("force")) for (int b : {son::PIN_BCLK, son::PIN_LRC, son::PIN_DIN}) gpio_set_drive_capability((gpio_num_t)b, (gpio_drive_cap_t)constrain((int)arg("force", 2), 0, 3));
+    if (serveur.hasArg("forceled")) gpio_set_drive_capability((gpio_num_t)led::PIN, (gpio_drive_cap_t)constrain((int)arg("forceled", 2), 0, 3));
+    bool bon = !serveur.hasArg("ms") || sonde::lancer((uint32_t)arg("ms", 1000) * 192, 48000);
+    serveur.send(bon ? 200 : 500, "text/plain", String(bon ? "ok " : "raté ") + String(sonde::n));
+  });
   serveur.on("/led", [] {
+    if (serveur.hasArg("son")) led::pendantSon = arg("son", 0) > 0;
     if (serveur.hasArg("lum")) led::r.lum = constrain((int)arg("lum", 60), 0, 255);
     if (serveur.hasArg("n")) {                     // n=17,50,14,14
       String t = serveur.arg("n") + ","; int k = 0, d = 0;
