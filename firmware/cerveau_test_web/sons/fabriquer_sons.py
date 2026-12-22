@@ -1,11 +1,14 @@
 # =====================================================================
-#  Claudy : fabrique TOUS ses bruitages, à partir de rien (synthèse).
-#  Aucun échantillon emprunté : chaque son est calculé ici, donc 100 %
-#  original et libre (CC0, on en fait ce qu'on veut).
+#  Claudy : fabrique TOUS ses bruitages.
+#  - les cris et onomatopées (hihi, atchoum, ouille, miam…) sont dits par SA
+#    voix, Fenrir (voix_cris/, faits par fabriquer_cris.py) ; s'il en manque
+#    un, l'ancienne petite voix synthétique le remplace ;
+#  - les autres bruits (boing, cloches, pouet…) sont calculés ici.
+#  Tout est original et libre.
 #
-#  Sortie : fichiers/<nom>.ima (IMA ADPCM 4 bits, 16 kHz, mono) que le
-#  cerveau lit dans sa mémoire (LittleFS), + apercu/<nom>.wav pour écouter
-#  sur le PC.
+#  Sortie (22 déc.) : PCM 16 bits SANS compression, 16 kHz, mono, silences
+#  sautés, nettoyé comme la voix (coupe-bas 350 Hz, coupe-haut 7,6 kHz),
+#  dans claudy_sons.pak (zone de 6 Mo de la flash du cerveau) + apercu/<nom>.wav.
 #
 #  Les sons des animations sont CALÉS sur leur timing dans les yeux
 #  (yeux/src/animations.h, commun/voyages.h) : le « atchoum » tombe quand
@@ -144,8 +147,12 @@ def battement(d=0.9):                                     # boum-boum (cœur), a
     t = T(.12); b = np.sin(2 * np.pi * glisse(260, 140, .12) * t * 1) * np.exp(-t * 30)
     return poser(poser(vide(d), b, 0), b * .7, .2)
 
+def doux(f, d):                                           # « carré » adouci : 3 harmoniques seulement
+    n = int(round(d * SR)); ph = phase_de(f, n) if np.ndim(f) == 0 else phase_de(f)
+    return np.sin(ph) + .3 * np.sin(3 * ph) + .12 * np.sin(5 * ph)
+
 def blip(f, d=0.06, forme="carre"):
-    s = carre(f, d) if forme == "carre" else sinus(f, d)
+    s = doux(f, d) * .8 if forme == "carre" else sinus(f, d)
     return s * env(int(round(d * SR)), .002, .01)
 
 
@@ -278,6 +285,63 @@ def hic(f=560):
     return voix([("h", .03, 0, 0, .5), ("i", .07, f, f * 1.2), ("k", .04, 0, 0, 1)])
 
 
+# ------------------------------------------------------------------ CRIS dans la voix de Claudy (Fenrir)
+from scipy.signal import resample_poly
+CRIS_DIR = os.path.join(ICI, "voix_cris")
+_cris = {}
+def C(nom, vitesse=1.0, duree=None):
+    """Le cri voix_cris/<nom>.wav, nettoyé, à 16 kHz (vitesse > 1 : plus aigu et plus court). None s'il manque."""
+    chemin = os.path.join(CRIS_DIR, nom + ".wav")
+    if not os.path.exists(chemin): return None
+    if nom not in _cris:
+        with wave.open(chemin) as w:
+            taux = w.getframerate(); z = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768
+        from math import gcd
+        g = gcd(SR, taux); z = resample_poly(z, SR // g, taux // g)
+        fort = np.where(np.abs(z) > .03 * np.abs(z).max())[0]
+        z = z[max(0, fort[0] - 160):fort[-1] + 800]
+        z = passe_haut(z, 300, 4)
+        z = z / (np.sqrt(np.mean(z ** 2)) + 1e-9) * .2                 # tous les cris au même niveau
+        _cris[nom] = z
+    z = _cris[nom]
+    if vitesse != 1.0: z = resample_poly(z, 100, int(round(100 * vitesse)))
+    if duree and len(z) > duree * SR: z = z[:int(duree * SR)] * env(int(duree * SR), .001, .08)
+    return z * env(len(z), .003, .03)
+
+def ou(nom, repli, **kw):
+    c = C(nom, **kw)
+    return c if c is not None else repli()
+
+def poser_pic(buf, son, t, g=1.0):
+    """Pose le son pour que son moment le plus fort tombe à t (ex. le « TCHOUM » quand les yeux se ferment)."""
+    e = np.convolve(son ** 2, np.ones(480), "same")
+    return poser(buf, son, max(0, t - np.argmax(e) / SR), g)
+
+# les petits mots : la vraie voix si elle est là, sinon la voix synthétique d'avant
+_synth = dict(hihi=hihi, haha=haha, hehe=hehe, gloups=gloups, miam=miam, oh=oh, aie=aie, ouille=ouille, wouhou=wouhou,
+              youpi=youpi, ohoh=ohoh, hein=hein, hmm=hmm, coucou=coucou, bof=bof, oups=oups, beurk=beurk, charabia=charabia, hic=hic)
+def hihi(n=3, f=520, d=.11, baisse=.93): return ou("c_hihi", lambda: _synth["hihi"](n, f, d, baisse), vitesse=f / 560)
+def haha(n=4, f=330): return ou("c_haha", lambda: _synth["haha"](n, f), vitesse=f / 340)
+def hehe(n=2, f=300): return ou("c_hehe", lambda: _synth["hehe"](n, f), vitesse=f / 320)
+def gloups(): return ou("c_gloups", _synth["gloups"])
+def miam(): return ou("c_miam", _synth["miam"])
+def oh(f=360, d=.3): return ou("c_ooh", lambda: _synth["oh"](f, d), duree=max(.45, d + .15))
+def aie(): return ou("c_aie", _synth["aie"])
+def ouille(): return ou("c_ouille", _synth["ouille"])
+def wouhou(): return ou("c_wouhou", _synth["wouhou"])
+def youpi(): return ou("c_youpi", _synth["youpi"])
+def ohoh(): return ou("c_ohoh", _synth["ohoh"])
+def hein(): return ou("c_hein", _synth["hein"])
+def hmm(f=240, d=.6, fin=None): return ou("c_hmm", lambda: _synth["hmm"](f, d, fin), duree=d + .4)
+def coucou(): return ou("c_coucou", _synth["coucou"])
+def bof(): return ou("c_bof", _synth["bof"])
+def oups(): return ou("c_oups", _synth["oups"])
+def beurk(): return ou("c_beurk", _synth["beurk"])
+def hic(f=560): return ou("c_hic", lambda: _synth["hic"](f), vitesse=f / 560)
+def charabia(nb=6, question=False, graine=0, f=360):
+    return ou("c_charabia", lambda: _synth["charabia"](nb, question, graine, f), vitesse=f / 360)
+
+
 # ------------------------------------------------------------------ LES SONS
 SONS = {}
 def son(nom):
@@ -289,21 +353,21 @@ def son(nom):
 def _(): return poser(poser(vide(1.3), clic(.02, 1500, 5000), .28), suite(cloche(2093, .5), vide(0)), .36, .5) + poser(vide(1.3), cloche(3136, .7), .46, .4)
 
 @son("louche")            # 2
-def _(): return poser(boing(320, 1.1, .35, 9) * .8, voix([("o", .25, 300, 330), ("h", .04, 0, 0), ("o", .3, 330, 260)]), .9)
+def _(): return poser(boing(320, 1.1, .35, 9) * .8, ohoh(), .9)
 
 @son("pfff")              # 3 roule les yeux
-def _(): return poser(voix([("p", .03, 0, 0), ("f", .7, 0, 0, .9)]), bof(), .85)
+def _(): return poser(ou("c_pfff", lambda: voix([("p", .03, 0, 0), ("f", .7, 0, 0, .9)])), bof(), .85)
 
 @son("pompette")          # 4, 9 s, hoquets à 1,2 / 3,3 / 5,2 / 7,3 s
 def _():
     b = vide(9.0)
     chant = voix([("a", .3, 300, 330), ("-", .05, 0, 0), ("n", .06, 330, 330), ("a", .3, 360, 300), ("-", .05, 0, 0),
                   ("n", .05, 280, 280), ("a", .6, 280, 220)], rauque=.15)
-    b = poser(b, chant, .1, .7)
+    b = poser(b, ou("c_lalala", lambda: chant), .1, .7)
     for k, t0 in enumerate((1.2, 3.3, 5.2, 7.3)): b = poser(b, hic(520 + 40 * k), t0)
-    b = poser(b, voix([("o", .25, 330, 280), ("h", .04, 0, 0), ("o", .25, 300, 230)], rauque=.2), 1.8, .7)   # oh oh
-    b = poser(b, voix([("ou", .5, 260, 300), ("i", .6, 300, 220)], rauque=.25), 3.8, .7)                     # ouiii
-    for t0 in rng.uniform(2, 8.5, 7): b = poser(b, pop(rng.uniform(900, 1700), .07), t0, .35)                 # bulles
+    b = poser(b, ou("c_ohoh", lambda: voix([("o", .25, 330, 280), ("h", .04, 0, 0), ("o", .25, 300, 230)], rauque=.2)), 1.8, .7)   # oh oh
+    b = poser(b, ou("c_oulala", lambda: voix([("ou", .5, 260, 300), ("i", .6, 300, 220)], rauque=.25), vitesse=.92), 3.8, .7)
+    for t0 in rng.uniform(2, 8.5, 4): b = poser(b, pop(rng.uniform(900, 1700), .07), t0, .35)                 # bulles
     b = poser(b, haha(3, 260), 5.7, .8)
     return b
 
@@ -311,13 +375,13 @@ def _():
 def _():
     t = T(2.3); f = 700 + 400 * np.sin(2 * np.pi * np.cumsum(np.linspace(1.5, 6, len(t))) / SR)
     s = np.sin(phase_de(f)) * env(len(t), .05, .3) * .5
-    return poser(poser(vide(3.2), s, 0), voix([("ou", .2, 480, 520), ("h", .04, 0, 0), ("ou", .15, 500, 460), ("a", .12, 440, 420), ("a", .35, 420, 260)]), 2.3)
+    return poser(poser(vide(3.2), s, 0), ou("c_oulala", lambda: voix([("ou", .2, 480, 520), ("h", .04, 0, 0), ("ou", .15, 500, 460), ("a", .12, 440, 420), ("a", .35, 420, 260)])), 2.3)
 
 @son("amoureux")          # 6
 def _():
     b = vide(5.5)
     for k in range(4): b = poser(b, battement(), k * .66, .9)
-    b = poser(b, voix([("a", .25, 330, 420), ("a", .9, 420, 300), ("h", .2, 0, 0, .5)], souffle=.12), 2.7, .9)
+    b = poser(b, ou("c_aah", lambda: voix([("a", .25, 330, 420), ("a", .9, 420, 300), ("h", .2, 0, 0, .5)], souffle=.12)), 2.7, .9)
     for k, f in enumerate((1568, 1976, 2349, 3136)): b = poser(b, cloche(f, .8, .3), 2.8 + .12 * k, .25)
     return b
 
@@ -325,7 +389,7 @@ def _():
 def _():
     b = vide(4.5)
     for t0 in np.sort(rng.uniform(0, 3.8, 14)): b = poser(b, cloche(rng.choice([2093, 2349, 2637, 3136, 3520, 4186]), .5, .2), t0, .22)
-    return poser(b, voix([("ou", .15, 300, 360), ("a", .7, 380, 520)]), .3)
+    return poser(b, ou("c_waouh", lambda: voix([("ou", .15, 300, 360), ("a", .7, 380, 520)])), .3)
 
 @son("larmes")            # 8, 7 s : trombone triste à moi + sanglots
 def _():
@@ -335,34 +399,39 @@ def _():
         s = scie(fv, d); wah = .5 - .5 * np.cos(2 * np.pi * np.minimum(t / d, 1) * (1 if d < 1 else 3))
         s = passe_bande(s, 250, 2600) * (.4 + .6 * wah) * env(len(t), .03, .1)
         b = poser(b, s, .2 + .5 * k, .6)
-    for k, t0 in enumerate((3.3, 3.9, 4.4)): b = poser(b, voix([("h", .04, 0, 0, .6), ("in", .16, 520 - 20 * k, 440)]), t0)
+    if C("c_snif") is not None: b = poser(b, C("c_snif"), 3.3)
+    else:
+        for k, t0 in enumerate((3.3, 3.9, 4.4)): b = poser(b, voix([("h", .04, 0, 0, .6), ("in", .16, 520 - 20 * k, 440)]), t0)
     b = poser(b, passe_bande(bruit(.35), 1500, 6000) * np.linspace(.1, .5, int(.35 * SR)), 5.2)   # renifle
     return b
 
 @son("colere")            # 9
 def _():
     b = vide(5.5)
-    b = poser(b, voix([("r", .9, 120, 140), ("o", .3, 140, 120)], rauque=.6, hauteur=1), .2)
+    b = poser(b, ou("c_grr", lambda: voix([("r", .9, 120, 140), ("o", .3, 140, 120)], rauque=.6, hauteur=1)), .2)
     t = T(2.2); f = glisse(1800, 3200, 2.2, 0.5)
     sif = (np.sin(phase_de(f)) * .5 + .4 * passe_bande(bruit(2.2), 3000, 7000)) * env(len(t), .4, .2)
     b = poser(b, sif, 1.6, .7)
-    return poser(b, voix([("p", .03, 0, 0), ("f", .6, 0, 0, .9)]), 4.2, .8)
+    return poser(b, ou("c_pfff", lambda: voix([("p", .03, 0, 0), ("f", .6, 0, 0, .9)])), 4.2, .8)
 
 @son("dodo")              # 10, 9 s : ronfle
 def _():
     b = vide(9.0)
-    for k in range(3):
+    if C("c_ronfle") is not None:
+        for k, t0 in enumerate((.3, 3.6)): b = poser(b, C("c_ronfle", vitesse=1 + .03 * k), t0)
+        return b[:int(7.5 * SR)]
+    for k in range(2):
         t = T(1.0); insp = passe_bas(bruit(1.0), 900) * (0.5 + .5 * np.sign(np.sin(2 * np.pi * 34 * t))) * np.sin(np.pi * t / 1.0) ** 2
         expi = sifflet(1700, 900, .7) * .35
         b = poser(poser(b, insp * .9, .3 + 2.9 * k), expi, 1.7 + 2.9 * k)
-    return poser(b, voix([("m", .5, 200, 230), ("ou", .2, 230, 200)]), 8.0, .5)
+    return poser(b, voix([("m", .5, 200, 230), ("ou", .2, 230, 200)]), 8.0, .5) if C("c_ronfle") is None else b
 
 @son("regard")            # 11
 def _(): return poser(hmm(230, .55), sifflet(1200, 1700, .25), .7, .4)
 
 @son("sursaut")           # 12
 def _():
-    b = voix([("h", .03, 0, 0), ("i", .35, 760, 920, 1)])
+    b = ou("c_cri", lambda: voix([("h", .03, 0, 0), ("i", .35, 760, 920, 1)]), vitesse=1.15, duree=.5)
     b = poser(b, boing(250, .7, .5, 16) * .7, .25)
     return poser(b, hehe(2, 320), 1.5)
 
@@ -404,14 +473,14 @@ def fusee(t_vol=.9):
 def _():
     b = vide(6.0)
     for t0 in (.1, 1.7, 3.4): b = poser(b, fusee(), t0, .9)
-    b = poser(b, voix([("o", .7, 300, 360)]), 2.7, .6)
-    return poser(b, voix([("a", .8, 360, 300)]), 4.5, .7)
+    b = poser(b, ou("c_ooh", lambda: voix([("o", .7, 300, 360)])), 2.7, .6)
+    return poser(b, ou("c_aah", lambda: voix([("a", .8, 360, 300)])), 4.5, .7)
 
 @son("reflechit")         # 18
 def _():
     b = poser(vide(4.5), hmm(220, 1.3, 260), 0)
     for k in range(10): b = poser(b, blip(rng.choice([880, 1175, 1568, 2093]), .05, "sinus"), 1.6 + .2 * k, .35)
-    return poser(b, voix([("a", .25, 420, 520)]), 3.8)
+    return poser(b, ou("c_aah", lambda: voix([("a", .25, 420, 520)]), duree=.6), 3.8)
 
 @son("ecoute")            # 19
 def _():
@@ -422,25 +491,25 @@ def _():
 def _():
     t = T(2.4); f = glisse(600, 350, 2.4) * (1 + .04 * np.sin(2 * np.pi * 6 * t))
     b = np.sin(phase_de(f)) * env(len(t), .2, .4) * .5
-    rire = voix([("m", .12, 200, 220), ("ou", .1, 220, 260), ("a", .2, 260, 300)] +
-                sum([[("h", .05, 0, 0, .8), ("a", .12, 300 - 18 * k, 280 - 18 * k)] for k in range(5)], []), rauque=.3)
+    rire = ou("c_mouahaha", lambda: voix([("m", .12, 200, 220), ("ou", .1, 220, 260), ("a", .2, 260, 300)] +
+                sum([[("h", .05, 0, 0, .8), ("a", .12, 300 - 18 * k, 280 - 18 * k)] for k in range(5)], []), rauque=.3))
     return poser(b, rire, 2.5)
 
 @son("boude")             # 21
 def _():
-    h = voix([("m", .12, 260, 300), ("p", .03, 0, 0), ("f", .2, 0, 0, .8)])
+    h = ou("c_hmpf", lambda: voix([("m", .12, 260, 300), ("p", .03, 0, 0), ("f", .2, 0, 0, .8)]))
     gr = voix(sum([[("m", .07, 200 + 10 * (k % 2), 190), ("n", .07, 190, 200)] for k in range(8)], []))
-    return poser(h, gr, .6, .7)
+    return poser(h, gr, .6, .7) if C("c_hmpf") is None else poser(h, C("c_pfff") if C("c_pfff") is not None else gr, 1.0, .7)
 
 @son("baille")            # 22, 4,2 s
-def _(): return poser(vide(4.2), voix([("h", .1, 0, 0, .5), ("a", .5, 240, 380), ("a", 1.0, 380, 200), ("o", .4, 200, 170), ("ou", .3, 170, 160), ("m", .25, 170, 190)], souffle=.12), .4)
+def _(): return poser(vide(4.2), ou("c_baille", lambda: voix([("h", .1, 0, 0, .5), ("a", .5, 240, 380), ("a", 1.0, 380, 200), ("o", .4, 200, 170), ("ou", .3, 170, 160), ("m", .25, 170, 190)], souffle=.12)), .4)
 
 @son("rire")              # 23 (3 variantes)
 def _(): return hihi(5, 560)
 @son("rire2")
 def _(): return haha(5, 340)
 @son("rire3")
-def _(): return poser(hehe(3, 330), voix([("k", .05, 0, 0), ("r", .15, 150, 140)], rauque=.5), .75, .6)   # + petit groin
+def _(): return hehe(3, 330) if C("c_hehe") is not None else poser(hehe(3, 330), voix([("k", .05, 0, 0), ("r", .15, 150, 140)], rauque=.5), .75, .6)
 
 @son("eternue")           # 24 : a... a... (0→1,5 s) TCHOUM ! (1,5 s)
 def _():
@@ -448,6 +517,7 @@ def _():
     b = poser(b, voix([("h", .08, 0, 0, .6), ("a", .35, 380, 470)], souffle=.1), .05)
     b = poser(b, voix([("h", .08, 0, 0, .7), ("a", .5, 470, 620)], souffle=.12), .75)
     tch = voix([("t", .02, 0, 0, 1), ("ch", .14, 0, 0, 1.2), ("ou", .14, 520, 360), ("m", .1, 360, 300)])
+    if C("c_atchoum") is not None: return poser_pic(vide(2.6), C("c_atchoum"), 1.55)
     return poser(b, tch, 1.48, 1.1)
 
 @son("glitch")            # 25, 1,6 s
@@ -486,8 +556,9 @@ def _():
 @son("bisou")             # 29 : part à 0,9 s, arrive à 2,7 s
 def _():
     b = vide(3.4)
-    mwa = voix([("m", .2, 300, 320), ("b", .02, 320, 320), ("a", .14, 380, 330)])
-    b = poser(b, mwa, .55); b = poser(b, pop(1600, .05), .76, .6)
+    mwa = C("c_bisou")
+    if mwa is not None: b = poser_pic(b, mwa, .8)
+    else: b = poser(poser(b, voix([("m", .2, 300, 320), ("b", .02, 320, 320), ("a", .14, 380, 330)]), .55), pop(1600, .05), .76, .6)
     b = poser(b, sifflet(800, 2000, 1.7) * .25, .95)
     b = poser(b, cloche(2637, .8, .3), 2.7, .5)
     return poser(b, hihi(2, 600), 2.85, .7)
@@ -517,7 +588,7 @@ def _():
         else: v = syl
         v = {"ou": "ou", "i": "i", "a": "a", "é": "é"}[v]
         s.append((v, d - .05, f2, f2 * 1.01)); s.append(("-", .02, 0, 0))
-    return voix(s, hauteur=1.6)
+    return ou("c_doubidou", lambda: voix(s, hauteur=1.6))
 
 @son("chargement")        # 34 : bips, cale à 99 %, ding à 5,07 s
 def _():
@@ -578,12 +649,11 @@ def _():
 @son("fugue")             # 42 : regarde, file à 1,5 s, revient 3,8→5 s, penaud
 def _():
     b = vide(6.0)
-    b = poser(b, voix([("h", .03, 0, 0), ("in", .14, 340, 380)]), .05, .6)
-    b = poser(b, voix([("h", .03, 0, 0), ("in", .14, 360, 420)]), .55, .6)
+    b = poser(b, hein(), .05, .6)
     b = poser(b, whoosh(.5, 600, 2500) * .7, 1.45)
     for k in range(7): b = poser(b, tok(900 + 150 * (k % 2), .06) * (1 - k / 8), 1.5 + .09 * k)
     for k in range(6): b = poser(b, tok(1300, .04) * .4, 3.9 + .2 * k)
-    return poser(b, hehe(2, 250), 5.05, .8)
+    return poser(b, ou("c_pardon", lambda: hehe(2, 250)), 5.05, .8)
 
 @son("rebond")            # 43
 def _():
@@ -605,13 +675,14 @@ def _():
     for t0 in np.arange(.1, 1.6, .05): b = poser(b, cloche(rng.choice([2637, 3136, 3520]), .2, .05) * .25, t0)
     return poser(b, wouhou(), 1.3)
 @son("jackpot_perdu")
-def _(): return suite(fanfare([392, 370], .25, .25) * .5, fanfare([349], .1, .7) * .5, voix([("o", .5, 300, 220)]) * .8)
+def _(): return suite(fanfare([392, 370], .25, .25) * .5, fanfare([349], .1, .7) * .5, ou("c_ohoh", lambda: voix([("o", .5, 300, 220)])) * .8)
 
 @son("decompte")          # 45 : bips à 0 / 0,95 / 1,9 s, surprise à 2,85 s
 def _():
     b = vide(4.2)
     for k in range(3): b = poser(b, blip(880, .15, "sinus") * .6, .05 + .95 * k)
-    b = poser(b, fanfare([523, 659, 784, 1047], .1, .5) * .8, 2.8)
+    b = poser(b, fanfare([523, 659, 784, 1047], .1, .5) * .6, 2.8)
+    b = poser(b, ou("c_tadaa", lambda: vide(.1)), 2.85)
     t = T(.6); langue = scie(glisse(500, 750, .6) * 1, .6) * env(len(t), .02, .1)   # langue de belle-mère
     return poser(b, passe_bande(langue, 400, 3000) * .5, 3.4)
 
@@ -619,30 +690,30 @@ def _():
 def _():
     b = vide(6.0)
     for t0 in (.5, 2.6, 4.4): b = poser(b, whoosh(.8, 2500, 600) * .7, t0)
-    return poser(b, voix([("ou", .5, 320, 420)]), 1.4, .6)
+    return poser(b, ou("c_waouh", lambda: voix([("ou", .5, 320, 420)])), 1.4, .6)
 
 @son("pluie")             # 47 : averse, tonnerre, arc-en-ciel à 5,4 s
 def _():
-    b = vide(7.0); t = T(3.6)
-    av = passe_bande(bruit(3.6), 1500, 7000) * .12 * env(len(t), .6, 1.2)
+    b = vide(7.0); t = T(2.6)
+    av = passe_bande(bruit(2.6), 1500, 7000) * .12 * env(len(t), .5, 1.0)
     b = poser(b, av, 0)
-    for t0 in rng.uniform(.2, 5.2, 40): b = poser(b, pop(rng.uniform(1500, 3000), .03), t0, .12)
+    for t0 in rng.uniform(.2, 4.0, 25): b = poser(b, pop(rng.uniform(1500, 3000), .03), t0, .12)
     t2 = T(1.8); b = poser(b, passe_bas(bruit(1.8), 600) * np.exp(-t2 * 2.2) * (1 + .5 * np.sin(2 * np.pi * 7 * t2)) * .9, 2.0)
     for k, f in enumerate([523, 659, 784, 1047, 1319]): b = poser(b, pince(f, .9) * .5, 5.4 + .1 * k)
     return poser(b, oh(420, .4), 5.9)
 
 @son("zoom")              # 49 : moteur, déclic à 3,2 s
 def _():
-    t = T(3.0); f = 140 + 60 * np.sin(2 * np.pi * 1.3 * t)
-    b = passe_bande(scie(f, 3.0), 300, 2500) * .25 * env(len(t), .1, .1)
-    b = poser(vide(4.2), b, .1)
+    b = vide(4.2)
+    for k, t0 in enumerate((.2, 1.2, 2.3)):
+        t = T(.45); b = poser(b, passe_bande(doux(150 + 40 * k + 30 * t, .45), 300, 2500) * .25 * env(len(t), .05, .08), t0)
     b = poser(b, clic(.02, 2000, 7000) * 1.2, 3.2); b = poser(b, clic(.03, 800, 4000), 3.29)
     return poser(b, hihi(2, 560), 3.6, .6)
 
 @son("eclipse")           # 50
 def _():
-    a = voix([("a", 2.4, 220, 225)], souffle=.08); b = voix([("a", 2.4, 277, 275)], souffle=.08); c = voix([("o", 2.4, 330, 335)], souffle=.08)
-    s = (a + b + c) * env(len(a), 1.0, 1.0)
+    t = T(2.4); s = sum(np.sin(2 * np.pi * f * t + k) * (1 + .3 * np.sin(2 * np.pi * .7 * t + k)) for k, f in enumerate((440, 554, 659, 880)))
+    s = s * env(len(t), 1.0, 1.0) * .25
     return poser(s, cloche(880, 1.2, .5), 1.9, .4)
 
 @son("trounoir")          # 51
@@ -661,16 +732,33 @@ def _():
 def _():
     b = vide(4.5)
     for t0 in np.sort(rng.uniform(0, 4, 14)): b = poser(b, pop(rng.uniform(500, 1100), .1), t0, .45)
-    blub = lambda f: voix([("b", .03, f, f), ("u", .1, f, f * 1.2), ("b", .04, f, f)])
-    return poser(poser(b, blub(330), 1.0), blub(380), 1.45)
+    for t0 in (1.0, 1.45): b = poser(b, sinus(glisse(250, 520, .12), .12) * np.exp(-T(.12) * 18), t0, .7)
+    return b
 
 # ---- bêtises (la planche de l'appli) ----
+def battements(d, f, jitter, graine, f1=(500, 600), f2=(1100, 1000)):
+    """Train d'impulsions irrégulières (lèvres, gorge) passé dans 2 résonances : plus naturel qu'une onde carrée."""
+    r = np.random.default_rng(graine); n = int(d * SR); x = np.zeros(n); i = 0.0; k = 0
+    fv = np.broadcast_to(np.asarray(f, float), (n,)) if np.ndim(f) == 0 else f
+    while i < n:
+        x[int(i)] = r.uniform(.6, 1.0); k += 1
+        i += SR / fv[int(i)] * r.uniform(1 - jitter, 1 + jitter)
+    x = lfilter([1], [1, -.6], x)
+    y = _resonateur(x, np.linspace(*f1, n), 180) + .6 * _resonateur(x, np.linspace(*f2, n), 260)
+    return y + .08 * passe_bande(r.standard_normal(n), 300, 2500) * np.abs(y).max()
+
 def prout_(d, f, graine):
     r = np.random.default_rng(graine); t = T(d)
-    fv = f * (1 + .25 * np.sin(2 * np.pi * r.uniform(3, 7) * t)) * glisse(1, r.uniform(.7, 1.3), d)
-    s = carre(fv, d, .3) * (.6 + .4 * np.sign(np.sin(2 * np.pi * r.uniform(15, 25) * t)))
-    s = passe_bande(s, 140, 2200) + .15 * passe_bande(bruit(d), 200, 1500)
+    fv = f * (1 + .2 * np.sin(2 * np.pi * r.uniform(3, 7) * t)) * glisse(1, r.uniform(.7, 1.3), d)
+    s = battements(d, fv, .35, graine, (300, 380), (700, 650))
+    s = s * (.7 + .3 * np.sin(2 * np.pi * r.uniform(9, 15) * t) ** 2)
     return s * env(len(t), .01, .08)
+
+def rot_():
+    d = .7; t = T(d)
+    f = 72 * (1 + .25 * np.sin(np.pi * t / d))
+    s = battements(d, f, .45, 7, (520, 720), (950, 1150))
+    return s * np.sin(np.pi * np.minimum(t / d, 1)) ** .6
 
 @son("prout")
 def _(): return prout_(.7, 110, 1)
@@ -680,21 +768,21 @@ def _(): return suite(prout_(.15, 150, 2), prout_(.12, 170, 3), prout_(.5, 120, 
 def _(): return prout_(1.2, 240, 5) * .9   # le petit qui siffle...
 
 @son("rot")
-def _(): return voix([("o", .25, 95, 105), ("a", .35, 105, 80)], rauque=.8, hauteur=1)
+def _(): return rot_()
 @son("pouet")
 def _():
-    def k(d): t = T(d); return passe_bande(carre(400 * (1 + .02 * np.sin(2 * np.pi * 30 * t)), d, .35), 400, 2600) * env(len(t), .01, .03)
+    def k(d): t = T(d); return passe_bande(doux(400 * (1 + .02 * np.sin(2 * np.pi * 30 * t)), d), 400, 2600) * env(len(t), .01, .03)
     return suite(k(.18), k(.3), pause=.07)
 @son("boing")
 def _(): return boing(200, 1.0, .5, 12)
 @son("sifflet")
 def _(): return suite(sifflet(500, 2000, .5), sifflet(2000, 400, .7))
 @son("tadaa")
-def _(): return fanfare([523, 523, 784], .12, .7)
+def _(): return poser(fanfare([523, 523, 784], .12, .7) * .6, ou("c_tadaa", lambda: vide(.1)), .05)
 @son("tambour")
 def _(): return poser(tambour_roule(1.8), mix(cymbale(1.4) * .6, tok(200, .2)), 1.8)
 @son("charabia")
-def _(): return charabia(7, False, 1)
+def _(): return charabia(7, False, 1, 345)
 @son("charabia2")
 def _(): return charabia(5, True, 2, 400)
 @son("charabia3")
@@ -724,7 +812,7 @@ def _(): return gloups()
 @son("hihi")
 def _(): return hihi(3, 620)
 @son("cri")                # cri de dessin animé qui tombe dans le vide
-def _(): return voix([("a", 1.4, 700, 300, 1)], souffle=.08) * np.linspace(1, .4, int(1.4 * SR))
+def _(): return ou("c_cri", lambda: voix([("a", 1.4, 700, 300, 1)], souffle=.08) * np.linspace(1, .4, int(1.4 * SR)))
 @son("sirene")             # sirène de clown
 def _(): return suite(*[sifflet(f1, f2, .35) for f1, f2 in ((600, 1200), (1200, 600)) * 2])
 @son("pop")
@@ -742,17 +830,29 @@ def _():
 @son("chatouille")
 def _(): return suite(hihi(2, 700), haha(3, 400), pause=.05)
 @son("he")
-def _(): return voix([("h", .04, 0, 0), ("é", .2, 420, 520)])
+def _(): return ou("c_hehe", lambda: voix([("h", .04, 0, 0), ("é", .2, 420, 520)]), duree=.45)
 
 
 # ------------------------------------------------------------------ mise en forme + ADPCM
+_piece = None
+def piece(x):
+    """Un soupçon de pièce (réverbération très courte) : les bruits calculés sonnent moins « collés à l'oreille »."""
+    global _piece
+    if _piece is None:
+        r = np.random.default_rng(7); n = int(.15 * SR)
+        _piece = passe_bas(r.standard_normal(n) * np.exp(-np.arange(n) / (.05 * SR)), 3500); _piece /= np.sqrt((_piece ** 2).sum())
+    return x + .25 * np.convolve(x, _piece)[:len(x)]
+
 def finir(x):
-    x = passe_haut(np.asarray(x, float), 220)                     # le petit HP de 4 cm ne fait pas de basses
+    x = np.asarray(x, float)
+    x = np.concatenate([x, np.zeros(int(.08 * SR))])
+    x = piece(x)
+    x = passe_haut(x, 350, 4)                                    # comme la voix : sous 350 Hz le petit HP déforme
+    x = passe_bas(x, 7600, 4)
     pic = np.max(np.abs(x)) or 1
     x = x / pic
-    x = np.tanh(1.6 * x) / np.tanh(1.6)                          # un peu de compression : plus présent
-    x = np.concatenate([x, np.zeros(int(.02 * SR))])
-    return np.clip(x * 0.92, -1, 1)
+    x = np.tanh(1.3 * x) / np.tanh(1.3)                          # à peine de compression
+    return np.clip(x * 0.9, -1, 1)
 
 PAS = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
        130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060,
@@ -778,11 +878,11 @@ def adpcm(x16):
     if len(nib) % 2: nib.append(0)
     return bytes((nib[i] | (nib[i + 1] << 4)) for i in range(0, len(nib), 2))
 
-SEUIL = 0.008          # en dessous (≈ −42 dB) un bloc de 256 échantillons est du silence
+SEUIL = 0.006          # en dessous (≈ −44 dB) un bloc de 256 échantillons est du silence
 
 def coder(x16):
     """CLA2 : suite de morceaux. 0x00 + u16 n = n échantillons de silence ;
-       0x01 + u16 n = n échantillons en IMA ADPCM (n pair). L'état ADPCM repart de 0 à chaque morceau."""
+       0x02 + u16 n = n échantillons PCM 16 bits, sans compression (22 déc.)."""
     B = 256; n = len(x16) // B * B; x16 = x16[:n]
     fort = np.abs(x16.reshape(-1, B).astype(int)).max(1) > SEUIL * 32767
     out = bytearray(); i = 0
@@ -790,7 +890,7 @@ def coder(x16):
         j = i
         while j < len(fort) and fort[j] == fort[i] and (j - i) * B < 65000: j += 1
         m = (j - i) * B
-        if fort[i]: out += b"\x01" + struct.pack("<H", m) + adpcm(x16[i * B:j * B])
+        if fort[i]: out += b"\x02" + struct.pack("<H", m) + x16[i * B:j * B].astype("<i2").tobytes()
         else: out += b"\x00" + struct.pack("<H", m)
         i = j
     return bytes(out), n
@@ -798,7 +898,7 @@ def coder(x16):
 def ecrire(nom, x):
     x16 = np.round(x * 32767).astype(np.int16)
     os.makedirs(os.path.join(ICI, "fichiers"), exist_ok=True); os.makedirs(os.path.join(ICI, "apercu"), exist_ok=True)
-    with open(os.path.join(ICI, "fichiers", nom + ".ima"), "wb") as f:
+    with open(os.path.join(ICI, "fichiers", nom + ".cla"), "wb") as f:
         data, n = coder(x16)
         f.write(b"CLA2" + struct.pack("<II", SR, n) + data)
     with wave.open(os.path.join(ICI, "apercu", nom + ".wav"), "wb") as w:
@@ -807,16 +907,25 @@ def ecrire(nom, x):
 
 def faire_paquet():
     """claudy_sons.pak : TOUS les fichiers/*.ima en un seul paquet (écrit tel quel dans la partition du cerveau)."""
-    noms = sorted(f[:-4] for f in os.listdir(os.path.join(ICI, "fichiers")) if f.endswith(".ima"))
-    datas = [open(os.path.join(ICI, "fichiers", n + ".ima"), "rb").read() for n in noms]
+    noms = sorted(f[:-4] for f in os.listdir(os.path.join(ICI, "fichiers")) if f.endswith(".cla"))
+    datas = [open(os.path.join(ICI, "fichiers", n + ".cla"), "rb").read() for n in noms]
     debut = 8 + 28 * len(noms); tete = b"CPK1" + struct.pack("<HH", len(noms), 0); corps = b""
     for n, d in zip(noms, datas):
         assert len(n.encode()) < 20, n
         tete += n.encode().ljust(20, b"\0") + struct.pack("<II", debut + len(corps), len(d)); corps += d
     paquet = tete + corps
-    assert len(paquet) <= 0x160000, "trop gros pour la partition (1,375 Mo)"
+    assert len(paquet) <= 0x600000, "trop gros pour la zone des bruitages (6 Mo)"
     open(os.path.join(ICI, "claudy_sons.pak"), "wb").write(paquet)
-    print("claudy_sons.pak : %d sons, %d Ko (place : 1408 Ko)" % (len(noms), len(paquet) // 1024))
+    h = 2166136261
+    for b in paquet: h = ((h ^ b) * 16777619) & 0xffffffff
+    print("claudy_sons.pak : %d sons, %d Ko (place : 6144 Ko), somme %x" % (len(noms), len(paquet) // 1024, h))
+
+
+# sons qui ont un moment calé tard dans l'animation (les autres s'arrêtent à 2,6 s, l'animation continue en silence)
+LONGUEUR_MAX = {"pompette": 8.2, "luciole": 7.9, "dodo": 7.5, "fugue": 6.0, "chargement": 5.9, "pluie": 6.6, "balle": 5.3,
+                "feu": 5.4, "larmes": 4.6, "colere": 4.8, "decompte": 4.0, "zoom": 4.0, "halloween": 4.4, "comete": 3.8,
+                "jackpot": 3.6, "bisou": 3.5, "musique": 3.8, "baille": 4.0, "tambour": 3.1, "noel": 3.0, "cible": 2.8,
+                "hoquet": 2.8, "eternue": 2.6, "tournis": 3.2, "reflechit": 4.2}
 
 
 if __name__ == "__main__":
@@ -824,9 +933,12 @@ if __name__ == "__main__":
     choix = sys.argv[1:] or list(SONS)
     total = 0
     for nom in choix:
-        x = finir(SONS[nom]())
+        x = SONS[nom]()
+        lim = LONGUEUR_MAX.get(nom, 2.6)                              # la place compte : 6 Mo pour tout
+        if len(x) > lim * SR: x = x[:int(lim * SR)] * env(int(lim * SR), .001, .6)
+        x = finir(x)
         ecrire(nom, x)
-        k = os.path.getsize(os.path.join(ICI, "fichiers", nom + ".ima")); total += k
+        k = os.path.getsize(os.path.join(ICI, "fichiers", nom + ".cla")); total += k
         print("%-15s %5.2f s %4d Ko" % (nom, len(x) / SR, k // 1024))
     print("%d sons, %d Ko en tout" % (len(choix), total // 1024))
     faire_paquet()

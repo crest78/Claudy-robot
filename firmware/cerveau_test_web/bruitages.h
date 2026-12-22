@@ -1,10 +1,12 @@
 // =====================================================================
 //  Claudy : BRUITAGES (cris, bêtises, rires...) joués par le cerveau
 //
-//  Les sons sont fabriqués de toutes pièces par sons/fabriquer_sons.py
-//  (synthèse, 100 % originaux) et rangés dans UN paquet (sons/claudy_sons.pak)
-//  écrit tel quel dans la partition « spiffs » de la carte (1,4 Mo, inutilisée
-//  jusque-là). On l'envoie par Wi-Fi :  POST /bruit/paquet  (fichier .pak).
+//  Les sons sont fabriqués par sons/fabriquer_sons.py (cris dans la voix de
+//  Claudy + bruits synthétisés, 100 % originaux) et rangés dans UN paquet
+//  (sons/claudy_sons.pak). Depuis le 22 déc. : PCM 16 bits sans compression,
+//  écrit dans la flash de 10 à 16 Mo (zone « bruits », 6 Mo). L'ancien paquet
+//  compressé (partition « spiffs », 1,4 Mo) sert de secours si la zone est vide.
+//  On l'envoie par Wi-Fi :  POST /bruit/paquet  (fichier .pak).
 //  Le programme et le paquet sont indépendants : une mise à jour du firmware
 //  garde les sons, et inversement.
 //
@@ -51,9 +53,27 @@ uint32_t dureeMs(int fic) {                // d'après l'en-tête CLA2
   return taux ? (uint64_t)n * 1000 / taux : 0;
 }
 
+// La table des partitions s'arrête à 4 Mo ; la carte (N16R8) en a 16. Le reste est déclaré au démarrage,
+// sans toucher à la table : 4 à 10 Mo = phrases (CVX1), 10 à 16 Mo = bruitages sans compression (CPK1).
+const uint32_t VOIX_DEBUT = 0x400000, BRUITS_DEBUT = 0xA00000, FLASH_FIN = 0x1000000;
+const esp_partition_t* partVoix = nullptr;
+const esp_partition_t* partBruits = nullptr;
+uint32_t flashReelle = 0;
+void ouvrirFlash() {
+  if (partVoix) return;
+  if (esp_flash_get_physical_size(esp_flash_default_chip, &flashReelle) != ESP_OK || flashReelle < FLASH_FIN) { journaliser("sons : flash de " + String(flashReelle >> 20) + " Mo, pas de place"); return; }
+  if (esp_flash_default_chip->size < FLASH_FIN) esp_flash_default_chip->size = FLASH_FIN;   // l'en-tête annonce 4 Mo
+  if (esp_partition_register_external(esp_flash_default_chip, VOIX_DEBUT, BRUITS_DEBUT - VOIX_DEBUT, "voix", ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, &partVoix) != ESP_OK) partVoix = nullptr;
+  if (esp_partition_register_external(esp_flash_default_chip, BRUITS_DEBUT, FLASH_FIN - BRUITS_DEBUT, "bruits", ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x41, &partBruits) != ESP_OK) partBruits = nullptr;
+  if (!partVoix || !partBruits) journaliser("sons : zone de flash refusée");
+}
+
+bool paquetLa(const esp_partition_t* p) { uint8_t t[4]; return p && esp_partition_read(p, 0, t, 4) == ESP_OK && !memcmp(t, "CPK1", 4); }
+
 void charger() {
   nb = 0; taillePaquet = 0;
-  part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
+  ouvrirFlash();
+  part = paquetLa(partBruits) ? partBruits : esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
   if (!part) { journaliser("bruitages : pas de partition pour les sons"); return; }
   uint8_t t[8];
   if (esp_partition_read(part, 0, t, 8) != ESP_OK || memcmp(t, "CPK1", 4)) {
@@ -67,29 +87,22 @@ void charger() {
     taillePaquet = max(taillePaquet, sons[i].debut + sons[i].taille);
   }
   nb = n;
-  journaliser("bruitages : " + String(nb) + " sons (" + String(taillePaquet / 1024) + " Ko sur " + String(part->size / 1024) + ")");
+  journaliser("bruitages : " + String(nb) + " sons (" + String(taillePaquet / 1024) + " Ko sur " + String(part->size / 1024) + (part == partBruits ? ", sans compression)" : ", ancien paquet compressé)"));
 }
 
-// ---------------- phrases sans compression, dans la flash au-delà des 4 premiers Mo ----------------
-// La table des partitions s'arrête à 4 Mo ; la carte (N16R8) en a 16. On déclare le reste au démarrage,
-// sans toucher à la table. Paquet « CVX1 » : nb u32, puis nb entrées {nom 20, début, taux, nb échantillons} (32 octets),
+// ---------------- phrases sans compression, dans la flash de 4 à 10 Mo ----------------
+// Paquet « CVX1 » : nb u32, puis nb entrées {nom 20, début, taux, nb échantillons} (32 octets),
 // puis le PCM 16 bits mono. La marque CVX1 est écrite en dernier : un envoi coupé ne laisse pas de paquet à moitié bon.
 struct __attribute__((packed)) Phrase { char nom[20]; uint32_t debut, taux, nb; };
 const int MAX_PHRASES = 64;
-const uint32_t VOIX_DEBUT = 0x400000;
-const esp_partition_t* partVoix = nullptr;
 Phrase phrases[MAX_PHRASES];
 int nbPhrases = 0;
-uint32_t flashReelle = 0;
 bool lireVoix(int v, uint32_t pos, void* dst, size_t n) { return partVoix && v < nbPhrases && esp_partition_read(partVoix, phrases[v].debut + pos, dst, n) == ESP_OK; }
 bool infoVoix(int v, uint32_t& taux, uint32_t& n) { if (v < 0 || v >= nbPhrases) return false; taux = phrases[v].taux; n = phrases[v].nb; return true; }
 void chargerVoix() {
   nbPhrases = 0;
-  if (!partVoix) {
-    if (esp_flash_get_physical_size(esp_flash_default_chip, &flashReelle) != ESP_OK || flashReelle < 0x1000000) { journaliser("phrases : flash de " + String(flashReelle >> 20) + " Mo, pas de place"); return; }
-    if (esp_flash_default_chip->size < 0x1000000) esp_flash_default_chip->size = 0x1000000;   // l'en-tête annonce 4 Mo
-    if (esp_partition_register_external(esp_flash_default_chip, VOIX_DEBUT, 0x1000000 - VOIX_DEBUT, "voix", ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, &partVoix) != ESP_OK) { partVoix = nullptr; journaliser("phrases : zone refusée"); return; }
-  }
+  ouvrirFlash();
+  if (!partVoix) return;
   uint8_t t[8]; uint32_t n;
   if (esp_partition_read(partVoix, 0, t, 8) != ESP_OK || memcmp(t, "CVX1", 4)) { journaliser("phrases sans compression : aucune"); return; }
   memcpy(&n, t + 4, 4);
@@ -221,20 +234,30 @@ uint32_t ecrit = 0, effaceJusque = 0;
 bool envoiOk = false;
 String envoiMsg = "";
 
+uint8_t tete4[4];
 void envoi() {
   HTTPUpload& u = serveur.upload();
   if (u.status == UPLOAD_FILE_START) {
-    son::stop(); nb = 0; ecrit = 0; effaceJusque = 0; envoiOk = part != nullptr; envoiMsg = part ? "" : "pas de partition";
+    son::stop(); for (uint32_t t = millis(); son::joue && millis() - t < 400;) delay(5);
+    ouvrirFlash();
+    // le nouveau paquet va dans la zone de 6 Mo ; sans elle (flash de 4 Mo), dans l'ancienne partition
+    part = partBruits ? partBruits : esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
+    nb = 0; ecrit = 0; effaceJusque = 0; envoiOk = part != nullptr; envoiMsg = part ? "" : "pas de partition";
     journaliser("bruitages : réception de " + u.filename);
   } else if (u.status == UPLOAD_FILE_WRITE && envoiOk) {
     if (ecrit + u.currentSize > part->size) { envoiOk = false; envoiMsg = "paquet trop gros"; return; }
-    while (effaceJusque < ecrit + u.currentSize) {                  // on efface au fur et à mesure (4 Ko)
-      if (esp_partition_erase_range(part, effaceJusque, 4096) != ESP_OK) { envoiOk = false; envoiMsg = "effacement raté"; return; }
-      effaceJusque += 4096;
+    if (ecrit == 0) {                                               // la marque CPK1 est écrite en dernier
+      if (u.currentSize < 8 || memcmp(u.buf, "CPK1", 4)) { envoiOk = false; envoiMsg = "ce n'est pas un paquet de sons Claudy"; return; }
+      memcpy(tete4, u.buf, 4); memset(u.buf, 0xFF, 4);
+    }
+    while (effaceJusque < ecrit + u.currentSize) {                  // on efface au fur et à mesure (64 Ko)
+      if (esp_partition_erase_range(part, effaceJusque, 65536) != ESP_OK) { envoiOk = false; envoiMsg = "effacement raté"; return; }
+      effaceJusque += 65536; delay(1);
     }
     if (esp_partition_write(part, ecrit, u.buf, u.currentSize) != ESP_OK) { envoiOk = false; envoiMsg = "écriture ratée"; return; }
     ecrit += u.currentSize;
   } else if (u.status == UPLOAD_FILE_END) {
+    if (envoiOk && ecrit && esp_partition_write(part, 0, tete4, 4) != ESP_OK) { envoiOk = false; envoiMsg = "écriture ratée"; }
     charger();
     if (envoiOk && !nb) { envoiOk = false; envoiMsg = "ce n'est pas un paquet de sons Claudy"; }
   } else if (u.status == UPLOAD_FILE_ABORTED) { envoiOk = false; envoiMsg = "envoi interrompu"; charger(); }
@@ -315,11 +338,19 @@ void sommeVoix() {
   serveur.send(200, "text/plain", String(h, HEX));
 }
 
+void sommeBruits() {
+  const esp_partition_t* p = partBruits;
+  uint32_t n = min<uint32_t>(arg("n"), p ? p->size : 0), h = 2166136261u; static uint8_t t[4096];
+  for (uint32_t q = 0; q < n; q += 4096) { uint32_t a = min<uint32_t>(4096, n - q); esp_partition_read(p, q, t, a); for (uint32_t i = 0; i < a; i++) h = (h ^ t[i]) * 16777619u; if (!(q & 0x3FFFF)) delay(1); }
+  serveur.send(200, "text/plain", String(h, HEX));
+}
+
 int nbTrash() { int n = 0; for (int v = 0; v < nbPhrases; v++) n += !strncmp(phrases[v].nom, "t_", 2); return n; }
 
 String json(bool liste) {
   String s = "{\"ok\":"; s += son::ok ? "true" : "false";
   s += ",\"nb\":" + String(nb) + ",\"ko\":" + String(taillePaquet / 1024) + ",\"place\":" + String(part ? part->size / 1024 : 0);
+  s += ",\"pcm\":"; s += part && part == partBruits ? "true" : "false";
   s += ",\"phrases\":" + String(nbPhrases) + ",\"flash_mo\":" + String(flashReelle >> 20);
   s += ",\"mode\":" + String(trash ? 1 : 0) + ",\"trash\":" + String(nbTrash());
   s += ",\"auto\":" + String(bavard) + ",\"vol\":" + String(son::volume);
@@ -345,6 +376,7 @@ void routes() {
     repondre(serveur.hasArg("liste") || serveur.args() == 0);
   });
   serveur.on("/bruit/voix/somme", HTTP_GET, sommeVoix);
+  serveur.on("/bruit/paquet/somme", HTTP_GET, sommeBruits);
   serveur.on("/bruit/voix", HTTP_POST, [] {
     serveur.sendHeader("Access-Control-Allow-Origin", "*");
     if (vMsg.length() || !nbPhrases) { serveur.send(400, "text/plain", vMsg.length() ? vMsg : "rien reçu"); return; }
