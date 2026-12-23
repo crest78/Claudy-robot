@@ -22,6 +22,7 @@
 //    /bruit?auto=0|1|2             avec les animations : 0 muet, 1 de temps en temps, 2 toujours
 //    /bruit?mode=0|1               0 = 😇 normal, 1 = 😈 trash (jamais enregistré : toujours 😇 au démarrage)
 //    /bruit?c=stop
+//    /party?on=0|1                 🎉 mode party (party.h)
 //    POST /bruit/paquet            nouveau paquet de sons (multipart, champ « paquet »)
 // =====================================================================
 #pragma once
@@ -95,9 +96,10 @@ void charger() {
 // Paquet « CVX1 » : nb u32, puis nb entrées {nom 20, début, taux, nb échantillons} (32 octets),
 // puis le PCM 16 bits mono. La marque CVX1 est écrite en dernier : un envoi coupé ne laisse pas de paquet à moitié bon.
 struct __attribute__((packed)) Phrase { char nom[20]; uint32_t debut, taux, nb; };
-const int MAX_PHRASES = 64;
+const int MAX_PHRASES = 96;
 Phrase phrases[MAX_PHRASES];
 int nbPhrases = 0;
+uint32_t joueeA[MAX_PHRASES] = {};             // numéro d'ordre de la dernière fois (0 = jamais)
 bool lireVoix(int v, uint32_t pos, void* dst, size_t n) { return partVoix && v < nbPhrases && esp_partition_read(partVoix, phrases[v].debut + pos, dst, n) == ESP_OK; }
 bool infoVoix(int v, uint32_t& taux, uint32_t& n) { if (v < 0 || v >= nbPhrases) return false; taux = phrases[v].taux; n = phrases[v].nb; return true; }
 void chargerVoix() {
@@ -112,6 +114,7 @@ void chargerVoix() {
     phrases[i].nom[19] = 0;
     if (phrases[i].taux < 8000 || phrases[i].taux > 48000 || phrases[i].nb > partVoix->size / 2 || phrases[i].debut > partVoix->size - phrases[i].nb * 2) { journaliser("phrases : paquet abîmé"); return; }
   }
+  memset(joueeA, 0, sizeof joueeA);
   nbPhrases = n; journaliser("phrases sans compression : " + String(nbPhrases));
 }
 
@@ -138,15 +141,69 @@ String selonMode(const String& n) {
   return trash && phraseExiste(t) ? t : "v_" + n.substring(2);
 }
 
+// ---------------- ne pas se répéter (23 déc.) ----------------
+// Une phrase peut avoir des variantes numérotées (t_coucou, t_coucou2...). Et quand la CAMÉRA voit passer
+// quelqu'un (coucou, te revoilà, je t'ai vu, ou le sursaut quand on s'approche vite), elle pioche dans tout ce qui
+// va avec un passage, « Au boulot » compris : il anime la pièce (matt passe 20 à 30 fois en 5 minutes).
+// On tire au hasard dans la moitié jouée il y a le plus longtemps : jamais deux fois la même à la suite.
+uint32_t compteurJoue = 0;
+bool memeFamille(const char* n, const String& base) {
+  size_t L = base.length();
+  return !strncmp(n, base.c_str(), L) && (n[L] == 0 || (isdigit((unsigned char)n[L]) && n[L + 1] == 0));
+}
+int tirer(const uint8_t* choix, int k) {
+  if (!k) return -1;
+  uint8_t t[MAX_PHRASES]; memcpy(t, choix, k);
+  for (int i = 1; i < k; i++) for (int j = i; j > 0 && joueeA[t[j]] < joueeA[t[j - 1]]; j--) { uint8_t x = t[j]; t[j] = t[j - 1]; t[j - 1] = x; }
+  return t[esp_random() % ((k + 1) / 2)];
+}
+static const char* const ARRIVEE[] = {"coucou", "revoila", "vu", "peur"};
+// à glisser aussi quand quelqu'un passe ; un nom qui n'existe pas dans le mode en cours (v_cafe...) est sauté
+static const char* const AMBIANCE[] = {"ennui", "waouh", "super", "bravo", "hein", "cafe", "lundi", "reunion", "chef", "retard", "pause", "midi", "bug",
+                                       "urgent", "bosse", "collegue", "weekend"};
+bool estPassage(const String& base) {
+  if (base.length() > 2) for (const char* a : ARRIVEE) if (base.substring(2) == a) return true;
+  return false;
+}
+int choisirPhrase(const String& base, bool camera) {
+  uint8_t choix[MAX_PHRASES]; int k = 0;
+  const bool large = camera && estPassage(base);
+  for (int v = 0; v < nbPhrases; v++) {
+    bool bon = memeFamille(phrases[v].nom, base);
+    if (large) {
+      for (const char* a : ARRIVEE) bon = bon || memeFamille(phrases[v].nom, base.substring(0, 2) + a);
+      for (const char* a : AMBIANCE) bon = bon || memeFamille(phrases[v].nom, base.substring(0, 2) + a);
+    }
+    if (bon) choix[k++] = v;
+  }
+  return tirer(choix, k);
+}
+void direPhrase(int v, bool visage) {
+  if (!trash && !strncmp(phrases[v].nom, "t_", 2)) return;       // dernier verrou : en 😇 (enfants), jamais une réplique 😈
+  joueeA[v] = ++compteurJoue;
+  son::fichier(son::FIC_VOIX + v); dernier = phrases[v].nom; son::dernier = dernier;
+  if (visage) mimique::lancer(dernier, (uint64_t)phrases[v].nb * 1000 / phrases[v].taux);
+}
+bool jouerAuHasard() {                          // party : n'importe quelle réplique du mode en cours (sauf la douce)
+  if (son::joue && dernier == "pcm") return false;
+  uint8_t choix[MAX_PHRASES]; int k = 0;
+  for (int v = 0; v < nbPhrases; v++) if (!strncmp(phrases[v].nom, trash ? "t_" : "v_", 2) && strcmp(phrases[v].nom + 2, "triste")) choix[k++] = v;
+  int v = tirer(choix, k);
+  if (v < 0) return false;
+  son::stop(); direPhrase(v, true);
+  return true;
+}
+
 // visage : la phrase est lancée sans humeur ni animation à côté (appli) -> le cerveau s'en charge
 bool jouer(const String& demande, bool couper = true, bool visage = false) {
   // 😈 et le PC de matt est en train de parler (POST /bruit/pcm) : on ne lui coupe pas la parole avec une réplique
   if (trash && (demande.startsWith("v_") || demande.startsWith("t_")) && son::joue && dernier == "pcm") return true;
   const String base = selonMode(demande);
-  for (int v = 0; v < nbPhrases; v++) if (base == phrases[v].nom) {       // la version sans compression d'abord
+  int v = base.startsWith("v_") || base.startsWith("t_") ? choisirPhrase(base, !visage) : -1;   // sans compression d'abord
+  if (v >= 0) {
     if (couper) son::stop();
-    son::fichier(son::FIC_VOIX + v); dernier = phrases[v].nom; son::dernier = dernier;
-    if (visage) mimique::lancer(dernier, (uint64_t)phrases[v].nb * 1000 / phrases[v].taux);
+    direPhrase(v, visage);
+    if (!visage && estPassage(base)) tetePassage(base.endsWith("peur"));   // et une autre tête à chaque fois
     return true;
   }
   int f = chercher(base);
@@ -212,7 +269,8 @@ void recu(const uint8_t* d, int n) {          // appelé par la réception ESP-N
   memcpy(&syncRecu, d, sizeof syncRecu); syncNouveau = true;
 }
 
-bool oserParler() { return bavard >= 2 || (bavard == 1 && esp_random() % 3 == 0); }
+// 🎉 pendant la party, les bruitages sortent même si matt les a coupés le reste du temps
+bool oserParler() { return partyEnCours() || bavard >= 2 || (bavard == 1 && esp_random() % 3 == 0); }
 
 void boucle() {
   if (!syncNouveau) return;
@@ -223,7 +281,7 @@ void boucle() {
     animSeqVu = s.animSeq; animEnCours = s.animation;
     if (mimique::enPhrase()) mimique::rendreLaBouche();        // il parle : la phrase continue, l'animation reste muette et sur les yeux
     else if (s.animation == ANIM_AUCUNE) { if (son::joue && dernier != "") son::stop(); }
-    else if (bavard && nb && oserParler()) { jouerAnim(s.animation, s.animSeq); dernierAuto = millis(); }
+    else if (nb && oserParler()) { jouerAnim(s.animation, s.animSeq); dernierAuto = millis(); }
     if (s.animation == ANIM_DODO) dernierDodo = millis();
   } else if (s.animation == ANIM_DODO && bavard && nb && millis() - dernierDodo > 14000) {
     dernierDodo = millis(); if (!son::joue) jouer("dodo");      // il ronfle tant qu'il dort
@@ -368,6 +426,7 @@ String json(bool liste) {
   s += ",\"pcm\":"; s += part && part == partBruits ? "true" : "false";
   s += ",\"phrases\":" + String(nbPhrases) + ",\"flash_mo\":" + String(flashReelle >> 20);
   s += ",\"mode\":" + String(trash ? 1 : 0) + ",\"trash\":" + String(nbTrash());
+  s += ",\"party\":" + partyJson();
   s += ",\"auto\":" + String(bavard) + ",\"vol\":" + String(son::volume);
   s += ",\"joue\":"; s += son::joue ? "true" : "false";
   s += ",\"dernier\":\"" + dernier + "\"";
@@ -389,8 +448,9 @@ void routes() {
   serveur.on("/bruit", HTTP_GET, [] {
     if (serveur.hasArg("auto")) { bavard = constrain((int)arg("auto", 2), 0, 2); prefs.putUChar("bavard", bavard); }
     if (serveur.hasArg("vol")) { son::volume = constrain((int)arg("vol", 35), 0, 100); prefs.putUChar("vol", son::volume); }
-    if (serveur.hasArg("mode")) { trash = arg("mode", 0) == 1; journaliser(trash ? "mode trash" : "mode normal"); }
-    if (serveur.arg("c") == "stop") son::stop();
+    if (serveur.hasArg("mode")) { trash = arg("mode", 0) == 1; if (!trash && dernier.startsWith("t_")) son::stop(); journaliser(trash ? "mode trash" : "mode normal"); }
+    if (serveur.arg("c") == "stop") { partyStop(true); son::stop(); }
+    if (partyOccupe()) { repondre(); return; }          // 🎉 la caméra attend la fin de la party
     if (serveur.hasArg("n")) jouer(serveur.arg("n"), true, !serveur.header("User-Agent").startsWith("ESP32"));   // la caméra (ESP32HTTPClient) envoie déjà l'humeur et l'animation
     if (serveur.hasArg("anim")) jouerAnim((uint8_t)arg("anim", 0), esp_random() & 0xFF);
     repondre(serveur.hasArg("liste") || serveur.args() == 0);
