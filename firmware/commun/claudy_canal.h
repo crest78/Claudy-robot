@@ -122,12 +122,15 @@ inline void claudyCanalTic_() {
     e.perdu = false;
   }
 
-  // 1. Notre balise : ancre si connecté au Wi-Fi, sinon seulement la télécommande
-  uint32_t periode = connecte ? CLAUDY_BALISE_ANCRE_MS
+  // 1. Notre balise : ancre si connecté au Wi-Fi, sinon seulement la télécommande.
+  // Le cerveau sur son propre Wi-Fi « Claudy robot » (ni box ni base) est une ancre aussi, toujours sur le canal 11 :
+  // sinon les yeux et la bouche partent le chercher ailleurs toutes les minutes et ratent des messages.
+  bool ancreAP = !connecte && e.role == BALISE_CERVEAU && (WiFi.getMode() & WIFI_AP);
+  uint32_t periode = connecte || ancreAP ? CLAUDY_BALISE_ANCRE_MS
                    : (e.role == BALISE_TELECOMMANDE ? CLAUDY_BALISE_TELECO_MS : 0);
   if (periode && t - e.dernierEnvoi >= periode) {
-    ClaudyBaliseMsg b = { CLAUDY_BALISE_MAGIC, CLAUDY_BALISE_VERSION, e.role, e.canal,
-                          (uint8_t)(connecte ? 1 : 0), e.numero++ };
+    ClaudyBaliseMsg b = { CLAUDY_BALISE_MAGIC, CLAUDY_BALISE_VERSION, e.role, ancreAP ? (uint8_t)CLAUDY_CANAL_ESPNOW : e.canal,
+                          (uint8_t)(connecte || ancreAP ? 1 : 0), e.numero++ };
     esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&b, sizeof(b));
     e.dernierEnvoi = t;
   }
