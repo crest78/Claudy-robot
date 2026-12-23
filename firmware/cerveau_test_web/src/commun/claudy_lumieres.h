@@ -29,7 +29,9 @@ static const uint16_t DUREES[ANIM_NB] = {
   12000, 12000, 2800, 6000, 7000, 7000, 7000, 6000, 4500, 4200, 2600, 2600, 1600,
   7000, 9000, 5500, 6000, 3500, 2500, 5000, 6000,
   6500, 8000, 7000, 8000, 8000, 9000, 4500, 7000, 7000, 10000,
-  6500, 4500, 8000, 9000, 6500, 5000, 8000, 7000, 7000, 9000
+  6500, 4500, 8000, 9000, 6500, 5000, 8000, 7000, 7000, 9000,
+  7800, 8300, 8600, 7300, 8400, 8300, 7800, 8300, 9200, 6800, 6800, 8400,
+  7500, 6000, 7000, 5500, 7500
 };
 
 // Couleur de chaque humeur (la même que l'iris des yeux)
@@ -218,7 +220,20 @@ static bool animation(CRGB* p, int n, uint8_t z, const Visage& v, uint32_t t) {
       case ANIM_AQUARIUM: { float w = 0.5f + 0.5f * sinf(u * 8 - ts * 2);
         q = blend(CRGB(0, 60, 140), CRGB(40, 230, 255), (uint8_t)(w * 255));
         if (hasard01(i, (uint32_t)(ta / 500)) < 0.06f) q = CRGB(220, 250, 255); break; }
-      default: return false;
+      // --- révision 10 ---
+      case ANIM_BATTERIE: { float k = ta < v.duree * 0.42f ? 0.3f * (1 - ta / (v.duree * 0.42f)) : fminf(1, (ta - v.duree * 0.42f) / (v.duree * 0.38f));
+        q = u < k ? (k < 0.35f ? CRGB(255, 50, 30) : CRGB(70, 255, 90)) : CRGB(4, 4, 6); break; }                 // la jauge se remplit
+      case ANIM_FLAMMES: { float w = hasard01(i, (uint32_t)(ta / 70)); q = blend(CRGB(230, 30, 0), CRGB(255, 190, 40), (uint8_t)(w * w * 255)); break; }
+      case ANIM_HYPERESPACE: { float pos = fmodf(ts * (0.4f + ts * 0.25f) + hasard01(i, g) * 0.1f, 1.0f);
+        float x = fabsf(u - 0.5f) * 2; q = fois(CRGB(170, 200, 255), bosse(x, pos, 0.25f)); break; }              // ça file du centre vers les bords
+      case ANIM_VIEILLE_TELE: q = fois(CRGB(220, 225, 255), 0.5f * hasard01(i, (uint32_t)(ta / 45))); break;
+      default:
+        if (v.anim < ANIM_FANTOME) return false;                 // les visiteurs : une lueur qui passe, à leur couleur
+        { static const uint32_t COUL[12] = { 0xC8D2FF, 0xC85AFF, 0xFF3C3C, 0xFF9628, 0x78FF78, 0x28B4FF, 0x46DC46, 0xFFC814, 0xFFDC50, 0xFF3246, 0xFFA03C, 0xA050FF };
+          if (v.anim > ANIM_ARAIGNEE) { q = fois(vive(h0), 0.5f + 0.3f * sinf(ts * 2 + u * 6)); break; }          // fleur
+          float pos = fmodf(ts * 0.25f, 1.0f), d = fabsf(u - pos); if (d > 0.5f) d = 1 - d;
+          q = fois(CRGB(COUL[v.anim - ANIM_FANTOME]), 0.12f + (d < 0.2f ? 0.88f * (1 - d / 0.2f) : 0)); }
+        break;
     }
     p[i] = blend(p[i], q, (uint8_t)(env * 255));
   }

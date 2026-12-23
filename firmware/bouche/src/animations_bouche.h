@@ -15,7 +15,9 @@ static const uint16_t DUREES_ANIM[ANIM_NB] = {
   12000, 12000, 2800, 6000, 7000, 7000, 7000, 6000, 4500, 4200, 2600, 2600, 1600,
   7000, 9000, 5500, 6000, 3500, 2500, 5000, 6000,
   6500, 8000, 7000, 8000, 8000, 9000, 4500, 7000, 7000, 10000,
-  6500, 4500, 8000, 9000, 6500, 5000, 8000, 7000, 7000, 9000
+  6500, 4500, 8000, 9000, 6500, 5000, 8000, 7000, 7000, 9000,
+  7800, 8300, 8600, 7300, 8400, 8300, 7800, 8300, 9200, 6800, 6800, 8400,
+  7500, 6000, 7000, 5500, 7500
 };
 
 static const char* const NOMS_ANIMS[ANIM_NB] = {
@@ -25,7 +27,9 @@ static const char* const NOMS_ANIMS[ANIM_NB] = {
   "halloween", "boude", "baille", "rire", "eternue", "glitch",
   "balle", "luciole", "comete", "bisou volant", "question", "exclamation", "heure", "musique",
   "chargement", "hypnose", "radar", "lave", "kaleidoscope", "galaxie", "cible", "damier", "fugue", "rebond",
-  "jackpot", "decompte", "etoiles filantes", "pluie", "morse", "zoom", "eclipse", "trou noir", "yin yang", "aquarium"
+  "jackpot", "decompte", "etoiles filantes", "pluie", "morse", "zoom", "eclipse", "trou noir", "yin yang", "aquarium",
+  "fantome", "papillon", "train", "fusee", "soucoupe", "poissons", "serpent", "abeille", "canards", "traineau", "pizza", "araignee",
+  "batterie", "flammes", "hyperespace", "vieille tele", "fleur"
 };
 
 // Mêmes tirages que les yeux (firmware/yeux/src/animations.h) : même graine = même résultat
@@ -594,6 +598,155 @@ public:
         break;
       }
 
+      // ---------------- révision 10 : les visiteurs ----------------
+      case ANIM_FANTOME:
+        c = formeBouche(ta < FANTOME_BOUH ? EXPR_CURIEUX : (ta < FANTOME_PART ? EXPR_SURPRIS : EXPR_CONTENT));
+        if (ta >= FANTOME_BOUH && ta < FANTOME_PART) {          // AAAH !
+          c.largeur = 70; c.ouvHaut = 42; c.ouvBas = 46; vag = 3; freq = 4; phV = ta * 0.05f; dx = hasard(-3, 3);
+        }
+        break;
+
+      case ANIM_PAPILLON:
+        c = formeBouche(EXPR_CONTENT);
+        if (ta < PAPILLON_POSE) c = formeBouche(EXPR_CURIEUX);
+        else if (ta < PAPILLON_PART) { float m = fabsf(sinf(ta * 0.02f)); c.ouvBas = 14 + 20 * m; dy = -3 * m; }   // hihi, ça chatouille
+        break;
+
+      case ANIM_TRAIN:
+        if (ta < TRAIN_RETOUR) {                                // tchou ! tchouuu !
+          float m = fmodf(ta, 1500);
+          bool tchou = m < 280 || (m > 400 && m < 1000);
+          c = formeBouche(tchou ? EXPR_SURPRIS : EXPR_CONTENT);
+          if (tchou) { c.largeur = 24; c.ouvHaut = 12; c.ouvBas = 14; bisou = 0.6f; dx = hasard(-1, 1); }
+          else { c.ouvBas = 22; c.largeur = 80; }
+        } else { c = formeBouche(EXPR_NEUTRE); c.largeur = 120; c.sourire = 0; dy = 44; vag = 1.5f; freq = 9; phV = ta * 0.02f; }   // elle devient le rail
+        break;
+
+      case ANIM_FUSEE:
+        if (ta < FUSEE_DEPART) { c = formeBouche(EXPR_NEUTRE); c.sourire = 0; c.largeur = 90; dy = 40;      // la rampe tremble
+          dx = hasard(-2, 2) * u * 6; dy += hasard(-2, 2) * u * 6; }
+        else if (ta < FUSEE_RETOUR) { float fx, fy; posVisite(ANIM_FUSEE, ta, fx, fy); c = formeBouche(EXPR_SURPRIS); dx = fx * 0.3f; }
+        else c = formeBouche(EXPR_CONTENT);
+        break;
+
+      case ANIM_SOUCOUPE:
+        c = formeBouche(EXPR_SURPRIS);
+        if (ta > SOUC_PREND_1 && ta < 5400) { vag = 2; freq = 3; phV = ta * 0.03f; c.largeur = 38; }          // rends-moi ça !
+        if (ta > 7100) c = formeBouche(EXPR_CONTENT);
+        break;
+
+      case ANIM_POISSONS: {
+        float m = fabsf(sinf(ta * 0.006f));
+        if (ta < POISSONS_BOUCHE - 1500) { bisou = 0.6f; c = formeBouche(EXPR_SURPRIS); c.largeur = 20; c.ouvHaut = 6 + 9 * m; c.ouvBas = 8 + 11 * m; }
+        else c = formeBouche(EXPR_CONTENT);
+        c.r = 90; c.v = 210; c.b = 255;
+        if (ta > prochain && ta < D - 1500) { prochain = ta + hasard(400, 700);
+          lacher(PB_ANNEAU, X + hasard(-130, 130), BOUCHE_H, 0, hasard(-60, -40), hasard(4, 8), 3000, 200, 240, 255); }
+        break;
+      }
+
+      case ANIM_SERPENT: {
+        float dist = ta * SERPENT_VIT;
+        c = formeBouche(EXPR_CURIEUX);
+        for (int i = 0; i < 3; i++) if (dist > SERPENT_POMMES[i] - 2 && dist < SERPENT_POMMES[i] + 14) { c = formeBouche(EXPR_SURPRIS); c.largeur = 26; }   // glop
+        if (dist > SERPENT_POMMES[2] + 14) c = formeBouche(EXPR_CONTENT);
+        break;
+      }
+
+      case ANIM_ABEILLE:
+        if (ta < 4300) { c = formeBouche(EXPR_NEUTRE); c.largeur = 46; c.sourire = 0; vag = 2.5f; freq = 5; phV = ta * 0.06f; }   // bzzz
+        else if (ta < ABEILLE_PIQUE) { c = formeBouche(EXPR_FACHE); c.ouvHaut = 7; c.ouvBas = 7; }           // non, non, non...
+        else if (ta < 5900) { c = formeBouche(EXPR_SURPRIS); c.largeur = 54; c.ouvHaut = 40; c.ouvBas = 42; dy = -8 * expf(-(ta - ABEILLE_PIQUE) / 150); dx = hasard(-3, 3); }
+        else {                                                  // la lèvre gonfle, gonfle...
+          float k = lisse((ta - 5900) / 700);
+          c = formeBouche(EXPR_TRISTE); c.sourire = -8; c.largeur = 58; c.epaisseur = 11 + 20 * k; boude = k;
+          c.r = 255; c.v = 90; c.b = 110;
+        }
+        break;
+
+      case ANIM_CANARDS: {                                       // coin ! coin !
+        float m = fmodf(ta, 1300); bool coin = m < 170 || (m > 260 && m < 430);
+        c = formeBouche(EXPR_CONTENT); c.largeur = 74; c.ouvHaut = coin ? 4 : 0; c.ouvBas = coin ? 34 : 3; c.dents = 0;
+        c.r = 255; c.v = 160; c.b = 40;
+        break;
+      }
+
+      case ANIM_TRAINEAU:
+        if (ta < CADEAU_BOUCHE) { float k = lisse((ta - CADEAU_LACHE) / 700); c = formeBouche(EXPR_SURPRIS); c.largeur = 32 + 14 * k; c.ouvHaut = 20 + 20 * k; c.ouvBas = 26 + 20 * k; }
+        else if (ta < CADEAU_BOUCHE + 700) { c = formeBouche(EXPR_NEUTRE); c.largeur = 56; c.sourire = 4; dy = -5 * fabsf(sinf((ta - CADEAU_BOUCHE) * 0.012f)); }   // gloups
+        else { c = formeBouche(EXPR_CONTENT); c.r = 255; c.v = 70; c.b = 70;
+          if (etape == 0) { etape = 1; for (int i = 0; i < 14; i++) lacher(PB_ETINCELLE, X + hasard(-130, 130), Y + hasard(-65, 65), 0, 0, hasard(6, 12), 900, 255, 225, 110); } }
+        neige(ta, D, 200);
+        break;
+
+      case ANIM_PIZZA: {
+        float fin = PIZZA_BOUCHE + 4 * PIZZA_CROC;
+        if (ta < PIZZA_BOUCHE) { float k = lisse((ta - 1100) / 700); c = formeBouche(k > 0 ? EXPR_SURPRIS : EXPR_CONTENT);   // aaah
+          if (k > 0) { c.largeur = 40 + 20 * k; c.ouvHaut = 24 + 14 * k; c.ouvBas = 28 + 16 * k; } }
+        else if (ta < fin) {                                     // CROC... miam miam
+          float m = fmodf(ta - PIZZA_BOUCHE, PIZZA_CROC) / PIZZA_CROC, o = m < 0.25f ? 1 - m * 4 : 0.35f * fabsf(sinf(m * 14));
+          c = formeBouche(EXPR_CONTENT); c.largeur = 88; c.sourire = 8; c.ouvHaut = 34 * o; c.ouvBas = 6 + 40 * o; c.langue = 0; dy = 14;
+          int croc = (int)((ta - PIZZA_BOUCHE) / PIZZA_CROC) + 1;
+          if (etape < croc) { etape = croc;                       // des miettes
+            for (int i = 0; i < 7; i++) lacher(PB_ROND, X + hasard(-45, 45), Y + 10, hasard(-90, 90), hasard(-70, 10), hasard(2, 4.5f), 700, 245, 205, 120); }
+        } else {                                                 // il se lèche les babines
+          c = formeBouche(EXPR_CONTENT); langue = 0.7f * bosse(ta, fin + 200, D - 200);
+        }
+        break;
+      }
+
+      case ANIM_ARAIGNEE:
+        c = formeBouche(ta < ARAIGNEE_3 ? EXPR_FACHE : EXPR_SURPRIS);
+        if (ta < ARAIGNEE_3) { c.largeur = 60; c.ouvHaut = 8; c.ouvBas = 8; im.modeDents = DENTS_CLAQUENT; dx = hasard(-1.5f, 1.5f);
+          c.r = im.forme.r; c.v = im.forme.v; c.b = im.forme.b; }
+        else if (ta < 7300) { c.largeur = 92; c.ouvHaut = 50; c.ouvBas = 50; dx = hasard(-3, 3); }              // AAAH !
+        else c = formeBouche(EXPR_CONTENT);
+        break;
+
+      case ANIM_BATTERIE:
+        if (ta < D * 0.42f) { c = formeBouche(EXPR_ENDORMI); c.r = 255; c.v = 80; c.b = 60; dy = 12 * u; }
+        else if (ta < D * 0.8f) {                                // il boit le courant
+          float k = (ta - D * 0.42f) / (D * 0.38f);
+          c = formeBouche(EXPR_NEUTRE); c.largeur = 40 + 50 * k; c.sourire = 24 * k; vag = 2 * (1 - k); freq = 6; phV = ta * 0.04f;
+          c.r = 255 - 185 * k; c.v = 80 + 160 * k; c.b = 70 + 40 * k;
+          if (ta > prochain) { prochain = ta + 170;
+            lacher(PB_ETINCELLE, X + hasard(-140, 140), Y + hasard(-65, 65), 0, 0, hasard(5, 9), 450, 200, 255, 150); }
+        } else { c = formeBouche(EXPR_CONTENT); c.r = 90; c.v = 240; c.b = 110; }
+        break;
+
+      case ANIM_FLAMMES:                                         // dents serrées, il souffle le feu
+        c = formeBouche(EXPR_FACHE); c.r = 255; c.v = 110; c.b = 25; im.modeDents = DENTS_SEPAREES;
+        dx = hasard(-1.5f, 1.5f);
+        if (ta > prochain && ta < D - 900) { prochain = ta + 60;
+          float q = hasard(0, 1);
+          lacher(PB_ROND, X + hasard(-95, 95), Y - 12, hasard(-15, 15), hasard(-95, -55), hasard(5, 11), 800, 255, 70 + 150 * q, 20 + 40 * q); }
+        break;
+
+      case ANIM_HYPERESPACE: {                                   // les joues tirées par la vitesse
+        float k = lisse(ta / (D * 0.45f));
+        c = formeBouche(EXPR_SURPRIS); c.largeur = 30 + 85 * k; c.ouvHaut = 28 - 12 * k; c.ouvBas = 32 - 8 * k; c.dents = k; c.rondeur = 0.5f + 0.3f * k;
+        vag = 2.5f * k; freq = 3; phV = ta * 0.06f;
+        if (ta > prochain && ta < D - 500) { prochain = ta + 45;
+          float a = hasard(0, 6.283f), s = 130 + 260 * k;
+          lacher(PB_ROND, X + cosf(a) * 60, Y + sinf(a) * 40, cosf(a) * s, sinf(a) * s, hasard(1.5f, 3.5f), 650, 200, 220, 255); }
+        break;
+      }
+
+      case ANIM_VIEILLE_TELE:
+        c = formeBouche(EXPR_NEUTRE); c.r = c.v = 215; c.b = 230;
+        if (ta > D * 0.4f && ta < D * 0.85f) { c.largeur = 60; c.sourire = 0; im.arcEnCiel = true; im.phase = 0; }   // biiiiip
+        else { vag = 9; freq = 7; phV = floorf(ta / 45) * 2.1f; c.largeur = 110; c.sourire = 0; im.glitch = 0.5f * e; im.graine = (uint32_t)(ta / 45) * 2654435761u; }
+        break;
+
+      case ANIM_FLEUR:                                           // aaah... tchoum ? non : sourire
+        c = formeBouche(EXPR_CONTENT); couleurVive(0.78f + var[0] * 0.35f, c.r, c.v, c.b);
+        if (ta < D * 0.4f) { c.ouvBas = 8; c.largeur = 60 + 40 * u; }
+        ang = sinf(ta * 0.002f) * 0.05f;
+        if (ta > D * 0.4f && ta > prochain && ta < D - 1200) { prochain = ta + 330;                          // des pétales tombent
+          float r, v, b; couleurVive(0.78f + var[0] * 0.35f, r, v, b);
+          lacher(PB_GOUTTE, hasard(20, BOUCHE_L - 20), -8, hasard(-20, 20), 15, hasard(4, 7), 2500, r, v, b); }
+        break;
+
       case ANIM_GLITCH:
         im.glitch = 0.35f + 0.6f * hasard(0, 1) * e;
         im.graine = (uint32_t)(ta / 60) * 2654435761u;
@@ -648,7 +801,7 @@ private:
       p.taille = o[i].taille * VOY_PX_MM_BOUCHE;
       if (p.x < -p.taille * 2 || p.x > BOUCHE_L + p.taille * 2 || p.y < -p.taille * 2 || p.y > BOUCHE_H + p.taille * 2) continue;
       p.actif = true; p.vx = p.vy = 0; p.vie = p.vieMax = 1e9f;
-      p.type = o[i].forme == FV_COEUR ? PB_COEUR : (o[i].forme == FV_ETINCELLE ? PB_ETINCELLE : PB_ROND);
+      p.type = o[i].forme == FV_PERSO ? PB_PERSO : o[i].forme == FV_COEUR ? PB_COEUR : (o[i].forme == FV_ETINCELLE ? PB_ETINCELLE : PB_ROND);
       p.r = (uint8_t)o[i].r; p.v = (uint8_t)o[i].v; p.b = (uint8_t)o[i].b; p.eclat = o[i].eclat;
       k++;
     }
