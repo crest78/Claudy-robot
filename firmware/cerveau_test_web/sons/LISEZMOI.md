@@ -89,6 +89,10 @@ Zone des phrases : 6 291 456 octets, 96 phrases au plus (programme du 23 déc. ;
 - **Party** (`party.h`, bouton 🎉 de l'onglet Bruits, `/party?on=1|0`) : toutes les animations sauf le dodo et tous les
   visages, dans un ordre tiré au hasard, avec bruitages (même coupés dans l'appli), répliques du mode en cours, LED, bras, cou et tête. Environ
   6 minutes, puis tout revient comme avant. Les roues ne bougent jamais. Arrêt : le même bouton, STOP, ou BOOT.
+- **Un seul interrupteur 😇/😈** (`/bruit?mode=0|1`, `changerMode()` dans `party.h`) : en 😈, tête de vampire, visages et
+  animations insolents, répliques 😈, rots et prouts. En 😇, le visage de matt revient, et aucun visage ni animation
+  méchants (listes `*_PAS_GENTILS` / `*_PAS_GENTILLES`).
+- **Grand spectacle** (onglet Visage, `/party?on=1&boucle=1`, `/demo`) : la party en boucle, jusqu'à l'arrêt ou 5 tours.
 - **Essai sur PC** : `test/test_party.cpp` (commande en haut du fichier).
 - **Ordre d'installation** : le programme d'abord, le paquet de voix ensuite.
 

@@ -6,9 +6,13 @@
 //  tête qui dansent, et les LED qui suivent. Une party passe tout une fois (environ 6 min) puis s'arrête,
 //  et Claudy redevient comme avant : style, humeur et suivi de la personne.
 //
-//  Elle suit le mode en cours : vulgaire en 😈, pour les enfants en 😇 (aucune réplique 😈 ne peut sortir).
+//  UN SEUL INTERRUPTEUR 😇/😈 (matt, 23 déc.) : /bruit?mode=0|1 change tout ensemble, changerMode() plus bas.
+//   😈 : tête de vampire, visages et animations insolents, répliques 😈, rots et prouts, et le spectacle en rajoute.
+//   😇 : son visage à lui, uniquement des visages et animations gentils, aucune réplique 😈.
+//  Toujours 😇 au démarrage.
 //
 //    /party?on=1      lance       /party?on=0      arrête (STOP, « Chut » et BOOT l'arrêtent aussi)
+//    /party?on=1&boucle=1   « Grand spectacle » (onglet Visage, /demo aussi) : recommence jusqu'à l'arrêt, 5 tours au plus
 //    /party           état
 //
 //  Les ROUES NE BOUGENT PAS (il est souvent sur un bureau). Pendant la party, les réactions de la caméra
@@ -22,11 +26,23 @@
 
 namespace party {
 const uint32_t PAUSE_MAX_MS = 4300;          // on passe à l'animation suivante au plus tard ici
-const int PHRASE_TOUTES = 3;                 // une réplique toutes les 3 animations
+const int PHRASE_TOUTES = 3;                 // une réplique toutes les 3 animations (2 en 😈)
+const int TOURS_MAX = 5;                     // Grand spectacle oublié : il s'arrête quand même
+const uint8_t STYLE_TRASH = 32;              // Vampire : sa tête en 😈
+// 😈 seulement (jamais en 😇) : visages (numéros de styles_visage.h) et animations
+const uint8_t STYLES_TRASH[] = {32, 33, 35, 13, 19, 12, 41, 39, 14, 6};   // vampire, dragon, zombie, viseur, alarme, chat, KO, chèvre, éclipse, ambre
+const uint8_t STYLES_PAS_GENTILS[] = {32, 35, 13, 19, 41};
+const uint8_t ANIMS_PAS_GENTILLES[] = {ANIM_POMPETTE, ANIM_COLERE, ANIM_FLAMMES, ANIM_HALLOWEEN};
+const uint8_t INSOLENTES[] = {ANIM_ROULE_YEUX, ANIM_POMPETTE, ANIM_COLERE, ANIM_BOUDE, ANIM_HALLOWEEN, ANIM_FLAMMES,
+                              ANIM_GLITCH, ANIM_LOUCHE, ANIM_TOURNIS, ANIM_HOQUET, ANIM_VIEILLE_TELE, ANIM_TROU_NOIR};
+template <int N> bool parmi(const uint8_t (&t)[N], uint8_t x) { for (uint8_t y : t) if (x == y) return true; return false; }
+bool animPermise(uint8_t a) { return a && a != ANIM_DODO && (bruit::trash || !parmi(ANIMS_PAS_GENTILLES, a)); }
+bool stylePermis(uint8_t s) { return bruit::trash || !parmi(STYLES_PAS_GENTILS, s); }
 
 bool on = false, danse = false;
 uint8_t anims[ANIM_NB], styles[NB_STYLES];
-int nAnims = 0, iAnim = 0, iStyle = 0, depuisPhrase = 0, pas = 0;
+bool enBoucle = false, insolence = false;
+int nAnims = 0, nStyles = 0, tour = 0, iAnim = 0, iStyle = 0, depuisPhrase = 0, pas = 0;
 bool attendPhrase = false;
 uint32_t etapeMs = 0, attenteMs = 0, danseMs = 0;
 // ce qu'il faut remettre à la fin
@@ -40,19 +56,24 @@ template <typename T> void melanger(T* t, int n) {
 }
 
 // tête au hasard quand quelqu'un passe
-uint8_t sacAnims[ANIM_NB], sacStyles[NB_STYLES];
+uint8_t sacAnims[ANIM_NB + sizeof INSOLENTES], sacStyles[NB_STYLES];
 int resteAnims = 0, resteStyles = 0, tete = -1;
 uint32_t passageMs = 0, attendreMs = 0, finTeteMs = 0;
 
 void rendreStyle(int s) { styleARendre = s; rendreMs = 0; rendreDepuis = millis(); }
 
-void lancer() {
-  if (on || !espnowOk) return;
-  nAnims = 0;
-  for (int a = 1; a < ANIM_NB; a++) if (a != ANIM_DODO) anims[nAnims++] = a;   // toutes, sauf dormir
-  for (int s = 0; s < NB_STYLES; s++) styles[s] = s;
-  melanger(anims, nAnims); melanger(styles, NB_STYLES);
-  iAnim = iStyle = pas = 0; depuisPhrase = PHRASE_TOUTES;                      // il commence par une réplique
+void programme() {                           // tout ce que le mode en cours permet, dans le désordre
+  nAnims = nStyles = iAnim = iStyle = 0;
+  for (int a = 1; a < ANIM_NB; a++) if (animPermise(a)) anims[nAnims++] = a;
+  for (int s = 0; s < NB_STYLES; s++) if (stylePermis(s)) styles[nStyles++] = s;
+  melanger(anims, nAnims); melanger(styles, nStyles);
+}
+
+void lancer(bool sansFin = false) {
+  if (!espnowOk) return;
+  if (on) { enBoucle = sansFin; return; }
+  programme();
+  enBoucle = sansFin; insolence = false; tour = pas = 0; depuisPhrase = PHRASE_TOUTES;                      // il commence par une réplique
   attendPhrase = false; etapeMs = millis(); attenteMs = 0; danseMs = 0;
   suiviAvant = radarSuivi;
   exprAvant = visageLum.vuMs ? visageLum.expr : (uint8_t)EXPR_CONTENT;
@@ -62,7 +83,7 @@ void lancer() {
   styleARendre = -1;
   radarSuivi = false; demoPas = -1; presetJoue = -1; baseStop();
   on = danse = true;
-  journaliser("🎉 party ! " + String(nAnims) + " animations, " + String(NB_STYLES) + " visages");
+  journaliser("🎉 party ! " + String(nAnims) + " animations, " + String(nStyles) + " visages");
 }
 
 // ranger : les bras redescendent et le cou revient au centre (pas après un STOP : tout reste où c'est)
@@ -80,6 +101,7 @@ void arreter(bool ranger) {
 }
 
 void danser(uint32_t t) {
+  if (tour && (iAnim / 8) % 3) return;        // Grand spectacle : après le 1er tour il danse un tiers du temps, pour ne pas chauffer les servos
   if (!danse || (danseMs && (!arrive() || t - danseMs < 1500))) return;
   danseMs = t ? t : 1;
   // bras D, bras G, cou, tête (aller() respecte les butées réglées par matt)
@@ -95,13 +117,27 @@ void danser(uint32_t t) {
 }
 
 void styleSuivant() {
-  if (iStyle >= NB_STYLES) { melanger(styles, NB_STYLES); iStyle = 0; }
+  if (iStyle >= nStyles) { melanger(styles, nStyles); iStyle = 0; }
   claudyEnvoyerStyle(styles[iStyle++]);
 }
 
+ClaudyExpression humeur(uint32_t n) {
+  static const uint8_t DOUX[] = {EXPR_CONTENT, EXPR_SURPRIS, EXPR_CURIEUX, EXPR_CONTENT, EXPR_CONTENT};
+  static const uint8_t TRASH[] = {EXPR_FACHE, EXPR_CURIEUX, EXPR_FACHE, EXPR_SURPRIS, EXPR_CONTENT};
+  return (ClaudyExpression)(bruit::trash ? TRASH : DOUX)[n % 5];
+}
+
 void nouvelleTete() {
-  if (!resteAnims) { for (int a = 1; a < ANIM_NB; a++) if (a != ANIM_DODO) sacAnims[resteAnims++] = a; melanger(sacAnims, resteAnims); }
-  if (!resteStyles) { for (int s = 0; s < NB_STYLES; s++) sacStyles[resteStyles++] = s; melanger(sacStyles, resteStyles); }
+  if (!resteAnims) {
+    for (int a = 1; a < ANIM_NB; a++) if (animPermise(a)) sacAnims[resteAnims++] = a;
+    if (bruit::trash) for (uint8_t a : INSOLENTES) sacAnims[resteAnims++] = a;     // 😈 : les insolentes sortent deux fois plus
+    melanger(sacAnims, resteAnims);
+  }
+  if (!resteStyles) {
+    if (bruit::trash) for (uint8_t s : STYLES_TRASH) sacStyles[resteStyles++] = s;
+    else for (int s = 0; s < NB_STYLES; s++) if (stylePermis(s)) sacStyles[resteStyles++] = s;
+    melanger(sacStyles, resteStyles);
+  }
   // le visage de matt est noté une seule fois, même si des gens passent à la chaîne
   if (bruit::syncVu && bruit::syncRecu.style < NB_STYLES) {
     if (!prefs.isKey("partySty")) prefs.putUChar("partySty", bruit::syncRecu.style);
@@ -109,8 +145,7 @@ void nouvelleTete() {
     tete = sacStyles[--resteStyles];
     claudyEnvoyerStyle(tete);
   }
-  static const uint8_t HUMEURS[] = {EXPR_CONTENT, EXPR_SURPRIS, EXPR_CURIEUX, EXPR_FACHE};
-  claudyEnvoyerHumeur((ClaudyExpression)HUMEURS[esp_random() % 4]);
+  claudyEnvoyerHumeur(humeur(esp_random()));
   claudyEnvoyerAnimation(sacAnims[--resteAnims]);
 }
 void finTete() {
@@ -138,35 +173,69 @@ void boucle() {
     if (t - etapeMs < 500 || ((son::joue || mimique::enPhrase()) && t - etapeMs < 8000)) return;
     attendPhrase = false;
   } else if (t - etapeMs < attenteMs) return;
-  if (iAnim >= nAnims) { arreter(true); bruit::jouer("tadaa"); return; }
+  if (iAnim >= nAnims) {
+    if (!enBoucle || ++tour >= TOURS_MAX) { arreter(true); bruit::jouer("tadaa"); return; }
+    programme();
+  }
   etapeMs = t;
+  if (insolence) {                             // 😈 : après chaque réplique, une tête et une animation bien insolentes
+    insolence = false;
+    claudyEnvoyerStyle(STYLES_TRASH[esp_random() % sizeof STYLES_TRASH]);
+    claudyEnvoyerHumeur(EXPR_FACHE);
+    uint8_t a = INSOLENTES[esp_random() % sizeof INSOLENTES];
+    claudyEnvoyerAnimation(a);
+    attenteMs = min<uint32_t>(lumieres::DUREES[a] + 150, PAUSE_MAX_MS);
+    return;
+  }
   styleSuivant();
-  if (++depuisPhrase > PHRASE_TOUTES) {
-    depuisPhrase = 0;
+  if (++depuisPhrase > (bruit::trash ? 2 : PHRASE_TOUTES)) {
+    depuisPhrase = 0; insolence = bruit::trash;
     if (bruit::jouerAuHasard()) { attendPhrase = true; return; }
   }
-  static const uint8_t HUMEURS[] = {EXPR_CONTENT, EXPR_SURPRIS, EXPR_CURIEUX, EXPR_CONTENT, EXPR_FACHE};
-  claudyEnvoyerHumeur((ClaudyExpression)HUMEURS[iAnim % 5]);
+  claudyEnvoyerHumeur(humeur(iAnim));
   uint8_t a = anims[iAnim++];
   claudyEnvoyerAnimation(a);                   // l'œil la joue, la bouche, les LED et le bruitage suivent
   attenteMs = min<uint32_t>(lumieres::DUREES[a] + 150, PAUSE_MAX_MS);
 }
 
+// L'interrupteur 😇/😈. En 😈, le visage de matt est noté (gentilSty) et revient tel quel en 😇, même après une coupure.
+void changerMode(bool m) {
+  if (m == bruit::trash) return;
+  bruit::trash = m;
+  if (!m && bruit::dernier.startsWith("t_")) son::stop();
+  resteAnims = resteStyles = 0; insolence = false;
+  journaliser(m ? "mode trash" : "mode normal");
+  if (on) programme();
+  int nouveau = -1;
+  if (m && bruit::syncVu && bruit::syncRecu.style < NB_STYLES) {
+    prefs.putUChar("gentilSty", prefs.isKey("partySty") ? prefs.getUChar("partySty", 0) : bruit::syncRecu.style);
+    nouveau = STYLE_TRASH;
+  } else if (!m && prefs.isKey("gentilSty")) { nouveau = prefs.getUChar("gentilSty", 0); prefs.remove("gentilSty"); }
+  if (nouveau < 0) return;
+  prefs.putUChar("partySty", nouveau);                             // sa tête de repos dans ce mode
+  if (!on) { finTeteMs = 0; rendreStyle(nouveau); }                // pendant le spectacle : à la fin
+}
+
 String json() {
-  return String("{\"on\":") + (on ? "true" : "false") + ",\"fait\":" + String(iAnim) + ",\"total\":" + String(nAnims) + "}";
+  return String("{\"on\":") + (on ? "true" : "false") + ",\"boucle\":" + (enBoucle ? "true" : "false") + ",\"fait\":" + String(iAnim) + ",\"total\":" + String(nAnims) + "}";
 }
 void routes() {
   serveur.on("/party", [] {
-    if (serveur.hasArg("on")) { if (arg("on", 0) > 0) lancer(); else { bool avant = on; arreter(true); if (avant) son::stop(); } }
+    if (serveur.hasArg("on")) { if (arg("on", 0) > 0) lancer(arg("boucle", 0) > 0); else { bool avant = on; arreter(true); if (avant) son::stop(); } }
     serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", json());
   });
 }
-void demarrer() { if (prefs.isKey("partySty")) rendreStyle(prefs.getUChar("partySty", 0)); }
+void demarrer() {
+  if (prefs.isKey("gentilSty")) { prefs.putUChar("partySty", prefs.getUChar("gentilSty", 0)); prefs.remove("gentilSty"); }   // éteint en 😈 : il redémarre en 😇
+  if (prefs.isKey("partySty")) rendreStyle(prefs.getUChar("partySty", 0));
+}
 }  // namespace party
 
 // Appelés par le reste du programme, écrit plus haut
 String partyJson() { return party::json(); }
 bool partyEnCours() { return party::on; }
+void partySpectacle(bool on) { if (on) party::lancer(true); else { bool avant = party::on; party::arreter(true); if (avant) son::stop(); } }
+void changerMode(bool trash) { party::changerMode(trash); }
 bool partyOccupe() { return party::on && serveur.header("User-Agent").startsWith("ESP32"); }   // la caméra attend la fin
 void partyStop(bool ranger) { party::arreter(ranger); }
 // la caméra envoie sa propre animation juste après la phrase (tout de suite pour un sursaut, 1,2 s sinon) : la nôtre passe après

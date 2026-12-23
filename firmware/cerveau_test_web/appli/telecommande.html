@@ -261,6 +261,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <button class="bouton" id="cligne" style="flex:1">😉 Cligner</button>
       <button class="bouton" id="demo" style="flex:1">🎪 Grand spectacle</button>
     </div>
+    <p class="note">Grand spectacle : tout ce qu'il sait faire, jusqu'à ce que tu l'arrêtes. Trash en 😈, gentil en 😇 (onglet Bruits).</p>
     <h2>Animations</h2>
     <div class="puces" id="anims"></div>
     <h2>Style du visage</h2>
@@ -491,7 +492,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   </section>
   <section class="page" id="p-bruits">
     <button class="bouton plein" id="party" style="width:100%;font-size:19px;padding:18px;margin-top:4px">🎉 Mode party</button>
-    <p class="note" id="partyInfo">Tous ses visages, toutes ses animations, ses bruitages et ses répliques, bras et LED compris. Vulgaire en 😈, pour les enfants en 😇. Environ 6 minutes, sans rouler.</p>
+    <p class="note" id="partyInfo">Tous ses visages, toutes ses animations, ses bruitages et ses répliques, bras et LED compris. Vulgaire en 😈, gentil en 😇. Un tour complet (6 à 10 minutes), sans rouler.</p>
     <h2>🤪 Claudy fait des bêtises</h2>
     <div class="carte">
       <p class="note" id="brEtat" style="margin-top:0">…</p>
@@ -795,7 +796,12 @@ $("stPrec").onclick = () => choisirStyle(style - 1);
 $("stSuiv").onclick = () => choisirStyle(style + 1);
 $("cligne").onclick = () => envoyer("/cligne");
 let demo = false;
-$("demo").onclick = () => { demo = !demo; $("demo").classList.toggle("plein", demo); envoyer("/demo?on=" + (demo ? 1 : 0)); };
+function demoMaj(on) { demo = on; $("demo").classList.toggle("plein", on); $("demo").textContent = on ? "⏹ Arrêter le spectacle" : "🎪 Grand spectacle"; }
+$("demo").onclick = () => {                                // le cerveau envoie tout : visages, animations, bruitages, répliques, bras, LED
+  const on = !demo; demoMaj(on);
+  pcGet(cvUrl("/party?boucle=1&on=" + (on ? 1 : 0))).then(e => demoMaj(e.on)).catch(() => { demoMaj(false); toast("⚠️ Cerveau injoignable"); });
+};
+setInterval(() => { if ($("p-visage").classList.contains("active") && !document.hidden) pcGet(cvUrl("/party")).then(e => demoMaj(e.on)).catch(() => {}); }, 4000);
 
 // regard : le doigt guide les yeux
 const reg = $("regard"); let regTenu = false, regEnVol = false, regX = 0, regY = 0;
@@ -1237,7 +1243,7 @@ function brMaj(e) {
   if (e.mode !== undefined) {
     document.querySelectorAll("#brMode .puce").forEach(x => x.classList.toggle("choisi", +x.dataset.m === e.mode));
     $("brModeInfo").textContent = e.mode && !e.trash ? "Ses répliques 😈 ne sont pas encore dans sa mémoire : il garde ses phrases normales."
-      : e.mode ? "😈 Gros mots en vue. Il revient en 😇 quand il redémarre." : "Il revient toujours en 😇 quand il redémarre.";
+      : e.mode ? "😈 Tout devient trash : visage, animations, répliques et bruitages. Il revient en 😇 quand il redémarre." : "😇 Tout est gentil : visage, animations et répliques. Il redémarre toujours en 😇.";
   }
   if (e.sons && !$("brTous").children.length) e.sons.forEach(([n, ms]) => {
     const b = document.createElement("button"); b.className = "puce"; b.textContent = n; b.title = (ms / 1000).toFixed(1) + " s";
