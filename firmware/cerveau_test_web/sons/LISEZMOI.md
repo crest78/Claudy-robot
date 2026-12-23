@@ -74,3 +74,10 @@ Matt trouvait les bruitages trop robotiques. Ils sont refaits comme la voix :
 qu'en 😈, et le cerveau ne les joue jamais en 😇. Pour faire de la place, les 20 phrases Fenrir sont passées de 48 à
 24 kHz, le taux d'origine de la voix Google : l'écart mesuré est de -77 dB au pire, donc inaudible.
 Zone des phrases : 6 291 456 octets, 64 phrases au plus. Un paquet trop gros est refusé avant tout effacement.
+
+## 23 déc. : cris plus graves
+
+Certains cris de Gemini sonnaient comme une voix de femme (coucou, youpi, wouhou, aïe, bâillement).
+`abaisser_cris.py` (besoin de `pip install pyworld`) baisse la note des cris dont la médiane dépasse
+200 Hz (vers 170 Hz, 10 demi-tons au plus), sans changer le timbre ni la durée. Les originaux restent
+dans `voix_cris/originaux/`. À relancer après chaque nouvelle série de cris, avant `fabriquer_sons.py`.
