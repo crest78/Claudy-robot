@@ -343,7 +343,7 @@ void reflexes() {
   bool la = vision.radarVoit || visage;
   int d = vision.radarVoit ? vision.dist : 0;
   if (visage && visages.mm && (!d || visages.mm < d)) d = visages.mm;
-  bool libre = m - vision.reflexeMs > 4000;           // un réflexe à la fois
+  bool libre = !vision.reflexeMs || m - vision.reflexeMs > 4000;   // un réflexe à la fois (au démarrage : libre tout de suite)
   if (la) {
     if (!vision.presMs) {                             // quelqu'un arrive
       bool longtemps = !vision.presPerduMs || m - vision.presPerduMs > 20000;
@@ -359,14 +359,14 @@ void reflexes() {
       }
     }
     vision.presMs = m;
-    // tout près : moins de 40 cm (radar ou taille du visage), réarmé quand on recule à plus de 60 cm
+    // tout près : moins de 40 cm (radar ou taille du visage), réarmé quand on recule à plus de 55 cm
     if (d && d < 400 && !vision.prochesMs && libre) {
       vision.prochesMs = m; vision.reflexeMs = m; vision.reflexe = "tout près"; vision.evenementMs = m;
       static const uint8_t A[] = {ANIM_LOUCHE, ANIM_LOUCHE, ANIM_EXCLAMATION, ANIM_ROULE_YEUX};
       bruit(random(2) ? "v_hein" : "boing", true); claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(AU_HASARD(A));
       claudyEnvoyerTexte(SELON_MODE(PRES, PRES_T));
       retenir("réflexe : la personne est venue tout près de ton nez -> tu as louché");
-    } else if (d > 600 && vision.prochesMs && m - vision.prochesMs > 3000) vision.prochesMs = 0;
+    } else if (d > 550 && vision.prochesMs && m - vision.prochesMs > 3000) vision.prochesMs = 0;
   } else if (vision.presMs && m - vision.presMs > 4000) {   // parti depuis 4 s
     bool resteLongtemps = vision.presMs - vision.presDebutMs > 10000;
     vision.presPerduMs = vision.presMs; vision.presMs = 0; vision.prochesMs = 0;
