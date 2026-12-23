@@ -90,3 +90,11 @@ Zone des phrases : 6 291 456 octets, 96 phrases au plus (programme du 23 déc. ;
   6 minutes, puis tout revient comme avant. Les roues ne bougent jamais. Arrêt : le même bouton, STOP, ou BOOT.
 - **Essai sur PC** : `test/test_party.cpp` (commande en haut du fichier).
 - **Ordre d'installation** : le programme d'abord, le paquet de voix ensuite.
+
+
+## 23 déc. : cris plus graves
+
+Certains cris de Gemini sonnaient comme une voix de femme (coucou, youpi, wouhou, aïe, bâillement).
+`abaisser_cris.py` (besoin de `pip install pyworld`) baisse la note des cris dont la médiane dépasse
+200 Hz (vers 170 Hz, 10 demi-tons au plus), sans changer le timbre ni la durée. Les originaux restent
+dans `voix_cris/originaux/`. À relancer après chaque nouvelle série de cris, avant `fabriquer_sons.py`.
