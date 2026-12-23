@@ -367,7 +367,7 @@ void boucle() {
   static uint32_t t = 0;
   envoyerCorps();
   if (millis() - t < 25) return;
-  if (son::joue && !pendantSon) return;
+  if (son::joue && !pendantSon && !(partyEnCours() && !son::parle)) return;   // 🎉 elle bouge avec les bruitages, pas pendant ses répliques
   t = millis();
   bool anime = false;
   fill_solid(leds, MAX, CRGB::Black);

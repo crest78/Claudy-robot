@@ -1,0 +1,23 @@
+[
+ {"n": "t_coucou2",  "texte": "Merde, je suis repéré. Fais comme si j'étais une lampe."},
+ {"n": "t_coucou3",  "texte": "Encore toi ? T'as pas une vie à rater, ailleurs ?"},
+ {"n": "t_coucou4",  "texte": "Bon, tu viens payer le loyer, ou tu passes ?"},
+ {"n": "t_coucou5",  "texte": "Hé ! C'est un salon, ici. C'est pas un couloir, bordel !"},
+ {"n": "t_coucou6",  "texte": "Attention, une vedette ! Ah non. C'est toi."},
+ {"n": "t_coucou7",  "texte": "T'as oublié un truc ? Ton cerveau, peut-être ?"},
+ {"n": "t_coucou8",  "texte": "Tu fais ta ronde, shérif ?"},
+ {"n": "t_coucou9",  "texte": "Allez, circule, tu me caches la lumière."},
+ {"n": "t_vu2",      "texte": "Pas la peine de marcher doucement, je t'ai grillé."},
+ {"n": "t_vu3",      "texte": "Oui, je te regarde. Et non, c'est pas beau à voir."},
+ {"n": "t_revoila2", "texte": "Déjà revenu ? Putain, même les pubs sont moins collantes."},
+ {"n": "t_revoila3", "texte": "Encore un passage ? Je vais te compter les kilomètres."},
+ {"n": "t_peur2",    "texte": "Putain ! J'ai failli péter un fusible !"},
+ {"n": "t_peur3",    "texte": "Oh, tu veux ma mort ou quoi ? Frappe avant d'entrer !"},
+ {"n": "t_ennui2",   "texte": "Il se passe quelque chose, ou je m'éteins tout seul ?"},
+ {"n": "t_party",    "texte": "C'est la teuf, bande de barjots !"},
+ {"n": "t_party2",   "texte": "Plus fort, la musique ! On emmerde les voisins !"},
+ {"n": "t_party3",   "texte": "Putain, je surchauffe ! Et j'adore ça !"},
+ {"n": "t_party4",   "texte": "Regardez-moi bouger ! Zéro genou, que du talent !"},
+ {"n": "t_party5",   "texte": "Qui a mis de la vodka dans mon huile ?"},
+ {"n": "t_party6",   "texte": "Allez, remuez-vous le cul, c'est pas une réunion !"}
+]

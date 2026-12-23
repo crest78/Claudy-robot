@@ -139,6 +139,8 @@ void basePivoter(float deg) {         // + = vers la gauche de Claudy
   if (!baseFinMs) baseFinMs = 1;
 }
 void baseStop() { if (baseFinMs) { roues(0); baseFinMs = 0; } }
+// 🎉 mode party (party.h)
+bool partyEnCours(); bool partyOccupe(); void partyStop(bool ranger); void partyMode(bool trash); void partyDanse(bool suivi); String partyJson();
 int presetJoue = -1;                 // preset en cours (-1 = aucun)
 
 // ---------------- journal (affiché dans la page) ----------------
@@ -229,7 +231,8 @@ void rampe() {                       // toutes les 20 ms, vitesse constante
     if (fabs(e) < 0.01f) continue;
     bougeMs[i] = t0;
     if (i == 0 && radarSuivi) pos[0] = gesteCou.pas(pos[0], cible[0], 0.02f);   // il suit quelqu'un : geste vif
-    else { pos[i] += constrain(e, -pas, pas); if (i == 0) gesteCou.v = 0; }
+    else { float p = i >= 2 && partyEnCours() ? max(pas, 90 * 0.02f) : pas;   // 🎉 bras plus vifs
+      pos[i] += constrain(e, -p, p); if (i == 0) gesteCou.v = 0; }
     ecrire(i);
     posGarde[i] = pos[i];
   }
@@ -249,7 +252,7 @@ void reposer() {
   static uint32_t t = 0;
   if (!reposAuto || millis() - t < 500) return;
   t = millis();
-  if (demoPas >= 0 || presetJoue >= 0) return;
+  if (demoPas >= 0 || presetJoue >= 0 || partyEnCours()) return;
   for (int i : {0, 2, 3}) {
     if (!actif[i] || fabsf(pos[i] - cible[i]) > 0.5f || t - bougeMs[i] < REPOS_MS) continue;
     if (i == 0 && radarSuivi && personneLa()) continue;       // il regarde quelqu'un : le cou tient
@@ -361,6 +364,7 @@ void presetAvance() {
 // STOP : plus rien ne bouge (démo, preset, suivi coupés), les servos actifs tiennent leur position
 void piecesStop();                   // pieces.h
 void stopTout() {
+  partyStop(false);
   demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop();
   for (int i = 0; i < 4; i++) cible[i] = pos[i];
   piecesStop();                      // le son se tait aussi
@@ -619,7 +623,7 @@ void visage() {
   static uint32_t t = 0, absentDepuis = 0, presentDepuis = 0, prochainLouche = 0, dernierEnvoi = 0;
   static bool present = false, dort = false, libre = true;
   static int8_t dernierX = 0, dernierY = 0;
-  if (!visageVivant || !espnowOk || millis() - t < 100) return;
+  if (!visageVivant || !espnowOk || partyEnCours() || millis() - t < 100) return;
   t = millis();
   bool vu = personneLa();
   if (vu && !present) {                                   // quelqu'un arrive
@@ -754,6 +758,9 @@ void pageCommande() {
   serveur.sendHeader("Access-Control-Allow-Origin", "*");   // l'appli iPhone (servie par la base) appelle le cerveau
   String c = serveur.arg("c");
   int i = servoArg();
+  if (partyOccupe()) { serveur.send(200, "application/json", "{}"); return; }       // 🎉 la caméra ne bouge pas les bras pendant la party
+  if (partyEnCours() && (c == "angle" || c == "jouer" || c == "demo" || c == "montage" || c == "activer" || c == "relacher" || c == "suivi" || c == "config" || c == "brut"))
+    partyDanse(c == "suivi" ? arg("on") > 0 : false);                                // matt prend la main sur les moteurs
   if (c == "angle" && i >= 0) {
     demoPas = -1; presetJoue = -1;
     if (i == 0 && radarSuivi) { radarSuivi = false; journaliser("cou bougé à la main : suivi coupé"); }
@@ -856,6 +863,7 @@ void oublierWifi() {
 
 #include "pieces.h"     // pièces du 19 déc. : son, micros, LED par zone, MPU6050
 #include "bruitages.h"  // bruitages (cris, bêtises, rires) avec les animations des yeux
+#include "party.h"      // 🎉 tout ce qu'il sait faire, dans le désordre
 
 // Wi-Fi de secours : le cerveau y a la même adresse que partout ailleurs (192.168.100.164)
 void demarrerSecours(int canal) {
@@ -929,6 +937,7 @@ void initWifi() {
   routesVisage();
   piecesRoutes();
   bruit::routes();
+  party::routes();
   claudyMajRoutes(serveur);          // mise à jour par Wi-Fi depuis l'appli (onglet 🔄)
   serveur.begin();
   // ESP-NOW (même canal que le Wi-Fi : celui de la box, sinon 11) pour faire pivoter la base
@@ -988,6 +997,7 @@ void setup() {
   initPCA();
   piecesDemarrer();
   bruit::demarrer();
+  party::demarrer();
   journaliser("Servos relâchés : rien ne bouge avant un clic. Tête sur GPIO 6, cou et bras sur l'ESP du corps.");
   initWifi();
   radarOuvrir(0);
@@ -1066,7 +1076,7 @@ void surveillerBox() {
 // tous les canaux coupait les ordres aux servos et l'appli un instant, toutes les 30 s.)
 // La box, elle, peut être partout : on la cherche rarement, et seulement quand personne ne se sert de Claudy.
 bool auCalme() {
-  if (son::joue || demoPas >= 0 || presetJoue >= 0 || personneLa() || millis() - derniereDemande < 60000) return false;
+  if (partyEnCours() || son::joue || demoPas >= 0 || presetJoue >= 0 || personneLa() || millis() - derniereDemande < 60000) return false;
   return arrive();
 }
 void chercherRobot() {
@@ -1123,11 +1133,12 @@ void loop() {
   piecesBoucle();
   bruit::boucle();
   mimique::boucle();
+  party::boucle();
   serie();
   if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
     delay(30);
     if (digitalRead(PIN_BOOT) == LOW) {
-      demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop(); relacherTout(); journaliser("bouton BOOT : TOUT relâché");
+      partyStop(false); demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop(); relacherTout(); journaliser("bouton BOOT : TOUT relâché");
       uint32_t t = millis();
       while (digitalRead(PIN_BOOT) == LOW) { delay(10); if (millis() - t > 5000) oublierWifi(); }
     }

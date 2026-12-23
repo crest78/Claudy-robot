@@ -468,6 +468,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     <p class="note">Safari → bouton Partager → « Sur l'écran d'accueil » : Claudy devient une appli, en plein écran.</p>
   </section>
   <section class="page" id="p-bruits">
+    <button class="bouton plein" id="party" style="width:100%;font-size:19px;padding:18px;margin-top:4px">🎉 Mode party</button>
+    <p class="note" id="partyInfo">Tous ses visages, toutes ses animations, ses bruitages et ses répliques 😈, bras et LED compris. Environ 6 minutes, sans rouler.</p>
     <h2>🤪 Claudy fait des bêtises</h2>
     <div class="carte">
       <p class="note" id="brEtat" style="margin-top:0">…</p>
@@ -1170,6 +1172,9 @@ function br(q) { return pcGet(cvUrl("/bruit" + q)).then(e => { brMaj(e); return 
 function brMaj(e) {
   if (!e || e.nb === undefined) return;
   brD = e;
+  const p = e.party; $("party").disabled = !p;
+  if (p) $("party").textContent = p.on ? `⏹ Arrêter la party (${p.fait}/${p.total})` : "🎉 Mode party";
+  else $("partyInfo").textContent = "Le cerveau doit d'abord être mis à jour.";
   $("brEtat").textContent = !e.ok ? "Son pas démarré (ampli ?)" : !e.nb ? "Pas encore de sons dans le cerveau : il faut lui envoyer claudy_sons.pak."
     : `${e.nb} sons dans le cerveau (${e.ko} Ko)` + (e.joue && e.dernier ? ` · 🔊 ${e.dernier}` : "");
   if (document.activeElement !== $("brVol")) { $("brVol").value = e.vol; cBrVol.maj(); }
@@ -1201,6 +1206,7 @@ document.querySelectorAll("#brMode .puce").forEach(b => b.onclick = () => br("?m
   if (e && e.mode === undefined) toast("Le cerveau doit d'abord être mis à jour");
 }));
 document.querySelectorAll("#brAuto .puce").forEach(b => b.onclick = () => br("?auto=" + b.dataset.a));
+$("party").onclick = () => { const on = !(brD && brD.party && brD.party.on); pcGet(cvUrl("/party?on=" + (on ? 1 : 0))).then(() => { if (on) toast("🎉 C'est parti !"); br("?etat=1"); }).catch(() => toast("⚠️ Cerveau injoignable")); };
 $("brStop").onclick = () => br("?c=stop");
 $("brHasard").onclick = () => {
   if (Math.random() < .5) { const [n, ic, nom] = BETISES[Math.floor(Math.random() * BETISES.length)]; br("?n=" + n); toast(ic + " " + nom); }
