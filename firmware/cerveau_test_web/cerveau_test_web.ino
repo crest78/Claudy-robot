@@ -869,7 +869,7 @@ void oublierWifi() {
 void demarrerSecours(int canal) {
   const IPAddress premier(192, 168, 100, 2);     // téléphones : .2 à .12
   WiFi.softAPConfig(ROBOT_IP, ROBOT_IP, ROBOT_MASQUE, premier);
-  WiFi.softAP(AP_NOM, AP_MDP, canal);
+  WiFi.softAP(AP_NOM, AP_MDP, canal, 0, 8);      // 8 places (4 d'origine : corps + caméra + iPhone, presque plein)
   if (WiFi.softAPIP() != ROBOT_IP) WiFi.softAPConfig(ROBOT_IP, ROBOT_IP, ROBOT_MASQUE, premier);
 }
 
