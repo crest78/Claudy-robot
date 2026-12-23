@@ -32,6 +32,7 @@ void journaliser(const String& s) { printf("   [%u s] %s\n", horloge / 1000, s.c
 bool espnowOk = true, radarSuivi = true, actif[4] = {}; int demoPas = -1, presetJoue = -1;
 float cible[4] = {}; std::vector<uint8_t> jouees; std::set<int> stylesVus; int styleOeil = 7; int perdus = 0;
 void baseStop() {} bool arrive() { return true; }
+float ample(int, float a) { return a; }
 void aller(int i, float a) { cible[i] = a; actif[i] = true; }
 struct { std::map<std::string, int> m; bool isKey(const char* k) { return m.count(k); } void putUChar(const char* k, uint8_t v) { m[k] = v; }
   uint8_t getUChar(const char* k, int d) { return m.count(k) ? m[k] : d; } void remove(const char* k) { m.erase(k); } } prefs;

@@ -90,8 +90,8 @@ void danser(uint32_t t) {
   };
   const int8_t* f = FIGURES[pas % (sizeof FIGURES / sizeof FIGURES[0])];
   pas++;
-  aller(2, f[0]); aller(3, f[1]);
-  if (pas % 2) { aller(0, f[2]); aller(1, f[3]); }             // le cou et la tête une fois sur deux : ils portent plus lourd
+  aller(2, ample(2, f[0])); aller(3, ample(3, f[1]));
+  if (pas % 2) { aller(0, ample(0, f[2])); aller(1, ample(1, f[3])); }             // le cou et la tête une fois sur deux : ils portent plus lourd
 }
 
 void styleSuivant() {

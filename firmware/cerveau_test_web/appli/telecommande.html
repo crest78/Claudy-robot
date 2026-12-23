@@ -110,6 +110,20 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 .ligne{display:flex;gap:10px;align-items:center}
 .bouton{background:var(--carte2);border-radius:14px;padding:12px 16px;font-weight:600}
 .bouton:active{transform:scale(.96)}
+.rgBarre{position:relative;height:14px;border-radius:99px;background:var(--carte2);margin:22px 12px 8px}
+.rgBarre i{position:absolute;top:0;bottom:0;border-radius:99px;background:rgba(0,220,255,.45)}
+.rgBarre b{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--doux)}
+.rgBarre span{position:absolute;top:-5px;width:24px;height:24px;margin-left:-12px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 3px var(--carte)}
+.rgNb{display:flex;align-items:baseline;justify-content:space-between;color:var(--doux);font-size:14px;font-variant-numeric:tabular-nums}
+.rgNb span{min-width:72px}.rgNb span:last-child{text-align:right}
+.rgNb output{font-size:30px;font-weight:700;color:var(--texte)}
+.rgPousse{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.rgPousse .bouton{height:84px;touch-action:none}.rgPousse b{display:block;font-size:28px;line-height:1.1;pointer-events:none}
+.rgPousse small{font-size:13px;color:var(--doux);font-weight:500;pointer-events:none}
+.rgPousse .tenu{background:var(--rose);color:#fff}.rgPousse .tenu small{color:#fff}
+.rgTrois{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rgTrois .bouton{padding:13px 4px;font-size:14px;white-space:nowrap}
+#rgCarte .bouton:disabled{opacity:.4}
+#rgServos{flex-wrap:nowrap;justify-content:space-between;gap:2px}#rgServos .puce{padding:9px 10px;white-space:nowrap}
 .bouton.plein{background:var(--rose);color:#fff}
 
 /* interrupteur */
@@ -299,6 +313,30 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <button class="bouton" id="cvRelache" style="flex:1">💤 Relâcher</button>
     </div>
     <button class="bouton" id="cvDemo" style="width:100%;margin-top:8px">🎪 Démo des moteurs (oui, non, coucou, bras levés)</button>
+    <h2>Régler les moteurs</h2>
+    <div class="carte" id="rgCarte">
+      <div class="puces" id="rgServos"></div>
+      <div class="rgBarre"><i id="rgPlage"></i><b id="rgZeroT"></b><span id="rgPos"></span></div>
+      <div class="rgNb"><span id="rgMin">—</span><output id="rgAngle">0°</output><span id="rgMax">—</span></div>
+      <div class="rgPousse">
+        <button class="bouton" id="rgMoins" data-d="-1"><b>◀</b><small></small></button>
+        <button class="bouton" id="rgPlus" data-d="1"><b>▶</b><small></small></button>
+      </div>
+      <p class="note" id="rgInfo" style="text-align:center"></p>
+      <div class="rgTrois">
+        <button class="bouton" id="rgMinIci">⇤ Butée ici</button>
+        <button class="bouton" id="rgDroit">🧍 Droit ici</button>
+        <button class="bouton" id="rgMaxIci">Butée ici ⇥</button>
+      </div>
+      <div class="ligne" style="margin-top:8px">
+        <button class="bouton plein" id="rgEssai" style="flex:1">▶︎ Essayer</button>
+        <button class="bouton" id="rgAnnule" style="flex:1" disabled>↩︎ Annuler</button>
+      </div>
+      <p class="note">Reste appuyé sur une flèche. Dès qu'il touche ou qu'il grogne, lâche, puis « Butée ici » du même côté. C'est gardé tout de suite, avec 2° de marge.</p>
+      <div class="reglage"><label for="rgVit">Vitesse</label><input type="range" id="rgVit" min="20" max="120" step="5" value="40"><output id="rgVitO">40°/s</output></div>
+      <div class="inter"><div>Sens inversé<small>s'il tourne à l'envers</small></div>
+        <label class="bascule"><input type="checkbox" id="rgSens"><span></span></label></div>
+    </div>
     <h2>Créer un preset</h2>
     <div class="carte">
       <p class="note" style="margin-top:0">Place Claudy avec les curseurs, puis « + Pose ». Recommence pour un petit mouvement (8 poses max), puis enregistre dans une case.</p>
@@ -313,22 +351,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <button class="bouton plein" id="psSauver" style="flex:1">Enregistrer</button>
         <button class="bouton" id="psEffacer">Effacer la case</button>
       </div>
-    </div>
-    <h2>Régler les moteurs</h2>
-    <div class="carte">
-      <p class="note" style="margin-top:0">Choisis un moteur, mets-le droit avec « Zéro », cherche ses butées avec le curseur « Bouger » puis « butée = ici ». Enregistrer garde tout dans le cerveau.</p>
-      <div class="puces" id="rgServos"></div>
-      <div class="reglage"><label>Zéro</label><button class="bouton" data-z="-5">−5</button><button class="bouton" data-z="-1">−1</button>
-        <output id="rgZero" style="flex:1;text-align:center">0</output><button class="bouton" data-z="1">+1</button><button class="bouton" data-z="5">+5</button></div>
-      <div class="reglage"><label>Butée min</label><output id="rgMin" style="flex:1;text-align:center">—</output><button class="bouton" id="rgMinIci">butée = ici</button></div>
-      <div class="reglage"><label>Butée max</label><output id="rgMax" style="flex:1;text-align:center">—</output><button class="bouton" id="rgMaxIci">butée = ici</button></div>
-      <div class="inter"><div>Sens inversé<small>s'il tourne à l'envers</small></div>
-        <label class="bascule"><input type="checkbox" id="rgSens"><span></span></label></div>
-      <div class="ligne" style="margin-top:6px">
-        <button class="bouton" id="rgLibre" style="flex:1">↔︎ Libérer les butées</button>
-        <button class="bouton plein" id="rgSauver" style="flex:1">Enregistrer</button>
-      </div>
-      <p class="note" id="rgInfo"></p>
     </div>
     <h2>Adresse du cerveau</h2>
     <div class="carte">
@@ -984,8 +1006,9 @@ function dessinerRadar(rd) {
     g.fillStyle = "#f3eff7"; g.fillText((t.y / 1000).toFixed(1).replace(".", ",") + " m", ox + t.x * k + 11, oy - t.y * k + 4);
   });
 }
-// réglage des moteurs (zéro, butées, sens) : envoyé au cerveau, gardé avec « Enregistrer »
-let rgI = 0;
+// réglage des moteurs : on pousse avec les flèches, « Butée ici » / « Droit ici » enregistrent aussitôt dans le cerveau (reglage.h)
+let rgI = 0, rgTenu = null;
+const rgAvant = {};                              // réglages de chaque moteur avant qu'on y touche, pour « Annuler »
 SERVOS.forEach((nom, i) => {
   const b = document.createElement("button"); b.className = "puce" + (i ? "" : " choisi"); b.textContent = nom;
   b.onclick = () => { rgI = i; document.querySelectorAll("#rgServos .puce").forEach((p, j) => p.classList.toggle("choisi", j === i)); rgAff(); };
@@ -994,25 +1017,56 @@ SERVOS.forEach((nom, i) => {
 function rgS() { return cvDernier && cvDernier.servos && cvDernier.servos[rgI]; }
 function rgAff() {
   const s = rgS(); if (!s) return;
-  $("rgZero").textContent = s.reglage + "°"; $("rgMin").textContent = s.mini + "°"; $("rgMax").textContent = s.maxi + "°";
+  const vieux = !s.course, [lo, hi] = s.course || [-90, 90], libre = s.voie >= 0 && !vieux;
+  const x = a => Math.max(0, Math.min(100, (a - lo) / (hi - lo) * 100)) + "%";
+  $("rgPlage").style.left = x(s.mini); $("rgPlage").style.right = "calc(100% - " + x(s.maxi) + ")";
+  $("rgZeroT").style.left = x(0); $("rgPos").style.left = x(s.pos);
+  $("rgAngle").textContent = Math.round(s.pos) + "°"; $("rgMin").textContent = "⇤ " + s.mini + "°"; $("rgMax").textContent = s.maxi + "° ⇥";
+  $("rgMoins").lastChild.textContent = rgI > 1 ? "lever" : ""; $("rgPlus").lastChild.textContent = rgI > 1 ? "baisser" : "";
+  const pousse = cvDernier.reglage === rgI;
+  ["rgMoins", "rgPlus", "rgEssai", "rgDroit"].forEach(k => $(k).disabled = !libre);
+  $("rgMinIci").disabled = !libre || !pousse || s.pos > 0; $("rgMaxIci").disabled = !libre || !pousse || s.pos < 0;
+  $("rgAnnule").disabled = !rgAvant[rgI];
   if (document.activeElement !== $("rgSens")) $("rgSens").checked = s.sens < 0;
-  $("rgInfo").textContent = `${SERVOS[rgI]} : ${s.voie < 0 ? "pas branché" : s.voie === 8 ? "GPIO 6 du cerveau" : "voie " + s.voie + " de l'ESP du corps"}, position ${Math.round(s.cible)}°` + (s.actif ? "" : " (relâché)");
+  if (document.activeElement !== $("rgVit")) { $("rgVit").value = cvDernier.vitesse; cRgVit.maj(); }
+  $("rgInfo").textContent = vieux ? "Le cerveau doit être mis à jour." : s.voie < 0 ? "Pas branché" :
+    s.pos >= hi - .5 || s.pos <= lo + .5 ? (rgI === 1 ? "Maximum permis pour la tête (20°)" : "Bout de course du servo") :
+    s.pos < s.mini - .5 || s.pos > s.maxi + .5 ? "Au-delà de la butée enregistrée" : "\u00a0";
 }
-function rgEnvoyer(m) {
-  const s = rgS(); if (!s) return toast("Cerveau injoignable");
-  const v = Object.assign({reglage: s.reglage, mini: s.mini, maxi: s.maxi, sens: s.sens}, m);
-  cv("config", `i=${rgI}&reglage=${v.reglage}&mini=${v.mini}&maxi=${v.maxi}&sens=${v.sens}`).then(() => cv("activer", "i=" + rgI));
+const cRgVit = curseur("rgVit", v => v + "°/s", (v, fini) => { if (fini) { cv("vitesse", "v=" + v + "&garde=1"); $("rgVit").blur(); } });
+function rgNoter() { const s = rgS(); if (s && !rgAvant[rgI]) rgAvant[rgI] = {reglage: s.reglage, mini: s.mini, maxi: s.maxi, sens: s.sens}; }
+// tant que le doigt reste posé, un petit ordre à la fois ; doigt levé ou cerveau muet = il s'arrête
+async function rgPousser(b) {
+  if (rgTenu) return;
+  const moi = rgTenu = {}, i = rgI, t0 = Date.now(), d = +b.dataset.d; b.classList.add("tenu");
+  do {
+    const e = await cv("pousser", `i=${i}&d=${d * (Date.now() - t0 > 500 ? 2 : 1)}`);
+    if (!e) break;
+    await new Promise(r => setTimeout(r, Date.now() - t0 < 350 ? 300 : 70));   // appui bref = 1° seulement
+  } while (rgTenu === moi && !document.hidden);
+  if (rgTenu === moi) rgTenu = null;
+  b.classList.remove("tenu");
 }
-document.querySelectorAll("[data-z]").forEach(b => b.onclick = () => {     // le moteur va à 0° et on corrige jusqu'à ce qu'il soit droit
-  const s = rgS(); if (!s) return;
-  rgEnvoyer({reglage: Math.round((s.reglage + +b.dataset.z) * 10) / 10});
-  if (Math.round(s.cible) !== 0) cv("angle", `i=${rgI}&a=0`);
+["rgMoins", "rgPlus"].forEach(k => {
+  const b = $(k);
+  b.addEventListener("pointerdown", e => { e.preventDefault(); if (b.disabled) return; try { b.setPointerCapture(e.pointerId); } catch (_) {} rgPousser(b); });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(t => b.addEventListener(t, () => rgTenu = null));
+  b.addEventListener("contextmenu", e => e.preventDefault());
 });
-$("rgMinIci").onclick = () => { const s = rgS(); if (s) { rgEnvoyer({mini: Math.round(s.cible)}); toast("Butée min = " + Math.round(s.cible) + "°"); } };
-$("rgMaxIci").onclick = () => { const s = rgS(); if (s) { rgEnvoyer({maxi: Math.round(s.cible)}); toast("Butée max = " + Math.round(s.cible) + "°"); } };
-$("rgSens").onchange = () => rgEnvoyer({sens: $("rgSens").checked ? -1 : 1});
-$("rgLibre").onclick = () => { rgEnvoyer({mini: -120, maxi: 120}); toast("⚠️ Butées libres : va doucement"); };
-$("rgSauver").onclick = () => cv("sauver").then(e => e && toast("💾 Réglages enregistrés dans le cerveau"));
+function rgGarder(c, p, dire) {
+  const i = rgI; rgNoter();
+  cv(c, "i=" + i + p).then(e => toast(e ? "💾 " + SERVOS[i] + " : " + dire(e.servos[i]) : "Cerveau injoignable"));
+}
+$("rgMinIci").onclick = () => rgGarder("butee", "&cote=-1", s => "butée à " + s.mini + "°");
+$("rgMaxIci").onclick = () => rgGarder("butee", "&cote=1", s => "butée à " + s.maxi + "°");
+$("rgDroit").onclick = () => rgGarder("droit", "", () => "c'est droit ici");
+$("rgEssai").onclick = () => cv("essai", "i=" + rgI).then(e => e && toast("▶︎ D'une butée à l'autre. ✋ Figer pour l'arrêter"));
+function rgConfig(v, dire) {
+  const i = rgI;
+  cv("config", `i=${i}&reglage=${v.reglage}&mini=${v.mini}&maxi=${v.maxi}&sens=${v.sens}`).then(e => e && cv("sauver")).then(e => toast(e ? dire : "Cerveau injoignable"));
+}
+$("rgAnnule").onclick = () => { const v = rgAvant[rgI]; if (!v) return; delete rgAvant[rgI]; rgConfig(v, "↩︎ " + SERVOS[rgI] + " : réglages d'avant remis"); };
+$("rgSens").onchange = () => { const s = rgS(); $("rgSens").blur(); if (!s) return; rgNoter(); rgConfig({reglage: s.reglage, mini: s.mini, maxi: s.maxi, sens: $("rgSens").checked ? -1 : 1}, "💾 Sens enregistré"); };
 let cvTimer = null;
 function cvEtat() {
   if (!$("p-moteurs").classList.contains("active")) { cvTimer = null; return; }

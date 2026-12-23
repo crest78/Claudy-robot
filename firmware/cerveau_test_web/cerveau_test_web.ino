@@ -142,6 +142,7 @@ void baseStop() { if (baseFinMs) { roues(0); baseFinMs = 0; } }
 // 🎉 mode party (party.h)
 bool partyEnCours(); bool partyOccupe(); void partyStop(bool ranger); void partyDanse(bool suivi); void tetePassage(bool vite); String partyJson();
 int presetJoue = -1;                 // preset en cours (-1 = aucun)
+extern int reglageI; void reglageFin();   // reglage.h : moteur poussé à la main depuis l'appli
 
 // ---------------- journal (affiché dans la page) ----------------
 String journal[30];
@@ -155,10 +156,22 @@ void journaliser(const String& s) {
 }
 
 // ---------------- servos ----------------
+// Jusqu'où le servo peut vraiment aller (±90° autour de son milieu), en angle de Claudy. Tête : ±20° au plus (son poids, le visage).
+void course(int i, float& lo, float& hi) {
+  float a = MILIEU[i] + cfg.sens[i] * (-90 - cfg.reglage[i]), b = MILIEU[i] + cfg.sens[i] * (90 - cfg.reglage[i]);
+  lo = min(a, b); hi = max(a, b);
+  if (i == 1) { lo = max(lo, -20.0f); hi = min(hi, 20.0f); }
+}
 float limite(int i, float a) {
-  float mn = cfg.mini[i], mx = cfg.maxi[i];
-  if (i == 1 && fabs(cible[0]) > 30) { mn = max(mn, -20.0f); mx = min(mx, 20.0f); }
-  return constrain(a, mn, mx);
+  float lo, hi; course(i, lo, hi);
+  return constrain(constrain(a, cfg.mini[i], cfg.maxi[i]), lo, hi);
+}
+// Les gestes tout faits (démo, party, presets d'usine) grandissent avec les butées : si matt donne plus de place
+// au cou, le « non » est plus large (2 fois au plus). Jamais plus petit qu'avant : aller() coupe aux butées.
+const float GESTE_MAX[4] = {40, 15, 120, 120};       // le plus grand angle des gestes d'usine
+float ample(int i, float a) {
+  float b = a < 0 ? -cfg.mini[i] : cfg.maxi[i];
+  return a * constrain(b / GESTE_MAX[i], 1.0f, 2.0f);
 }
 
 // angle de Claudy -> impulsion MG90S (500..2500 µs pour 180°)
@@ -232,6 +245,8 @@ void rampe() {                       // toutes les 20 ms, vitesse constante
     bougeMs[i] = t0;
     if (i == 0 && radarSuivi) pos[0] = gesteCou.pas(pos[0], cible[0], 0.02f);   // il suit quelqu'un : geste vif
     else { float p = i >= 2 && partyEnCours() ? max(pas, 90 * 0.02f) : pas;   // 🎉 bras plus vifs
+      if (i == 1) p = min(p, 45 * 0.02f);                                        // la tête est lourde
+      if (i == reglageI) p = min(p, 30 * 0.02f);                                 // poussé à la main : doucement
       pos[i] += constrain(e, -p, p); if (i == 0) gesteCou.v = 0; }
     ecrire(i);
     posGarde[i] = pos[i];
@@ -273,21 +288,31 @@ const Pas DEMO[] = {
 };
 const int DEMO_N = sizeof(DEMO) / sizeof(DEMO[0]);
 int demoPas = -1;
+const Pas* demoTab = DEMO; int demoFin = DEMO_N;
+Pas essaiTab[6];
 
 void demo() {
   if (demoPas >= 0) return;
   presetJoue = -1;
-  demoPas = 0;
+  demoTab = DEMO; demoFin = DEMO_N; demoPas = 0;
   journaliser("démo : oui, non, coucou, bras levés");
 }
 
+void essai(int i) {                  // d'une butée à l'autre, pour voir l'amplitude réglée
+  const Pas t[6] = {{(int8_t)i, cfg.mini[i]}, {-1, 0}, {(int8_t)i, cfg.maxi[i]}, {-1, 0}, {(int8_t)i, 0}, {-1, 0}};
+  memcpy(essaiTab, t, sizeof t);
+  presetJoue = -1; radarSuivi = false; reglageFin();
+  demoTab = essaiTab; demoFin = 6; demoPas = 0;
+  journaliser(String("essai : ") + NOM[i] + " d'une butée à l'autre");
+}
+
 void demoAvance() {
-  while (demoPas >= 0 && demoPas < DEMO_N) {
-    const Pas& p = DEMO[demoPas];
+  while (demoPas >= 0 && demoPas < demoFin) {
+    const Pas& p = demoTab[demoPas];
     if (p.i < 0) { if (!arrive()) return; demoPas++; continue; }
-    aller(p.i, p.a); demoPas++;
+    aller(p.i, demoTab == DEMO ? ample(p.i, p.a) : p.a); demoPas++;
   }
-  if (demoPas >= DEMO_N) { demoPas = -1; journaliser("démo finie"); }
+  if (demoPas >= demoFin) { demoPas = -1; journaliser("démo finie"); }
 }
 
 void montage() {
@@ -305,7 +330,7 @@ const int8_t RIEN = -128;
 struct Preset { char nom[16]; uint8_t n; int8_t a[N_POSES][4]; };
 struct Presets { uint32_t version; Preset p[N_PRESETS]; };
 const uint32_t PRESETS_VERSION = 0xC1A0E001;
-Presets presets;
+Presets presets, presetsUsine;       // usine : pour reconnaître les gestes tout faits (voir ample())
 int presetPas = 0;
 uint32_t presetAttente = 0;
 bool suiviAvantPreset = false;
@@ -329,9 +354,10 @@ void presetsDefaut() {
 }
 
 void chargerPresets() {
+  presetsDefaut(); presetsUsine = presets;
   if (prefs.getBytes("presets", &presets, sizeof presets) == sizeof presets && presets.version == PRESETS_VERSION) {
     for (int k = 0; k < N_PRESETS; k++) { presets.p[k].nom[15] = 0; presets.p[k].n = min<uint8_t>(presets.p[k].n, N_POSES); }
-  } else presetsDefaut();
+  } else presets = presetsUsine;
 }
 void sauverPresets() { prefs.putBytes("presets", &presets, sizeof presets); }
 
@@ -357,13 +383,15 @@ void presetAvance() {
     if (millis() - presetAttente < 150) return;
   }
   if (presetPas >= p.n) { finPreset(); radarSuivi = suiviAvantPreset; return; }
-  for (int i = 0; i < 4; i++) if (p.a[presetPas][i] != RIEN) aller(i, p.a[presetPas][i]);
+  bool usine = p.n == presetsUsine.p[presetJoue].n && !memcmp(p.a, presetsUsine.p[presetJoue].a, p.n * 4);   // ceux de matt : exactement ses angles
+  for (int i = 0; i < 4; i++) if (p.a[presetPas][i] != RIEN) aller(i, usine ? ample(i, p.a[presetPas][i]) : p.a[presetPas][i]);
   presetPas++; presetAttente = 0;
 }
 
 // STOP : plus rien ne bouge (démo, preset, suivi coupés), les servos actifs tiennent leur position
 void piecesStop();                   // pieces.h
 void stopTout() {
+  reglageFin();
   partyStop(false);
   demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop();
   for (int i = 0; i < 4; i++) cible[i] = pos[i];
@@ -457,6 +485,7 @@ void chargerConfig() {
   chargerPositions();
 }
 void sauverConfig() { prefs.putBytes("cfg", &cfg, sizeof cfg); journaliser("réglages enregistrés dans la carte"); }
+#include "reglage.h"    // butées et zéro réglés à la main depuis l'appli
 
 
 // ---------------- radar LD2450 (façade du torse) ----------------
@@ -710,6 +739,7 @@ String jsonEtat() {
   s += ",\"vu_s\":" + String(corpsVuMs ? (millis() - corpsVuMs) / 1000 : -1) + ",\"ordres_s\":" + String(corpsEtat.servosRecus);
   s += ",\"radar_rx\":" + String(corpsEtat.radarRx) + ",\"radar_trames_s\":" + String(corpsEtat.radarTramesS) + "}";
   s += ",\"vitesse\":" + String(cfg.vitesse, 0);
+  s += ",\"reglage\":" + String(reglageI);
   s += ",\"demo\":"; s += demoPas >= 0 ? "true" : "false";
   s += ",\"ip\":\"" + ipMaison + "\"";
   s += ",\"reseau\":\""; s += surBox ? "box" : (surRobot ? "claudy" : "secours"); s += "\"";
@@ -732,6 +762,8 @@ String jsonEtat() {
     s += ",\"reglage\":" + String(cfg.reglage[i], 1) + ",\"mini\":" + String(cfg.mini[i], 0) + ",\"maxi\":" + String(cfg.maxi[i], 0);
     s += ",\"pos\":" + String(pos[i], 1) + ",\"cible\":" + String(cible[i], 1);
     s += ",\"us\":" + String(microsecondes(i, pos[i]));
+    float lo, hi; course(i, lo, hi);
+    s += ",\"course\":[" + String(lo, 0) + "," + String(hi, 0) + "]";
     s += ",\"actif\":"; s += actif[i] || enRepos[i] ? "true" : "false";   // au repos = prêt à bouger (presets de l'appli)
     s += ",\"repos\":"; s += enRepos[i] ? "true" : "false";
     s += "}";
@@ -759,9 +791,15 @@ void pageCommande() {
   String c = serveur.arg("c");
   int i = servoArg();
   if (partyOccupe()) { serveur.send(200, "application/json", "{}"); return; }       // 🎉 la caméra ne bouge pas les bras pendant la party
-  if (partyEnCours() && (c == "angle" || c == "jouer" || c == "demo" || c == "montage" || c == "activer" || c == "relacher" || c == "suivi" || c == "config" || c == "brut"))
+  if (reglageRecent() && serveur.header("User-Agent").startsWith("ESP32")) { serveur.send(200, "application/json", "{}"); return; }   // ni pendant un réglage
+  if (partyEnCours() && (c == "angle" || c == "jouer" || c == "demo" || c == "montage" || c == "activer" || c == "relacher" || c == "suivi" || c == "config" || c == "brut" || c == "pousser" || c == "butee" || c == "droit" || c == "essai"))
     partyDanse(c == "suivi" ? arg("on") > 0 : false);                                // matt prend la main sur les moteurs
-  if (c == "angle" && i >= 0) {
+  if (c == "angle" || c == "jouer" || c == "demo" || c == "montage" || c == "relacher" || c == "config") reglageFin();
+  if (c == "pousser" && i >= 0) pousser(i, arg("d"));
+  else if (c == "butee" && i >= 0) buteeIci(i, arg("cote") < 0 ? -1 : 1);
+  else if (c == "droit" && i >= 0) droitIci(i);
+  else if (c == "essai" && i >= 0) essai(i);
+  else if (c == "angle" && i >= 0) {
     demoPas = -1; presetJoue = -1;
     if (i == 0 && radarSuivi) { radarSuivi = false; journaliser("cou bougé à la main : suivi coupé"); }
     aller(i, arg("a"));
@@ -798,7 +836,7 @@ void pageCommande() {
   }
   else if (c == "montage") montage();
   else if (c == "demo") demo();
-  else if (c == "vitesse") { cfg.vitesse = constrain(arg("v", 40), 5, 240); journaliser("vitesse " + String(cfg.vitesse, 0) + " °/s"); }
+  else if (c == "vitesse") { cfg.vitesse = constrain(arg("v", 40), 5, 240); if (arg("garde") > 0) sauverConfig(); journaliser("vitesse " + String(cfg.vitesse, 0) + " °/s"); }
   else if (c == "repos") { reposAuto = arg("on", 1) > 0; prefs.putBool("repos", reposAuto);
     journaliser(reposAuto ? "repos automatique : cou et bras relâchés après 30 s" : "repos automatique coupé"); }
   else if (c == "scan") scanI2C();
@@ -806,7 +844,9 @@ void pageCommande() {
     int v = (int)arg("voie", cfg.voie[i]);
     if (v != cfg.voie[i]) { relacherServo(i); cfg.voie[i] = constrain(v, -1, NB_VOIES - 1); }
     cfg.sens[i] = arg("sens", cfg.sens[i]) < 0 ? -1 : 1;
+    float avant = cfg.reglage[i];
     cfg.reglage[i] = constrain(arg("reglage", cfg.reglage[i]), -90, 90);
+    pos[i] += cfg.sens[i] * (avant - cfg.reglage[i]);              // le servo ne saute pas : il glisse jusqu'à sa cible
     float mn = constrain(arg("mini", cfg.mini[i]), -180, 180), mx = constrain(arg("maxi", cfg.maxi[i]), -180, 180);
     if (mn > mx) { float t = mn; mn = mx; mx = t; }
     cfg.mini[i] = mn; cfg.maxi[i] = mx;
@@ -1124,6 +1164,7 @@ void loop() {
   surveillerBox();
   demoAvance();
   presetAvance();
+  reglageBoucle();
   rampe();
   reposer();
   corpsSurveiller();
