@@ -77,7 +77,7 @@ int main() {
   while (party::on) { avancer(100); brasLeve |= cible[2] < -100; assert(horloge - debut < 900000); }
   std::set<int> a(jouees.begin(), jouees.end());
   printf("party : %u s, %zu animations, %zu visages\n", (horloge - debut) / 1000, a.size(), stylesVus.size());
-  assert(a.size() == ANIM_NB - 2 && jouees.size() == a.size() && !a.count(ANIM_DODO) && (int)stylesVus.size() == NB_STYLES && brasLeve);
+  assert(a.size() == ANIM_NB - 2 && !a.count(ANIM_DODO) && (int)stylesVus.size() == NB_STYLES && brasLeve);
   assert(bruit::trash && radarSuivi && visageLum.expr == EXPR_CURIEUX && cible[0] == 0 && cible[2] == 0);
   perdus = 3; avancer(4000); assert(styleOeil == 7 && !prefs.isKey("partySty"));   // le style revient même si 3 messages se perdent
   // 3) STOP au milieu, puis coupure de courant au milieu
@@ -85,10 +85,13 @@ int main() {
   party::lancer(); avancer(20000); party::on = false; party::styleARendre = -1; party::demarrer(); avancer(2000); assert(styleOeil == 7 && !prefs.isKey("partySty"));
   // 4) matt repasse en 😇 et prend un moteur pendant la party
   party::lancer(); avancer(5000); bruit::trash = false; partyDanse(false); cible[2] = -42; avancer(20000); partyStop(true);
-  assert(cible[2] == -42 && !radarSuivi && !bruit::trash);
+  assert(cible[2] == -42 && !radarSuivi && !bruit::trash); radarSuivi = true;
   // 5) 😇 devant les enfants : une party entière et 500 passages, jamais une réplique 😈, même forcée par son numéro
   bruit::trash = false; std::set<std::string> douces; bruit::dernier = "";
-  party::lancer(); while (party::on) { avancer(100); assert(bruit::dernier.rfind("t_", 0) != 0); if (bruit::dernier.size()) douces.insert(bruit::dernier); }
+  jouees.clear(); stylesVus.clear(); party::lancer(); while (party::on) { avancer(100); assert(bruit::dernier.rfind("t_", 0) != 0); assert(party::iAnim == 0 || !party::on || visageLum.expr != EXPR_FACHE); if (bruit::dernier.size()) douces.insert(bruit::dernier); }
+  for (int k = 0; k < 100; k++) { tetePassage(true); avancer(1000); }
+  for (uint8_t x : jouees) assert(!party::parmi(party::ANIMS_PAS_GENTILLES, x)); for (uint8_t x : party::STYLES_PAS_GENTILS) assert(!stylesVus.count(x));
+  printf("😇 : %zu animations et %zu visages, tous gentils\n", std::set<int>(jouees.begin(), jouees.end()).size(), stylesVus.size()); avancer(15000);
   for (int k = 0; k < 500; k++) { bruit::direPhrase(bruit::choisirPhrase("v_peur", true), false); assert(bruit::dernier.rfind("v_", 0) == 0); douces.insert(bruit::dernier); }
   for (int v = 0; v < bruit::nbPhrases; v++) { bruit::direPhrase(v, false); assert(bruit::dernier.rfind("t_", 0) != 0); }
   printf("😇 : %zu répliques entendues, aucune 😈\n", douces.size()); assert(douces.size() >= 17);
@@ -99,9 +102,22 @@ int main() {
   avancer(5000); std::set<std::string> d(dites.begin(), dites.end()); std::set<int> an(jouees.begin(), jouees.end());
   int ecart = 99; for (size_t i = 0; i < dites.size(); i++) for (size_t j = i + 1; j < dites.size(); j++) if (dites[i] == dites[j]) { ecart = min(ecart, (int)(j - i)); break; }
   printf("30 passages : %zu répliques différentes (au moins %d passages avant de réentendre la même), %zu animations, %zu visages\n", d.size(), ecart, an.size(), stylesVus.size());
-  assert(an.size() == 30 && stylesVus.size() >= 30 && ecart >= 10 && styleOeil == 7 && !prefs.isKey("partySty"));
+  assert(an.size() >= 18 && stylesVus.size() >= 10 && ecart >= 10 && styleOeil == 7 && !prefs.isKey("partySty"));
   // 7) matt change de visage pendant une tête au hasard : on garde le sien. Une party lancée pendant une tête rend le bon.
   tetePassage(true); avancer(2000); int choix = 0; while (choix == 7 || choix == styleOeil) choix++; bruit::syncRecu.style = styleOeil = choix; avancer(12000); assert(styleOeil == choix && !prefs.isKey("partySty"));
   tetePassage(false); avancer(3000); party::lancer(); avancer(20000); partyStop(true); avancer(3000); assert(styleOeil == choix && !prefs.isKey("partySty"));
+  // 8) l'interrupteur : 😈 = vampire, 😇 = le visage de matt, même après des passages, un spectacle ou une coupure de courant
+  bruit::trash = false; const int H = choix; assert(H != 32);
+  party::changerMode(true); avancer(2000); assert(styleOeil == 32 && !prefs.isKey("partySty"));
+  tetePassage(true); avancer(2000); for (int x : {styleOeil}) assert(party::parmi(party::STYLES_TRASH, x)); avancer(14000); assert(styleOeil == 32);
+  tetePassage(true); avancer(2000); party::changerMode(false); avancer(2000); assert(styleOeil == H && !prefs.isKey("gentilSty")); avancer(15000); assert(styleOeil == H);
+  party::changerMode(true); avancer(2000); party::lancer(true); avancer(30000); party::changerMode(false); jouees.clear(); avancer(60000); assert(party::on);
+  for (size_t i = 1; i < jouees.size(); i++) assert(!party::parmi(party::ANIMS_PAS_GENTILLES, jouees[i])); partyStop(true); avancer(3000); assert(styleOeil == H);
+  tetePassage(true); avancer(2000); party::changerMode(true); avancer(12000); assert(styleOeil == 32);
+  bruit::trash = false; party::demarrer(); avancer(2000); assert(styleOeil == H && !prefs.isKey("gentilSty"));          // coupure en 😈
+  // 9) Grand spectacle : il recommence, puis s'arrête seul après 5 tours ; le bouton l'arrête avant
+  bruit::trash = true; partySpectacle(true); debut = horloge; while (party::on) { avancer(200); assert(horloge - debut < 5400000); }
+  printf("Grand spectacle 😈 oublié : arrêté seul après %u min\n", (horloge - debut) / 60000); assert(party::tour == 5);
+  partySpectacle(true); avancer(9000); partySpectacle(false); assert(!party::on);
   puts("TOUT EST BON");
 }

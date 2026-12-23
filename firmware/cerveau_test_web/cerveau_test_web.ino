@@ -140,7 +140,7 @@ void basePivoter(float deg) {         // + = vers la gauche de Claudy
 }
 void baseStop() { if (baseFinMs) { roues(0); baseFinMs = 0; } }
 // 🎉 mode party (party.h)
-bool partyEnCours(); bool partyOccupe(); void partyStop(bool ranger); void partyDanse(bool suivi); void tetePassage(bool vite); String partyJson();
+bool partyEnCours(); bool partyOccupe(); void partyStop(bool ranger); void partyDanse(bool suivi); void tetePassage(bool vite); void partySpectacle(bool on); void changerMode(bool trash); String partyJson();
 int presetJoue = -1;                 // preset en cours (-1 = aucun)
 extern int reglageI; void reglageFin();   // reglage.h : moteur poussé à la main depuis l'appli
 
@@ -997,7 +997,7 @@ void routesVisage() {
   serveur.on("/anim", [] { claudyEnvoyerAnimation((uint8_t)arg("n", 0)); visageOk(); });
   serveur.on("/style", [] { claudyEnvoyerStyle((uint8_t)arg("n", CLAUDY_STYLE_SUIVANT)); visageOk(); });
   serveur.on("/cligne", [] { claudyEnvoyerAction(ACTION_CLIGNER); visageOk(); });
-  serveur.on("/demo", [] { claudyEnvoyerAction(arg("on", 1) ? ACTION_DEMO_ON : ACTION_DEMO_OFF); visageOk(); });
+  serveur.on("/demo", [] { partySpectacle(arg("on", 1) > 0); visageOk(); });
   serveur.on("/regard", [] {
     if (arg("libre", 0)) claudyRegardLibre();
     else claudyEnvoyerRegard((int8_t)constrain((int)arg("x", 0), -100, 100), (int8_t)constrain((int)arg("y", 0), -100, 100));

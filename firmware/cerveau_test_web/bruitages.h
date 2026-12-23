@@ -241,6 +241,8 @@ static bool jackpotGagne(uint32_t graine) {
 
 void jouerAnim(uint8_t a, uint8_t graine) {
   if (a == 0 || a >= ANIM_NB) return;
+  static const char* const GRAS[] = {"rot", "prout", "beurk", "rot", "prout"};
+  if (trash && esp_random() % 4 == 0 && jouer(GRAS[esp_random() % 5])) return;     // 😈 : une animation sur quatre fait un bruit dégoûtant
   if (a == ANIM_MORSE) {                     // les bips suivent exactement les clignements des yeux
     static const char* const M[4] = { ".... ..", "--- -.-", "... --- ...", ".-.. --- .-.." };
     const char* m = M[(int)(premierHasard(a, graine) * 4) & 3];
@@ -448,7 +450,7 @@ void routes() {
   serveur.on("/bruit", HTTP_GET, [] {
     if (serveur.hasArg("auto")) { bavard = constrain((int)arg("auto", 2), 0, 2); prefs.putUChar("bavard", bavard); }
     if (serveur.hasArg("vol")) { son::volume = constrain((int)arg("vol", 35), 0, 100); prefs.putUChar("vol", son::volume); }
-    if (serveur.hasArg("mode")) { trash = arg("mode", 0) == 1; if (!trash && dernier.startsWith("t_")) son::stop(); journaliser(trash ? "mode trash" : "mode normal"); }
+    if (serveur.hasArg("mode")) { changerMode(arg("mode", 0) == 1); }     // party.h : visage, animations, répliques, bruitages
     if (serveur.arg("c") == "stop") { partyStop(true); son::stop(); }
     if (partyOccupe()) { repondre(); return; }          // 🎉 la caméra attend la fin de la party
     if (serveur.hasArg("n")) jouer(serveur.arg("n"), true, !serveur.header("User-Agent").startsWith("ESP32"));   // la caméra (ESP32HTTPClient) envoie déjà l'humeur et l'animation
