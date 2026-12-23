@@ -30,6 +30,9 @@
 //      (angle précis du radar, mêmes réglages de sens que le suivi du cerveau).
 //      Le capteur de distance de la base (VL53L5CX, /obstacle) : une main tout
 //      près devant la base -> il glousse (chatouille).
+//   5) PLUS VIF (23 déc.) : réflexes sans Internet (arrivée -> coucou, tout près -> il louche, départ ->
+//      au revoir, surgit), et des gestes qui donnent toujours la même action (coucou, langue, peur, bisou).
+//      L'IA regarde dès que ça bouge, 400 réactions par jour. Les textes suivent le mode 😇/😈 du cerveau.
 //   + BRUITAGES : chaque réaction peut jouer un des sons du cerveau (/bruit?n=),
 //      avant l'animation (qui a déjà son propre son).
 //
@@ -144,6 +147,12 @@ struct Vision {
   IPAddress base;
   uint32_t baseMs = 0;
   int devant = -1;                 // mm, distance au centre du capteur de la base (-1 = rien)
+  // plus vif (23 déc.) : réflexes sans Internet + regard de l'IA dès qu'il se passe quelque chose
+  bool trash = false;              // mode 😈 du cerveau (/bruit mode), relu toutes les 15 s
+  uint32_t modeMs = 0, presMs = 0, presPerduMs = 0, presDebutMs = 0, presRegardMs = 0, prochesMs = 0, reflexeMs = 0, evenementMs = 0, pauseIA = 0;
+  int distRegard = 0;              // distance au dernier regard de l'IA
+  String reflexe = "";             // dernier réflexe (page)
+  volatile bool brasOccupe = false;
 } vision;
 
 // ---------------- le cerveau, pour les bras ----------------
@@ -170,7 +179,17 @@ bool brasAngle(int i, int a) {                  // i = 2 bras droit, 3 bras gauc
   return c == 200;
 }
 
-void bras(const String& geste) {                // le cerveau garde les butées et la vitesse (40°/s)
+void brasGeste(const String& geste);
+String brasDemande;
+void tacheBras(void*) { brasGeste(brasDemande); vision.brasOccupe = false; vTaskDelete(nullptr); }
+// les bras bougent à côté : la caméra continue de regarder pendant ce temps (avant : 6 s bloquée par un coucou)
+void bras(const String& geste) {
+  if (geste != "coucou" && geste != "leves" && geste != "tada") return;
+  if (vision.brasOccupe) return;
+  vision.brasOccupe = true; brasDemande = geste;
+  if (xTaskCreatePinnedToCore(tacheBras, "bras", 4096, nullptr, 1, nullptr, 0) != pdPASS) vision.brasOccupe = false;
+}
+void brasGeste(const String& geste) {           // le cerveau garde les butées et la vitesse (40°/s)
   if (geste == "coucou") {                      // avec le bras du côté de la personne (radar), sinon le droit
     int b = vision.radarVoit && vision.angle > 10 ? 3 : 2;
     brasAngle(b, -110); delay(2800);
@@ -260,11 +279,11 @@ void radar() {
   if (!voyait && (!vision.radarPerduMs || m - vision.radarPerduMs > 15000)) vision.dernierRegard = 0;   // quelqu'un arrive : on regarde tout de suite
   vision.radarVuMs = m;
   // on surgit : proche et ça s'est rapproché de plus de 40 cm en 0,7 s -> sursaut tout de suite, gratuit
-  if (vision.distAvant && vision.dist < 700 && vision.distAvant - vision.dist > 400 && m - vision.surgitMs > 20000) {
-    vision.surgitMs = m;
+  if (vision.distAvant && vision.dist < 900 && vision.distAvant - vision.dist > 300 && m - vision.surgitMs > 8000) {
+    vision.surgitMs = m; vision.reflexeMs = m; vision.reflexe = "surgit"; vision.evenementMs = m;
     bruit("v_peur");
     claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_SURSAUT); claudyEnvoyerTexte(AU_HASARD(SURGIT));
-    brasAngle(2, -120); brasAngle(3, -120); delay(2500); brasAngle(2, 0); brasAngle(3, 0);
+    bras("leves");
   }
   // la base se tourne vers la personne (pas le cou !) : hors de l'axe > 20° pendant 1,5 s, pas plus d'une fois toutes les 6 s
   if (vision.baseSuit && vision.dist < 2500 && fabsf(vision.angle) > 20) {
@@ -287,6 +306,69 @@ void distanceBase() {
   if (vision.devant > 0 && vision.devant < 150 && (avant < 0 || avant > 350) && millis() - vision.chatouilleMs > 10000) {
     vision.chatouilleMs = millis();
     bruit("v_chatouille"); claudyEnvoyerHumeur(EXPR_CONTENT); claudyEnvoyerAnimation(ANIM_RIRE); claudyEnvoyerTexte(AU_HASARD(CHATOUILLE));
+  }
+}
+
+
+// ---------------- réflexes : sans Internet, tout de suite (23 déc.) ----------------
+// Radar du cerveau + visages vus par la caméra : quelqu'un arrive -> coucou ; vient tout près -> il louche ;
+// s'en va -> au revoir. Les phrases v_... deviennent t_... en 😈 chez le cerveau ; ici, seul le texte change.
+const char* const ARRIVE[] = {"Coucou toi !", "Ah, te revoilà !", "Salut ! Je t'ai vu !", "Oh, de la visite !"};
+const char* const ARRIVE_T[] = {"Tiens, revoilà l'autre...", "Encore toi ?", "Oh non, pas toi...", "Salut, boulet !"};
+const char* const PRES[] = {"Oh, trop près !", "Recule, je louche !", "Coucou le gros nez !", "Hé, mon espace vital !"};
+const char* const PRES_T[] = {"Recule, tu pues le café !", "Dégage de mon nez !", "Ton haleine, pitié !", "T'es myope ou quoi ?"};
+const char* const PART[] = {"Au revoir, reviens vite !", "Déjà ? Snif...", "À plus tard !"};
+const char* const PART_T[] = {"Bon débarras !", "C'est ça, file !", "Enfin tranquille."};
+#define SELON_MODE(n, t) (vision.trash ? AU_HASARD(t) : AU_HASARD(n))
+
+void retenir(const String& h) {                // pour que l'IA ne refasse pas la même chose juste après
+  if (vision.nbHisto == 4) { for (int k = 0; k < 3; k++) vision.historique[k] = vision.historique[k + 1]; vision.nbHisto = 3; }
+  vision.historique[vision.nbHisto++] = h;
+}
+
+void lireMode() {
+  if (vision.modeMs && millis() - vision.modeMs < 15000) return;
+  vision.modeMs = millis();
+  String r = lire(trouverCerveau(), "/bruit");
+  int i = r.indexOf("\"mode\":");
+  if (i >= 0) vision.trash = r[i + 7] == '1';
+  if (r.length()) voixDispo = r.indexOf("\"v_coucou\"") >= 0 ? 1 : 0;
+}
+
+void reflexes() {
+  uint32_t m = millis();
+  bool visage = visages.n > 0 && m - visages.ms < 2000;
+  bool la = vision.radarVoit || visage;
+  int d = vision.radarVoit ? vision.dist : 0;
+  if (visage && visages.mm && (!d || visages.mm < d)) d = visages.mm;
+  bool libre = m - vision.reflexeMs > 4000;           // un réflexe à la fois
+  if (la) {
+    if (!vision.presMs) {                             // quelqu'un arrive
+      bool longtemps = !vision.presPerduMs || m - vision.presPerduMs > 20000;
+      vision.presDebutMs = m;
+      if (d && d < 400) vision.prochesMs = m;         // déjà tout près en arrivant (ou point fantôme du radar) : pas de « trop près »
+      if (longtemps && libre) {
+        vision.reflexeMs = m; vision.reflexe = "arrivée"; vision.evenementMs = m;
+        bruit("v_coucou"); claudyEnvoyerHumeur(EXPR_CONTENT); claudyEnvoyerAnimation(ANIM_EBLOUI);
+        claudyEnvoyerTexte(SELON_MODE(ARRIVE, ARRIVE_T)); bras("coucou");
+        retenir("réflexe : quelqu'un arrive -> tu as dit coucou avec le bras");
+      }
+    }
+    vision.presMs = m;
+    // tout près : moins de 40 cm (radar ou taille du visage), réarmé quand on recule à plus de 60 cm
+    if (d && d < 400 && !vision.prochesMs && libre) {
+      vision.prochesMs = m; vision.reflexeMs = m; vision.reflexe = "tout près"; vision.evenementMs = m;
+      bruit(random(2) ? "v_hein" : "boing"); claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_LOUCHE);
+      claudyEnvoyerTexte(SELON_MODE(PRES, PRES_T));
+      retenir("réflexe : la personne est venue tout près de ton nez -> tu as louché");
+    } else if (d > 600 && vision.prochesMs && m - vision.prochesMs > 3000) vision.prochesMs = 0;
+  } else if (vision.presMs && m - vision.presMs > 4000) {   // parti depuis 4 s
+    bool resteLongtemps = vision.presMs - vision.presDebutMs > 10000;
+    vision.presPerduMs = vision.presMs; vision.presMs = 0; vision.prochesMs = 0;
+    if (resteLongtemps && libre) {
+      vision.reflexeMs = m; vision.reflexe = "départ";
+      bruit("v_aurevoir"); claudyEnvoyerHumeur(EXPR_TRISTE); claudyEnvoyerTexte(SELON_MODE(PART, PART_T));
+    }
   }
 }
 
@@ -357,6 +439,23 @@ String corpsPourClaude() {
 }
 
 // ---------------- réagir ----------------
+// Les gestes que matt veut voir à coup sûr (23 déc.) : toujours la même action, quoi que l'IA propose.
+//   coucou de la main -> il salue du bras + « coucou » ; langue tirée -> il louche + « la langue ? »
+//   on lui fait peur -> sursaut, deux bras en l'air + « tu m'as fait peur » ; bisou -> amoureux.
+void gesteFixe(JsonDocument& r) {
+  String g = r["geste"] | "", e = r["expression"] | "";
+  auto fixe = [&](const char* son, const char* anim, const char* br, const char* hum) {
+    r["son"] = son; r["animation"] = anim; r["bras"] = br; r["humeur"] = hum;
+  };
+  if (e == "fait_peur") fixe("v_peur", "sursaut", "leves", "surpris");
+  else if (g == "coucou") fixe("v_coucou", "clin_oeil", "coucou", "content");
+  else if (e == "langue") fixe("v_langue", "louche", "aucun", "fache");
+  else if (e == "bisou" || g == "coeur_mains") fixe("v_bisou", "amoureux", "aucun", "content");
+  else if (g == "mains_en_l_air" || g == "applaudit") fixe("v_bravo", "ebloui", "leves", "content");
+  else return;
+  r["nouveau"] = true;                         // un geste, ça se salue même si la tête n'a pas changé
+}
+
 void appliquer(JsonDocument& r) {
   String son = r["son"] | "aucun";
   bruit(son);
@@ -384,12 +483,16 @@ void regarder() {
   if (carte.length()) q += "Ce que tu sais de la pièce : " + carte + "\n";
   q += corpsPourClaude();
   q += capteursPourClaude();
+  q += vision.trash ? "MODE INSOLENT : des adultes ; réplique moqueuse et culottée façon stand-up, jamais méchante sur le physique, jamais raciste ni homophobe.\n"
+                    : "MODE GENTIL : il y a peut-être des enfants, rien de vulgaire.\n";
   q += "Voici ce que tu vois maintenant. Réagis !";
   int code = 0;
   String rep = appelClaude(&p, 1, nullptr, FPSTR(CONSIGNE_REACTION), q, SCHEMA_REACTION, code);
   libererPhoto(p);
   compterReac();
   vision.dernierRegard = millis();
+  vision.distRegard = vision.dist;
+  if (code == 429) vision.pauseIA = millis();    // quota gratuit vide : les réflexes continuent, l'IA attend 2 min
   if (code != 200) { vision.derniere = "{\"erreur\":\"" + rep + "\"}"; Serial.println("réaction : " + rep); return; }
   JsonDocument r;
   if (deserializeJson(r, rep)) { vision.derniere = "{\"erreur\":\"réponse illisible\"}"; return; }
@@ -397,12 +500,12 @@ void regarder() {
   Serial.println("réaction : " + rep);
   if (!(r["personne"] | false)) return;
   vision.derniereVue = millis();
+  gesteFixe(r);
   if (!(r["nouveau"] | true)) return;
   String h = String((const char*)(r["expression"] | "?")) + " / " + (const char*)(r["geste"] | "?") + " -> " +
              (const char*)(r["humeur"] | "") + ", son " + (const char*)(r["son"] | "") + ", " + (const char*)(r["animation"] | "") + ", bras " +
              (const char*)(r["bras"] | "") + ", « " + (const char*)(r["texte"] | "") + " »";
-  if (vision.nbHisto == 4) { for (int k = 0; k < 3; k++) vision.historique[k] = vision.historique[k + 1]; vision.nbHisto = 3; }
-  vision.historique[vision.nbHisto++] = h;
+  retenir(h);
   appliquer(r);
 }
 
@@ -445,34 +548,49 @@ void tourDHorizon() {
 }
 
 // ---------------- la tâche ----------------
+// Avant (mesuré le 23 déc.) : un regard toutes les 5 s quoi qu'il arrive, bloqué 6 s par un coucou du bras,
+// et le plafond de 150 réactions par jour vidé en une heure : ensuite plus rien.
+// Maintenant : réflexes gratuits tout de suite, et l'IA regarde DÈS QUE ça bouge (geste, approche,
+// arrivée : ~2 s de Gemini), sinon toutes les 20 s seulement, pour garder le quota pour les gestes.
 void tacheVision(void*) {
   float moyenne = 0;
   for (;;) {
-    delay(400);
+    delay(250);
     if (vision.tourDemande) { vision.tourDemande = false; tourDHorizon(); continue; }
     if (!vision.reacOn) continue;
     gyro();                                      // marche aussi sans Internet
     radar();
     distanceBase();
-    if (!camOk || !surBox) continue;
+    lireMode();
+    reflexes();                                  // sans Internet aussi
+    if (!camOk) continue;
     // mouvement : la taille du JPEG change quand la scène change (gratuit, pas d'appel)
     Photo p = prendrePhoto();
     if (!p.buf) continue;
     float l = p.len;
     libererPhoto(p);
-    if (moyenne > 0 && fabsf(l - moyenne) / moyenne > 0.06f) vision.dernierMouvement = millis();
-    moyenne = moyenne ? moyenne * 0.8f + l * 0.2f : l;
     uint32_t t = millis();
-    bool quelquun = vision.derniereVue && t - vision.derniereVue < 30000;           // vu il y a moins de 30 s
-    bool bouge = vision.dernierMouvement && t - vision.dernierMouvement < 1500;
-    if (vision.radarOk) {                                                            // le radar sait mieux que la caméra
-      quelquun = vision.radarVoit;
-      bouge = false;
-    }
-    uint32_t pause = quelquun ? vision.reacSec * 1000UL : 8000UL;
+    if (moyenne > 0 && fabsf(l - moyenne) / moyenne > 0.05f) vision.dernierMouvement = t;
+    moyenne = moyenne ? moyenne * 0.8f + l * 0.2f : l;
+    if (!surBox || !prefs.getString("cleG", "").length() && !prefs.getString("cle", "").length()) continue;   // pas d'IA : réflexes seuls
+    if (vision.pauseIA && t - vision.pauseIA < 120000) continue;
+    bool la = vision.presMs && t - vision.presMs < 3000;
+    if (!vision.radarOk) la = la || (vision.derniereVue && t - vision.derniereVue < 30000);   // sans radar : visages + ce que l'IA a vu
+    bool bouge = vision.dernierMouvement && t - vision.dernierMouvement < 800;
+    if (vision.radarOk && !la) bouge = false;                                        // le radar ne voit personne : c'est la lumière
+    bool approche = vision.radarVoit && vision.distRegard && abs(vision.dist - vision.distRegard) > 250;
+    bool evenement = (vision.evenementMs && t - vision.evenementMs < 4000 && vision.evenementMs > vision.dernierRegard) || bouge || approche;
+    // réserve : 6 regards rapides d'affilée, puis 1 de plus toutes les 15 s (le quota gratuit tient la journée)
+    static float jetons = 6; static uint32_t tJetons = 0;
+    jetons = min(6.0f, jetons + (t - tJetons) / 15000.0f); tJetons = t;
+    if (jetons < 1) evenement = false;
+    uint32_t pause = !la ? 15000UL : evenement ? 2500UL : 20000UL;
+    if (vision.reacSec > 5) pause = max(pause, (uint32_t)vision.reacSec * 1000);   // réglage de matt, s'il a ralenti
     if (t - vision.dernierRegard < pause) continue;
-    if (!quelquun && !bouge) continue;                                               // personne : on ne dépense rien
+    if (!la && !bouge) continue;                                                     // personne : on ne dépense rien
+    if (t - vision.reflexeMs < 1500) continue;                                       // laisser finir la phrase du réflexe
     if (!plafondReacOk()) continue;
+    if (evenement) jetons -= 1;
     regarder();
   }
 }
@@ -488,7 +606,7 @@ void visionDemarrer() {
 
 void visionEtat(JsonDocument& d) {
   d["reac"] = vision.reacOn; d["reacSec"] = vision.reacSec;
-  d["reacN"] = prefs.getInt(("r" + String(jourActuel())).c_str(), 0); d["reacMax"] = prefs.getInt("rmax", 150);
+  d["reacN"] = prefs.getInt(("r" + String(jourActuel())).c_str(), 0); d["reacMax"] = prefs.getInt("rmax2", 400);
   d["quelquun"] = vision.derniereVue && millis() - vision.derniereVue < 30000;
   d["reaction"] = vision.derniere;
   d["tourEtape"] = vision.tourEtape; d["tourMsg"] = vision.tourMsg; d["tourMs"] = vision.tourAttenteMs;
@@ -497,7 +615,7 @@ void visionEtat(JsonDocument& d) {
   JsonObject v = d["visages"].to<JsonObject>();
   v["dispo"] = visages.dispo; v["bloque"] = visages.bloque; v["actif"] = visages.actif; v["n"] = visages.n; v["angle"] = visages.angle; v["haut"] = visages.haut;
   v["mm"] = visages.mm; v["calcul_ms"] = visages.dureeMs; v["photo_ms"] = visages.photoMs; v["fov"] = visages.fov; v["images"] = visages.images; v["note"] = visages.note; v["il_y_a_ms"] = visages.ms ? millis() - visages.ms : 0;
-  d["devant"] = vision.devant; d["baseSuit"] = vision.baseSuit;
+  d["devant"] = vision.devant; d["baseSuit"] = vision.baseSuit; d["trash"] = vision.trash; d["reflexe"] = vision.reflexe; d["pauseIA"] = vision.pauseIA && millis() - vision.pauseIA < 120000;
   d["gyro"] = vision.gyroOk; d["incl"] = vision.incl; d["gyroMsg"] = vision.gyroMsg;
   d["cerveau"] = vision.cerveau ? vision.cerveau.toString() : prefs.getString("cerveau", "");
 }
@@ -507,7 +625,7 @@ void visionRoutes(WebServer& s) {
     cors();
     if (s.hasArg("on")) { vision.reacOn = s.arg("on") == "1"; prefs.putBool("reac", vision.reacOn); vision.derniereVue = 0; }
     if (s.hasArg("sec")) { vision.reacSec = constrain(s.arg("sec").toInt(), 3, 60); prefs.putInt("reacSec", vision.reacSec); }
-    if (s.hasArg("max")) prefs.putInt("rmax", constrain(s.arg("max").toInt(), 0, 2000));
+    if (s.hasArg("max")) prefs.putInt("rmax2", constrain(s.arg("max").toInt(), 0, 2000));
     if (s.hasArg("cerveau")) prefs.putString("cerveau", s.arg("cerveau"));
     if (s.hasArg("base")) { vision.baseSuit = s.arg("base") == "1"; prefs.putBool("baseSuit2", vision.baseSuit); }
     if (s.hasArg("bras")) bras(s.arg("bras"));  // test : /reaction?bras=coucou

@@ -120,7 +120,7 @@ bool plafondOk() {
 }
 void compterAppel() { appelsJour++; prefs.putInt(("n" + String(jourAppels)).c_str(), appelsJour); }
 // réactions : compteur à part (beaucoup de petites photos), 150 par jour par défaut
-bool plafondReacOk() { return prefs.getInt(("r" + String(jourActuel())).c_str(), 0) < prefs.getInt("rmax", 150); }
+bool plafondReacOk() { return prefs.getInt(("r" + String(jourActuel())).c_str(), 0) < prefs.getInt("rmax2", 400); }   // 23 déc. : 150 vidé en 1 h (gemini-3.5-flash-lite en permet plus)
 void compterReac() { String k = "r" + String(jourActuel()); prefs.putInt(k.c_str(), prefs.getInt(k.c_str(), 0) + 1); }
 
 // ---------------- appel à Claude (1 ou plusieurs photos, réponse texte ou JSON imposé) ----------------
@@ -333,7 +333,7 @@ input{width:100%;box-sizing:border-box;background:#211c29;color:#fff}button{back
 <div class="c"><b>Réglages</b><p id="et">…</p>
 <input id="cleG" type="password" placeholder="Clé Gemini GRATUITE (aistudio.google.com → Get API key)">
 <input id="cle" type="password" placeholder="Clé API Claude (sk-ant-…), payante"><input id="mod" placeholder="Modèle (claude-opus-5-5)">
-<input id="max" type="number" placeholder="Photos par jour (30)"><input id="rmax" type="number" placeholder="Réactions par jour (150)">
+<input id="max" type="number" placeholder="Photos par jour (30)"><input id="rmax" type="number" placeholder="Réactions par jour (400)">
 <input id="rsec" type="number" placeholder="Secondes entre deux regards (5)"><input id="cerv" placeholder="Adresse du cerveau (vide = automatique)">
 <input id="tms" type="number" placeholder="Attente après chaque 45° du tour, ms (3500)"><button onclick="reg()">Enregistrer</button>
 <p>Wi-Fi de la box (Internet pour Claude). Vide = Wi-Fi « Claudy robot ».</p>
