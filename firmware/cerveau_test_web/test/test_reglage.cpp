@@ -56,8 +56,8 @@ int main() {
   a = pos[0]; assert(buteeIci(0, 1) && cfg.maxi[0] == roundf(a - 2) && cfg.mini[0] == -40 && sauves == 1);
   assert(!buteeIci(0, 1) && cfg.maxi[0] == roundf(a - 2));              // 2e appui : ne rogne pas
   avancer(500); assert(fabsf(pos[0] - cfg.maxi[0]) < 0.6f);
-  // 2) jusqu'au bout du servo : jamais au-delà de 500..2500 µs, et pas de marge inutile
-  tenir(0, 1, 8000); assert(sortieUs[0] == 2500); buteeIci(0, 1); assert(cfg.maxi[0] == 85);
+  // 2) jusqu'au bout du servo : jamais au-delà de 500..2500 µs, et 10° de marge (tout au bout il force)
+  tenir(0, 1, 8000); assert(sortieUs[0] == 2500); buteeIci(0, 1); assert(cfg.maxi[0] == 75);
   // 3) la tête s'arrête à 20°, le bras à la fin de sa course
   tenir(1, -1, 4000); assert(pos[1] == -20); buteeIci(1, -1); assert(cfg.mini[1] == -20);
   tenir(2, -1, 15000); assert(fabsf(pos[2] + 135) < 0.1f);

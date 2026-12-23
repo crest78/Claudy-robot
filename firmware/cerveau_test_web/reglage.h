@@ -14,7 +14,7 @@
 // =====================================================================
 #pragma once
 
-const float MARGE_BUTEE = 2, AVANCE_MAX = 6;
+const float MARGE_BUTEE = 2, MARGE_BOUT = 10, AVANCE_MAX = 6;
 const uint32_t REGLAGE_FIN_MS = 15000, REGLAGE_CALME_MS = 30000;
 int reglageI = -1;                   // moteur poussé à la main en ce moment (-1 = aucun)
 uint32_t reglageMs = 0;              // dernier appui
@@ -39,8 +39,10 @@ void pousser(int i, float d) {
 bool buteeIci(int i, int cote) {     // seulement après avoir poussé : sinon chaque appui rognerait 2°
   if (reglageI != i) return false;
   float lo, hi; course(i, lo, hi);
-  bool bout = fabsf(pos[i] - (cote < 0 ? lo : hi)) < 0.5f;                                   // fin de course du servo : il ne force pas
-  float a = roundf(pos[i] - (bout ? 0 : cote * MARGE_BUTEE));
+  float a = pos[i] - cote * MARGE_BUTEE;
+  if (i == 1) { if (fabsf(pos[i]) > 19.5f) a = pos[i]; }                                     // tête : 20° est une limite du programme, pas du servo
+  else a = constrain(a, lo + MARGE_BOUT, hi - MARGE_BOUT);                                   // tout au bout, le servo force contre lui-même (cou, 23 déc.)
+  a = roundf(a);
   if (cote < 0) cfg.mini[i] = min(a, 0.0f); else cfg.maxi[i] = max(a, 0.0f);                 // 0 = droit, toujours permis
   reglageFin(); aller(i, pos[i]);    // il recule de la marge
   journaliser(String(NOM[i]) + " : butée " + (cote < 0 ? "basse " + String(cfg.mini[i], 0) : "haute " + String(cfg.maxi[i], 0)) + "°");
