@@ -7,7 +7,7 @@ sinon la voix normale (Fenrir) est effacée.
     python assembler_paquet.py                 -> refait claudy_voix_trash.pcmpak
     python assembler_paquet.py --envoyer IP    -> puis l'envoie au cerveau et le relit
 
-Sources : claudy_voix.pcmpak (fabriquer_phrases.py), repliques_normales/*.wav (😇, pour les enfants aussi)
+Sources : claudy_voix.pcmpak (fabriquer_phrases.py), repliques_normales/*.wav (😇, pour les enfants aussi, en voix Fenrir seulement)
 et repliques_trash/*.wav (😈), en 16 bits mono.
 """
 import glob, json, os, struct, subprocess, sys, urllib.request, wave
@@ -58,7 +58,7 @@ def main():
     plus = {b["n"][2:] for b in json.load(open(os.path.join(TRASH, "variantes.json"), encoding="utf-8"))}   # variantes et party
     assert normales | boulot | plus == trash and not normales & (boulot | plus), "à vérifier : %s" % sorted((normales | boulot | plus) ^ trash)
     enfants = {b["n"] for b in json.load(open(os.path.join(NORMALES, "variantes.json"), encoding="utf-8"))}
-    assert {n for n in noms if n.startswith("v_")} == enfants | {"v_" + n for n in normales}, "repliques_normales : à vérifier"
+    assert {n for n in noms if n.startswith("v_")} <= enfants | {"v_" + n for n in normales}, "repliques_normales : à vérifier"
     debut = 8 + 32 * len(phrases); tete = b"CVX1" + struct.pack("<I", len(phrases))
     for nom, taux, pcm in phrases:
         tete += struct.pack("<20sIII", nom.encode(), debut, taux, len(pcm) // 2); debut += len(pcm)

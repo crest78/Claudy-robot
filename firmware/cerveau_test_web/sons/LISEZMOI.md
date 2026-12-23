@@ -49,7 +49,7 @@ Si le PC de matt est en train de faire parler Claudy (`POST /bruit/pcm`), les r�
 
 - `repliques_trash/` : les 20 répliques (textes dans `repliques.json`, voix Supertonic choisie par matt, 16 kHz).
   Aucune ne vise une origine, une religion, un sexe ou une orientation : garder cette règle pour les suivantes.
-- `claudy_voix_trash.pcmpak` : LE paquet à envoyer (31 phrases 😇 + 53 répliques 😈, zone pleine) :
+- `claudy_voix_trash.pcmpak` : LE paquet à envoyer (20 phrases 😇 + 53 répliques 😈) :
   `python assembler_paquet.py --envoyer claudy.local` le refait, l'envoie et relit la carte.
 
 ## Bruitages sans compression, cris dans la voix de Claudy (22 déc.)
@@ -63,7 +63,7 @@ Matt trouvait les bruitages trop robotiques. Ils sont refaits comme la voix :
 - Les autres bruits sont plus doux (plus d'ondes carrées, prout et rot faits de vraies « vibrations » irrégulières),
   avec un soupçon de pièce, coupe-bas 350 Hz et coupe-haut 7,6 kHz comme la voix.
 - **PCM 16 bits sans compression**, 16 kHz, silences sautés : `claudy_sons.pak` (~5 Mo) va dans la flash de **10 à 16 Mo**
-  (zone « bruits »). Les phrases (`.pcmpak`) gardent 4 à 10 Mo, donc 6 Mo (le paquet trash la remplit).
+  (zone « bruits »). Les phrases (`.pcmpak`) gardent 4 à 10 Mo, donc 6 Mo (le paquet trash en prend 5,6).
   L'ancien paquet compressé reste dans la partition « spiffs » et sert de secours tant que la zone est vide.
 - Envoi : `curl -F paquet=@claudy_sons.pak http://claudy.local/bruit/paquet` (n'écrase PAS les phrases).
   Contrôle : `GET /bruit/paquet/somme?n=<taille>` = la somme affichée par `fabriquer_sons.py`. `GET /bruit` → `"pcm":true`.
@@ -80,11 +80,12 @@ Zone des phrases : 6 291 456 octets, 96 phrases au plus (programme du 23 déc. ;
 - **Variantes** : `t_coucou2`, `v_coucou2`… sont d'autres façons de dire `t_coucou`, `v_coucou`. Le cerveau tire au
   hasard parmi celles dites il y a le plus longtemps, jamais deux fois la même à la suite.
 - **Quand la caméra voit passer quelqu'un** (coucou, revoila, vu, peur), il pioche dans 36 répliques en 😈 (« Au boulot »
-  compris) et 18 en 😇, et prend un visage, une humeur et une animation au hasard. Son visage habituel revient après 9 s.
+  compris) et 9 en 😇 (18 avec les nouvelles), et prend un visage, une humeur et une animation au hasard. Son visage habituel revient après 9 s.
 - **😇 = pour les enfants** : `repliques_normales/`. Aucune réplique 😈 ne peut sortir en 😇, party comprise, et repasser
-  en 😇 coupe celle en cours. Voix n° 3 aussi (les 20 premières phrases 😇 sont en voix Fenrir).
+  en 😇 coupe celle en cours. Une seule voix par mode : **Fenrir en 😇**, n° 3 en 😈.
+  Les 11 nouvelles phrases 😇 (textes dans `variantes.json`) attendent leur enregistrement en Fenrir (quota Google).
 - **En ajouter** : une ligne dans `variantes.json`, `fabriquer_repliques.py` (hors ligne), puis `assembler_paquet.py`.
-  Rien à changer dans le programme. **La zone des phrases est pleine** : il faut en retirer pour en ajouter.
+  Rien à changer dans le programme. Il reste environ 0,68 Mo, à garder pour les 11 phrases 😇.
 - **Party** (`party.h`, bouton 🎉 de l'onglet Bruits, `/party?on=1|0`) : toutes les animations sauf le dodo et tous les
   visages, dans un ordre tiré au hasard, avec bruitages, répliques du mode en cours, LED, bras, cou et tête. Environ
   6 minutes, puis tout revient comme avant. Les roues ne bougent jamais. Arrêt : le même bouton, STOP, ou BOOT.

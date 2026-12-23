@@ -90,7 +90,7 @@ int main() {
   party::lancer(); while (party::on) { avancer(100); assert(bruit::dernier.rfind("t_", 0) != 0); if (bruit::dernier.size()) douces.insert(bruit::dernier); }
   for (int k = 0; k < 500; k++) { bruit::direPhrase(bruit::choisirPhrase("v_peur", true), false); assert(bruit::dernier.rfind("v_", 0) == 0); douces.insert(bruit::dernier); }
   for (int v = 0; v < bruit::nbPhrases; v++) { bruit::direPhrase(v, false); assert(bruit::dernier.rfind("t_", 0) != 0); }
-  printf("😇 : %zu répliques entendues, aucune 😈\n", douces.size()); assert(douces.size() >= 24);
+  printf("😇 : %zu répliques entendues, aucune 😈\n", douces.size()); assert(douces.size() >= 17);
   bruit::trash = true;
   // 6) quelqu'un passe 30 fois en 5 minutes : 30 répliques, 30 têtes, puis le visage de matt revient
   avancer(3000); bruit::syncRecu.style = styleOeil = 7; jouees.clear(); stylesVus.clear(); dites.clear();

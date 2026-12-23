@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enregistre les répliques en plus (😈 repliques_trash/variantes.json, 😇 repliques_normales/variantes.json) avec la voix choisie par matt :
+"""Enregistre les répliques 😈 en plus (repliques_trash/variantes.json) avec la voix choisie par matt :
 Supertonic 3, voix M3, en local et gratuite.
 
     pip install supertonic          (télécharge ~400 Mo de modèle la première fois)
@@ -12,7 +12,8 @@ import numpy as np
 from supertonic import TTS
 
 ICI = os.path.dirname(os.path.abspath(__file__))
-DOSSIERS = [os.path.join(ICI, "repliques_trash"), os.path.join(ICI, "repliques_normales")]
+# les 😇 (repliques_normales) se font en Fenrir, la voix de Claudy, jamais avec celle-ci : matt entend tout de suite le mélange
+DOSSIERS = [os.path.join(ICI, "repliques_trash")]
 SR = 16000                              # comme les 32 premières
 
 
