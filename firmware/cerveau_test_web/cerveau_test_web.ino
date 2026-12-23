@@ -16,8 +16,8 @@
 //  Tout se règle dans la page (voie, sens, réglage, butées) et s'enregistre
 //  dans la carte (bouton « Enregistrer »), sans recompiler.
 //
-//  SÉCURITÉ : au démarrage AUCUN servo n'est alimenté en signal (relâchés).
-//  Rien ne bouge tant qu'on n'a pas cliqué sur « Activer » ou bougé un curseur.
+//  SÉCURITÉ : au démarrage le cou et les bras sont relâchés, rien ne bouge avant un clic.
+//  Sauf la TÊTE (23 déc.) : trop lourde, elle tombait à chaque redémarrage ; elle se tient droite toute seule.
 //
 //  Le moniteur série (115200) marche aussi : m, d, x, i, v 40, 0 45 (servo 0 à 45°).
 //
@@ -1038,9 +1038,10 @@ void setup() {
   piecesDemarrer();
   bruit::demarrer();
   party::demarrer();
-  journaliser("Servos relâchés : rien ne bouge avant un clic. Tête sur GPIO 6, cou et bras sur l'ESP du corps.");
+  journaliser("Cou et bras relâchés avant un clic ; la tête, lourde, se tient droite dès que le Wi-Fi est prêt. Tête sur GPIO 6, cou et bras sur l'ESP du corps.");
   initWifi();
   radarOuvrir(0);
+  if (voieOk(cfg.voie[1])) { aller(1, 0); journaliser("tête tenue droite (lourde : relâchée, elle tombe)"); }
 }
 
 // La base a la priorité : si le cerveau a démarré avant elle (Wi-Fi de secours ou box), il regarde
