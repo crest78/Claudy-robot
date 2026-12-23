@@ -227,6 +227,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 
   <!-- ============ VISAGE ============ -->
   <section class="page" id="p-visage">
+    <h2>Parle-lui</h2>
+    <div class="carte">
+      <form class="ligne" id="plForm">
+        <input class="champ" id="plTexte" style="min-width:0" maxlength="200" enterkeyhint="send" autocomplete="off" placeholder="Pose-lui une question…" aria-label="Ta question à Claudy">
+        <button class="bouton plein" id="plOk" style="white-space:nowrap">Envoyer</button>
+      </form>
+      <p id="plRep" style="font-size:16px;margin:12px 2px 0" aria-live="polite" hidden></p>
+      <p class="note" style="margin-bottom:0">Micro 🎤 du clavier de l'iPhone = tu parles, il écrit. Claudy regarde aussi par sa caméra, et répond sur sa bouche. Il lui faut la box (Internet).</p>
+    </div>
     <h2>Humeur</h2>
     <div class="grille petite" id="humeurs"></div>
     <h2>Regard <span style="text-transform:none;letter-spacing:0">— glisse le doigt</span></h2>
@@ -387,7 +396,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <div class="carte">
         <canvas id="obGrille" style="width:100%;aspect-ratio:1;display:block;border-radius:12px;background:#0f0c13"></canvas>
         <p class="note" id="obInfo">…</p>
-        <div class="inter"><div>Frein auto<small>ne peut plus avancer vers un obstacle proche (carré du milieu)</small></div>
+        <div class="inter"><div>Frein auto<small>joystick et figures : n'avance plus vers un obstacle proche (carré du milieu)</small></div>
           <label class="bascule"><input type="checkbox" id="obFrein"><span></span></label></div>
         <div class="reglage"><label for="obSeuil">Distance</label><input type="range" id="obSeuil" min="80" max="800" step="10" value="200"><output id="obSeuilO">20 cm</output></div>
       </div>
@@ -726,7 +735,12 @@ HUMEURS.forEach(([n, ic, nom]) => {
 const ANIMS = ["", "😉 Clin d'œil", "🤪 Louche", "🙄 Roule des yeux", "🥴 Pompette", "😵‍💫 Tournis", "😍 Amoureux", "🤩 Ébloui", "😭 Larmes",
   "😡 Colère", "💤 Dodo", "👀 Suit du regard", "😲 Sursaut", "❄️ Neige", "🎄 Noël", "😖 Hoquet", "🌈 Arc-en-ciel", "🎆 Feu d'artifice",
   "💭 Réfléchit", "👂 Écoute", "🎃 Halloween", "😤 Boude", "🥱 Bâille", "😂 Rire", "🤧 Atchoum", "👾 Glitch",
-  "⚽ Balle", "✨ Luciole", "☄️ Comète", "💋 Bisou volant", "❓ Question", "❗ Exclamation", "🕰️ Heure", "🎵 Musique"];
+  "⚽ Balle", "✨ Luciole", "☄️ Comète", "💋 Bisou volant", "❓ Question", "❗ Exclamation", "🕰️ Heure", "🎵 Musique",
+  "📶 Chargement", "🌀 Hypnose", "📡 Radar", "🌋 Lave", "🔷 Kaléidoscope", "🌌 Galaxie", "🎯 Cible", "🏁 Damier",
+  "🏃 Fugue", "🏓 Rebond", "🎰 Jackpot", "⏳ 3, 2, 1", "🌠 Étoiles filantes", "🌧️ Pluie", "📟 Morse", "🔍 Zoom",
+  "🌘 Éclipse", "🕳️ Trou noir", "☯️ Yin yang", "🐠 Aquarium", "👻 Fantôme", "🦋 Papillon", "🚂 Petit train", "🚀 Fusée",
+  "🛸 Soucoupe", "🐟 Poissons", "🐍 Serpent", "🐝 Abeille", "🦆 Canards", "🛷 Traîneau", "🍕 Pizza", "🕷️ Araignée",
+  "🔋 Batterie", "🔥 Flammes", "💫 Hyperespace", "📺 Vieille télé", "🌸 Fleur"];
 ANIMS.forEach((nom, n) => {
   if (!n) return;
   const b = document.createElement("button"); b.className = "puce"; b.textContent = nom;
@@ -738,7 +752,8 @@ const b0 = document.createElement("button"); b0.className = "puce"; b0.textConte
 const STYLES = ["Claudy", "Néon", "Dessin animé", "Pixel 8 bits", "Matrice LED", "Écran vert", "Terminal ambre", "Robot", "Losange",
   "Pastel", "Bonbon", "Glacier", "Chat de nuit", "Viseur", "Éclipse", "Arc-en-ciel", "Minuit", "Fantôme", "Mosaïque", "Alarme",
   "Grands yeux", "Lumignon", "Rétro TV", "Bulle",
-  "🧑 Humain bleu", "🧑 Humain vert", "🧑 Humain marron", "🧑 Humain noisette", "🧑 Humain gris", "🧑 Humain humeur"];
+  "🧑 Humain bleu", "🧑 Humain vert", "🧑 Humain marron", "🧑 Humain noisette", "🧑 Humain gris", "🧑 Humain humeur",
+  "🥸 Moustachu", "🎅 Papi Noël", "🧛 Vampire", "🐉 Dragon", "🧸 Doudou", "🧟 Zombie", "⭐ Star", "🧚 Fée", "💘 Amoureux", "🐐 Chèvre", "👽 Extraterrestre", "🥊 K.-O."];
 let style = +(localStorage.style || 0);
 function choisirStyle(n) {
   style = (n + STYLES.length) % STYLES.length; localStorage.style = style;
@@ -1135,7 +1150,11 @@ const ANIMS_BR = [[23, "😂", "Rire"], [24, "🤧", "Atchoum"], [15, "😖", "H
   [26, "⚽", "Balle"], [27, "✨", "Luciole"], [29, "💋", "Bisou"], [40, "🎯", "Fléchette"], [44, "🎰", "Jackpot"],
   [45, "⏳", "3, 2, 1…"], [34, "📶", "Chargement"], [42, "🏃", "Fugue"], [48, "📡", "Morse"], [17, "🎆", "Feu d'artifice"],
   [8, "😭", "Larmes"], [9, "😡", "Colère"], [20, "🎃", "Halloween"], [22, "🥱", "Bâille"], [12, "😲", "Sursaut"],
-  [33, "🎵", "Chantonne"], [47, "🌧️", "Pluie"], [53, "🐠", "Aquarium"], [51, "🕳️", "Trou noir"]];
+  [33, "🎵", "Chantonne"], [47, "🌧️", "Pluie"], [53, "🐠", "Aquarium"], [51, "🕳️", "Trou noir"],
+  [54, "👻", "Fantôme"], [55, "🦋", "Papillon"], [56, "🚂", "Petit train"], [57, "🚀", "Fusée"], [58, "🛸", "Soucoupe"],
+  [59, "🐟", "Poissons"], [60, "🐍", "Serpent"], [61, "🐝", "Abeille"], [62, "🦆", "Canards"], [63, "🛷", "Traîneau"],
+  [64, "🍕", "Pizza"], [65, "🕷️", "Araignée"], [66, "🔋", "Batterie"], [67, "🔥", "Flammes"], [68, "💫", "Hyperespace"],
+  [69, "📺", "Vieille télé"], [70, "🌸", "Fleur"]];
 // ses 20 phrases : le cerveau joue v_xxx en 😇 et la réplique t_xxx en 😈
 const PHRASES = [["coucou", "👋", "Coucou"], ["revoila", "🔁", "Te revoilà"], ["vu", "👀", "Je t'ai vu"], ["aurevoir", "🚪", "Au revoir"],
   ["sourire", "😁", "Sourire"], ["rire", "😂", "Rire"], ["bisou", "💋", "Bisou"], ["langue", "😛", "Langue"],
@@ -1243,7 +1262,7 @@ function mpuMaj(m) {
 $("mpuZero").onclick = () => pc("/mpu?c=zero").then(e => e && toast("📏 Zéro enregistré"));
 $("mpuReagir").onchange = () => pc("/mpu?c=reagir&on=" + ($("mpuReagir").checked ? 1 : 0));
 // VL53L5CX : grille 8 × 8 (proche = rouge, loin = bleu)
-const cObSeuil = curseur("obSeuil", v => v / 10 + " cm", (v, fin) => fin && pcGet("/obstacle?seuil=" + v).then(obMaj));
+const cObSeuil = curseur("obSeuil", v => v / 10 + " cm", (v, fin) => fin && obRegle("seuil=" + v));
 function obMaj(o) {
   $("obInfo").textContent = !o.ok ? "Capteur : " + o.etat : (o.bloque ? "⛔ Obstacle devant : la base n'avance plus. " : "") +
     "Le plus proche au milieu : " + (o.milieu < 9999 ? (o.milieu / 10).toFixed(0) + " cm" : "rien");
@@ -1262,7 +1281,12 @@ function obMaj(o) {
   });
   g.strokeStyle = o.bloque ? "#e33" : "#fff"; g.lineWidth = 2; g.strokeRect(2 * t, 2 * t, 4 * t, 4 * t);
 }
-$("obFrein").onchange = () => pcGet("/obstacle?frein=" + ($("obFrein").checked ? 1 : 0)).then(obMaj).then(() => toast($("obFrein").checked ? "🚧 Frein auto en marche" : "Frein auto coupé"));
+// le capteur est sur la base : le réglage part chez elle, même quand l'appli est ouverte sur le cerveau
+function obRegle(q) {
+  return (surCerveau && !BASE ? Promise.reject() : pcGet(BASE + "/obstacle?" + q)).then(o => { obMaj(o); return true; })
+    .catch(() => { toast("⚠️ Base injoignable : pas enregistré"); return false; });
+}
+$("obFrein").onchange = () => { const on = $("obFrein").checked; obRegle("frein=" + (on ? 1 : 0)).then(ok => { if (ok) toast(on ? "🚧 Frein auto en marche" : "Frein auto coupé"); else $("obFrein").checked = !on; }); };
 // caméra
 let camAdr = localStorage["camAdr" + CLE_ADR] || ADR.camera, camOcc = false, camE = null;
 function camUrl(q) { return "http://" + camAdr.replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
@@ -1305,6 +1329,47 @@ $("camDecris").onclick = () => {
   fetch(camUrl("/decris" + (q ? "?q=" + encodeURIComponent(q) : "")), {cache: "no-store"}).then(r => r.json())
     .then(j => { $("camRep").textContent = j.texte; }).catch(() => $("camRep").textContent = "Caméra injoignable")
     .finally(() => { camOcc = false; camEtat(); });
+};
+// ---------- parle-lui : question tapée ou dictée, réponse de l'IA de la caméra, qui défile sur la bouche ----------
+const PL_CONSIGNE = " (Réponds en français, avec humour, en 10 mots maximum, sans emoji. Ne parle de l'image que si la question la concerne.)";
+let plT;
+// La bouche prend 63 octets par message : on coupe entre deux mots
+function plMorceaux(texte) {
+  const taille = t => new TextEncoder().encode(t).length, r = [];
+  const t = texte.replace(/[’‘]/g, "'").replace(/[«»“”]/g, '"').replace(/[–—]/g, "-").replace(/…/g, "...").replace(/œ/g, "oe").replace(/Œ/g, "Oe")
+    .replace(/[^\x20-\x7E\u00C0-\u00FF]+/g, " ").trim();
+  let m = "";
+  for (let mot of t.split(/\s+/)) {
+    while (taille(mot) > 63) {                            // mot trop long pour un message : on le coupe
+      if (m) { r.push(m); m = ""; }
+      let k = 63; while (taille(mot.slice(0, k)) > 63) k--;
+      r.push(mot.slice(0, k)); mot = mot.slice(k);
+    }
+    if (taille(m ? m + " " + mot : mot) > 63) { r.push(m); m = mot; } else m = m ? m + " " + mot : mot;
+  }
+  if (m) r.push(m);
+  return r;
+}
+function plBouche(morceaux) {
+  clearTimeout(plT);
+  if (!morceaux.length) return;
+  envoyer("/texte?t=" + encodeURIComponent(morceaux[0]));
+  // un passage dans la bouche : 54 px par lettre + l'écran (320 px), à 120 px/s
+  if (morceaux.length > 1) plT = setTimeout(() => plBouche(morceaux.slice(1)), (morceaux[0].length * 54 + 320) / 120 * 1000);
+}
+$("plForm").onsubmit = ev => {
+  ev.preventDefault();
+  const q = $("plTexte").value.trim(), rep = $("plRep");
+  if (!q || camOcc) return;
+  camOcc = true; clearTimeout(plT); $("plOk").disabled = true; $("plTexte").blur();
+  rep.hidden = false; rep.textContent = "💭 Il réfléchit…";
+  envoyer("/anim?n=18");
+  fetch(camUrl("/decris?q=" + encodeURIComponent(q + PL_CONSIGNE)), {cache: "no-store"}).then(r => r.json()).then(j => {
+    rep.textContent = (j.ok ? "💬 " : "⚠️ ") + j.texte;
+    envoyer("/anim?n=0");
+    if (j.ok) { plBouche(plMorceaux(j.texte)); $("plTexte").value = ""; }
+  }).catch(() => { rep.textContent = "⚠️ Caméra injoignable : c'est elle qui parle à Internet."; envoyer("/anim?n=0"); })
+    .finally(() => { camOcc = false; $("plOk").disabled = false; });
 };
 $("camAdr").value = camAdr;
 $("camAdrOk").onclick = () => { const v = $("camAdr").value.trim(); camAdr = v || ADR.camera; if (v) localStorage["camAdr" + CLE_ADR] = v; else localStorage.removeItem("camAdr" + CLE_ADR); $("camAdr").value = camAdr; camEtat(); toast("Adresse de la caméra : " + camAdr); };

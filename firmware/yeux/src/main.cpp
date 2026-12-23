@@ -271,12 +271,15 @@ const uint8_t ANIMS_COURANTES[] = { ANIM_CLIN_OEIL, ANIM_ROULE_YEUX, ANIM_REGARD
                                     ANIM_CHARGEMENT, ANIM_HYPNOSE, ANIM_RADAR, ANIM_LAVE, ANIM_KALEIDO,
                                     ANIM_GALAXIE, ANIM_CIBLE, ANIM_DAMIER, ANIM_FUGUE, ANIM_REBOND,
                                     ANIM_JACKPOT, ANIM_DECOMPTE, ANIM_FILANTES, ANIM_MORSE, ANIM_ZOOM,
-                                    ANIM_ECLIPSE, ANIM_TROU_NOIR, ANIM_YIN_YANG, ANIM_AQUARIUM, ANIM_PLUIE };
+                                    ANIM_ECLIPSE, ANIM_TROU_NOIR, ANIM_YIN_YANG, ANIM_AQUARIUM, ANIM_PLUIE,
+                                    ANIM_FANTOME, ANIM_PAPILLON, ANIM_TRAIN, ANIM_FUSEE, ANIM_SOUCOUPE, ANIM_POISSONS,
+                                    ANIM_SERPENT, ANIM_ABEILLE, ANIM_CANARDS, ANIM_PIZZA, ANIM_ARAIGNEE, ANIM_BATTERIE,
+                                    ANIM_FLAMMES, ANIM_HYPERESPACE, ANIM_VIEILLE_TELE, ANIM_FLEUR };
 const uint8_t ANIMS_RARES[] = { ANIM_POMPETTE, ANIM_POMPETTE, ANIM_TOURNIS, ANIM_GLITCH,
                                 ANIM_ARC_EN_CIEL, ANIM_ETERNUE, ANIM_EBLOUI, ANIM_AMOUREUX,
                                 ANIM_FEU_ARTIFICE, ANIM_BOUDE, ANIM_COMETE, ANIM_BISOU_VOLANT,
                                 ANIM_HEURE, ANIM_EXCLAMATION };
-const uint8_t ANIMS_HIVER[] = { ANIM_NEIGE, ANIM_NOEL };
+const uint8_t ANIMS_HIVER[] = { ANIM_NEIGE, ANIM_NOEL, ANIM_TRAINEAU, ANIM_TRAINEAU };
 const uint8_t ANIMS_TAPOTEMENT[] = { ANIM_SURSAUT, ANIM_SURSAUT, ANIM_RIRE, ANIM_AMOUREUX,
                                      ANIM_CLIN_OEIL, ANIM_EBLOUI, ANIM_HOQUET, ANIM_RIRE,
                                      ANIM_EXCLAMATION, ANIM_QUESTION };
@@ -312,7 +315,7 @@ uint8_t animAuHasardBrut() {
   int saison = saisonDuJour();
   if (saison == 1 && hasardEntier(5) == 0) return CHOISIR(ANIMS_HIVER);
   if (saison == 3 && hasardEntier(6) == 0) return ANIM_NEIGE;
-  if (saison == 2 && hasardEntier(5) == 0) return ANIM_HALLOWEEN;
+  if (saison == 2 && hasardEntier(5) == 0) return hasardEntier(3) ? ANIM_HALLOWEEN : (hasardEntier(2) ? ANIM_FANTOME : ANIM_ARAIGNEE);
   if (hasardEntier(100) < CHANCE_SURPRISE_RARE) return CHOISIR(ANIMS_RARES);
   return CHOISIR(ANIMS_COURANTES);
 }

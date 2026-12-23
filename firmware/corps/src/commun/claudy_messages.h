@@ -19,7 +19,8 @@
 // Révision 7 : 8 animations en plus (voyages d'un écran à l'autre, icônes, heure, musique),
 //              ajoutées à la fin : les anciennes cartes les ignorent simplement.
 // Révision 8 : mise à jour par Wi-Fi (ClaudyMajMsg, claudy_maj.h).
-#define CLAUDY_MESSAGES_REVISION 9
+// Révision 10 : 17 animations en plus (personnages qui voyagent, batterie, flammes...).
+#define CLAUDY_MESSAGES_REVISION 10
 
 #define CLAUDY_MSG_MAGIC    0xC1   // octet de reconnaissance
 #define CLAUDY_MSG_VERSION  1
@@ -129,6 +130,25 @@ enum ClaudyAnimation : uint8_t {
   ANIM_TROU_NOIR,      // trou noir qui aspire tout
   ANIM_YIN_YANG,       // deux couleurs qui tournent ensemble
   ANIM_AQUARIUM,       // vagues et bulles, la bouche fait blub blub
+  // --- révision 10 : des visiteurs qui passent d'un écran à l'autre (personnages.h) ---
+  ANIM_FANTOME,        // un petit fantôme traverse les yeux et fait bouh dans la bouche
+  ANIM_PAPILLON,       // un papillon se pose sur un œil, ça chatouille
+  ANIM_TRAIN,          // un train passe d'un œil à l'autre, puis revient par la bouche
+  ANIM_FUSEE,          // une fusée décolle de la bouche et fait le tour du visage
+  ANIM_SOUCOUPE,       // une soucoupe vole l'iris d'un œil, le rend, et repart
+  ANIM_POISSONS,       // trois poissons nagent dans les yeux puis dans la bouche
+  ANIM_SERPENT,        // un serpent avale trois pommes et grandit
+  ANIM_ABEILLE,        // une abeille tourne autour... et pique la bouche
+  ANIM_CANARDS,        // maman canard et ses petits (le dernier est en retard)
+  ANIM_TRAINEAU,       // un renne et son traîneau, un cadeau tombe dans la bouche
+  ANIM_PIZZA,          // une part de pizza, croquée bouchée par bouchée
+  ANIM_ARAIGNEE,       // une araignée rigolote descend au bout de son fil
+  // --- révision 10 : les yeux deviennent autre chose ---
+  ANIM_BATTERIE,       // batterie vide... on branche, elle se recharge
+  ANIM_FLAMMES,        // des flammes dans les yeux
+  ANIM_HYPERESPACE,    // on file entre les étoiles
+  ANIM_VIEILLE_TELE,   // neige de vieille télé, puis la mire
+  ANIM_FLEUR,          // une fleur s'ouvre dans chaque œil
   ANIM_NB
 };
 

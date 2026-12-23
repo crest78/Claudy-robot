@@ -17,6 +17,7 @@
 #include <math.h>
 #include "humeurs.h"
 #include "styles_visage.h"
+#include "personnages.h"
 
 #ifndef ECRAN_TAILLE
 #define ECRAN_TAILLE 466
@@ -49,6 +50,11 @@ enum MotifIris : uint8_t {
   M_TROU_NOIR,     // disque d'accrétion qui tourne, param0 = taille du trou
   M_YIN_YANG,      // deux couleurs
   M_VAGUES,        // eau qui ondule
+  M_BATTERIE,      // param0 = niveau 0..1, param1 = 1 : l'éclair de la charge
+  M_FLAMMES,       // feu : couleur (bas des flammes) vers couleur2 (cœur)
+  M_HYPERESPACE,   // étoiles qui filent, param0 = longueur des traînées 0..1
+  M_TELE,          // neige de vieille télé ; param0 = 1 : la mire
+  M_FLEUR,         // param0 = pétales, param1 = ouverture 0..1
 };
 
 // Sinus rapide par table (le motif en calcule beaucoup par image)
@@ -71,6 +77,7 @@ enum TypeParticule : uint8_t {
   P_Z,             // lettre Z du sommeil
   P_ANNEAU,        // cercle creux (écoute)
   P_NOTE,          // note de musique (croche)
+  P_PERSO,         // dessin de personnages.h : r = Personnage, v = 1 miroir, b = angle
 };
 
 struct Particule {
@@ -287,6 +294,11 @@ public:
       float mx = p.type == P_NOTE ? 1.4f : 1.05f;
       d.x0 = (int)(p.x - p.taille * mx) - 1; d.x1 = (int)(p.x + p.taille * mx) + 1;
       d.coul = rgb565(p.r * p.eclat, p.v * p.eclat, p.b * p.eclat);
+      if (p.type == P_PERSO) {                          // l'angle peut faire dépasser les coins
+        float e = p.taille * PERSO_MARGE * (p.b ? 1.42f : 1);
+        d.x0 = (int)(p.x - e) - 1; d.x1 = (int)(p.x + e) + 1; d.y0 = (int)(p.y - e) - 1; d.y1 = (int)(p.y + e) + 1;
+        d.r = p.r; d.v = p.v; d.b = p.b; d.eclat = p.eclat;
+      }
     }
   }
 
@@ -328,7 +340,7 @@ public:
 
 private:
   static const int MAX_P = 64;
-  struct PartDessin { uint8_t type; float x, y, t; int x0, x1, y0, y1; uint16_t coul; };
+  struct PartDessin { uint8_t type; float x, y, t; int x0, x1, y0, y1; uint16_t coul; uint8_t r, v, b; float eclat; };
 
   inline void poser(uint16_t* ligne, int x, uint16_t k) {
     ligne[retourne ? (N - 1 - x) : x] = k;
@@ -405,6 +417,14 @@ private:
             case PUP_CARREE: pup = fabsf(dxf) < rPup * 0.88f && fabsf(dy) < rPup * 0.88f; break;
             case PUP_CROIX:  pup = (fabsf(dxf) < rPup * 0.22f && fabsf(dy) < rPup * 1.25f) ||
                                    (fabsf(dy) < rPup * 0.22f && fabsf(dxf) < rPup * 1.25f); break;
+            case PUP_EN_ETOILE: { float r = sqrtf(dxf * dxf + dy * dy) / (rPup * 1.45f);
+              float a = atan2Rapide(dy, dxf) + 1.5707963f; a -= 1.2566371f * floorf(a / 1.2566371f + 0.5f);   // pointe la plus proche
+              pup = r * cosf(a) + fabsf(r * sinf(a)) * 2.2f < 1; break; }
+            case PUP_EN_COEUR: { float X = dxf / rPup * 1.05f, Y = -dy / rPup * 1.05f + 0.2f, a = X * X + Y * Y - 1;
+              pup = a * a * a - X * X * Y * Y * Y < 0; break; }
+            case PUP_BARRE:  { float a = dxf / (rPup * 1.6f), b = dy / (rPup * 0.42f); pup = a * a * a * a + b * b * b * b < 1; break; }
+            case PUP_BOUTON: { float a = fabsf(dxf) - rPup * 0.5f, b = fabsf(dy) - rPup * 0.5f; pup = a * a + b * b < rPup * rPup * 0.09f; break; }
+            case PUP_X:      pup = fabsf(dxf) < rPup && fabsf(dy) < rPup && fabsf(fabsf(dxf) - fabsf(dy)) < rPup * 0.3f; break;
             case PUP_ANNEAU: pup = d2 < tP && d2 > tPin; break;
             default:         pup = d2 < tP; break;
           }
@@ -594,6 +614,64 @@ private:
         if (f < 0.07f) return 4;                                     // écume
         return 100 + (((int)(v * 10 + phase * 2)) & 63);
       }
+      case M_BATTERIE: {
+        float x = rx / echelle, y = ry / echelle, ax = fabsf(x), ay = fabsf(y);
+        if (x > 0.66f && x < 0.78f && ay < 0.15f) return 4;           // la borne
+        if (ax > 0.66f || ay > 0.4f) return -1;
+        if (ax > 0.58f || ay > 0.32f) return 4;                       // le contour
+        if (prm[1] > 0.5f) {                                          // l'éclair
+          float m = y < 0.02f ? -y * 0.42f + 0.02f : -y * 0.42f - 0.02f;
+          float l = y < 0.02f ? 0.13f * (y + 0.29f) / 0.31f + 0.02f : 0.13f * (0.29f - y) / 0.27f + 0.01f;
+          if (ay < 0.29f && fabsf(x - m) < l) return 4;
+        }
+        if (ax > 0.54f || ay > 0.28f) return -1;
+        return x < -0.54f + 1.08f * prm[0] ? (y < -0.1f ? 2 : 1) : -1;
+      }
+      case M_FLAMMES: {
+        float t = (1 - ny) * 0.5f;                                    // 0 en bas, 1 en haut
+        float x = nx + (0.05f + 0.14f * t) * sinT(ny * 5 + phase * 9);  // les langues de feu ondulent en montant
+        float v = 1.3f - 1.5f * t - 0.35f * nx * nx + (0.3f + 0.35f * t) * sinT(x * 9 + 0.8f * sinT(phase * 1.7f)) * (0.75f + 0.25f * sinT(phase * 7 + x * 3))
+                + 0.14f * sinT(x * 19 + 2 + phase * 2) + 0.07f * sinT(ny * 15 + phase * 21) * sinT(x * 11);
+        if (v < 0.12f) return -1;
+        if (v > 1.12f) return 4;
+        return 100 + (int)(fminf(1, v) * 32);
+      }
+      case M_HYPERESPACE: {
+        if (r < 0.035f) return 4;
+        const int S = 72;
+        float a = (atan2Rapide(ny, nx) / PI2 + 0.5f) * S;
+        int i = (int)a; float bord = fabsf(a - i - 0.5f);
+        uint32_t h = (uint32_t)(i % S + 1) * 2654435761u; h ^= h >> 15; h *= 0x2c1b3c6d; h ^= h >> 13;
+        float v = logf(r + 0.02f) * 0.42f - phase * (0.7f + (h & 255) / 400.0f) + ((h >> 8) & 1023) / 1023.0f;
+        v -= floorf(v);
+        float lg = 0.05f + 0.5f * prm[0];
+        if (v < 1 - lg || bord > 0.12f + 0.3f * r) return -1;
+        return 200 + (int)((1 - v) / lg * 13);                        // la tête brille, la queue s'éteint
+      }
+      case M_TELE: {
+        int x = (int)((nx + 1) * 34), y = (int)((ny + 1) * 34);
+        uint32_t h = (uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)(int)phase * 83492791u;
+        h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+        if (prm[0] > 0.5f) {                                          // la mire : barres de couleur, bande grise en bas
+          if ((h & 63) == 0) return 4;
+          if (ny > 0.45f) return 201 + (int)((nx + 1) * 6.4f);
+          return 100 + (int)((nx + 1) * 3.99f) * 8 % 64;
+        }
+        float barre = ny * 0.5f + 0.5f - phase * 0.021f; barre -= floorf(barre);
+        int g = (int)(h & 15);
+        return 200 + (barre < 0.16f ? g / 3 : g);
+      }
+      case M_FLEUR: {
+        float a = atan2Rapide(ry, rx), n = prm[0];
+        float c = fabsf(cosf(a * n * 0.5f)), l = (0.3f + 0.64f * sqrtf(c)) * prm[1];
+        if (r < 0.2f * (0.4f + 0.6f * prm[1])) return ((int)((rx + 2) * 22) + (int)((ry + 2) * 22)) & 1 ? 4 : 5;   // le cœur
+        if (r < l) {
+          if (c > 0.995f && r < l * 0.75f) return 0;                  // la nervure
+          return 100 + (int)(r / l * 32);
+        }
+        float c2 = fabsf(sinf(a * n * 0.5f)), l2 = (0.3f + 0.6f * sqrtf(c2)) * prm[1];
+        return r < l2 ? 0 : -1;                                        // les pétales de derrière
+      }
       default: return 1;
     }
   }
@@ -763,6 +841,20 @@ private:
       if (y < p.y0 || y > p.y1) continue;
       float dy = y - p.y, t = p.t;
       int xa = p.x0 < 0 ? 0 : p.x0, xb = p.x1 > N - 1 ? N - 1 : p.x1;
+      if (p.type == P_PERSO) {
+        TracePerso trace(p.r, t, p.v, p.b);
+        for (int x = xa; x <= xb; x++) {
+          uint8_t r, v, b;
+          if (!trace.point(x - p.x, dy, r, v, b)) continue;
+          uint16_t k = rgb565(r, v, b);
+          if (p.eclat < 0.97f) {                          // en transparence (faisceau, apparition)
+            uint16_t f = ligne[retourne ? N - 1 - x : x]; float q = p.eclat;
+            k = rgb565(r * q + ((f >> 11) & 31) * 8.2f * (1 - q), v * q + ((f >> 5) & 63) * 4.05f * (1 - q), b * q + (f & 31) * 8.2f * (1 - q));
+          }
+          poser(ligne, x, k); allume = true;
+        }
+        continue;
+      }
       for (int x = xa; x <= xb; x++) {
         float dx = x - p.x;
         bool dedans = false;

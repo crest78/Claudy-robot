@@ -165,6 +165,9 @@ static const char* const PAR_ANIM[ANIM_NB] = {
   "question", "exclamation", "heure", "musique",
   "chargement", "hypnose", "radar", "lave", "kaleido", "galaxie", "cible", "damier", "fugue", "rebond",
   "jackpot", "decompte", "filantes", "pluie", nullptr /* morse : bips calculés */, "zoom", "eclipse", "trounoir", "yinyang", "aquarium",
+  // révision 10 : des bruitages déjà dans le paquet, en attendant les leurs
+  "halloween", "filantes", "sifflet", "feu", "radar", "aquarium", "miam", "louche", "pouet", "noel", "miam", "cri",
+  "chargement", "colere", "comete", "glitch", "amoureux",
 };
 
 // Même tirage que les yeux (yeux/src/animations.h) pour la graine = animSeq du meneur
@@ -373,6 +376,9 @@ String json(bool liste) {
   if (liste) {
     s += ",\"sons\":[";
     for (int i = 0; i < nb; i++) { if (i) s += ","; s += "[\"" + String(sons[i].nom) + "\"," + String(dureeMs(i)) + "]"; }
+    // les phrases à part (la caméra y cherche « v_coucou » pour savoir si elle peut le faire parler)
+    s += "],\"voix\":[";
+    for (int v = 0; v < nbPhrases; v++) { if (v) s += ","; s += "\"" + String(phrases[v].nom) + "\""; }
     s += "]";
   }
   return s + "}";

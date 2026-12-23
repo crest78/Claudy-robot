@@ -151,6 +151,23 @@ static const InfoAnim INFOS_ANIMS[ANIM_NB] = {
   { "Trou noir",   EXPR_SURPRIS, PUP_SPIRALE },
   { "Yin yang",    EXPR_CONTENT, PUP_SPIRALE },
   { "Aquarium",    EXPR_CONTENT, PUP_NORMALE },
+  { "Fantome",     EXPR_SURPRIS, PUP_NORMALE },
+  { "Papillon",    EXPR_CONTENT, PUP_NORMALE },
+  { "Train",       EXPR_CONTENT, PUP_NORMALE },
+  { "Fusee",       EXPR_SURPRIS, PUP_ETOILE },
+  { "Soucoupe",    EXPR_SURPRIS, PUP_NORMALE },
+  { "Poissons",    EXPR_CONTENT, PUP_NORMALE },
+  { "Serpent",     EXPR_CURIEUX, PUP_NORMALE },
+  { "Abeille",     EXPR_SURPRIS, PUP_NORMALE },
+  { "Canards",     EXPR_CONTENT, PUP_NORMALE },
+  { "Traineau",    EXPR_CONTENT, PUP_FLOCON },
+  { "Pizza",       EXPR_CONTENT, PUP_NORMALE },
+  { "Araignee",    EXPR_SURPRIS, PUP_NORMALE },
+  { "Batterie",    EXPR_ENDORMI, PUP_NORMALE },
+  { "Flammes",     EXPR_FACHE, PUP_NORMALE },
+  { "Hyperespace", EXPR_SURPRIS, PUP_ETOILE },
+  { "Vieille tele", EXPR_NEUTRE, PUP_SPIRALE },
+  { "Fleur",       EXPR_CONTENT, PUP_ETOILE },
 };
 
 // ---------------------------------------------------------------------
