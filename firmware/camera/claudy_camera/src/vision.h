@@ -149,7 +149,7 @@ struct Vision {
   int devant = -1;                 // mm, distance au centre du capteur de la base (-1 = rien)
   // plus vif (23 déc.) : réflexes sans Internet + regard de l'IA dès qu'il se passe quelque chose
   bool trash = false;              // mode 😈 du cerveau (/bruit mode), relu toutes les 15 s
-  uint32_t modeMs = 0, presMs = 0, presPerduMs = 0, presDebutMs = 0, presRegardMs = 0, prochesMs = 0, reflexeMs = 0, evenementMs = 0, pauseIA = 0;
+  uint32_t visageVuMs = 0, modeMs = 0, presMs = 0, presPerduMs = 0, presDebutMs = 0, presRegardMs = 0, prochesMs = 0, reflexeMs = 0, evenementMs = 0, pauseIA = 0;
   int distRegard = 0;              // distance au dernier regard de l'IA
   String reflexe = "";             // dernier réflexe (page)
   volatile bool brasOccupe = false;
@@ -283,7 +283,7 @@ void radar() {
   if (!voyait && (!vision.radarPerduMs || m - vision.radarPerduMs > 15000)) vision.dernierRegard = 0;   // quelqu'un arrive : on regarde tout de suite
   vision.radarVuMs = m;
   // on surgit : proche et ça s'est rapproché de plus de 40 cm en 0,7 s -> sursaut tout de suite, gratuit
-  if (vision.distAvant && vision.dist < 900 && vision.distAvant - vision.dist > 300 && m - vision.surgitMs > 8000) {
+  if (vision.distAvant && vision.dist < 800 && vision.distAvant - vision.dist > 350 && m - vision.surgitMs > 15000) {
     vision.surgitMs = m; vision.reflexeMs = m; vision.reflexe = "surgit"; vision.evenementMs = m;
     bruit("v_peur", true);
     claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_SURSAUT); claudyEnvoyerTexte(AU_HASARD(SURGIT));
@@ -337,19 +337,32 @@ void lireMode() {
   if (r.length()) voixDispo = r.indexOf("\"v_coucou\"") >= 0 ? 1 : 0;
 }
 
+// 23 déc. après-midi (matt : « qu'il interagisse quand il reconnaît un visage uniquement ») : l'imprimante 3D
+// qui bouge et les passages déclenchaient l'IA à tout va (300 réactions en 1 h). Maintenant tout part d'un
+// VRAI visage : vu sur 2 images de suite par le détecteur de la carte. Le radar ne sert plus qu'à la distance
+// et au sursaut (approche très rapide), qu'une imprimante ne fait pas.
+bool visageConfirme() { return vision.visageVuMs && millis() - vision.visageVuMs < 4000; }
+
+void suivreVisages() {
+  static uint32_t image = 0; static uint8_t suite = 0;
+  if (visages.images == image) return;               // pas d'image neuve
+  image = visages.images;
+  suite = visages.n > 0 ? min(suite + 1, 9) : 0;
+  if (suite >= 2) vision.visageVuMs = millis();
+}
+
 void reflexes() {
   uint32_t m = millis();
-  bool visage = visages.n > 0 && m - visages.ms < 2000;
-  bool la = vision.radarVoit || visage;
-  int d = vision.radarVoit ? vision.dist : 0;
-  if (visage && visages.mm && (!d || visages.mm < d)) d = visages.mm;
+  suivreVisages();
+  bool la = visageConfirme();
+  int d = la && visages.mm ? visages.mm : 0;
+  if (la && vision.radarVoit && vision.dist && (!d || vision.dist < d)) d = vision.dist;
   bool libre = !vision.reflexeMs || m - vision.reflexeMs > 4000;   // un réflexe à la fois (au démarrage : libre tout de suite)
   if (la) {
-    if (!vision.presMs) {                             // quelqu'un arrive
-      bool longtemps = !vision.presPerduMs || m - vision.presPerduMs > 20000;
+    if (!vision.presMs) {                             // un visage arrive : un seul bonjour par personne tant qu'elle reste
       vision.presDebutMs = m;
-      if (d && d < 400) vision.prochesMs = m;         // déjà tout près en arrivant (ou point fantôme du radar) : pas de « trop près »
-      if (longtemps && libre) {
+      if (d && d < 400) vision.prochesMs = m;
+      if (libre) {
         vision.reflexeMs = m; vision.reflexe = "arrivée"; vision.evenementMs = m;
         // réplique ET tête au hasard : c'est le cerveau qui tire (matt passe 20-30 fois en 5 min)
         bruit("v_coucou");
@@ -359,7 +372,7 @@ void reflexes() {
       }
     }
     vision.presMs = m;
-    // tout près : moins de 40 cm (radar ou taille du visage), réarmé quand on recule à plus de 55 cm
+    // tout près : moins de 40 cm (taille du visage ou radar), réarmé quand on recule à plus de 55 cm
     if (d && d < 400 && !vision.prochesMs && libre) {
       vision.prochesMs = m; vision.reflexeMs = m; vision.reflexe = "tout près"; vision.evenementMs = m;
       static const uint8_t A[] = {ANIM_LOUCHE, ANIM_LOUCHE, ANIM_EXCLAMATION, ANIM_ROULE_YEUX};
@@ -367,9 +380,9 @@ void reflexes() {
       claudyEnvoyerTexte(SELON_MODE(PRES, PRES_T));
       retenir("réflexe : la personne est venue tout près de ton nez -> tu as louché");
     } else if (d > 550 && vision.prochesMs && m - vision.prochesMs > 3000) vision.prochesMs = 0;
-  } else if (vision.presMs && m - vision.presMs > 4000) {   // parti depuis 4 s
+  } else if (vision.presMs && m - vision.presMs > 20000) {   // plus de visage depuis 20 s : la personne est partie
     bool resteLongtemps = vision.presMs - vision.presDebutMs > 10000;
-    vision.presPerduMs = vision.presMs; vision.presMs = 0; vision.prochesMs = 0;
+    vision.presMs = 0; vision.prochesMs = 0;
     if (resteLongtemps && libre) {
       vision.reflexeMs = m; vision.reflexe = "départ";
       bruit("v_aurevoir", true); claudyEnvoyerHumeur(EXPR_TRISTE); claudyEnvoyerTexte(SELON_MODE(PART, PART_T));
@@ -556,8 +569,8 @@ void tourDHorizon() {
 // ---------------- la tâche ----------------
 // Avant (mesuré le 23 déc.) : un regard toutes les 5 s quoi qu'il arrive, bloqué 6 s par un coucou du bras,
 // et le plafond de 150 réactions par jour vidé en une heure : ensuite plus rien.
-// Maintenant : réflexes gratuits tout de suite, et l'IA regarde DÈS QUE ça bouge (geste, approche,
-// arrivée : ~2 s de Gemini), sinon toutes les 20 s seulement, pour garder le quota pour les gestes.
+// Maintenant : réflexes gratuits tout de suite, et l'IA regarde seulement devant un vrai visage : dès qu'il
+// bouge (geste : ~2 s de Gemini), sinon toutes les 30 s, pour garder le quota pour les gestes.
 void tacheVision(void*) {
   float moyenne = 0;
   for (;;) {
@@ -580,20 +593,17 @@ void tacheVision(void*) {
     moyenne = moyenne ? moyenne * 0.8f + l * 0.2f : l;
     if (!surBox || !prefs.getString("cleG", "").length() && !prefs.getString("cle", "").length()) continue;   // pas d'IA : réflexes seuls
     if (vision.pauseIA && t - vision.pauseIA < 120000) continue;
-    bool la = vision.presMs && t - vision.presMs < 3000;
-    if (!vision.radarOk) la = la || (vision.derniereVue && t - vision.derniereVue < 30000);   // sans radar : visages + ce que l'IA a vu
-    bool bouge = vision.dernierMouvement && t - vision.dernierMouvement < 800;
-    if (vision.radarOk && !la) bouge = false;                                        // le radar ne voit personne : c'est la lumière
-    bool approche = vision.radarVoit && vision.distRegard && abs(vision.dist - vision.distRegard) > 250;
-    bool evenement = (vision.evenementMs && t - vision.evenementMs < 4000 && vision.evenementMs > vision.dernierRegard) || bouge || approche;
-    // réserve : 6 regards rapides d'affilée, puis 1 de plus toutes les 15 s (le quota gratuit tient la journée)
-    static float jetons = 6; static uint32_t tJetons = 0;
-    jetons = min(6.0f, jetons + (t - tJetons) / 15000.0f); tJetons = t;
+    bool la = visageConfirme();                                                     // l'IA ne regarde QUE s'il y a un vrai visage
+    bool bouge = la && vision.dernierMouvement && t - vision.dernierMouvement < 800;
+    bool evenement = (vision.evenementMs && t - vision.evenementMs < 4000 && vision.evenementMs > vision.dernierRegard) || bouge;
+    // réserve : 4 regards rapides d'affilée, puis 1 de plus toutes les 30 s
+    static float jetons = 4; static uint32_t tJetons = 0;
+    jetons = min(4.0f, jetons + (t - tJetons) / 30000.0f); tJetons = t;
     if (jetons < 1) evenement = false;
-    uint32_t pause = !la ? 15000UL : evenement ? 2500UL : 20000UL;
+    uint32_t pause = evenement ? 3000UL : 30000UL;
     if (vision.reacSec > 5) pause = max(pause, (uint32_t)vision.reacSec * 1000);   // réglage de matt, s'il a ralenti
     if (t - vision.dernierRegard < pause) continue;
-    if (!la && !bouge) continue;                                                     // personne : on ne dépense rien
+    if (!la) continue;                                                               // pas de visage : on ne dépense rien
     if (t - vision.reflexeMs < 1500) continue;                                       // laisser finir la phrase du réflexe
     if (!plafondReacOk()) continue;
     if (evenement) jetons -= 1;
