@@ -87,7 +87,7 @@ Zone des phrases : 6 291 456 octets, 96 phrases au plus (programme du 23 déc. ;
 - **En ajouter** : une ligne dans `variantes.json`, `fabriquer_repliques.py` (hors ligne), puis `assembler_paquet.py`.
   Rien à changer dans le programme. Il reste environ 0,68 Mo, à garder pour les 11 phrases 😇.
 - **Party** (`party.h`, bouton 🎉 de l'onglet Bruits, `/party?on=1|0`) : toutes les animations sauf le dodo et tous les
-  visages, dans un ordre tiré au hasard, avec bruitages, répliques du mode en cours, LED, bras, cou et tête. Environ
+  visages, dans un ordre tiré au hasard, avec bruitages (même coupés dans l'appli), répliques du mode en cours, LED, bras, cou et tête. Environ
   6 minutes, puis tout revient comme avant. Les roues ne bougent jamais. Arrêt : le même bouton, STOP, ou BOOT.
 - **Essai sur PC** : `test/test_party.cpp` (commande en haut du fichier).
 - **Ordre d'installation** : le programme d'abord, le paquet de voix ensuite.

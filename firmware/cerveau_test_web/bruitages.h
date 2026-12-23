@@ -269,7 +269,8 @@ void recu(const uint8_t* d, int n) {          // appelé par la réception ESP-N
   memcpy(&syncRecu, d, sizeof syncRecu); syncNouveau = true;
 }
 
-bool oserParler() { return bavard >= 2 || (bavard == 1 && esp_random() % 3 == 0); }
+// 🎉 pendant la party, les bruitages sortent même si matt les a coupés le reste du temps
+bool oserParler() { return partyEnCours() || bavard >= 2 || (bavard == 1 && esp_random() % 3 == 0); }
 
 void boucle() {
   if (!syncNouveau) return;
@@ -280,7 +281,7 @@ void boucle() {
     animSeqVu = s.animSeq; animEnCours = s.animation;
     if (mimique::enPhrase()) mimique::rendreLaBouche();        // il parle : la phrase continue, l'animation reste muette et sur les yeux
     else if (s.animation == ANIM_AUCUNE) { if (son::joue && dernier != "") son::stop(); }
-    else if (bavard && nb && oserParler()) { jouerAnim(s.animation, s.animSeq); dernierAuto = millis(); }
+    else if (nb && oserParler()) { jouerAnim(s.animation, s.animSeq); dernierAuto = millis(); }
     if (s.animation == ANIM_DODO) dernierDodo = millis();
   } else if (s.animation == ANIM_DODO && bavard && nb && millis() - dernierDodo > 14000) {
     dernierDodo = millis(); if (!son::joue) jouer("dodo");      // il ronfle tant qu'il dort
