@@ -215,7 +215,10 @@ String lire(IPAddress ip, const char* chemin);
 int voixDispo = -1;                            // -1 = pas encore demandé au cerveau, 0 = non, 1 = oui
 uint32_t voixDemandeMs = 0;
 
-void bruit(const String& nom) {                // bruitage joué par le cerveau (/bruit?n=)
+// famille = false : le cerveau traite ça comme un PASSAGE (coucou, revoilà, vu, peur) : il tire au hasard dans
+//   toutes les répliques de passage et change de tête (bruitages.h, depuis le 23 déc. matin).
+// famille = true (geste précis) : seulement les variantes de CETTE phrase (v_coucou2...), avec la mimique qui va.
+void bruit(const String& nom, bool famille = false) {   // bruitage joué par le cerveau (/bruit?n=)
   if (!nom.length() || nom == "aucun") return;
   IPAddress ip = trouverCerveau();
   if (!ip) return;
@@ -231,6 +234,7 @@ void bruit(const String& nom) {                // bruitage joué par le cerveau 
   }
   HTTPClient h;
   h.setTimeout(1000);
+  if (famille) h.setUserAgent("Claudy-geste");  // ≠ « ESP32… » : le cerveau garde le sens de la phrase
   h.begin("http://" + ip.toString() + "/bruit?n=" + n);
   h.GET();
   h.end();
@@ -281,7 +285,7 @@ void radar() {
   // on surgit : proche et ça s'est rapproché de plus de 40 cm en 0,7 s -> sursaut tout de suite, gratuit
   if (vision.distAvant && vision.dist < 900 && vision.distAvant - vision.dist > 300 && m - vision.surgitMs > 8000) {
     vision.surgitMs = m; vision.reflexeMs = m; vision.reflexe = "surgit"; vision.evenementMs = m;
-    bruit("v_peur");
+    bruit("v_peur", true);
     claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_SURSAUT); claudyEnvoyerTexte(AU_HASARD(SURGIT));
     bras("leves");
   }
@@ -313,8 +317,6 @@ void distanceBase() {
 // ---------------- réflexes : sans Internet, tout de suite (23 déc.) ----------------
 // Radar du cerveau + visages vus par la caméra : quelqu'un arrive -> coucou ; vient tout près -> il louche ;
 // s'en va -> au revoir. Les phrases v_... deviennent t_... en 😈 chez le cerveau ; ici, seul le texte change.
-const char* const ARRIVE[] = {"Coucou toi !", "Ah, te revoilà !", "Salut ! Je t'ai vu !", "Oh, de la visite !"};
-const char* const ARRIVE_T[] = {"Tiens, revoilà l'autre...", "Encore toi ?", "Oh non, pas toi...", "Salut, boulet !"};
 const char* const PRES[] = {"Oh, trop près !", "Recule, je louche !", "Coucou le gros nez !", "Hé, mon espace vital !"};
 const char* const PRES_T[] = {"Recule, tu pues le café !", "Dégage de mon nez !", "Ton haleine, pitié !", "T'es myope ou quoi ?"};
 const char* const PART[] = {"Au revoir, reviens vite !", "Déjà ? Snif...", "À plus tard !"};
@@ -349,16 +351,19 @@ void reflexes() {
       if (d && d < 400) vision.prochesMs = m;         // déjà tout près en arrivant (ou point fantôme du radar) : pas de « trop près »
       if (longtemps && libre) {
         vision.reflexeMs = m; vision.reflexe = "arrivée"; vision.evenementMs = m;
-        bruit("v_coucou"); claudyEnvoyerHumeur(EXPR_CONTENT); claudyEnvoyerAnimation(ANIM_EBLOUI);
-        claudyEnvoyerTexte(SELON_MODE(ARRIVE, ARRIVE_T)); bras("coucou");
-        retenir("réflexe : quelqu'un arrive -> tu as dit coucou avec le bras");
+        // réplique ET tête au hasard : c'est le cerveau qui tire (matt passe 20-30 fois en 5 min)
+        bruit("v_coucou");
+        static const char* const B[] = {"coucou", "coucou", "tada", "aucun"};
+        bras(AU_HASARD(B));
+        retenir("réflexe : quelqu'un arrive -> tu as dit bonjour");
       }
     }
     vision.presMs = m;
     // tout près : moins de 40 cm (radar ou taille du visage), réarmé quand on recule à plus de 60 cm
     if (d && d < 400 && !vision.prochesMs && libre) {
       vision.prochesMs = m; vision.reflexeMs = m; vision.reflexe = "tout près"; vision.evenementMs = m;
-      bruit(random(2) ? "v_hein" : "boing"); claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(ANIM_LOUCHE);
+      static const uint8_t A[] = {ANIM_LOUCHE, ANIM_LOUCHE, ANIM_EXCLAMATION, ANIM_ROULE_YEUX};
+      bruit(random(2) ? "v_hein" : "boing", true); claudyEnvoyerHumeur(EXPR_SURPRIS); claudyEnvoyerAnimation(AU_HASARD(A));
       claudyEnvoyerTexte(SELON_MODE(PRES, PRES_T));
       retenir("réflexe : la personne est venue tout près de ton nez -> tu as louché");
     } else if (d > 600 && vision.prochesMs && m - vision.prochesMs > 3000) vision.prochesMs = 0;
@@ -367,7 +372,7 @@ void reflexes() {
     vision.presPerduMs = vision.presMs; vision.presMs = 0; vision.prochesMs = 0;
     if (resteLongtemps && libre) {
       vision.reflexeMs = m; vision.reflexe = "départ";
-      bruit("v_aurevoir"); claudyEnvoyerHumeur(EXPR_TRISTE); claudyEnvoyerTexte(SELON_MODE(PART, PART_T));
+      bruit("v_aurevoir", true); claudyEnvoyerHumeur(EXPR_TRISTE); claudyEnvoyerTexte(SELON_MODE(PART, PART_T));
     }
   }
 }
@@ -444,21 +449,22 @@ String corpsPourClaude() {
 //   on lui fait peur -> sursaut, deux bras en l'air + « tu m'as fait peur » ; bisou -> amoureux.
 void gesteFixe(JsonDocument& r) {
   String g = r["geste"] | "", e = r["expression"] | "";
-  auto fixe = [&](const char* son, const char* anim, const char* br, const char* hum) {
-    r["son"] = son; r["animation"] = anim; r["bras"] = br; r["humeur"] = hum;
+  // le sens reste le même, mais les yeux varient (2 ou 3 au choix) et le cerveau tire une variante de la phrase
+  auto fixe = [&](const char* son, const char* a1, const char* a2, const char* br, const char* hum) {
+    r["son"] = son; r["animation"] = random(2) ? a1 : a2; r["bras"] = br; r["humeur"] = hum; r["famille"] = true;
   };
-  if (e == "fait_peur") fixe("v_peur", "sursaut", "leves", "surpris");
-  else if (g == "coucou") fixe("v_coucou", "clin_oeil", "coucou", "content");
-  else if (e == "langue") fixe("v_langue", "louche", "aucun", "fache");
-  else if (e == "bisou" || g == "coeur_mains") fixe("v_bisou", "amoureux", "aucun", "content");
-  else if (g == "mains_en_l_air" || g == "applaudit") fixe("v_bravo", "ebloui", "leves", "content");
+  if (e == "fait_peur") fixe("v_peur", "sursaut", random(2) ? "tournis" : "exclamation", "leves", "surpris");
+  else if (g == "coucou") fixe("v_coucou", "clin_oeil", random(2) ? "ebloui" : "musique", random(3) ? "coucou" : "tada", "content");
+  else if (e == "langue") fixe("v_langue", "louche", random(2) ? "roule_yeux" : "boude", "aucun", random(2) ? "fache" : "curieux");
+  else if (e == "bisou" || g == "coeur_mains") fixe("v_bisou", "amoureux", "bisou_volant", "aucun", "content");
+  else if (g == "mains_en_l_air" || g == "applaudit") fixe("v_bravo", "ebloui", "rire", "leves", "content");
   else return;
   r["nouveau"] = true;                         // un geste, ça se salue même si la tête n'a pas changé
 }
 
 void appliquer(JsonDocument& r) {
   String son = r["son"] | "aucun";
-  bruit(son);
+  bruit(son, r["famille"] | false);
   String h = r["humeur"] | "neutre";
   for (int k = 0; k < 7; k++) if (h == HUMEURS[k]) claudyEnvoyerHumeur((ClaudyExpression)k);
   String a = r["animation"] | "aucune";
