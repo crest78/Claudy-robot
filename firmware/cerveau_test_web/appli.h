@@ -472,7 +472,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   </section>
   <section class="page" id="p-bruits">
     <button class="bouton plein" id="party" style="width:100%;font-size:19px;padding:18px;margin-top:4px">🎉 Mode party</button>
-    <p class="note" id="partyInfo">Tous ses visages, toutes ses animations, ses bruitages et ses répliques 😈, bras et LED compris. Environ 6 minutes, sans rouler.</p>
+    <p class="note" id="partyInfo">Tous ses visages, toutes ses animations, ses bruitages et ses répliques, bras et LED compris. Vulgaire en 😈, pour les enfants en 😇. Environ 6 minutes, sans rouler.</p>
     <h2>🤪 Claudy fait des bêtises</h2>
     <div class="carte">
       <p class="note" id="brEtat" style="margin-top:0">…</p>

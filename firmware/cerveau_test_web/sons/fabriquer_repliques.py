@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enregistre les répliques 😈 en plus (repliques_trash/variantes.json) avec la voix choisie par matt :
+"""Enregistre les répliques en plus (😈 repliques_trash/variantes.json, 😇 repliques_normales/variantes.json) avec la voix choisie par matt :
 Supertonic 3, voix M3, en local et gratuite.
 
     pip install supertonic          (télécharge ~400 Mo de modèle la première fois)
@@ -12,7 +12,7 @@ import numpy as np
 from supertonic import TTS
 
 ICI = os.path.dirname(os.path.abspath(__file__))
-DOSSIER = os.path.join(ICI, "repliques_trash")
+DOSSIERS = [os.path.join(ICI, "repliques_trash"), os.path.join(ICI, "repliques_normales")]
 SR = 16000                              # comme les 32 premières
 
 
@@ -32,8 +32,8 @@ def nettoyer(z, taux):
 def main():
     tts = TTS(model_dir=sys.argv[1], auto_download=False) if len(sys.argv) > 1 else TTS()
     voix = tts.get_voice_style("M3")
-    for r in json.load(open(os.path.join(DOSSIER, "variantes.json"), encoding="utf-8")):
-        chemin = os.path.join(DOSSIER, r["n"] + ".wav")
+    for dossier, r in [(d, r) for d in DOSSIERS for r in json.load(open(os.path.join(d, "variantes.json"), encoding="utf-8"))]:
+        chemin = os.path.join(dossier, r["n"] + ".wav")
         if os.path.exists(chemin): continue
         son, _ = tts.synthesize(r["texte"], voice_style=voix, lang="fr")
         y = nettoyer(np.asarray(son, float).ravel(), tts.sample_rate)

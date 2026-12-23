@@ -140,7 +140,7 @@ void basePivoter(float deg) {         // + = vers la gauche de Claudy
 }
 void baseStop() { if (baseFinMs) { roues(0); baseFinMs = 0; } }
 // 🎉 mode party (party.h)
-bool partyEnCours(); bool partyOccupe(); void partyStop(bool ranger); void partyMode(bool trash); void partyDanse(bool suivi); String partyJson();
+bool partyEnCours(); bool partyOccupe(); void partyStop(bool ranger); void partyDanse(bool suivi); void tetePassage(bool vite); String partyJson();
 int presetJoue = -1;                 // preset en cours (-1 = aucun)
 
 // ---------------- journal (affiché dans la page) ----------------

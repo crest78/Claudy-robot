@@ -2,15 +2,20 @@
 //  Claudy : MODE 🎉 PARTY (23 déc.)
 //
 //  « Un gros mash-up de tout ce qu'il sait faire » : toutes les animations et tous les styles de visage
-//  dans le désordre, avec leurs bruitages, une réplique 😈 toutes les 3 animations, les bras, le cou et la
+//  dans le désordre, avec leurs bruitages, une réplique toutes les 3 animations, les bras, le cou et la
 //  tête qui dansent, et les LED qui suivent. Une party passe tout une fois (environ 6 min) puis s'arrête,
-//  et Claudy redevient comme avant : style, humeur, mode 😇/😈 et suivi de la personne.
+//  et Claudy redevient comme avant : style, humeur et suivi de la personne.
+//
+//  Elle suit le mode en cours : vulgaire en 😈, pour les enfants en 😇 (aucune réplique 😈 ne peut sortir).
 //
 //    /party?on=1      lance       /party?on=0      arrête (STOP, « Chut » et BOOT l'arrêtent aussi)
 //    /party           état
 //
 //  Les ROUES NE BOUGENT PAS (il est souvent sur un bureau). Pendant la party, les réactions de la caméra
 //  (sons et bras) attendent. Bouger un moteur à la main arrête la danse, pas la musique.
+//
+//  UNE TÊTE AU HASARD À CHAQUE PASSAGE : quand la caméra fait parler Claudy parce que quelqu'un passe, il prend
+//  aussi un visage, une humeur et une animation tirés au sort, puis son visage habituel revient après 9 s.
 // =====================================================================
 #pragma once
 #include "src/commun/styles_visage.h"
@@ -25,7 +30,7 @@ int nAnims = 0, iAnim = 0, iStyle = 0, depuisPhrase = 0, pas = 0;
 bool attendPhrase = false;
 uint32_t etapeMs = 0, attenteMs = 0, danseMs = 0;
 // ce qu'il faut remettre à la fin
-bool trashAvant = false, suiviAvant = false;
+bool suiviAvant = false;
 uint8_t exprAvant = EXPR_NEUTRE;
 int styleARendre = -1;                       // renvoyé jusqu'à ce que l'œil gauche l'affiche (un message peut se perdre)
 uint32_t rendreMs = 0, rendreDepuis = 0;
@@ -33,6 +38,11 @@ uint32_t rendreMs = 0, rendreDepuis = 0;
 template <typename T> void melanger(T* t, int n) {
   for (int i = n - 1; i > 0; i--) { int j = esp_random() % (i + 1); T x = t[i]; t[i] = t[j]; t[j] = x; }
 }
+
+// tête au hasard quand quelqu'un passe
+uint8_t sacAnims[ANIM_NB], sacStyles[NB_STYLES];
+int resteAnims = 0, resteStyles = 0, tete = -1;
+uint32_t passageMs = 0, attendreMs = 0, finTeteMs = 0;
 
 void rendreStyle(int s) { styleARendre = s; rendreMs = 0; rendreDepuis = millis(); }
 
@@ -44,12 +54,13 @@ void lancer() {
   melanger(anims, nAnims); melanger(styles, NB_STYLES);
   iAnim = iStyle = pas = 0; depuisPhrase = PHRASE_TOUTES;                      // il commence par une réplique
   attendPhrase = false; etapeMs = millis(); attenteMs = 0; danseMs = 0;
-  trashAvant = bruit::trash; suiviAvant = radarSuivi;
+  suiviAvant = radarSuivi;
   exprAvant = visageLum.vuMs ? visageLum.expr : (uint8_t)EXPR_CONTENT;
   // le style d'avant est noté dans la carte : même après une coupure de courant en pleine party, il revient
-  if (styleARendre < 0 && bruit::syncVu && bruit::syncRecu.style < NB_STYLES) prefs.putUChar("partySty", bruit::syncRecu.style);
+  passageMs = finTeteMs = 0;
+  if (styleARendre < 0 && !prefs.isKey("partySty") && bruit::syncVu && bruit::syncRecu.style < NB_STYLES) prefs.putUChar("partySty", bruit::syncRecu.style);
   styleARendre = -1;
-  bruit::trash = true; radarSuivi = false; demoPas = -1; presetJoue = -1; baseStop();
+  radarSuivi = false; demoPas = -1; presetJoue = -1; baseStop();
   on = danse = true;
   journaliser("🎉 party ! " + String(nAnims) + " animations, " + String(NB_STYLES) + " visages");
 }
@@ -58,7 +69,6 @@ void lancer() {
 void arreter(bool ranger) {
   if (!on) return;
   on = false;
-  bruit::trash = trashAvant;
   mimique::enCours = nullptr; mimique::exprMise = EXPR_INCHANGEE;       // sinon il remettrait une humeur de la party
   claudyEnvoyerAnimation(ANIM_AUCUNE);
   claudyEnvoyerHumeur((ClaudyExpression)exprAvant);
@@ -89,9 +99,32 @@ void styleSuivant() {
   claudyEnvoyerStyle(styles[iStyle++]);
 }
 
+void nouvelleTete() {
+  if (!resteAnims) { for (int a = 1; a < ANIM_NB; a++) if (a != ANIM_DODO) sacAnims[resteAnims++] = a; melanger(sacAnims, resteAnims); }
+  if (!resteStyles) { for (int s = 0; s < NB_STYLES; s++) sacStyles[resteStyles++] = s; melanger(sacStyles, resteStyles); }
+  // le visage de matt est noté une seule fois, même si des gens passent à la chaîne
+  if (bruit::syncVu && bruit::syncRecu.style < NB_STYLES) {
+    if (!prefs.isKey("partySty")) prefs.putUChar("partySty", bruit::syncRecu.style);
+    styleARendre = -1;
+    tete = sacStyles[--resteStyles];
+    claudyEnvoyerStyle(tete);
+  }
+  static const uint8_t HUMEURS[] = {EXPR_CONTENT, EXPR_SURPRIS, EXPR_CURIEUX, EXPR_FACHE};
+  claudyEnvoyerHumeur((ClaudyExpression)HUMEURS[esp_random() % 4]);
+  claudyEnvoyerAnimation(sacAnims[--resteAnims]);
+}
+void finTete() {
+  if (!prefs.isKey("partySty")) return;
+  int avant = prefs.getUChar("partySty", 0), ici = bruit::syncRecu.style;
+  if (ici != tete && ici != avant) prefs.remove("partySty");       // matt a choisi un autre visage entre-temps : on le garde
+  else rendreStyle(avant);
+}
+
 void boucle() {
   uint32_t t = millis();
   if (!on) {
+    if (passageMs && t - passageMs >= attendreMs) { passageMs = 0; finTeteMs = t ? t : 1; nouvelleTete(); }
+    if (finTeteMs && t - finTeteMs > 9000 && !mimique::enPhrase()) { finTeteMs = 0; finTete(); }
     if (styleARendre < 0 || !espnowOk) return;
     if (t - rendreMs < 400) return;
     rendreMs = t;
@@ -136,5 +169,6 @@ String partyJson() { return party::json(); }
 bool partyEnCours() { return party::on; }
 bool partyOccupe() { return party::on && serveur.header("User-Agent").startsWith("ESP32"); }   // la caméra attend la fin
 void partyStop(bool ranger) { party::arreter(ranger); }
-void partyMode(bool trash) { party::trashAvant = trash; }
+// la caméra envoie sa propre animation juste après la phrase (tout de suite pour un sursaut, 1,2 s sinon) : la nôtre passe après
+void tetePassage(bool vite) { if (!party::on && espnowOk) { party::passageMs = millis() | 1; party::attendreMs = vite ? 700 : 1900; } }
 void partyDanse(bool suivi) { party::danse = false; party::suiviAvant = suivi; }

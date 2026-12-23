@@ -70,6 +70,7 @@ static const Mimique TABLE[] = {
   {"t_bug",        EXPR_CURIEUX, ANIM_GLITCH,      ANIM_ROULE_YEUX},  // Ça marche pas ?
   {"t_urgent",     EXPR_SURPRIS, ANIM_EXCLAMATION, ANIM_ROULE_YEUX},  // C'est urgent ? Alors assieds-toi
   {"t_bosse",      EXPR_FACHE,   ANIM_COLERE,      ANIM_AUCUNE},      // Bosse, feignasse !
+  {"v_party",      EXPR_CONTENT, ANIM_FEU_ARTIFICE, ANIM_RIRE},       // C'est la fête ! (et v_party2)
   {"t_party",      EXPR_CONTENT, ANIM_FEU_ARTIFICE, ANIM_RIRE},       // 🎉 C'est la teuf, bande de barjots ! (et t_party2 à 6)
   {"t_collegue",   EXPR_CURIEUX, ANIM_QUESTION,    ANIM_ROULE_YEUX},  // C'est qui, lui ?
   {"t_weekend",    EXPR_CONTENT, ANIM_FEU_ARTIFICE, ANIM_AUCUNE},
