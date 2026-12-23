@@ -88,3 +88,12 @@ Quand la caméra voit un visage, elle fixe la direction (le radar se balade de �
 `mimiques.h` : pendant une phrase (ou quand le PC parle, `/bruit/pcm`), le cerveau envoie le volume de la voix à la bouche 25 fois par seconde (`ClaudyParoleMsg`, prévu depuis le début mais jamais envoyé). Pour une phrase lancée depuis l'appli, les yeux prennent aussi l'humeur de la phrase et jouent une ou deux animations (table `TABLE`, une ligne par phrase), puis Claudy reprend son humeur d'avant. La caméra choisit elle-même l'humeur de ses réactions : le cerveau ne fait alors que les lèvres. Une animation qui démarre pendant une phrase ne coupe plus la phrase. Contrôle : `/bruit` → `visage` (`paroles` = messages envoyés à la bouche, `humeur`/`anim` = ce que dit l'œil gauche).
 
 Rien à mettre à jour dans les yeux ni dans la bouche. Nouvelle phrase = une ligne de plus dans la table (sans ligne, seules les lèvres bougent).
+
+## Régler les moteurs depuis l'appli (23 déc.)
+
+`reglage.h`, onglet 🦾 Moteurs → « Régler les moteurs » : deux flèches poussent le moteur (au-delà des butées enregistrées si besoin), puis « Butée ici » ou « Droit ici » enregistrent aussitôt dans la carte.
+- `c=pousser&i=0..3&d=±deg` : avance de 6° au plus (doigt levé = arrêt). Sans appui pendant 15 s, retour dans les butées. La caméra ne bouge plus les bras pendant 30 s.
+- `c=butee&i=&cote=-1|1` : butée = position actuelle moins 2° de marge. `c=droit&i=` : la position actuelle devient 0°, les butées restent au même endroit en vrai. `c=essai&i=` : une butée, l'autre, puis 0. `c=vitesse&v=&garde=1` : vitesse gardée.
+- `/etat` donne `course` (ce que le servo peut vraiment faire, ±20° au plus pour la tête) et `reglage` (moteur poussé, -1 = aucun).
+- Les gestes d'usine (démo, party, presets non modifiés) grandissent avec les butées, 2 fois au plus (`ample()`).
+- Essai sur PC : `test/test_reglage.cpp`.
