@@ -11,7 +11,7 @@ longs silences sont raccourcis : il répond plus vite et ça prend moins de plac
 import json, os, sys, tempfile, time, wave
 import numpy as np
 from abaisser_cris import abaisser
-from assembler_paquet import TAUX, en_16k
+from assembler_paquet import TAUX, au_taux
 from fabriquer_voix import ICI, cle
 from fabriquer_phrases import BRUT, SR, TONS, demander, nettoyer
 
@@ -58,7 +58,7 @@ def main():
             try: pcm, taux = demander(k, nom, r["texte"])
             except RuntimeError as e: rates.append(nom); print("%-12s raté (%s)" % (nom, e)); continue
             ecrire(brut, taux, pcm[:len(pcm) // 2 * 2]); time.sleep(3)
-        son = en_16k(pauses_courtes(nettoyer(pas_trop_aigu(brut)), SR), SR); ecrire(os.path.join(DOSSIER, nom + ".wav"), TAUX, son)
+        son = au_taux(pauses_courtes(nettoyer(pas_trop_aigu(brut)), SR), SR, TAUX); ecrire(os.path.join(DOSSIER, nom + ".wav"), TAUX, son)
         print("%-12s %.1f s" % (nom, len(son) / 2 / TAUX))
     if rates: sys.exit("Il manque %d phrases : relance plus tard, celles déjà faites sont gardées." % len(rates))
 

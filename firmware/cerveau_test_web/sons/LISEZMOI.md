@@ -86,8 +86,8 @@ Zone des phrases : 6 291 456 octets, 96 phrases au plus (programme du 23 déc. ;
   Les 11 phrases 😇 en plus (textes et tons dans `variantes.json`) sont en Fenrir aussi : `fabriquer_variantes.py`, qui rend
   plus graves les prises trop aiguës et raccourcit les longs silences (24 déc.).
 - **En ajouter** : une ligne dans `variantes.json`, `fabriquer_repliques.py` (😈, hors ligne) ou `fabriquer_variantes.py` (😇, clé
-  Google), puis `assembler_paquet.py`. Rien à changer dans le programme. Le paquet est tout en 16 kHz (le son est coupé à
-  7,6 kHz de toute façon) : 84 phrases, il reste environ 0,26 Mo.
+  Google), puis `assembler_paquet.py`. Rien à changer dans le programme. Le paquet est PLEIN (84 phrases) : pour gagner
+  de la place, les 20 premières sont passées de 24 à 19,2 kHz (écart mesuré : -26,7 dB au pire) ; les autres sont en 16 kHz.
 - **Party** (`party.h`, bouton 🎉 de l'onglet Bruits, `/party?on=1|0`) : toutes les animations sauf le dodo et tous les
   visages, dans un ordre tiré au hasard, avec bruitages (même coupés dans l'appli), répliques du mode en cours, LED, bras, cou et tête. Environ
   6 minutes, puis tout revient comme avant. Les roues ne bougent jamais. Arrêt : le même bouton, STOP, ou BOOT.

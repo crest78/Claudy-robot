@@ -21,12 +21,13 @@ SORTIE = os.path.join(ICI, "claudy_voix_trash.pcmpak")
 MAX_PHRASES, PLACE = 96, 0xA00000 - 0x400000   # 4 à 10 Mo (10 à 16 Mo = bruitages, 22 déc.)
 
 
-TAUX = 16000                                   # tout en 16 kHz : le son est déjà coupé à 7,6 kHz, 24 kHz prend 1/3 de place pour rien
+TAUX = 16000                                   # les phrases et répliques ajoutées
+TAUX_BASE = 19200                              # les 20 premières : 24 kHz ne tient plus, et en 16 kHz les « s » s'entendent moins
 
 
-def en_16k(pcm, taux):
-    if taux == TAUX: return pcm
-    pas = taux // 1000; z = np.frombuffer(pcm, "<i2"); n = len(z) // pas * pas; m = n * TAUX // taux
+def au_taux(pcm, taux, voulu):
+    if taux == voulu: return pcm
+    pas = taux // 400; z = np.frombuffer(pcm, "<i2"); n = len(z) // pas * pas; m = n * voulu // taux
     y = np.fft.irfft(np.fft.rfft(z[:n])[:m // 2 + 1], m) * m / n
     return np.clip(np.round(y), -32768, 32767).astype("<i2").tobytes()
 
@@ -59,7 +60,7 @@ def somme(d):                         # FNV-1a, comme GET /bruit/voix/somme du c
 
 
 def main():
-    base = [(n, TAUX, en_16k(p, t)) for n, t, p in lire_paquet(NORMAL)]; normales = {p[0][2:] for p in base}
+    base = [(n, TAUX_BASE, au_taux(p, t, TAUX_BASE)) for n, t, p in lire_paquet(NORMAL)]; normales = {p[0][2:] for p in base}
     phrases = base + [lire_wav(f) for f in sorted(glob.glob(os.path.join(NORMALES, "v_*.wav")))]
     phrases += [lire_wav(f) for f in sorted(glob.glob(os.path.join(TRASH, "t_*.wav")))]
     noms = [p[0] for p in phrases]
