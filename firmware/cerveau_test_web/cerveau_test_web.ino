@@ -144,7 +144,12 @@ void basePivoter(float deg) {         // + = vers la gauche de Claudy
 void baseStop() { if (baseFinMs) { roues(0); baseFinMs = 0; } }
 // 🎉 mode party (party.h)
 bool partyEnCours(); bool partyOccupe(); void partyStop(bool ranger); void partyDanse(bool suivi); void tetePassage(bool vite); void partySpectacle(bool on); void changerMode(bool trash); String partyJson();
+namespace bruit { extern bool trash; }   // 😇/😈 (bruitages.h)
 int presetJoue = -1;                 // preset en cours (-1 = aucun)
+extern int demoPas;
+bool depuisCamera();                 // la demande en cours vient de la caméra (plus bas)
+int brasCamera[2] = {0, 0};          // dernier angle de chaque bras voulu par la caméra
+bool brasARendre[2] = {false, false};   // son « redescends » est arrivé pendant un preset, une démo ou un réglage : à faire après
 extern int reglageI; void reglageFin();   // reglage.h : moteur poussé à la main depuis l'appli
 
 // ---------------- journal (affiché dans la page) ----------------
@@ -329,10 +334,7 @@ void montage() {
 // -128 = ce servo ne bouge pas. Entre deux poses : on attend l'arrivée puis 150 ms.
 // Pendant un preset le suivi radar est en pause, il reprend tout seul à la fin. STOP arrête tout.
 const int N_PRESETS = 8, N_POSES = 8;
-const int8_t RIEN = -128;
-struct Preset { char nom[16]; uint8_t n; int8_t a[N_POSES][4]; };
-struct Presets { uint32_t version; Preset p[N_PRESETS]; };
-const uint32_t PRESETS_VERSION = 0xC1A0E001;
+#include "presets.h"
 Presets presets, presetsUsine;       // usine : pour reconnaître les gestes tout faits (voir ample())
 int presetPas = 0;
 uint32_t presetAttente = 0;
@@ -342,13 +344,13 @@ void presetsDefaut() {
   memset(&presets, 0, sizeof presets);
   presets.version = PRESETS_VERSION;
   for (int k = 0; k < N_PRESETS; k++) for (int j = 0; j < N_POSES; j++) for (int i = 0; i < 4; i++) presets.p[k].a[j][i] = RIEN;
-  auto mettre = [](int k, const char* nom, std::initializer_list<std::array<int8_t, 4>> poses) {
+  auto mettre = [](int k, const char* nom, std::initializer_list<std::array<int16_t, 4>> poses) {
     strncpy(presets.p[k].nom, nom, 15);
     int j = 0;
     for (auto& q : poses) { if (j >= N_POSES) break; for (int i = 0; i < 4; i++) presets.p[k].a[j][i] = q[i]; j++; }
     presets.p[k].n = j;
   };
-  const int8_t R = RIEN;
+  const int16_t R = RIEN;
   mettre(0, "Oui",       {{R, 15, R, R}, {R, -10, R, R}, {R, 15, R, R}, {R, -10, R, R}, {R, 0, R, R}});
   mettre(1, "Non",       {{40, R, R, R}, {-40, R, R, R}, {40, R, R, R}, {-40, R, R, R}, {0, R, R, R}});
   mettre(2, "Coucou",    {{R, R, -110, R}, {R, R, -80, R}, {R, R, -110, R}, {R, R, -80, R}, {R, R, 0, R}});
@@ -358,9 +360,9 @@ void presetsDefaut() {
 
 void chargerPresets() {
   presetsDefaut(); presetsUsine = presets;
-  if (prefs.getBytes("presets", &presets, sizeof presets) == sizeof presets && presets.version == PRESETS_VERSION) {
-    for (int k = 0; k < N_PRESETS; k++) { presets.p[k].nom[15] = 0; presets.p[k].n = min<uint8_t>(presets.p[k].n, N_POSES); }
-  } else presets = presetsUsine;
+  static uint8_t lu[sizeof(Presets)];
+  size_t n = prefs.getBytesLength("presets");
+  if (n > sizeof lu || prefs.getBytes("presets", lu, sizeof lu) != n || !lirePresets(lu, n, presets)) presets = presetsUsine;
 }
 void sauverPresets() { prefs.putBytes("presets", &presets, sizeof presets); }
 
@@ -655,7 +657,8 @@ void visage() {
   static uint32_t t = 0, absentDepuis = 0, presentDepuis = 0, prochainLouche = 0, dernierEnvoi = 0;
   static bool present = false, dort = false, libre = true;
   static int8_t dernierX = 0, dernierY = 0;
-  if (!visageVivant || !espnowOk || partyEnCours() || millis() - t < 100) return;
+  if (partyEnCours()) { dort = false; absentDepuis = millis(); return; }      // elle l'a réveillé : il se rendormira 5 min après
+  if (!visageVivant || !espnowOk || millis() - t < 100) return;
   t = millis();
   bool vu = personneLa();
   if (vu && !present) {                                   // quelqu'un arrive
@@ -728,9 +731,11 @@ String jsonQui() {
   s += ",\"ip\":\"" + ipMaison + "\",\"reseau\":\""; s += surBox ? "box" : (surRobot ? "claudy" : "secours");
   return s + "\",\"signal\":" + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0) + ",\"canal\":" + String(WiFi.channel()) + ",\"depuis_s\":" + String(millis() / 1000) + "}";
 }
+// La caméra signe « ESP32HTTPClient », ou « Claudy-geste » quand elle réagit à un geste précis (vision.h)
+bool depuisCamera() { const String u = serveur.header("User-Agent"); return u.startsWith("ESP32") || u.startsWith("Claudy-geste"); }
 // La manette RG351V (script Python) interroge /etat toutes les quelques secondes : on la reconnaît à son nom
 void noterManette() {
-  if (!serveur.header("User-Agent").startsWith("ESP32")) derniereDemande = millis();   // la caméra interroge sans arrêt : elle ne compte pas
+  if (!depuisCamera()) derniereDemande = millis();   // la caméra interroge sans arrêt : elle ne compte pas
   if (!serveur.header("User-Agent").startsWith("Python-urllib")) return;
   vuManette = millis(); ipManette = serveur.client().remoteIP().toString();
 }
@@ -744,6 +749,8 @@ String jsonEtat() {
   s += ",\"vitesse\":" + String(cfg.vitesse, 0);
   s += ",\"reglage\":" + String(reglageI);
   s += ",\"demo\":"; s += demoPas >= 0 ? "true" : "false";
+  s += ",\"party\":"; s += partyEnCours() ? "true" : "false";      // la caméra se tait pendant la party
+  s += ",\"trash\":"; s += bruit::trash ? "true" : "false";        // et ses textes suivent 😇/😈 tout de suite
   s += ",\"ip\":\"" + ipMaison + "\"";
   s += ",\"reseau\":\""; s += surBox ? "box" : (surRobot ? "claudy" : "secours"); s += "\"";
   s += ",\"joue\":" + String(presetJoue) + ",\"presets\":[";
@@ -753,7 +760,7 @@ String jsonEtat() {
     s += "{\"nom\":\"" + nom + "\",\"poses\":\"";
     for (int j = 0; j < presets.p[k].n; j++) {
       if (j) s += ";";
-      for (int i = 0; i < 4; i++) { if (i) s += ","; int8_t a = presets.p[k].a[j][i]; s += a == RIEN ? String("x") : String(a); }
+      for (int i = 0; i < 4; i++) { if (i) s += ","; int a = presets.p[k].a[j][i]; s += a == RIEN ? String("x") : String(a); }
     }
     s += "\"}";
   }
@@ -788,13 +795,30 @@ String jsonEtat() {
 float arg(const char* n, float d = 0) { return serveur.hasArg(n) ? serveur.arg(n).toFloat() : d; }
 int servoArg() { int i = (int)arg("i", -1); return (i >= 0 && i < 4) ? i : -1; }
 
+// La caméra a levé un bras, puis matt a lancé un preset, une démo ou un réglage : elle ne les coupe plus (24 déc.).
+// Si le bras est resté là où elle l'avait mis, il redescend après.
+bool moteursPris() { return demoPas >= 0 || presetJoue >= 0 || reglageRecent(); }
+void rendreBras() {
+  for (int k = 0; k < 2; k++) {
+    if (!brasARendre[k] || moteursPris() || partyEnCours()) continue;
+    brasARendre[k] = false;
+    if (actif[k + 2] && fabsf(cible[k + 2] - limite(k + 2, brasCamera[k])) < 0.5f) aller(k + 2, 0);
+  }
+}
+
 void pageCommande() {
-  derniereDemande = millis();
+  if (!depuisCamera()) derniereDemande = millis();
   serveur.sendHeader("Access-Control-Allow-Origin", "*");   // l'appli iPhone (servie par la base) appelle le cerveau
   String c = serveur.arg("c");
   int i = servoArg();
-  if (partyOccupe()) { serveur.send(200, "application/json", "{}"); return; }       // 🎉 la caméra ne bouge pas les bras pendant la party
-  if (reglageRecent() && serveur.header("User-Agent").startsWith("ESP32")) { serveur.send(200, "application/json", "{}"); return; }   // ni pendant un réglage
+  if (depuisCamera() && c == "angle" && i >= 2) {
+    if (partyEnCours() || moteursPris()) {        // 🎉 pas pendant la party, ni un preset, une démo ou un réglage
+      if (arg("a") == 0) brasARendre[i - 2] = true;
+      serveur.send(200, "application/json", "{}"); return;
+    }
+    brasARendre[i - 2] = false;
+    if (arg("a") != 0) brasCamera[i - 2] = (int)arg("a");
+  } else if (partyOccupe()) { serveur.send(200, "application/json", "{}"); return; }
   if (partyEnCours() && (c == "angle" || c == "jouer" || c == "demo" || c == "montage" || c == "activer" || c == "relacher" || c == "suivi" || c == "config" || c == "brut" || c == "pousser" || c == "butee" || c == "droit" || c == "essai"))
     partyDanse(c == "suivi" ? arg("on") > 0 : false);                                // matt prend la main sur les moteurs
   if (c == "angle" || c == "jouer" || c == "demo" || c == "montage" || c == "relacher" || c == "config") reglageFin();
@@ -822,7 +846,7 @@ void pageCommande() {
       char ch = t[n];
       if (ch == ',' || ch == ';') {
         v.trim();
-        if (m < 4) q.a[j][m] = (v.length() && v != "x") ? (int8_t)constrain(v.toInt(), -127, 127) : RIEN;
+        if (m < 4) q.a[j][m] = (v.length() && v != "x") ? (int16_t)constrain(v.toInt(), -180, 180) : RIEN;
         m++; v = "";
         if (ch == ';') { if (m > 1 || q.a[j][0] != RIEN) j++; m = 0; }
       } else v += ch;
@@ -846,10 +870,10 @@ void pageCommande() {
   else if (c == "config" && i >= 0) {
     int v = (int)arg("voie", cfg.voie[i]);
     if (v != cfg.voie[i]) { relacherServo(i); cfg.voie[i] = constrain(v, -1, NB_VOIES - 1); }
+    const float avant = cfg.reglage[i]; const int sensAvant = cfg.sens[i];
     cfg.sens[i] = arg("sens", cfg.sens[i]) < 0 ? -1 : 1;
-    float avant = cfg.reglage[i];
     cfg.reglage[i] = constrain(arg("reglage", cfg.reglage[i]), -90, 90);
-    pos[i] += cfg.sens[i] * (avant - cfg.reglage[i]);              // le servo ne saute pas : il glisse jusqu'à sa cible
+    pos[i] = MILIEU[i] + cfg.sens[i] * (sensAvant * (pos[i] - MILIEU[i]) + avant - cfg.reglage[i]);   // sens inversé compris : le servo ne saute pas : il glisse jusqu'à sa cible
     float mn = constrain(arg("mini", cfg.mini[i]), -180, 180), mx = constrain(arg("maxi", cfg.maxi[i]), -180, 180);
     if (mn > mx) { float t = mn; mn = mx; mx = t; }
     cfg.mini[i] = mn; cfg.maxi[i] = mx;
@@ -1169,6 +1193,7 @@ void loop() {
   demoAvance();
   presetAvance();
   reglageBoucle();
+  rendreBras();
   rampe();
   reposer();
   corpsSurveiller();

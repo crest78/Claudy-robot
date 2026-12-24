@@ -81,7 +81,7 @@ void lancer(bool sansFin = false) {
   passageMs = finTeteMs = 0;
   if (styleARendre < 0 && !prefs.isKey("partySty") && bruit::syncVu && bruit::syncRecu.style < NB_STYLES) prefs.putUChar("partySty", bruit::syncRecu.style);
   styleARendre = -1;
-  radarSuivi = false; demoPas = -1; presetJoue = -1; baseStop();
+  radarSuivi = false; demoPas = -1; presetJoue = -1; reglageFin(); baseStop();
   on = danse = true;
   journaliser("🎉 party ! " + String(nAnims) + " animations, " + String(nStyles) + " visages");
 }
@@ -236,7 +236,7 @@ String partyJson() { return party::json(); }
 bool partyEnCours() { return party::on; }
 void partySpectacle(bool on) { if (on) party::lancer(true); else { bool avant = party::on; party::arreter(true); if (avant) son::stop(); } }
 void changerMode(bool trash) { party::changerMode(trash); }
-bool partyOccupe() { return party::on && serveur.header("User-Agent").startsWith("ESP32"); }   // la caméra attend la fin
+bool partyOccupe() { return party::on && depuisCamera(); }   // la caméra attend la fin
 void partyStop(bool ranger) { party::arreter(ranger); }
 // la caméra envoie sa propre animation juste après la phrase (tout de suite pour un sursaut, 1,2 s sinon) : la nôtre passe après
 void tetePassage(bool vite) { if (!party::on && espnowOk) { party::passageMs = millis() | 1; party::attendreMs = vite ? 700 : 1900; } }
