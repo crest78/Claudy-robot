@@ -36,7 +36,7 @@ struct { void end() {} void setRxBufferSize(int) {} void begin(int, int, int, in
 struct { void putFloat(const char*, float) {} } prefs;
 float pos[4], cible[4], posGarde[4]; bool actif[4], enRepos[4]; uint32_t bougeMs[4]; uint16_t sortieUs[9]; int brutUs[9];
 bool corpsChange, espnowOk = true, pcaOk = true, reposAuto = true, radarSuivi = true, radarSuiviInv = false, teteSuit = true, teteLente = false, couLent = false, radarDistant = false, suiviBase = false, suiviBaseInv = false;
-uint8_t trameDistante[30]; int presetJoue = -1; float decalageNote = 0; int8_t camSens = 1; uint32_t baseFinMs = 0; const float SEUIL_BASE = 50;
+uint8_t trameDistante[30]; int presetJoue = -1; int8_t camSens = 1; uint32_t baseFinMs = 0; const float SEUIL_BASE = 50;
 extern int reglageI; void reglageFin(); bool suiviLibre(); bool moteursPris();
 pisteur::Pisteur piste; pisteur::SuiviCou suiviCou; pisteur::GesteCou gesteCou; pisteur::SuiviTete suiviTete; pisteur::GesteCou gesteTete(12, 40), gesteCouLent(20, 60);
 uint32_t posGardeOk; const uint32_t POS_GARDE = 1, REPOS_MS = 30000, REPOS_SUIVI_MS = 120000;
