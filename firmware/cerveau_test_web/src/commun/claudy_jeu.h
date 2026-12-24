@@ -4,7 +4,7 @@
 //  L'œil gauche est l'arbitre : il tient les règles (jeux_regles.h) et diffuse l'état du jeu
 //  20 fois par seconde et à chaque changement. L'œil droit et la bouche dessinent leur part
 //  (jeux_dessin.h) et renvoient les appuis. Le cerveau écoute : il fait les sons et bloque le
-//  cou, la tête et les bras tant qu'un jeu est ouvert (cerveau_test_web/jeux.h).
+//  cou, la tête et les bras tant qu'un jeu est ouvert (cerveau_test_web/jeux_tactiles.h).
 //
 //  Un message perdu ne casse rien : chaque message contient tout l'état, et des compteurs.
 //  Les cartes qui ne connaissent pas ce magic l'ignorent. Aucun Internet, aucune base.

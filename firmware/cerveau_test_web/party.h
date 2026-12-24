@@ -24,20 +24,26 @@
 #pragma once
 #include "src/commun/styles_visage.h"
 
+void aleaArreter(); void aleaMode(); bool aleaEnCours();       // aleatoire.h
+
 namespace party {
 const uint32_t PAUSE_MAX_MS = 4300;          // on passe à l'animation suivante au plus tard ici
 const int PHRASE_TOUTES = 3;                 // une réplique toutes les 3 animations (2 en 😈)
 const int TOURS_MAX = 5;                     // Grand spectacle oublié : il s'arrête quand même
 const uint8_t STYLE_TRASH = 32;              // Vampire : sa tête en 😈
 // 😈 seulement (jamais en 😇) : visages (numéros de styles_visage.h) et animations
-const uint8_t STYLES_TRASH[] = {32, 33, 35, 13, 19, 12, 41, 39, 14, 6};   // vampire, dragon, zombie, viseur, alarme, chat, KO, chèvre, éclipse, ambre
+const uint8_t STYLES_TRASH[] = {32, 33, 35, 13, 19, 12, 41, 39, 14, 6, 42, 44, 46, 51};   // vampire, dragon, zombie, viseur, alarme, chat, KO, chèvre, éclipse, ambre, pirate, frimeur, diva, papy ronchon
 const uint8_t STYLES_PAS_GENTILS[] = {32, 35, 13, 19, 41};
 const uint8_t ANIMS_PAS_GENTILLES[] = {ANIM_POMPETTE, ANIM_COLERE, ANIM_FLAMMES, ANIM_HALLOWEEN};
 const uint8_t INSOLENTES[] = {ANIM_ROULE_YEUX, ANIM_POMPETTE, ANIM_COLERE, ANIM_BOUDE, ANIM_HALLOWEEN, ANIM_FLAMMES,
-                              ANIM_GLITCH, ANIM_LOUCHE, ANIM_TOURNIS, ANIM_HOQUET, ANIM_VIEILLE_TELE, ANIM_TROU_NOIR};
+                              ANIM_GLITCH, ANIM_LOUCHE, ANIM_TOURNIS, ANIM_HOQUET, ANIM_VIEILLE_TELE, ANIM_TROU_NOIR,
+                              ANIM_DENTIER, ANIM_CHEWING};
 template <int N> bool parmi(const uint8_t (&t)[N], uint8_t x) { for (uint8_t y : t) if (x == y) return true; return false; }
 bool animPermise(uint8_t a) { return a && a != ANIM_DODO && (bruit::trash || !parmi(ANIMS_PAS_GENTILLES, a)); }
 bool stylePermis(uint8_t s) { return bruit::trash || !parmi(STYLES_PAS_GENTILS, s); }
+
+// Les jeux, le poussin, le chewing-gum... ont une chute : on les laisse finir
+uint32_t dureeAnim(uint8_t a) { uint32_t d = lumieres::DUREES[a] + 150; return a >= ANIM_DENTIER ? d : min(d, PAUSE_MAX_MS); }
 
 bool on = false, danse = false;
 uint8_t anims[ANIM_NB], styles[NB_STYLES];
@@ -71,6 +77,7 @@ void programme() {                           // tout ce que le mode en cours per
 
 void lancer(bool sansFin = false) {
   if (!espnowOk || jeuEnCours()) return;
+  aleaArreter();
   if (on) { enBoucle = sansFin; return; }
   programme();
   enBoucle = sansFin; insolence = false; tour = pas = 0; depuisPhrase = PHRASE_TOUTES;                      // il commence par une réplique
@@ -184,7 +191,7 @@ void boucle() {
     claudyEnvoyerHumeur(EXPR_FACHE);
     uint8_t a = INSOLENTES[esp_random() % sizeof INSOLENTES];
     claudyEnvoyerAnimation(a);
-    attenteMs = min<uint32_t>(lumieres::DUREES[a] + 150, PAUSE_MAX_MS);
+    attenteMs = dureeAnim(a);
     return;
   }
   styleSuivant();
@@ -195,7 +202,7 @@ void boucle() {
   claudyEnvoyerHumeur(humeur(iAnim));
   uint8_t a = anims[iAnim++];
   claudyEnvoyerAnimation(a);                   // l'œil la joue, la bouche, les LED et le bruitage suivent
-  attenteMs = min<uint32_t>(lumieres::DUREES[a] + 150, PAUSE_MAX_MS);
+  attenteMs = dureeAnim(a);
 }
 
 // L'interrupteur 😇/😈. En 😈, le visage de matt est noté (gentilSty) et revient tel quel en 😇, même après une coupure.
@@ -204,6 +211,7 @@ void changerMode(bool m) {
   bruit::trash = m;
   if (!m && bruit::dernier.startsWith("t_")) son::stop();
   resteAnims = resteStyles = 0; insolence = false;
+  aleaMode();                                  // les sacs au hasard suivent aussi 😇/😈
   journaliser(m ? "mode trash" : "mode normal");
   if (on) programme();
   int nouveau = -1;
@@ -237,7 +245,7 @@ bool partyEnCours() { return party::on; }
 void partySpectacle(bool on) { if (on) party::lancer(true); else { bool avant = party::on; party::arreter(true); if (avant) son::stop(); } }
 void changerMode(bool trash) { party::changerMode(trash); }
 bool partyOccupe() { return (party::on || jeuEnCours()) && depuisCamera(); }   // la caméra attend la fin
-void partyStop(bool ranger) { party::arreter(ranger); }
+void partyStop(bool ranger) { aleaArreter(); party::arreter(ranger); }
 // la caméra envoie sa propre animation juste après la phrase (tout de suite pour un sursaut, 1,2 s sinon) : la nôtre passe après
-void tetePassage(bool vite) { if (!party::on && !jeuEnCours() && espnowOk) { party::passageMs = millis() | 1; party::attendreMs = vite ? 700 : 1900; } }
+void tetePassage(bool vite) { if (!party::on && !aleaEnCours() && !jeuEnCours() && espnowOk) { party::passageMs = millis() | 1; party::attendreMs = vite ? 700 : 1900; } }
 void partyDanse(bool suivi) { party::danse = false; party::suiviAvant = suivi; }

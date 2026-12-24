@@ -146,7 +146,8 @@ void baseStop() { if (baseFinMs) { roues(0); baseFinMs = 0; } }
 // 🎉 mode party (party.h)
 bool partyEnCours(); bool partyOccupe(); void partyStop(bool ranger); void partyDanse(bool suivi); void tetePassage(bool vite); void partySpectacle(bool on); void changerMode(bool trash); String partyJson();
 void jeuSansSuivi();
-bool jeuEnCours();                   // un enfant touche le visage : aucun moteur ne bouge (jeux.h)
+bool jeuEnCours();                   // un enfant touche le visage : aucun moteur ne bouge (jeux_tactiles.h)
+bool aleaMuet(); bool aleaEnCours(); void aleaArreter();   // 🎲 aléatoire (aleatoire.h)
 namespace bruit { extern bool trash; }   // 😇/😈 (bruitages.h)
 int presetJoue = -1;                 // preset en cours (-1 = aucun)
 extern int demoPas;
@@ -434,9 +435,10 @@ volatile bool radarDistant = false;
 uint8_t trameDistante[30];
 volatile bool mpuNouveau = false;    // mesures du MPU6050 de l'ESP du corps (pieces.h)
 ClaudyMpuMsg mpuDistant = {};
-void jeuRecu(const uint8_t* d, int n);         // jeux.h
+void jeuRecu(const uint8_t* d, int n);         // jeux_tactiles.h
 void bruitagesRecu(const uint8_t* d, int n);   // bruitages.h : le cerveau écoute les yeux
 // « Qui est là ? » (onglet Réglages de l'appli) : dernière fois qu'on a entendu chaque carte
+ClaudyFluideMsg fluide[3] = {};      // images par seconde de l'œil gauche, du droit et de la bouche (/qui)
 volatile uint32_t vuOeilG = 0, vuOeilD = 0, vuBouche = 0, vuTeleco = 0, vuBase = 0, vuManette = 0;
 String ipManette;
 uint32_t derniereDemande = 0;        // dernière demande d'une page ou de l'appli : quelqu'un se sert de Claudy
@@ -456,6 +458,8 @@ void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
     if (s.version == CLAUDY_SYNC_VERSION) lumieres::recuSync(visageLum, s, millis());
     bruitagesRecu(d, n);                       // les bruitages écoutent aussi l'œil meneur
   } else if (n >= 3 && d[0] == CLAUDY_JEU_MAGIC) { jeuRecu(d, n);
+  } else if (n == (int)sizeof(ClaudyFluideMsg) && d[0] == CLAUDY_FLUIDE_MAGIC && d[1] == CLAUDY_FLUIDE_VERSION && d[2] < 3) {
+    memcpy(&fluide[d[2]], d, sizeof(ClaudyFluideMsg));
   } else if (n == (int)sizeof(ClaudyCorpsMsg) && d[0] == CLAUDY_CORPS_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
     memcpy(&corpsEtat, d, sizeof corpsEtat); corpsVuMs = millis();
   } else if (n == (int)sizeof(ClaudyRadarMsg) && d[0] == CLAUDY_RADAR_MAGIC && d[1] == CLAUDY_CORPS_VERSION && !radarDistant) {
@@ -664,7 +668,7 @@ void visage() {
   static uint32_t t = 0, absentDepuis = 0, presentDepuis = 0, prochainLouche = 0, dernierEnvoi = 0;
   static bool present = false, dort = false, libre = true;
   static int8_t dernierX = 0, dernierY = 0;
-  if (partyEnCours() || jeuEnCours()) { dort = false; absentDepuis = millis(); return; }      // elle l'a réveillé : il se rendormira 5 min après
+  if (partyEnCours() || aleaMuet() || jeuEnCours()) { dort = false; absentDepuis = millis(); return; }      // elle l'a réveillé : il se rendormira 5 min après
   if (!visageVivant || !espnowOk || millis() - t < 100) return;
   t = millis();
   bool vu = personneLa();
@@ -733,7 +737,9 @@ String jsonQui() {
   String s = "{\"oeil_gauche\":" + age(vuOeilG) + ",\"oeil_droit\":" + age(vuOeilD) + ",\"bouche\":" + age(vuBouche);
   s += ",\"corps\":" + age(corpsVuMs) + ",\"telecommande\":" + age(vuTeleco) + ",\"base\":" + age(vuBase);
   s += ",\"manette\":" + age(vuManette) + ",\"manette_ip\":\"" + ipManette + "\"";
-  s += ",\"radar\":"; s += (radarTrames && millis() - radarTrameMs < 3000) ? "true" : "false";
+  s += ",\"ips\":[";                          // [moyenne, pire seconde, calcul µs, envoi µs] par écran ; 0 = pas de nouvelles
+  for (int i = 0; i < 3; i++) s += String(i ? "," : "") + "[" + String(fluide[i].ips10 / 10.0f, 1) + "," + String(fluide[i].pire10 / 10.0f, 1) + "," + String(fluide[i].dessinUs) + "," + String(fluide[i].envoiUs) + "]";
+  s += "],\"radar\":"; s += (radarTrames && millis() - radarTrameMs < 3000) ? "true" : "false";
   s += ",\"espnow\":"; s += espnowOk ? "true" : "false";
   s += ",\"ip\":\"" + ipMaison + "\",\"reseau\":\""; s += surBox ? "box" : (surRobot ? "claudy" : "secours");
   return s + "\",\"signal\":" + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0) + ",\"canal\":" + String(WiFi.channel()) + ",\"depuis_s\":" + String(millis() / 1000) + "}";
@@ -944,7 +950,8 @@ void oublierWifi() {
 #include "pieces.h"     // pièces du 19 déc. : son, micros, LED par zone, MPU6050
 #include "bruitages.h"  // bruitages (cris, bêtises, rires) avec les animations des yeux
 #include "party.h"      // 🎉 tout ce qu'il sait faire, dans le désordre
-#include "jeux.h"       // 🎮 jeux tactiles : sons, moteurs bloqués, route /jeu
+#include "jeux_tactiles.h"  // 🎮 jeux tactiles : sons, moteurs bloqués, route /jeu
+#include "aleatoire.h"  // 🎲 animations ou visages au hasard, sans bruit
 
 // Wi-Fi de secours : le cerveau y a la même adresse que partout ailleurs (192.168.100.164)
 void demarrerSecours(int canal) {
@@ -1005,6 +1012,7 @@ void initWifi() {
   bruit::routes();
   party::routes();
   jeux::routes();
+  alea::routes();
   claudyMajRoutes(serveur);          // mise à jour par Wi-Fi depuis l'appli (onglet 🔄)
   serveur.begin();
   // ESP-NOW (même canal que le Wi-Fi : celui de la box, sinon 11) pour faire pivoter la base
@@ -1216,6 +1224,7 @@ void loop() {
   bruit::boucle();
   mimique::boucle();
   party::boucle();
+  alea::boucle();
   serie();
   if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
     delay(30);

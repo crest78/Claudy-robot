@@ -16,6 +16,8 @@ copy /Y ..\commun\claudy_box.h src\commun\ >nul
 copy /Y ..\commun\claudy_corps.h src\commun\ >nul
 copy /Y ..\commun\claudy_jeu.h src\commun\ >nul
 copy /Y ..\commun\styles_visage.h src\commun\ >nul
+copy /Y ..\commun\claudy_lumieres.h src\commun\ >nul
+copy /Y ..\commun\jeux.h src\commun\ >nul
 set URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
 arduino-cli core update-index --additional-urls %URL%
 arduino-cli core install esp32:esp32@2.0.17 --additional-urls %URL% || exit /b 1

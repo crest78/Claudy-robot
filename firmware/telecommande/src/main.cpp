@@ -168,6 +168,15 @@ static const InfoAnim INFOS_ANIMS[ANIM_NB] = {
   { "Hyperespace", EXPR_SURPRIS, PUP_ETOILE },
   { "Vieille tele", EXPR_NEUTRE, PUP_SPIRALE },
   { "Fleur",       EXPR_CONTENT, PUP_ETOILE },
+  { "Dentier",     EXPR_SURPRIS, PUP_NORMALE },
+  { "Chewing-gum", EXPR_CURIEUX, PUP_NORMALE },
+  { "Essuie-glace", EXPR_CURIEUX, PUP_NORMALE },
+  { "Poussin",     EXPR_CONTENT, PUP_NORMALE },
+  { "Boule neige", EXPR_CONTENT, PUP_FLOCON },
+  { "Ping-pong",   EXPR_CURIEUX, PUP_NORMALE },
+  { "Des",         EXPR_SURPRIS, PUP_NORMALE },
+  { "Qui ?",       EXPR_CURIEUX, PUP_NORMALE },
+  { "Oracle",      EXPR_CURIEUX, PUP_SPIRALE },
 };
 
 // ---------------------------------------------------------------------
