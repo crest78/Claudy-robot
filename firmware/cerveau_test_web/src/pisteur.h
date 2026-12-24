@@ -12,6 +12,7 @@
 //   - Claudy garde la même personne : il ne change que si une autre est nettement plus proche
 //   - un point figé au millimètre depuis 20 s (veste sur une chaise) ne compte plus
 //   - si quelqu'un bouge, un point figé depuis 2,5 s ou collé au torse passe après lui
+//   - le radar perd la personne et saute sur un autre point : il doit prouver qu'il est vivant avant que Claudy le regarde
 //   - la CAMÉRA, quand elle voit un visage, corrige l'angle et garde la personne immobile
 //
 //  Aucune dépendance Arduino : testé sur PC par test/test_pisteur.cpp.
@@ -36,6 +37,10 @@ const float COLLE = 450;               // mm : si près, c'est une main ou un re
 const uint32_t FIGE_MS = 20000;        // point rigoureusement immobile : un meuble, pas quelqu'un
 const uint32_t VISAGE_MS = 3000;       // un visage vu il y a moins longtemps : la caméra confirme
 
+const float AILLEURS = 700;            // mm : un point qui naît plus loin que ça de la personne suivie n'est pas elle, sauf preuve
+const uint32_t PREUVE_MS = 2500;       // preuve : il a bougé (même de quelques mm) pendant ce temps en tout...
+const float PREUVE_PAS = 400;          // ... ou il s'est vraiment déplacé de tant (mm)
+
 struct Point { float x, y; };          // mm, x sur le côté, y devant (repère du radar)
 
 struct Piste {
@@ -47,6 +52,7 @@ struct Piste {
   float srcX = 0, srcY = 0;            // la même, telle que le radar l'a donnée
   float biais = 0;                     // degrés : écart caméra - radar, ajouté aux mesures du radar
   int vues = 0;
+  bool doute = false; float neX = 0, neY = 0; uint32_t neMs = 0, vieMs = 0;   // né loin de la personne suivie : pas encore cru
   uint32_t vuMs = 0, radarMs = 0, bougeMs = 0, visageMs = 0;
   bool visage = false;
   // visage vu : la direction est fixée par la caméra, le radar ne sert plus qu'à voir un vrai départ
@@ -63,7 +69,7 @@ class Pisteur {
   float decalage = 0;                  // degrés : radar monté de travers par rapport à la tête, appris avec les visages
   int suivie = -1;                     // piste regardée, -1 = personne
 
-  void oublier() { for (auto& q : p) q = Piste(); suivie = -1; }   // la base a tourné : tout a bougé
+  void oublier() { for (auto& q : p) q = Piste(); suivie = -1; dernierMs = 0; }   // la base a tourné : tout a bougé
 
   // une trame du radar : n points valables, à l'instant ms
   void trame(const Point* m, int n, uint32_t ms) {
@@ -115,7 +121,9 @@ class Pisteur {
         float brut;
         if (avant(q, ms - ageMs, brut)) {
           // de près (torse et visage pas dans le même axe) ou en marchant, l'écart ne vaut rien pour les autres
-          if (calme && distance(b) > 800 && hypotf(q.vx, q.vy) < 200) decalage = borne(decalage + 0.04f * (deg - brut), -25, 25);     // lent : ce qui est vrai pour tout le monde
+          // et seulement si c'est sûrement la même personne : même distance, presque même angle (24 déc. : appris sur une chaise, 13,6 -> 19,6)
+          bool meme = fabsf(deg - brut) < 14 && fabsf(dist - distance(b)) < 0.35f * distance(b) && ms - q.bougeMs < 1000;
+          if (calme && meme && distance(b) > 800 && hypotf(q.vx, q.vy) < 200) decalage = borne(decalage + 0.04f * (deg - brut), -25, 25);     // lent : ce qui est vrai pour tout le monde
           q.biais = borne(q.biais + 0.7f * (deg - brut - q.biais), -18, 18);         // rapide : cette personne
         }
       } else { q.x += 0.6f * (x - q.x); q.y += 0.6f * (y - q.y); }
@@ -126,7 +134,7 @@ class Pisteur {
       q.ancre = true; q.ancreX = q.x; q.ancreY = q.y; q.partMs = 0;
     }
     if (++q.vues >= CONFIRME) q.sure = true;
-    q.vuMs = q.bougeMs = q.visageMs = ms; q.visage = true;
+    q.vuMs = q.bougeMs = q.visageMs = ms; q.visage = true; q.doute = false;
     entretenir(ms);
   }
 
@@ -137,6 +145,8 @@ class Pisteur {
       if (q.visage && ms - q.visageMs > VISAGE_MS) q.visage = q.ancre = false;
       if (ms - q.vuMs > (q.sure ? OUBLI_MS : q.visage ? VISAGE_MS : 350)) { q = Piste(); if (suivie == i) suivie = -1; }
     }
+    if (suivie >= 0 && ms - p[suivie].radarMs < 200)        // les deux sont vus ensemble : c'est quelqu'un d'autre, pas un saut du radar
+      for (auto& q : p) if (q.doute && q.sure && ms - q.neMs > 500) q.doute = false;
     bool vif = false;                  // quelqu'un bouge, au-delà de COLLE
     for (int i = 0; i < NP; i++) if (valable(i, ms) && ms - p[i].bougeMs < 1000 && distance(i) > COLLE) vif = true;
     int b = -1; float bs = 1e9f;
@@ -150,10 +160,11 @@ class Pisteur {
     if (suivie >= 0 && b >= 0 && b != suivie && ms - p[suivie].vuMs > VIDE_MS &&
         hypotf(p[suivie].x - p[b].x, p[suivie].y - p[b].y) < 1000) p[suivie] = Piste();
     suivie = b;
+    if (b >= 0) { dernierX = p[b].x; dernierY = p[b].y; dernierMs = ms ? ms : 1; }
   }
 
   bool valable(int i, uint32_t ms) const {
-    return p[i].prise && p[i].sure && (ms - p[i].bougeMs < FIGE_MS || p[i].visage);
+    return p[i].prise && p[i].sure && !p[i].doute && (ms - p[i].bougeMs < FIGE_MS || p[i].visage);
   }
   float angle(int i) const { return p[i].ancre ? p[i].ancreDeg : atan2f(p[i].x, p[i].y + DEPORT) * 57.2958f; }   // vu de l'axe du cou
   float distance(int i) const { return hypotf(p[i].x, p[i].y + DEPORT); }
@@ -169,6 +180,7 @@ class Pisteur {
  private:
   uint32_t tMs = 0;
   uint8_t compteur = 0;
+  float dernierX = 0, dernierY = 0; uint32_t dernierMs = 0;   // où était la personne suivie, et quand (0 = jamais)
 
   bool recevable(const Point& m) const {
     if (m.y < 60) return false;
@@ -181,6 +193,9 @@ class Pisteur {
     int i = libre(); if (i < 0) return;
     p[i] = Piste(); p[i].prise = true; p[i].id = ++compteur; p[i].x = p[i].brutX = m.x; p[i].y = p[i].brutY = m.y;
     p[i].srcX = src.x; p[i].srcY = src.y; p[i].vues = 1; p[i].vuMs = p[i].radarMs = p[i].bougeMs = ms;
+    p[i].neX = m.x; p[i].neY = m.y; p[i].neMs = ms;
+    // mesuré le 24 déc. : matt passe tout près, le radar le perd et saute sur un point figé 30 s ; le cou y revenait
+    p[i].doute = dernierMs && ms - dernierMs < FIGE_MS && hypotf(m.x - dernierX, m.y - dernierY) > AILLEURS;
   }
   Point droit(const Point& m) const {    // point remis droit, autour de l'axe du cou
     float d = hypotf(m.x, m.y + DEPORT), a = atan2f(m.x, m.y + DEPORT) + decalage / 57.2958f;
@@ -208,6 +223,10 @@ class Pisteur {
       else q.partMs = 0;
     }
     if (src.x != q.srcX || src.y != q.srcY) q.bougeMs = ms;
+    if (q.doute) {
+      if (ms - q.bougeMs < 500) q.vieMs += (uint32_t)(dt * 1000);
+      if (q.vieMs >= PREUVE_MS || hypotf(m.x - q.neX, m.y - q.neY) > PREUVE_PAS) q.doute = false;
+    }
     q.srcX = src.x; q.srcY = src.y; q.brutX = m.x; q.brutY = m.y;
     q.hA[q.hN] = atan2f(m.x, m.y + DEPORT) * 57.2958f; q.hT[q.hN] = ms; q.hN = (q.hN + 1) % NH;
     q.vuMs = q.radarMs = ms;

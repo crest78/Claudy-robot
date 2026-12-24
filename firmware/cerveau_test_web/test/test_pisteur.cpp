@@ -1,5 +1,5 @@
 // Test PC du suivi (aucune carte) :
-//   g++ -std=c++17 -O2 -Wall -o /tmp/tp test/test_pisteur.cpp && /tmp/tp test/mesure_2026-12-22.csv
+//   g++ -std=c++17 -O2 -Wall -o /tmp/tp test/test_pisteur.cpp && /tmp/tp test/mesure_2026-12-22.csv test/mesure_2026-12-24.csv
 // Rejoue 60 s mesurées sur le vrai Claudy (22 déc., 2,5 à 5 points par seconde, complétés à 10) dans l'ancien et le nouveau calcul,
 // puis des cas fabriqués : bruit à 2 m, deux personnes, reflets, meuble, visage de la caméra.
 #include "../src/pisteur.h"
@@ -253,6 +253,63 @@ int main(int c, char** av) {
     Pisteur p; p.decalage = 9; uint32_t ms = 100;
     for (; ms < 30000; ms += 100) { float a = 25 * sinf(ms / 1500.f) / 57.2958f; Point m{400 * sinf(a), 400 * cosf(a) - DEPORT}; p.trame(&m, 1, ms); if (ms % 1000 == 0) p.visage(a * 57.2958f, 400, ms, 0); }
     verifier(fabsf(p.decalage - 9) < 0.5f, "tout près : l'écart appris ne change pas");
+  }
+  // 9) mesuré le 24 déc. chez matt (chambre pleine de meubles, une lecture par seconde, un seul point radar à la fois).
+  //    Il traverse tout près de Claudy, le radar le perd et saute sur un point qui ne bouge pas d'un millimètre pendant 30 s :
+  //    « il m'a suivi, mais il remet sa tête vers le centre ». Le cou doit rester là où il l'a vu en dernier.
+  {
+    struct L { int s; float x[2], y[2]; }; std::vector<L> r;
+    if (FILE* f = fopen(c > 2 ? av[2] : "test/mesure_2026-12-24.csv", "r")) {
+      char b[200]; if (!fgets(b, 200, f)) return 1;
+      L t; while (fgets(b, 200, f)) if (sscanf(b, "%d,%f,%f,%f,%f", &t.s, &t.x[0], &t.y[0], &t.x[1], &t.y[1]) == 5) r.push_back(t);
+      fclose(f);
+    }
+    verifier(r.size() > 200, "mesure du 24 déc. lue");
+    Nouveau n; n.p.decalage = 19.6f; float vu = -99, mi = 99, ma = -99, revu = 99, pire = 0; int perdu = 0;
+    for (size_t k = 0; k + 1 < r.size(); k++) for (int j = 0; j < 10; j++) {
+      if (r[k + 1].s - r[k].s > 5 && j) break;         // trou entre les deux séries
+      uint32_t ms = r[k].s * 1000 + j * 100; Point m[2]; int nb = 0;
+      for (int q = 0; q < 2; q++) if (r[k].y[q] > 0) {  // entre deux lectures : il marche si c'est faisable en 1 s, sinon le radar a sauté
+        float dx = r[k + 1].x[q] - r[k].x[q], dy = r[k + 1].y[q] - r[k].y[q], u = r[k + 1].y[q] > 0 && hypotf(dx, dy) < 750 ? j / 10.f : 0;
+        m[nb++] = {roundf(r[k].x[q] + u * dx), roundf(r[k].y[q] + u * dy)};
+      }
+      n.p.trame(m, nb, ms); n.cou(ms); n.m.avance(.1f);
+      int s = r[k].s;
+      if (s == 607) vu = n.m.cible;
+      if (s >= 609 && s <= 637) { mi = std::min(mi, n.m.cible); ma = std::max(ma, n.m.cible); }
+      if (s == 645) revu = n.p.suivie < 0 ? 99 : n.p.distance(n.p.suivie);
+      if (s >= 471 && s <= 491) { if (n.p.suivie < 0) perdu++; else pire = std::max(pire, fabsf(n.p.angle(n.p.suivie) - n.m.cible)); }   // il reste devant à 1 m
+    }
+    printf("     il traverse, le radar saute sur un point fixe : cou à %.0f° puis entre %.0f° et %.0f° pendant 29 s\n", vu, mi, ma);
+    verifier(vu > 30 && mi > vu - 5, "24 déc. : le cou ne revient pas sur le point fixe");
+    verifier(revu < 1400, "24 déc. : il rebouge, il est de nouveau suivi");
+    verifier(!perdu && pire < 8, "24 déc. : debout devant à 1 m pendant 20 s, jamais lâché");
+  }
+  // 9 bis) quelqu'un qui marche puis s'arrête net : le même point se fige. Ce n'est pas un meuble : il est gardé
+  {
+    Pisteur p; uint32_t ms = 100; int perdu = 0;
+    for (; ms < 3000; ms += 100) { Point m{-900 + 0.5f * ms, 1500}; p.trame(&m, 1, ms); }
+    for (; ms < 21000; ms += 100) { Point m{600, 1500}; p.trame(&m, 1, ms); if (p.suivie < 0 || fabsf(p.angle(p.suivie) - angCou(600, 1500)) > 2) perdu += ms > 4500; }
+    verifier(!perdu, "il s'arrête et ne bouge plus du tout : gardé");
+    // le radar l'a perdu et le retrouve 1,5 m plus loin, vraiment vivant : repris en moins de 3 s
+    float t = 99; uint32_t t0 = ms;
+    for (; ms < t0 + 6000; ms += 100) { Point m{-700 + 8 * bruit(g), 1200 + 8 * bruit(g)}; p.trame(&m, 1, ms); if (t > 90 && p.suivie >= 0 && p.angle(p.suivie) < -25) t = (ms - t0) / 1000.f; }
+    printf("     retrouvé 1,3 m plus loin, debout : repris après %.1f s\n", t);
+    verifier(t < 3, "le radar le retrouve ailleurs : repris");
+    t0 = ms; t = 99;
+    for (; ms < t0 + 4000; ms += 100) { Point m{300 + 0.8f * (ms - t0), 1900}; p.trame(&m, 1, ms); if (t > 90 && p.suivie >= 0 && p.angle(p.suivie) > 5) t = (ms - t0) / 1000.f; }
+    printf("     retrouvé en train de marcher : repris après %.1f s\n", t);
+    verifier(t < 1.2f, "le radar le retrouve en marche : repris plus vite");
+  }
+  // 10) la caméra voit la personne, le radar voit autre chose (chaise de bureau) : l'écart radar/tête n'apprend rien de faux
+  for (float chaise : {-20.f, -12.f}) {
+    Pisteur p; p.decalage = 14;
+    for (uint32_t ms = 100; ms < 60000; ms += 100) {
+      float a = (chaise - 14) / 57.2958f; Point m{1000 * sinf(a) + 8 * bruit(g), 1000 * cosf(a) - DEPORT + 8 * bruit(g)};
+      p.trame(&m, 1, ms); if (ms % 1000 == 0) p.visage(0, 1700, ms, 900);
+    }
+    printf("     chaise à %.0f° du visage : écart appris %.1f° (vrai 14°)\n", chaise, p.decalage);
+    verifier(fabsf(p.decalage - 14) < 2, "meuble pris pour la personne : l'écart ne dérive pas");
   }
   printf(rates ? "\n%d test(s) raté(s)\n" : "\nTout est bon\n", rates);
   return rates;
