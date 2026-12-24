@@ -466,7 +466,10 @@ void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
     ClaudyYeuxSync s; memcpy(&s, d, sizeof s);
     if (s.version == CLAUDY_SYNC_VERSION) lumieres::recuSync(visageLum, s, millis());
     bruitagesRecu(d, n);                       // les bruitages écoutent aussi l'œil meneur
-  } else if (n >= 3 && d[0] == CLAUDY_JEU_MAGIC) { jeuRecu(d, n);
+  } else if (n >= 3 && d[0] == CLAUDY_JEU_MAGIC) {
+    // pendant un jeu, la bouche n'envoie que ses touches : elles valent un signe de vie pour /qui
+    if (n == (int)sizeof(ClaudyJeuTouche) && d[2] == JEU_MSG_TOUCHE && d[3] == ECR_BOUCHE) vuBouche = millis();
+    jeuRecu(d, n);
   } else if (n == (int)sizeof(ClaudyFluideMsg) && d[0] == CLAUDY_FLUIDE_MAGIC && d[1] == CLAUDY_FLUIDE_VERSION && d[2] < 3) {
     memcpy(&fluide[d[2]], d, sizeof(ClaudyFluideMsg));
   } else if (n == (int)sizeof(ClaudyCorpsMsg) && d[0] == CLAUDY_CORPS_MAGIC && d[1] == CLAUDY_CORPS_VERSION) {
