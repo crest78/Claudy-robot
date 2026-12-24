@@ -1,13 +1,13 @@
 [
- {"n": "v_coucou2",  "texte": "Tiens, un humain ! J'en voulais justement un."},
- {"n": "v_coucou3",  "texte": "Halte ! Le mot de passe, c'est chocolat."},
- {"n": "v_coucou4",  "texte": "Bravo, tu gagnes dix points !"},
- {"n": "v_coucou5",  "texte": "Salut ! On joue ensemble ?"},
- {"n": "v_vu2",      "texte": "Un, deux, trois, soleil ! T'as bougé !"},
- {"n": "v_vu3",      "texte": "Je t'ai vu passer, petit ninja !"},
- {"n": "v_revoila2", "texte": "Encore toi ? Chouette !"},
- {"n": "v_revoila3", "texte": "Tu fais la course ? Je compte les tours !"},
- {"n": "v_peur2",    "texte": "Oh ! J'ai failli perdre un boulon !"},
- {"n": "v_party",    "texte": "C'est la fête ! Tout le monde danse !"},
- {"n": "v_party2",   "texte": "Regardez-moi bouger ! Je suis une star !"}
+ {"n": "v_coucou2",   "ton": "ravi, taquin", "texte": "Tiens, un humain ! J'en voulais justement un."},
+ {"n": "v_coucou3",   "ton": "faux gardien très sérieux, puis complice", "texte": "Halte ! Le mot de passe, c'est chocolat."},
+ {"n": "v_coucou4",   "ton": "animateur de jeu, enjoué", "texte": "Bravo, tu gagnes dix points !"},
+ {"n": "v_coucou5",   "ton": "copain, plein d'entrain", "texte": "Salut ! On joue ensemble ?"},
+ {"n": "v_vu2",       "ton": "il joue, triomphant à la fin", "texte": "Un, deux, trois, soleil ! T'as bougé !"},
+ {"n": "v_vu3",       "ton": "malicieux, complice", "texte": "Je t'ai vu passer, petit ninja !"},
+ {"n": "v_revoila2",  "ton": "content, taquin", "texte": "Encore toi ? Chouette !"},
+ {"n": "v_revoila3",  "ton": "amusé, admiratif pour rire", "texte": "Tu fais la course ? Je compte les tours !"},
+ {"n": "v_peur2",     "ton": "il sursaute puis en rit", "texte": "Oh ! J'ai failli perdre un boulon !"},
+ {"n": "v_party",     "ton": "survolté, joyeux", "texte": "C'est la fête ! Tout le monde danse !"},
+ {"n": "v_party2",    "ton": "il frime, joyeux", "texte": "Regardez-moi bouger ! Je suis une star !"}
 ]
