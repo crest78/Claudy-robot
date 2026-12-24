@@ -91,7 +91,7 @@ float pos[4] = {0, 0, 0, 0}, cible[4] = {0, 0, 0, 0};
 bool  actif[4] = {false, false, false, false};
 // Repos automatique : un servo immobile qui ne porte rien est relâché (il ne chauffe plus, ne grogne plus), et
 // repart en douceur de là où il était. Jamais la tête : son poids la ferait tomber. /cmd?c=repos&on=0 pour couper.
-const uint32_t REPOS_MS = 30000;
+const uint32_t REPOS_MS = 30000, REPOS_SUIVI_MS = 120000;
 bool reposAuto = true;
 bool enRepos[4] = {false, false, false, false};      // relâché par le repos automatique (pas par matt)
 uint32_t bougeMs[4] = {0, 0, 0, 0};                  // dernier ordre ou mouvement
@@ -106,10 +106,14 @@ bool  corpsChange = true;
 volatile uint32_t corpsVuMs = 0;     // dernier état reçu de l'ESP du corps
 ClaudyCorpsMsg corpsEtat = {};
 String ipMaison = "";
-bool radarSuivi = false, radarSuiviInv = false;   // le cou suit la personne la plus proche (radar)
+bool radarSuivi = false, radarSuiviInv = false;   // Claudy suit la personne (radar + caméra) : allumé à la fin de setup(), à chaque démarrage
+bool suiviLibre();                   // suivi allumé ET rien d'autre ne tient les moteurs (réglage, démo, preset, jeu)
 pisteur::Pisteur piste;               // les personnes devant Claudy (radar + caméra)
 pisteur::SuiviCou suiviCou;
 pisteur::GesteCou gesteCou;          // vitesse du cou pendant le suivi : /cmd?c=vif&v=130
+pisteur::SuiviTete suiviTete;        // la tête (haut/bas) participe un peu, rarement : /cmd?c=tete&on=0|1&sens=1|-1
+pisteur::GesteCou gesteTete(12, 40); // et tout doucement : elle est lourde
+bool teteSuit = true, teteLente = false;
 float decalageNote = 0;              // écart radar/tête enregistré dans la carte
 int8_t camSens = 1;                  // sens de l'image, 1 = normal (vérifié en tournant le cou, 22 déc.). Pas appris avec le radar :
                                      // son écart de 10° passait pour un miroir. Réglable : /cmd?c=camera&sens=1|-1&dec=0
@@ -235,7 +239,8 @@ void activerServo(int i) {
   ecrire(i);                       // il reprend où il était, puis rampe() l'amène à la cible sans à-coup
 }
 
-void aller(int i, float a) { cible[i] = limite(i, a); activerServo(i); }
+void aller(int i, float a) { cible[i] = limite(i, a); if (i == 1) teteLente = false; activerServo(i); }
+void allerTete(float a) { aller(1, a); teteLente = true; gesteTete.v = 0; }     // geste du suivi
 
 bool arrive() {
   for (int i = 0; i < 4; i++) if (actif[i] && fabs(pos[i] - cible[i]) > 0.5) return false;
@@ -252,7 +257,8 @@ void rampe() {                       // toutes les 20 ms, vitesse constante
     float e = cible[i] - pos[i];
     if (fabs(e) < 0.01f) continue;
     bougeMs[i] = t0;
-    if (i == 0 && radarSuivi) pos[0] = gesteCou.pas(pos[0], cible[0], 0.02f);   // il suit quelqu'un : geste vif
+    if (i == 0 && suiviLibre()) pos[0] = gesteCou.pas(pos[0], cible[0], 0.02f);   // il suit quelqu'un : geste vif
+    else if (i == 1 && teteLente) pos[1] = gesteTete.pas(pos[1], cible[1], 0.02f);
     else { float p = i >= 2 && partyEnCours() ? max(pas, 90 * 0.02f) : pas;   // 🎉 bras plus vifs
       if (i == 1) p = min(p, 45 * 0.02f);                                        // la tête est lourde
       if (i == reglageI) p = min(p, 30 * 0.02f);                                 // poussé à la main : doucement
@@ -278,8 +284,10 @@ void reposer() {
   t = millis();
   if (demoPas >= 0 || presetJoue >= 0 || partyEnCours()) return;
   for (int i : {0, 2, 3}) {
-    if (!actif[i] || fabsf(pos[i] - cible[i]) > 0.5f || t - bougeMs[i] < REPOS_MS) continue;
-    if (i == 0 && radarSuivi && personneLa()) continue;       // il regarde quelqu'un : le cou tient
+    // il regarde quelqu'un : le cou tient 2 min, puis se repose aussi (le suivi est toujours allumé, un meuble peut passer
+    // pour quelqu'un). Rien ne pèse sur lui, il reste en place, et repart dès que la personne bouge.
+    uint32_t attente = i == 0 && radarSuivi && personneLa() ? REPOS_SUIVI_MS : REPOS_MS;
+    if (!actif[i] || fabsf(pos[i] - cible[i]) > 0.5f || t - bougeMs[i] < attente) continue;
     if (i >= 2 && fabsf(pos[i]) > 10) continue;               // bras levé : il tomberait
     relacherServo(i); enRepos[i] = true;
   }
@@ -325,7 +333,7 @@ void demoAvance() {
 }
 
 void montage() {
-  demoPas = -1; presetJoue = -1;
+  demoPas = -1; presetJoue = -1; radarSuivi = false;   // on y visse des palonniers : il ne doit pas repartir
   for (int i = 0; i < 4; i++) aller(i, 0);
   journaliser("position de montage : cou 0, tête 0, bras le long du corps");
 }
@@ -490,6 +498,7 @@ void chargerConfig() {
   visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
   camSens = prefs.getChar("camSens2", 1); piste.portee = prefs.getFloat("portee", 2500); gesteCou.vmax = prefs.getFloat("vif", 130); piste.decalage = decalageNote = prefs.getFloat("camDec2", 8);
   reposAuto = prefs.getBool("repos", true);
+  teteSuit = prefs.getBool("teteSuit", true); suiviTete.sens = prefs.getChar("teteSens", 1);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
   chargerPositions();
 }
@@ -568,7 +577,11 @@ void visagesTraiter() {
       float e = fabsf(cou + camSens * visageCopie.v[k].a10 / 10.0f - personneAngle());
       if (e < be) { be = e; visageHaut = visageCopie.v[k].h10 / 10.0f; }
     }
-    if (be < 18) visageVuMs = millis();
+    if (be < 18) {
+      visageVuMs = millis();
+      float a;                                                 // la tête ne bougeait plus au moment de la photo : la hauteur est juste
+      if (teteSuit && suiviLibre() && actif[1] && (int32_t)(millis() - age - bougeMs[1]) > 100 && suiviTete.visage(visageHaut, pos[1], millis(), a)) allerTete(a);
+    }
   }
 }
 
@@ -633,8 +646,9 @@ void radar() {
   if (baseFinMs) baseFinMs = 0;
   // option : le cou suit la personne, en continu dès qu'elle sort de la zone morte
   static uint32_t ts = 0;
-  if (!radarSuivi || millis() - ts < 50) return;
+  if (!suiviLibre() || millis() - ts < 50) return;
   ts = millis();
+  if (suiviTete.retour(cible[1], millis())) allerTete(0);           // plus de visage : elle se remet droite
   if (!personneLa()) { suiviCou.stop(); horsZoneMs = 0; return; }   // personne : la tête reste où elle est
   float a = personneAngle();
   if (suiviBase && fabsf(a) > SEUIL_BASE) {          // trop loin pour le cou : la base tourne, le cou revient au centre
@@ -699,6 +713,8 @@ String jsonRadar() {
   s += ",\"baud\":" + String(c ? corpsEtat.radarBaud : MODES_RADAR[radarMode].baud) + ",\"octets_s\":" + String(octetsS, 0) + ",\"trames_s\":" + String(tramesS, 0);
   s += ",\"trames\":" + String(radarTrames) + ",\"ok\":"; s += (millis() - radarTrameMs < 1000 && radarTrames) ? "true" : "false";
   s += ",\"suivi\":"; s += radarSuivi ? "true" : "false";
+  s += ",\"tete\":"; s += teteSuit ? "true" : "false";
+  s += ",\"tsens\":" + String(suiviTete.sens) + ",\"haut\":"; s += visageVuMs && millis() - visageVuMs < 3000 ? String(visageHaut, 1) : String("null");   // hauteur du visage dans l'image
   s += ",\"inv\":"; s += radarSuiviInv ? "true" : "false";
   s += ",\"base\":"; s += suiviBase ? "true" : "false";
   s += ",\"binv\":"; s += suiviBaseInv ? "true" : "false";
@@ -801,6 +817,10 @@ String jsonEtat() {
 float arg(const char* n, float d = 0) { return serveur.hasArg(n) ? serveur.arg(n).toFloat() : d; }
 int servoArg() { int i = (int)arg("i", -1); return (i >= 0 && i < 4) ? i : -1; }
 
+bool moteursPris();
+bool suiviLibre() { return radarSuivi && pcaOk && !moteursPris(); }
+void teteDroite() { if (suiviTete.aMoi(cible[1]) && actif[1] && !moteursPris()) allerTete(0); suiviTete.stop(); }   // suivi coupé : elle ne reste pas penchée
+
 // La caméra a levé un bras, puis matt a lancé un preset, une démo ou un réglage : elle ne les coupe plus (24 déc.).
 // Si le bras est resté là où elle l'avait mis, il redescend après.
 bool moteursPris() { return demoPas >= 0 || presetJoue >= 0 || reglageRecent(); }
@@ -834,7 +854,7 @@ void pageCommande() {
   else if (c == "essai" && i >= 0) essai(i);
   else if (c == "angle" && i >= 0) {
     demoPas = -1; presetJoue = -1;
-    if (i == 0 && radarSuivi) { radarSuivi = false; journaliser("cou bougé à la main : suivi coupé"); }
+    if (i <= 1 && radarSuivi) { radarSuivi = false; journaliser(String(NOM[i]) + " bougé à la main : suivi coupé"); }
     aller(i, arg("a"));
   }
   else if (c == "stop") { stopTout(); journaliser("STOP : tout s'arrête, les servos tiennent"); }
@@ -863,6 +883,7 @@ void pageCommande() {
   }
   else if (c == "activer") { if (i >= 0) activerServo(i); else for (int k = 0; k < 4; k++) activerServo(k); journaliser(i >= 0 ? String(NOM[i]) + " activé" : "servos activés"); }
   else if (c == "relacher") {
+    if (i <= 1) radarSuivi = false;                                    // cou, tête ou tout
     demoPas = -1;
     if (i >= 0) { relacherServo(i); journaliser(String(NOM[i]) + " relâché"); }
     else { radarSuivi = false; presetJoue = -1; baseStop(); relacherTout(); journaliser("TOUT relâché"); }
@@ -874,6 +895,7 @@ void pageCommande() {
     journaliser(reposAuto ? "repos automatique : cou et bras relâchés après 30 s" : "repos automatique coupé"); }
   else if (c == "scan") scanI2C();
   else if (c == "config" && i >= 0) {
+    if (i <= 1) radarSuivi = false;    // matt règle le cou ou la tête : le suivi ne s'en mêle pas
     int v = (int)arg("voie", cfg.voie[i]);
     if (v != cfg.voie[i]) { relacherServo(i); cfg.voie[i] = constrain(v, -1, NB_VOIES - 1); }
     const float avant = cfg.reglage[i]; const int sensAvant = cfg.sens[i];
@@ -890,20 +912,27 @@ void pageCommande() {
         ", butées " + String(cfg.mini[i], 0) + ".." + String(cfg.maxi[i], 0) + " (pas encore enregistré)");
   }
   else if (c == "sauver") sauverConfig();
-  else if (c == "defaut") { relacherTout(); cfg = DEFAUT; for (int k = 0; k < 4; k++) cible[k] = 0; sauverConfig(); journaliser("réglages d'usine remis"); }
+  else if (c == "defaut") { radarSuivi = false; relacherTout(); cfg = DEFAUT; for (int k = 0; k < 4; k++) cible[k] = 0; sauverConfig(); journaliser("réglages d'usine remis"); }
   else if (c == "brut") {
     int v = (int)arg("voie", -1), us = (int)arg("us", 1500);
     if (voieOk(v)) {
       us = constrain(us, 500, 2500); brutUs[v] = us;
-      for (int k = 0; k < 4; k++) if (cfg.voie[k] == v) actif[k] = false;   // la voie libre prend la main
+      for (int k = 0; k < 4; k++) if (cfg.voie[k] == v) { actif[k] = false; if (k <= 1) radarSuivi = false; }   // la voie libre prend la main
       sortie(v, us);
     }
   }
   else if (c == "brutoff") { int v = (int)arg("voie", -1); if (voieOk(v)) { sortie(v, 0); brutUs[v] = 0; journaliser("voie " + String(v) + " relâchée"); } }
   else if (c == "suivi") { radarSuivi = arg("on") > 0; radarSuiviInv = arg("inv") > 0; zoneMorte = constrain(arg("z", zoneMorte), 2, 30); horsZoneMs = 0;
     suiviBase = arg("b", suiviBase) > 0; suiviBaseInv = arg("binv", suiviBaseInv) > 0; if (!radarSuivi || !suiviBase) baseStop();
-    if (radarSuivi) { activerServo(0); demoPas = -1; } presetJoue = -1;
-    journaliser(radarSuivi ? "le cou suit la personne (zone morte " + String(zoneMorte, 0) + "°)" : "suivi coupé"); }
+    presetJoue = -1;
+    if (radarSuivi) { demoPas = -1; reglageFin(); reglageMs = 0; activerServo(0); if (voieOk(cfg.voie[1])) activerServo(1); }   // réglage fini : il suit tout de suite
+    else teteDroite();
+    journaliser(radarSuivi ? "Claudy suit la personne (zone morte " + String(zoneMorte, 0) + "°)" : "suivi coupé (jusqu'au prochain démarrage)"); }
+  else if (c == "tete") {                          // la tête participe au suivi ou non, et de quel côté est le haut
+    teteSuit = arg("on", teteSuit) > 0; suiviTete.sens = arg("sens", suiviTete.sens) < 0 ? -1 : 1;
+    prefs.putBool("teteSuit", teteSuit); prefs.putChar("teteSens", suiviTete.sens);
+    if (!teteSuit) teteDroite();
+    journaliser(teteSuit ? "la tête participe au suivi" : "la tête reste droite pendant le suivi"); }
   else if (c == "portee") { piste.portee = constrain(arg("mm", 2500), 500, 6000); prefs.putFloat("portee", piste.portee);
     journaliser("radar : regarde jusqu'à " + String(piste.portee / 1000, 1) + " m"); }
   else if (c == "camera") {                        // sens de l'image et écart radar/tête (degrés, 0 = à réapprendre)
@@ -1062,10 +1091,11 @@ void setup() {
   piecesDemarrer();
   bruit::demarrer();
   party::demarrer();
-  journaliser("Cou et bras relâchés avant un clic ; la tête, lourde, se tient droite dès que le Wi-Fi est prêt. Tête sur GPIO 6, cou et bras sur l'ESP du corps.");
+  journaliser("Bras relâchés avant un clic, cou jusqu'à ce que quelqu'un soit là ; la tête, lourde, se tient droite dès que le Wi-Fi est prêt. Tête sur GPIO 6, cou et bras sur l'ESP du corps.");
   initWifi();
   radarOuvrir(0);
   if (voieOk(cfg.voie[1])) { aller(1, 0); journaliser("tête tenue droite (lourde : relâchée, elle tombe)"); }
+  radarSuivi = true; journaliser("suivi allumé : il regarde les gens");          // demande de matt (24 déc.) ; STOP ou l'appli le coupent
 }
 
 // La base a la priorité : si le cerveau a démarré avant elle (Wi-Fi de secours ou box), il regarde

@@ -1,0 +1,111 @@
+// Essai sur PC du suivi allumé tout seul, cou + tête, avec le vrai code du cerveau et un faux Claudy (24 déc.).
+//   cd firmware/cerveau_test_web
+//   f=cerveau_test_web.ino; (sed -n '/^struct Config {/,/^Config cfg/p' $f; sed -n '/^\/\/ -* servos -*$/,/^void montage/p' $f | sed '$d') > /tmp/servos.h
+//   (sed -n '/^\/\/ -* radar LD2450/,/^\/\/ -* visage vivant/p' $f | sed '$d'; sed -n '/^bool suiviLibre() {/,/^bool moteursPris() {/p' $f) > /tmp/suivi.h
+//   g++ -w -std=c++17 -I. -I/tmp test/test_suivi_auto.cpp -o /tmp/test_suivi && /tmp/test_suivi
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include "src/pisteur.h"
+using std::max; using std::min;
+#define constrain(x, a, b) ((x) < (a) ? (a) : ((x) > (b) ? (b) : (x)))
+#define VOIE_TETE 8
+#define NB_VOIES 9
+#define LEDC_TETE 0
+#define CLAUDY_SERVOS_MAGIC 0
+#define CLAUDY_CORPS_VERSION 1
+#define CLAUDY_CORPS_NB_VOIES 8
+#define SERIAL_8N1 0
+struct String : std::string {
+  String() {} String(const char* s) : std::string(s) {} String(const std::string& s) : std::string(s) {}
+  String(int v) : std::string(std::to_string(v)) {}
+  String(float v, int n) { char t[32]; snprintf(t, 32, "%.*f", n, v); assign(t); }
+};
+String operator+(const String& a, const String& b) { return String((const std::string&)a + (const std::string&)b); }
+uint32_t horloge = 1000; uint32_t millis() { return horloge; }
+void journaliser(const String& s) {}
+struct ClaudyServosMsg { uint8_t magic, version; uint16_t us[8]; };
+const int CLAUDY_VISAGE_MAX = 3;
+struct ClaudyVisageMsg { uint8_t n; uint16_t ageMs; struct { int16_t a10, h10; uint16_t mm; } v[3]; };
+const uint8_t DIFFUSION[6] = {}; void esp_now_send(const uint8_t*, const uint8_t*, size_t) {} void ledcWrite(int, uint32_t) {}
+struct { void end() {} void setRxBufferSize(int) {} void begin(int, int, int, int) {} int available() { return 0; } int read() { return 0; } } Serial1;
+struct { void putFloat(const char*, float) {} } prefs;
+float pos[4], cible[4], posGarde[4]; bool actif[4], enRepos[4]; uint32_t bougeMs[4]; uint16_t sortieUs[9]; int brutUs[9];
+bool corpsChange, espnowOk = true, pcaOk = true, reposAuto = true, radarSuivi = true, radarSuiviInv = false, teteSuit = true, teteLente = false, radarDistant = false, suiviBase = false, suiviBaseInv = false;
+uint8_t trameDistante[30]; int presetJoue = -1; float decalageNote = 0; int8_t camSens = 1; uint32_t baseFinMs = 0; const float SEUIL_BASE = 50;
+extern int reglageI; void reglageFin(); bool suiviLibre(); bool moteursPris();
+pisteur::Pisteur piste; pisteur::SuiviCou suiviCou; pisteur::GesteCou gesteCou; pisteur::SuiviTete suiviTete; pisteur::GesteCou gesteTete(12, 40);
+uint32_t posGardeOk; const uint32_t POS_GARDE = 1, REPOS_MS = 30000, REPOS_SUIVI_MS = 120000;
+bool partyEnCours() { return false; } bool jeuEnCours() { return false; } void baseStop() {} bool baseTourne() { return false; } void basePivoter(float) {} void sauverConfig() {}
+#include "servos.h"
+#include "reglage.h"
+#include "suivi.h"
+
+// le faux monde : une personne à un angle et une hauteur donnés ; la caméra bouge avec la tête, 1 image/s, photo vieille de 700 ms
+bool la = false, visible = true; float persA = 0, persH = 0, persD = 1700; int teteSensVrai = 1;
+int gestesTete = 0; float teteMax = 0, vitMax = 0; uint32_t dernierGeste = 0, ecartMin = 1e9; float couPhoto[40], tetePhoto[40];
+void avancer(uint32_t ms) {
+  static float cibleAvant = 0, posAvant = 0;
+  for (uint32_t f = horloge + ms; horloge < f; horloge += 20) {
+    int k = horloge / 20;
+    couPhoto[k % 40] = pos[0]; tetePhoto[k % 40] = pos[1];
+    if (k % 5 == 0) {
+      float b = (k * 7919 % 41 - 20) / 20.0f * 25;                              // le radar tremble de 25 mm
+      cibles[0] = la ? Cible{(int16_t)(persD * sinf(persA / 57.3f) + b), (int16_t)(persD * cosf(persA / 57.3f) - 58 + b), 0, 360} : Cible{};
+      radarTrames++; radarTrameMs = horloge; suiviTrame();
+    }
+    if (k % 50 == 0) {                                                             // photo prise il y a 700 ms (35 pas)
+      ClaudyVisageMsg m = {}; m.ageMs = 700;
+      float a = persA - couPhoto[(k + 5) % 40], h = persH - teteSensVrai * tetePhoto[(k + 5) % 40] + (k / 50 * 37 % 11 - 5) / 5.0f * 1.2f;   // ±1,2° de bruit
+      if (la && visible && fabsf(a) < 27 && fabsf(h) < 21) { m.n = 1; m.v[0] = {(int16_t)(a * 10), (int16_t)(h * 10), (uint16_t)persD}; }
+      visageRecu = m; visageNouveau = true;
+    }
+    radar(); demoAvance(); reglageBoucle(); rampe(); reposer();
+    if (cible[1] != cibleAvant && teteLente) { gestesTete++; if (dernierGeste) ecartMin = min(ecartMin, horloge - dernierGeste); dernierGeste = horloge; }
+    cibleAvant = cible[1]; teteMax = max(teteMax, fabsf(pos[1])); vitMax = max(vitMax, fabsf(pos[1] - posAvant) / 0.02f); posAvant = pos[1];
+  }
+}
+void personne(float a, float h, float d = 1700) { la = true; persA = a; persH = h; persD = d; }
+
+int main() {
+  setvbuf(stdout, nullptr, _IONBF, 0);
+  cfg = {CFG_VERSION, {0, 8, 2, 3}, {1, 1, -1, 1}, {1, 6.5, 11, -8}, {-91, -10, -134, -137}, {85, 10, 46, 43}, 40};
+  aller(1, 0);                                                                     // comme au démarrage : tête tenue, cou et bras relâchés
+  // 1) personne : rien ne bouge, rien n'est activé
+  avancer(10000); assert(!actif[0] && pos[0] == 0 && pos[1] == 0);
+  // 2) quelqu'un arrive de côté, debout : sans rien toucher, le cou le trouve, la tête se lève un peu
+  personne(30, 15); avancer(12000); printf("debout à 30° : cou %.1f°, tête %.1f°, %d gestes de tête\n", pos[0], pos[1], gestesTete);
+  assert(fabsf(pos[0] - 30) < 4 && pos[1] > 4 && pos[1] <= 7 && gestesTete <= 2);
+  // 3) il reste là 10 min : la tête ne gigote pas, le cou se repose, et il repart quand la personne bouge
+  gestesTete = 0; avancer(600000); printf("10 min sans bouger : %d gestes de tête, cou %s\n", gestesTete, actif[0] ? "tenu" : "au repos"); assert(gestesTete <= 2 && !actif[0]);
+  personne(-20, 15); avancer(6000); assert(actif[0] && fabsf(pos[0] + 20) < 4);
+  // 4) visage à hauteur : la tête reste droite. Trop bas (enfant) : elle se baisse. Très haut : jamais plus de 7°
+  la = false; avancer(20000); assert(fabsf(pos[1]) < 0.1f); gestesTete = 0; personne(0, 3); avancer(20000); assert(!gestesTete && fabsf(pos[1]) < 0.1f);
+  personne(0, -12); avancer(20000); assert(pos[1] < -3); personne(0, 18); avancer(40000); assert(pos[1] > 4);
+  // 5) un va-et-vient fou de 5 min : jamais plus d'un geste toutes les 6 s, 7° au plus, 12 °/s au plus
+  for (int k = 0; k < 100; k++) { personne(k * 37 % 80 - 40, k * 53 % 34 - 14); avancer(3000); }
+  printf("tête : %.1f° au plus, %.0f °/s au plus, %.1f s au moins entre deux gestes\n", teteMax, vitMax, ecartMin / 1000.0f);
+  assert(teteMax <= 7.01f && vitMax <= 16 && ecartMin >= 5900);
+  // 6) sans visage (de dos) elle se remet droite ; le cou, lui, suit au radar
+  personne(20, 15); avancer(15000); assert(pos[1] > 3); visible = false; avancer(12000); assert(fabsf(pos[1]) < 0.1f && fabsf(pos[0] - 20) < 5); visible = true;
+  // 7) réglage des moteurs, démo ou preset : le suivi ne s'en mêle pas
+  pousser(0, 3); assert(!radarSuivi); radarSuivi = true; float a = cible[0]; personne(-35, 15); avancer(2000); assert(cible[0] == a);
+  avancer(40000); assert(fabsf(pos[0] + 35) < 5);
+  demo(); while (demoPas >= 0) { avancer(20); assert(!teteLente); } avancer(12000); assert(fabsf(pos[0] + 35) < 5);
+  presetJoue = 2; aller(0, 10); aller(1, 9); avancer(15000); assert(fabsf(pos[0] - 10) < 0.1f && fabsf(pos[1] - 9) < 0.1f); presetJoue = -1;
+  // 8) la tête posée par un preset n'est pas remise droite par le suivi quand il n'y a personne
+  la = false; aller(1, 9); suiviTete.stop(); avancer(30000); assert(fabsf(pos[1] - 9) < 0.1f); aller(1, 0);
+  // 9) coupé : plus rien ne suit, et la tête ne reste pas penchée
+  personne(0, 15); avancer(15000); assert(pos[1] > 3); radarSuivi = false; teteDroite(); personne(40, 15); avancer(10000); assert(fabsf(pos[0]) < 5 && fabsf(pos[1]) < 0.1f);
+  // 10) option tête coupée : le cou suit seul. ESP du corps muet : on n'avance pas dans le vide
+  radarSuivi = true; teteSuit = false; avancer(10000); assert(fabsf(pos[0] - 40) < 5 && fabsf(pos[1]) < 0.1f);
+  pcaOk = false; personne(-40, 15); avancer(5000); assert(fabsf(pos[0] - 40) < 5); pcaOk = true; teteSuit = true;
+  // 11) si le haut était inversé sur le vrai Claudy : elle part du mauvais côté mais reste à 7° et ne s'agite pas (à régler avec sens=-1)
+  teteSensVrai = -1; gestesTete = 0; personne(0, 10); avancer(120000); printf("sens inversé : tête %.1f°, %d gestes en 2 min\n", pos[1], gestesTete); assert(fabsf(pos[1]) <= 7.01f && gestesTete <= 4);
+  suiviTete.sens = -1; avancer(30000); assert(pos[1] < 0);
+  puts("TOUT EST BON");
+}

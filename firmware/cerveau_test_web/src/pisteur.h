@@ -249,10 +249,10 @@ class SuiviCou {
 // Avant : 40 °/s constants, quelle que soit la distance à faire.
 class GesteCou {
  public:
-  float vmax = 130;                    // °/s, réglable
+  float vmax, ACC;                     // °/s (réglable), °/s²
   float v = 0;
+  GesteCou(float vm = 130, float acc = 700) : vmax(vm), ACC(acc) {}
   float pas(float pos, float cible, float dt) {   // rend la nouvelle position
-    const float ACC = 700;             // °/s²
     float e = cible - pos;
     if (fabsf(e) < 0.3f && fabsf(v) < 20) { v = 0; return cible; }
     float voulu = borne(sqrtf(2 * 0.5f * ACC * fabsf(e)), 0, borne(fabsf(e) * 9, 6, vmax));   // assez lent pour s'arrêter pile
@@ -262,6 +262,37 @@ class GesteCou {
     if ((cible - p) * e <= 0) { v = 0; p = cible; }
     return p;
   }
+};
+
+// ---------------- la tête : un petit appoint, haut et bas ----------------
+// Elle est lourde et peine à revenir vers l'avant : les yeux font déjà le haut et le bas, elle ne fait que les aider.
+// Seulement un visage vu 2 fois au même endroit, nettement trop haut ou trop bas ; un geste toutes les 6 s au plus,
+// 7° au plus de chaque côté (les butées de matt, ±10°, restent au-dessus), et droite après 8 s sans visage.
+class SuiviTete {
+ public:
+  static constexpr float ZONE = 6, PART = 0.6f, AMPLITUDE = 7, UTILE = 2;
+  static constexpr uint32_t PAUSE_MS = 6000, RETOUR_MS = 8000, SUITE_MS = 4000;
+  int8_t sens = 1;                     // 1 : un angle positif lève la tête
+  // haut = hauteur du visage dans l'image (degrés, + au-dessus), tete = angle de la tête sur la photo
+  bool visage(float haut, float tete, uint32_t ms, float& ordre) {
+    n = n && ms - vuMs < SUITE_MS && fabsf(haut - avant) < 5 ? n + 1 : 1;
+    vuMs = ms; avant = haut;
+    if (n < 2 || fabsf(haut) <= ZONE || (gesteMs && ms - gesteMs < PAUSE_MS)) return false;
+    float a = borne(tete + sens * PART * haut, -AMPLITUDE, AMPLITUDE);
+    if (fabsf(a - tete) < UTILE) return false;
+    gesteMs = ms ? ms : 1; n = 0; mien = true; dernier = a; ordre = a;
+    return true;
+  }
+  bool aMoi(float cible) const { return mien && fabsf(cible - dernier) < 0.2f; }   // penchée par le suivi, pas par matt ni un preset
+  bool retour(float cible, uint32_t ms) {
+    if (!mien || ms - vuMs < RETOUR_MS || ms - gesteMs < PAUSE_MS) return false;
+    bool oui = aMoi(cible); stop();
+    if (oui) gesteMs = ms ? ms : 1;
+    return oui;
+  }
+  void stop() { mien = false; n = 0; }
+ private:
+  bool mien = false; int n = 0; float avant = 0, dernier = 0; uint32_t vuMs = 0, gesteMs = 0;
 };
 
 }  // namespace pisteur
