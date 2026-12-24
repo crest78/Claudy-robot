@@ -137,10 +137,10 @@ class Pisteur {
     Piste& q = p[b];
     q.autre = false;
     // mesuré le 24 déc. : visage à 1 m d'un côté, le radar suit autre chose à 50 cm de l'autre ; le cou y revenait après 3 s.
-    // Deux images d'accord : ce que le radar suivait près de là n'est pas la personne
+    // Deux images d'accord : ce que le radar suivait n'est pas la personne
     if (q.vues + 1 >= CONFIRME && (!q.radarMs || ms - q.radarMs > 300)) for (int i = 0; i < NP; i++) {
       float e = fabsf(angle(i) - deg);
-      if (i != b && p[i].prise && !p[i].visage && e < 40 && ailleurs(i, e, dist, ms)) { p[i].autre = true; p[i].auX = p[i].x; p[i].auY = p[i].y; }
+      if (i != b && p[i].prise && !p[i].visage && ailleurs(i, e, dist, ms)) { p[i].autre = true; p[i].auX = p[i].x; p[i].auY = p[i].y; }
     }
     if (hypotf(q.vx, q.vy) < MARCHE || !q.radarMs || ms - q.radarMs > 300) {   // en marche, la photo a déjà 1 s : trop tard
       q.ancreDeg = q.ancre && fabsf(deg - q.ancreDeg) < 3 ? q.ancreDeg + 0.5f * (deg - q.ancreDeg) : deg;

@@ -46,7 +46,7 @@ bool partyEnCours() { return false; } bool jeuEnCours() { return false; } void b
 #include "suivi.h"
 
 // le faux monde : une personne à un angle et une hauteur donnés ; la caméra bouge avec la tête, 1 image/s, photo vieille de 700 ms
-bool la = false, visible = true; float persA = 0, persH = 0, persD = 1700; int teteSensVrai = 1;
+bool la = false, visible = true; float persA = 0, persH = 0, persD = 1700; int teteSensVrai = 1, couVrai = 1;
 int gestesTete = 0; float teteMax = 0, vitMax = 0; uint32_t dernierGeste = 0, ecartMin = 1e9; float couPhoto[40], tetePhoto[40];
 void avancer(uint32_t ms) {
   static float cibleAvant = 0, posAvant = 0;
@@ -60,7 +60,7 @@ void avancer(uint32_t ms) {
     }
     if (k % 50 == 0) {                                                             // photo prise il y a 700 ms (35 pas)
       ClaudyVisageMsg m = {}; m.ageMs = 700;
-      float a = persA - couPhoto[(k + 5) % 40], h = persH - teteSensVrai * tetePhoto[(k + 5) % 40] + (k / 50 * 37 % 11 - 5) / 5.0f * 1.2f;   // ±1,2° de bruit
+      float a = persA - couVrai * couPhoto[(k + 5) % 40], h = persH - teteSensVrai * tetePhoto[(k + 5) % 40] + (k / 50 * 37 % 11 - 5) / 5.0f * 1.2f;   // ±1,2° de bruit
       if (la && visible && fabsf(a) < 27 && fabsf(h) < 21) { m.n = 1; m.v[0] = {(int16_t)(a * 10), (int16_t)(h * 10), (uint16_t)persD}; }
       visageRecu = m; visageNouveau = true;
     }
@@ -119,5 +119,14 @@ int main() {
   personne(-30, 0); avancer(6000); assert(!couLent && fabsf(pos[0] + 30) < 4);
   // une pose voulue (preset) n'est pas défaite, et un preset en cours n'est pas dérangé
   la = false; presetJoue = 1; aller(0, 25); avancer(90000); assert(fabsf(pos[0] - 25) < 0.1f); presetJoue = -1; avancer(90000); assert(fabsf(pos[0] - 25) < 0.1f);
+  // 13) mesuré le 24 déc. : le cou compte à l'envers du radar et de la caméra. Avec les anciens réglages il partait à l'opposé ;
+  //     avec inv=1 et sens=-1 il regarde vraiment la personne, des deux côtés, visage vu ou pas
+  aller(0, 0); couVrai = -1; radarSuiviInv = true; camSens = -1;
+  for (float a : {25.0f, -25.0f}) for (bool v : {true, false}) {
+    la = false; avancer(80000); visible = v; personne(a, 0); float loin = 0;
+    for (int k = 0; k < 750; k++) { avancer(20); loin = max(loin, pos[0] * (a > 0 ? 1 : -1)); }
+    printf("cou inversé, personne à %.0f°, visage %s : la tête regarde à %.1f°, au pire %.1f° du mauvais côté\n", a, v ? "vu" : "pas vu", -pos[0], loin);
+    assert(fabsf(-pos[0] - a) < 5 && loin < 1);
+  }
   puts("TOUT EST BON");
 }

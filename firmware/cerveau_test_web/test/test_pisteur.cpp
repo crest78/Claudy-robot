@@ -322,7 +322,7 @@ int main(int c, char** av) {
   //    Le cou allait vers matt, puis revenait sur cette chose 3 s après, dès que le visage n'était plus vu
   {
     struct C { float x0, y0, x1, y1, deg, mm; };       // le point du radar avant et 3 s après le visage ; le visage (angle du corps, distance)
-    for (C e : {C{81, 558, 56, 505, -14.6f, 1032}, C{151, 254, 108, 375, -1.2f, 971}, C{129, 270, 39, 540, -2.5f, 970}}) {
+    for (C e : {C{81, 558, 56, 505, -30.0f, 1032}, C{151, 254, 108, 375, -33.6f, 971}, C{129, 270, 39, 540, -37.9f, 970}}) {
       Nouveau n; n.p.decalage = 8.2f; uint32_t ms = 100; float avant = 0, pire = 0;
       auto pt = [&](float u) { return Point{e.x0 + u * (e.x1 - e.x0) + 3 * bruit(g), e.y0 + u * (e.y1 - e.y0) + 3 * bruit(g)}; };
       for (; ms < 6000; ms += 100) { Point m = pt(0); n.p.trame(&m, 1, ms); n.cou(ms); n.m.avance(.1f); }
