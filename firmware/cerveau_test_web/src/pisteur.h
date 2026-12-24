@@ -41,6 +41,11 @@ const float AILLEURS = 700;            // mm : un point qui naît moins loin que
 const uint32_t PREUVE_MS = 2500;       // preuve : il a bougé (même de quelques mm) pendant ce temps en tout...
 const float PREUVE_PAS = 400;          // ... ou il s'est vraiment déplacé de tant (mm)
 
+const float ANGLE_AUTRE = 24;          // degrés (écart radar/visage de la même personne : jusqu'à 21° mesurés) : un visage plus loin que ça du point radar, c'est quelqu'un d'autre que ce point...
+const float DIST_AUTRE = 1.6f;         // ... ou un visage tant de fois plus loin (ou plus près) que lui
+const float BIAIS_PAS = 500;           // mm : la correction de la caméra vaut pour cette place, pas plus loin
+const float AUTRE_PAS = 700;           // mm : ce point est de nouveau cru s'il s'est déplacé de tant
+
 struct Point { float x, y; };          // mm, x sur le côté, y devant (repère du radar)
 
 struct Piste {
@@ -51,8 +56,10 @@ struct Piste {
   float brutX = 0, brutY = 0;          // dernière mesure, remise droite (decalage)
   float srcX = 0, srcY = 0;            // la même, telle que le radar l'a donnée
   float biais = 0;                     // degrés : écart caméra - radar, ajouté aux mesures du radar
+  float biX = 0, biY = 0;              // où était le point du radar à ce moment-là
   int vues = 0;
   bool doute = false; float neX = 0, neY = 0; uint32_t vieMs = 0;   // pas encore cru
+  bool autre = false; float auX = 0, auY = 0;     // la caméra voit la personne ailleurs : ce point est autre chose
   uint32_t vuMs = 0, radarMs = 0, bougeMs = 0, visageMs = 0;
   bool visage = false;
   // visage vu : la direction est fixée par la caméra, le radar ne sert plus qu'à voir un vrai départ
@@ -66,7 +73,7 @@ class Pisteur {
  public:
   float portee = 2500;                 // mm : au-delà on ne s'intéresse pas (réglable)
   Piste p[NP];
-  float decalage = 0;                  // degrés : radar monté de travers par rapport à la tête, appris avec les visages
+  float decalage = 0;                  // degrés : radar monté de travers par rapport à la tête, réglé à la main (c=camera&dec=)
   int suivie = -1;                     // piste regardée, -1 = personne
 
   void oublier() { for (auto& q : p) q = Piste(); suivie = -1; dernierMs = 0; }   // la base a tourné : tout a bougé
@@ -97,14 +104,14 @@ class Pisteur {
   }
 
   // un visage vu par la caméra : angle depuis l'axe du corps (degrés), distance estimée (mm)
-  // calme = la tête ne bougeait pas : seulement là on apprend l'écart radar/tête
   // ageMs = temps écoulé depuis la photo : on compare avec l'endroit où était la personne à ce moment-là
-  void visage(float deg, float dist, uint32_t ms, uint32_t ageMs = 0, bool calme = true) {
-    int b = -1; float be = 24;         // la même personne si l'angle radar est à moins de 24° (écart mesuré : jusqu'à 21°)
+  void visage(float deg, float dist, uint32_t ms, uint32_t ageMs = 0) {
+    int b = -1; float be = ANGLE_AUTRE;
     for (int i = 0; i < NP; i++) if (p[i].prise) {
       float brut;
       float e = fabsf((avant(p[i], ms - ageMs, brut) ? brut + p[i].biais : angle(i)) - deg);
       if (p[i].ancre) e = fminf(e, fabsf(p[i].ancreDeg - deg));
+      if (ailleurs(i, e, dist, ms)) continue;
       if (e < be) { be = e; b = i; }
     }
     float r = b >= 0 ? distance(b) : dist;
@@ -120,15 +127,20 @@ class Pisteur {
       if (q.brutX < 1e8f && ms - q.radarMs < 300) {    // le radar garde la vivacité, la caméra donne la justesse
         float brut;
         if (avant(q, ms - ageMs, brut)) {
-          // de près (torse et visage pas dans le même axe) ou en marchant, l'écart ne vaut rien pour les autres
-          // et seulement si c'est sûrement la même personne : même distance, presque même angle (24 déc. : appris sur une chaise, 13,6 -> 19,6)
-          bool meme = fabsf(deg - brut) < 14 && fabsf(dist - distance(b)) < 0.35f * distance(b) && ms - q.bougeMs < 1000;
-          if (calme && meme && distance(b) > 800 && hypotf(q.vx, q.vy) < 200) decalage = borne(decalage + 0.04f * (deg - brut), -25, 25);     // lent : ce qui est vrai pour tout le monde
-          q.biais = borne(q.biais + 0.7f * (deg - brut - q.biais), -18, 18);         // rapide : cette personne
+          // l'écart n'est corrigé que pour cette personne, à cette place. Le 24 déc. il allait de -7° à 20° selon l'endroit de la
+          // chambre : en faire une moyenne pour tout le monde (22 déc.) ramenait la tête au centre pour quelqu'un à gauche
+          q.biais = borne(q.biais + 0.7f * (deg - brut - q.biais), -ANGLE_AUTRE, ANGLE_AUTRE); q.biX = q.brutX; q.biY = q.brutY;
         }
       } else { q.x += 0.6f * (x - q.x); q.y += 0.6f * (y - q.y); }
     }
     Piste& q = p[b];
+    q.autre = false;
+    // mesuré le 24 déc. : visage à 1 m d'un côté, le radar suit autre chose à 50 cm de l'autre ; le cou y revenait après 3 s.
+    // Deux images d'accord : ce que le radar suivait n'est pas la personne
+    if (q.vues + 1 >= CONFIRME && (!q.radarMs || ms - q.radarMs > 300)) for (int i = 0; i < NP; i++) {
+      float e = fabsf(angle(i) - deg);
+      if (i != b && p[i].prise && !p[i].visage && ailleurs(i, e, dist, ms)) { p[i].autre = true; p[i].auX = p[i].x; p[i].auY = p[i].y; }
+    }
     if (hypotf(q.vx, q.vy) < MARCHE || !q.radarMs || ms - q.radarMs > 300) {   // en marche, la photo a déjà 1 s : trop tard
       q.ancreDeg = q.ancre && fabsf(deg - q.ancreDeg) < 3 ? q.ancreDeg + 0.5f * (deg - q.ancreDeg) : deg;
       q.ancre = true; q.ancreX = q.x; q.ancreY = q.y; q.partMs = 0;
@@ -162,7 +174,7 @@ class Pisteur {
   }
 
   bool valable(int i, uint32_t ms) const {
-    return p[i].prise && p[i].sure && !p[i].doute && (ms - p[i].bougeMs < FIGE_MS || p[i].visage);
+    return p[i].prise && p[i].sure && !p[i].doute && !p[i].autre && (ms - p[i].bougeMs < FIGE_MS || p[i].visage);
   }
   float angle(int i) const { return p[i].ancre ? p[i].ancreDeg : atan2f(p[i].x, p[i].y + DEPORT) * 57.2958f; }   // vu de l'axe du cou
   float distance(int i) const { return hypotf(p[i].x, p[i].y + DEPORT); }
@@ -180,6 +192,11 @@ class Pisteur {
   uint8_t compteur = 0;
   float dernierX = 0, dernierY = 0; uint32_t dernierMs = 0;   // où était la personne suivie, et quand (0 = jamais)
 
+  bool ailleurs(int i, float ecart, float dist, uint32_t ms) const {     // ce point radar ne peut pas être ce visage
+    if (!p[i].radarMs || ms - p[i].radarMs > 300) return false;
+    float r = dist / distance(i);
+    return ecart > ANGLE_AUTRE || r > DIST_AUTRE || r < 1 / DIST_AUTRE;
+  }
   bool recevable(const Point& m) const {
     if (m.y < 60) return false;
     if (hypotf(m.x, m.y) > portee * (suivie >= 0 ? 1.15f : 1.0f)) return false;   // marge : ne clignote pas à la limite
@@ -209,7 +226,7 @@ class Pisteur {
     float vit = hypotf(q.vx, q.vy);    // sous 150 mm/s c'est du bruit, pas quelqu'un qui marche
     float coupure = 0.5f + 0.008f * (vit > 150 ? vit - 150 : 0);   // Hz : 0,5 immobile, ~3,4 à 0,5 m/s
     float k = dt / (dt + 1.0f / (6.2832f * coupure));
-    if (ms - q.visageMs > 2000 && vit > 200) q.biais *= 1 - dt / 2;      // il est reparti sans qu'on voie son visage : la correction s'efface
+    if (ms - q.visageMs > 2000 && hypotf(m.x - q.biX, m.y - q.biY) > BIAIS_PAS) q.biais *= 1 - dt / 2;   // il a changé de place sans qu'on voie son visage : la correction s'efface
     float bx = m.x, by = m.y;
     if (q.biais != 0) {                // même distance, angle corrigé par la caméra
       float d = hypotf(m.x, m.y + DEPORT), a = atan2f(m.x, m.y + DEPORT) + q.biais / 57.2958f;
@@ -221,6 +238,7 @@ class Pisteur {
       else q.partMs = 0;
     }
     if (src.x != q.srcX || src.y != q.srcY) q.bougeMs = ms;
+    if (q.autre && hypotf(m.x - q.auX, m.y - q.auY) > AUTRE_PAS) q.autre = false;
     if (q.doute) {
       if (ms - q.bougeMs < 500) q.vieMs += (uint32_t)(dt * 1000);
       if (q.vieMs >= PREUVE_MS || hypotf(m.x - q.neX, m.y - q.neY) > PREUVE_PAS) q.doute = false;
@@ -240,7 +258,16 @@ class SuiviCou {
   bool enRoute = false;
   // a = angle de la personne, cou = angle demandé au cou, zone = zone morte réglée, dist en mm
   // rend true quand il faut donner l'ordre a au cou
-  bool pas(float a, float cou, float zone, float dist, uint32_t ms) {
+  // visage = la caméra vient de voir le visage de cette personne
+  bool pas(float a, float cou, float zone, float dist, uint32_t ms, bool visage = true) {
+    // mesuré le 24 déc. : une main tout près, sans visage, et le cou balayait 40° toutes les 2 à 3 s.
+    // Si près, le radar passe de la main au bras et au torse : le cou attend que ça se pose.
+    pres = !visage && dist < (pres ? COLLE + 100 : COLLE);
+    if (!pres) poseMs = 0;
+    else {
+      if (!poseMs || fabsf(a - poseA) > POSE_DEG) { poseA = a; poseMs = ms ? ms : 1; }
+      if (ms - poseMs < POSE_MS) { enRoute = false; horsMs = 0; return false; }
+    }
     zone *= borne(900.0f / (dist < 1 ? 1 : dist), 1.0f, 1.5f);   // tout près, un petit geste fait un grand angle
     float e = fabsf(a - cou);
     if (!enRoute) {
@@ -257,9 +284,12 @@ class SuiviCou {
     pretMs = 0;
     return true;
   }
-  void stop() { enRoute = false; horsMs = pretMs = 0; }
+  void stop() { enRoute = pres = false; horsMs = pretMs = poseMs = 0; }
  private:
-  uint32_t horsMs = 0, pretMs = 0;
+  static constexpr float POSE_DEG = 8;             // degrés
+  static constexpr uint32_t POSE_MS = 2000;
+  uint32_t horsMs = 0, pretMs = 0, poseMs = 0;
+  bool pres = false; float poseA = 0;
 };
 
 // Le geste : départ et freinage progressifs (rien ne claque), mais une vraie vitesse au milieu.
@@ -284,31 +314,46 @@ class GesteCou {
 // ---------------- la tête : un petit appoint, haut et bas ----------------
 // Elle est lourde et peine à revenir vers l'avant : les yeux font déjà le haut et le bas, elle ne fait que les aider.
 // Seulement un visage vu 2 fois au même endroit, nettement trop haut ou trop bas ; un geste toutes les 6 s au plus,
-// 7° au plus de chaque côté (les butées de matt, ±10°, restent au-dessus), et droite après 8 s sans visage.
+// 10° vers le haut (la butée de matt) et 7° vers le bas au plus, et droite après 8 s sans visage.
+// « Tête chercheuse » (idée de matt, 24 déc.) : le radar sent quelqu'un mais la caméra ne voit aucun visage depuis 4 s, elle se
+// lève une fois pour le chercher (adulte debout), et pas de nouveau avant 2 min. Visage trouvé : elle attend 30 s avant de redescendre.
 class SuiviTete {
  public:
-  static constexpr float ZONE = 6, PART = 0.6f, AMPLITUDE = 7, UTILE = 2;
+  static constexpr float ZONE = 6, PART = 0.6f, AMPLITUDE = 7, HAUT = 10, UTILE = 2;
   static constexpr uint32_t PAUSE_MS = 6000, RETOUR_MS = 8000, SUITE_MS = 4000;
+  static constexpr uint32_t CHERCHE_MS = 4000, ENCORE_MS = 120000, TROUVE_MS = 30000;
   int8_t sens = 1;                     // 1 : un angle positif lève la tête
   // haut = hauteur du visage dans l'image (degrés, + au-dessus), tete = angle de la tête sur la photo
   bool visage(float haut, float tete, uint32_t ms, float& ordre) {
+    if (cherche) { cherche = false; trouve = true; }
     n = n && ms - vuMs < SUITE_MS && fabsf(haut - avant) < 5 ? n + 1 : 1;
     vuMs = ms; avant = haut;
     if (n < 2 || fabsf(haut) <= ZONE || (gesteMs && ms - gesteMs < PAUSE_MS)) return false;
-    float a = borne(tete + sens * PART * haut, -AMPLITUDE, AMPLITUDE);
+    float a = sens * borne(sens * tete + PART * haut, -AMPLITUDE, HAUT);
     if (fabsf(a - tete) < UTILE) return false;
     gesteMs = ms ? ms : 1; n = 0; mien = true; dernier = a; ordre = a;
     return true;
   }
+  // pret = quelqu'un de vrai devant, à bonne distance, le cou ne tourne plus, la caméra répond ; visageMs = dernier visage vu (0 = jamais)
+  bool chercher(bool pret, float tete, uint32_t visageMs, uint32_t ms, float& ordre) {
+    if (!pret || fabsf(tete) > 1) { pretMs = 0; return false; }
+    if (!pretMs) pretMs = ms ? ms : 1;
+    if (ms - pretMs < CHERCHE_MS || (visageMs && ms - visageMs < CHERCHE_MS) || (gesteMs && ms - gesteMs < PAUSE_MS) || (chercheMs && ms - chercheMs < ENCORE_MS)) return false;
+    chercheMs = gesteMs = ms ? ms : 1; vuMs = ms; n = 0; cherche = mien = true; trouve = false; pretMs = 0; dernier = ordre = sens * HAUT;
+    return true;
+  }
+  bool enRecherche() const { return cherche; }
+  void posee(float cible) { dernier = cible; }     // l'ordre vraiment donné, une fois dans les butées
   bool aMoi(float cible) const { return mien && fabsf(cible - dernier) < 0.2f; }   // penchée par le suivi, pas par matt ni un preset
   bool retour(float cible, uint32_t ms) {
-    if (!mien || ms - vuMs < RETOUR_MS || ms - gesteMs < PAUSE_MS) return false;
+    if (!mien || ms - vuMs < (trouve ? TROUVE_MS : RETOUR_MS) || ms - gesteMs < PAUSE_MS) return false;
     bool oui = aMoi(cible); stop();
-    if (oui) gesteMs = ms ? ms : 1;
+    if (oui) gesteMs = chercheMs = ms ? ms : 1;       // pas de nouvelle recherche juste après être redescendue
     return oui;
   }
-  void stop() { mien = false; n = 0; }
+  void stop() { mien = cherche = trouve = false; n = 0; pretMs = 0; }
  private:
+  bool cherche = false, trouve = false; uint32_t chercheMs = 0, pretMs = 0;
   bool mien = false; int n = 0; float avant = 0, dernier = 0; uint32_t vuMs = 0, gesteMs = 0;
 };
 

@@ -51,6 +51,7 @@ WebServer serveur(80);
 Preferences prefs;
 String lire(IPAddress ip, const char* chemin);
 bool camOk = false, enAP = false, surBox = false;
+volatile bool majEssai = false;      // programme tout juste reçu par Wi-Fi, pas encore gardé (voir majGarder)
 String reseau = "", ip = "", derniereReponse = "";
 int appelsJour = 0, jourAppels = -1;
 
@@ -305,13 +306,14 @@ struct EtatVisages {
   float angle = 0, haut = 0; int mm = 0; // le plus proche
   uint32_t ms = 0, dureeMs = 0, photoMs = 0;   // dernière image analysée, temps total, dont photo + décodage
   uint32_t images = 0; float note = 0;   // images analysées depuis le démarrage, meilleure note de la dernière
-  float fov = 55;                        // angle de vue horizontal de l'objectif, réglable (/reglages?fov=)
+  float fov = 67;                        // angle de vue horizontal de l'objectif, réglable (/reglages?fov=)
 } visages;
 #include "src/vision.h"     // réactions, tour d'horizon, gyroscope
 #include "src/visages.h"    // où sont les visages (détection dans la carte), pour aider le radar
 
 String jsonEtat() {
   JsonDocument d;
+  if (majEssai) d["essai"] = true;
   d["cam"] = camOk; d["psram"] = psramFound(); d["reseau"] = reseau; d["ip"] = ip; d["internet"] = internet(); d["rssi"] = WiFi.RSSI();
   d["cle"] = prefs.getString("cle", "").length() > 0; d["modele"] = prefs.getString("modele", MODELE_DEFAUT);
   d["cleG"] = prefs.getString("cleG", "").length() > 0; d["modeleG"] = prefs.getString("modeleG", GEMINI_DEFAUT);
@@ -426,6 +428,27 @@ void initWifi() {
   Serial.printf("Wi-Fi %s : http://%s\n", reseau.c_str(), ip.c_str());
 }
 
+// ---------------- mise à jour par Wi-Fi sans risque (24 déc.) ----------------
+// La caméra est collée : un nouveau programme qui démarre mal ne doit jamais obliger à la brancher en USB.
+// Après une mise à jour il est donc « à l'essai » : il n'est gardé que si, après 1 min, la caméra marche, analyse des
+// images et répond à /etat par le Wi-Fi. Plantage, coupure de courant ou 6 min sans y arriver : la carte
+// redémarre sur l'ancien programme, toute seule. /etat dit "essai":true tant que ce n'est pas décidé.
+extern "C" bool verifyRollbackLater() {          // appelé par le cœur Arduino avant setup() : true = c'est nous qui décidons
+  esp_ota_img_states_t e;
+  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &e) != ESP_OK || e != ESP_OTA_IMG_PENDING_VERIFY) return true;
+  majEssai = true;
+  xTaskCreate([](void*) {                         // tâche à part : marche même si setup() ou loop() reste bloqué
+    vTaskDelay(pdMS_TO_TICKS(360000));
+    if (majEssai) esp_restart();                  // redémarrer sans avoir gardé : la carte reprend l'ancien programme
+    vTaskDelete(nullptr);
+  }, "essai", 3072, nullptr, 5, nullptr);
+  return true;
+}
+void majGarder() {
+  if (!majEssai || millis() < 60000 || !camOk || WiFi.status() != WL_CONNECTED || (visages.actif && visages.images < 10)) return;
+  if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) majEssai = false;
+}
+
 void setup() {
   Serial.begin(115200);
   delay(500);
@@ -441,7 +464,7 @@ void setup() {
   serveur.on("/photo", routePhoto);
   serveur.on("/decris", routeDecris);
   serveur.on("/reglages", routeReglages);
-  serveur.on("/etat", [] { cors(); serveur.send(200, "application/json", jsonEtat()); });
+  serveur.on("/etat", [] { majGarder(); cors(); serveur.send(200, "application/json", jsonEtat()); });
   visionRoutes(serveur);
   claudyMajRoutes(serveur);          // mise à jour par Wi-Fi depuis l'appli (onglet 🔄)
   serveur.begin();
