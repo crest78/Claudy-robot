@@ -879,14 +879,21 @@ float fermetureClignement(uint32_t t) {
 // Sans trame (20 déc. soir) : l'écran n'a pas de signal de synchro, donc s'il
 // se rafraîchit pendant qu'on lui envoie l'image, on voit une « trame » qui
 // glisse. On réduit au maximum ce moment :
-//  1) les 2 cœurs dessinent TOUTE l'image d'abord (bandes paires / impaires)
+//  1) les 2 cœurs dessinent TOUTE l'image d'abord
 //     dans une image complète en PSRAM, sans rien envoyer ;
 //  2) puis on l'envoie d'un coup, ligne d'écran par ligne d'écran (dans le
 //     sens où l'écran se rafraîchit), seulement le rectangle allumé (+ celui
 //     de l'image d'avant pour l'effacer). Le cœur 0 prépare la bande d'écran
 //     suivante pendant que le cœur 1 envoie celle-ci.
+// Les lignes de l'image font 480 points au lieu de 466, et l'image commence au bon endroit pour que
+// chaque colonne d'une bande (16 points) tombe pile dans une ligne de cache de la PSRAM (32 octets) :
+// moitié moins d'allers-retours avec cette mémoire, qui est lente.
+static const int PAS_IMAGE = 480;
+static const size_t TAILLE_IMAGE = (size_t)PAS_IMAGE * (ECRAN_TAILLE + 1) * 2;
+uint16_t* memoireImage = nullptr;
 uint16_t* image = nullptr;                   // image complète, déjà tournée comme l'écran (octets de l'écran)
 uint16_t* tamponDessin[2] = {nullptr, nullptr};
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);
 struct Fenetre { int16_t x, y, w, h; };
 Fenetre fenetres[2];
 SemaphoreHandle_t semGo, semFini, semPret, semLibre;
@@ -898,8 +905,11 @@ Boite boiteCoeur[2];
 Boite ancienneBoite = {0, 0, -1, -1};
 Boite envoiEcran;                            // rectangle à envoyer, repère de l'écran
 int nbBandesEnvoi = 0;
+int16_t bandeX0[NB_BANDES], bandeX1[NB_BANDES];   // partie allumée de chaque bande dans l'image (X1 < X0 : noire)
+int prochaineBande = 0;                      // les 2 cœurs se servent à tour de rôle
 
 static inline uint16_t versEcran(uint16_t k) { return (uint16_t)((k << 8) | (k >> 8)); }
+static inline uint32_t versEcran2(uint32_t k) { return ((k & 0x00FF00FF) << 8) | ((k >> 8) & 0x00FF00FF); }     // 2 points d'un coup
 static inline void agrandir(Boite& b, const Boite& o) {
   if (o.x1 < 0) return;
   if (b.x1 < 0) { b = o; return; }
@@ -907,39 +917,52 @@ static inline void agrandir(Boite& b, const Boite& o) {
   if (o.x1 > b.x1) b.x1 = o.x1; if (o.y1 > b.y1) b.y1 = o.y1;
 }
 
-// Dessine les bandes de rang c, c+2, c+4... dans l'image complète
-void dessinerMoitie(int c) {
-  const int N = ECRAN_TAILLE;
+// Chaque cœur prend la prochaine bande à dessiner, et la range dans l'image complète
+void dessinerBandes(int c) {
+  const int N = ECRAN_TAILLE, P = PAS_IMAGE;
   uint16_t* t = tamponDessin[c];
   Boite bo = {N, N, -1, -1};
-  for (int i = c; i < NB_BANDES; i += 2) {
-    int y0 = i * LIGNES_BANDE, h = min(LIGNES_BANDE, N - y0);
-    bool allume = dessin.bande(t, y0, h);
-    // Bornes allumées de la bande
-    if (allume) for (int l = 0; l < h; l++) {
+  for (;;) {
+    const int i = __atomic_fetch_add(&prochaineBande, 1, __ATOMIC_RELAXED);
+    if (i >= NB_BANDES) break;
+    const int y0 = i * LIGNES_BANDE, h = min(LIGNES_BANDE, N - y0);
+    int xa = N, xb = -1;                     // partie allumée de la bande
+    if (dessin.bande(t, y0, h)) for (int l = 0; l < h; l++) {
       const uint16_t* src = t + l * N;
       int a = 0; while (a < N && !src[a]) a++;
       if (a == N) continue;
       int z = N - 1; while (!src[z]) z--;
-      if (a < bo.x0) bo.x0 = a; if (z > bo.x1) bo.x1 = z;
-      if (y0 + l < bo.y0) bo.y0 = y0 + l; bo.y1 = y0 + l;
+      if (a < xa) xa = a; if (z > xb) xb = z;
+      if (y0 + l < bo.y0) bo.y0 = y0 + l;
+      if (y0 + l > bo.y1) bo.y1 = y0 + l;
     }
-    // Copie dans l'image complète, déjà tournée comme l'écran : chaque colonne
-    // de la bande donne h pixels contigus (une ligne de cache de la PSRAM)
+    if (xa < bo.x0) bo.x0 = xa; if (xb > bo.x1) bo.x1 = xb;
+    // On ne range que ce qui est allumé, ou l'était dans l'image d'avant
+    const int a = min(xa, (int)bandeX0[i]), b = max(xb, (int)bandeX1[i]);
+    bandeX0[i] = xa; bandeX1[i] = xb;
+    if (a > b) continue;
+    // Déjà tournée comme l'écran : chaque colonne de la bande donne h pixels contigus
     if (rotationDessin == 1) {          // dessin (ligne y, colonne x) -> écran (X = N-1-y, Y = x)
       int X0 = N - y0 - h;
-      for (int x = 0; x < N; x++) {
-        uint16_t* d = image + (size_t)x * N + X0;
-        for (int l = 0; l < h; l++) d[h - 1 - l] = versEcran(t[l * N + x]);
+      for (int x = a; x <= b; x++) {
+        uint16_t* d = image + (size_t)x * P + X0;
+        const uint16_t* s = t + (h - 1) * N + x;
+        if (h & 1) for (int l = 0; l < h; l++, s -= N) d[l] = versEcran(*s);
+        else for (uint32_t *e = (uint32_t*)d, *f = (uint32_t*)(d + h); e < f; s -= 2 * N) *e++ = versEcran2(s[0] | ((uint32_t)s[-N] << 16));
       }
     } else if (rotationDessin == 3) {   // dessin (y, x) -> écran (X = y, Y = N-1-x)
-      for (int x = 0; x < N; x++) {
-        uint16_t* d = image + (size_t)(N - 1 - x) * N + y0;
-        for (int l = 0; l < h; l++) d[l] = versEcran(t[l * N + x]);
+      for (int x = a; x <= b; x++) {
+        uint16_t* d = image + (size_t)(N - 1 - x) * P + y0;
+        const uint16_t* s = t + x;
+        if (h & 1) for (int l = 0; l < h; l++, s += N) d[l] = versEcran(*s);
+        else for (uint32_t *e = (uint32_t*)d, *f = (uint32_t*)(d + h); e < f; s += 2 * N) *e++ = versEcran2(s[0] | ((uint32_t)s[N] << 16));
       }
     } else {
-      uint16_t* d = image + (size_t)y0 * N;
-      for (int k = 0; k < N * h; k++) d[k] = versEcran(t[k]);
+      const int a2 = a & ~1, n = (b - a2 + 2) >> 1;
+      for (int l = 0; l < h; l++) {
+        const uint32_t* s = (const uint32_t*)(t + l * N + a2); uint32_t* d = (uint32_t*)(image + (size_t)(y0 + l) * P + a2);
+        for (int k = 0; k < n; k++) d[k] = versEcran2(s[k]);
+      }
     }
   }
   boiteCoeur[c] = bo;
@@ -951,7 +974,7 @@ void preparerEnvoi(int n, int b) {
   const Boite& e = envoiEcran;
   int Y0 = e.y0 + n * LIGNES_BANDE, hs = min(LIGNES_BANDE, e.y1 + 1 - Y0), w = e.x1 - e.x0 + 1;
   uint16_t* d = tamponDessin[b];
-  for (int r = 0; r < hs; r++) memcpy(d + r * w, image + (size_t)(Y0 + r) * N + e.x0, (size_t)w * 2);
+  for (int r = 0; r < hs; r++) memcpy(d + r * w, image + (size_t)(Y0 + r) * PAS_IMAGE + e.x0, (size_t)w * 2);
   fenetres[b] = {(int16_t)e.x0, (int16_t)Y0, (int16_t)w, (int16_t)hs};
 }
 
@@ -959,7 +982,7 @@ void preparerEnvoi(int n, int b) {
 void tacheDessin(void*) {
   for (;;) {
     xSemaphoreTake(semGo, portMAX_DELAY);
-    if (phase == 0) dessinerMoitie(1);
+    if (phase == 0) dessinerBandes(1);
     else for (int n = 0; n < nbBandesEnvoi; n++) {
       xSemaphoreTake(semLibre, portMAX_DELAY);
       preparerEnvoi(n, n & 1);
@@ -974,12 +997,17 @@ ClaudyFluide fluide;                         // images par seconde, dites au cer
 void afficher(const ImageOeil& im) {
   const int N = ECRAN_TAILLE;
   dessin.preparer(im);
-  rotationDessin = rotationOeil;
+  if (rotationDessin != rotationOeil || !image) {    // l'image change de sens : on repart d'une image noire
+    rotationDessin = rotationOeil;
+    image = memoireImage + (rotationDessin == 1 ? 14 : 0);
+    memset(memoireImage, 0, TAILLE_IMAGE);
+    for (int i = 0; i < NB_BANDES; i++) { bandeX0[i] = N; bandeX1[i] = -1; }
+  }
   uint32_t us0 = micros();
   // 1) Dessin de toute l'image sur les 2 cœurs
-  phase = 0;
+  phase = 0; prochaineBande = 0;
   xSemaphoreGive(semGo);
-  dessinerMoitie(0);
+  dessinerBandes(0);
   xSemaphoreTake(semFini, portMAX_DELAY);
   uint32_t us1 = micros();
   fluide.dessin(us1 - us0);
@@ -1045,16 +1073,16 @@ void setup() {
   delay(300);
   Serial.printf("\nClaudy : oeil %s (messages rev %d)\n", OEIL_DROIT ? "DROIT" : "GAUCHE", CLAUDY_MESSAGES_REVISION);
 
-  image = (uint16_t*)heap_caps_malloc((size_t)ECRAN_TAILLE * ECRAN_TAILLE * 2, MALLOC_CAP_SPIRAM);
+  memoireImage = (uint16_t*)heap_caps_aligned_alloc(32, TAILLE_IMAGE, MALLOC_CAP_SPIRAM);
   for (int b = 0; b < 2; b++) tamponDessin[b] = (uint16_t*)heap_caps_aligned_alloc(16, ECRAN_TAILLE * LIGNES_BANDE * 2, MALLOC_CAP_DMA);
   dessin.texture((uint8_t*)heap_caps_malloc(DessinOeil::TAILLE_TEXTURE, MALLOC_CAP_SPIRAM));   // les stries de l'iris
   animSeq = (uint8_t)esp_random();                   // sinon les jeux donneraient les mêmes tirages à chaque allumage
-  if (!image || !tamponDessin[0] || !tamponDessin[1]) Serial.println("Memoire : echec d'allocation des images");
+  if (!memoireImage || !tamponDessin[0] || !tamponDessin[1]) Serial.println("Memoire : echec d'allocation des images");
   semGo = xSemaphoreCreateBinary();
   semFini = xSemaphoreCreateBinary();
   semPret = xSemaphoreCreateCounting(2, 0);  // envoi : bandes prêtes
   semLibre = xSemaphoreCreateCounting(2, 2);
-  xTaskCreatePinnedToCore(tacheDessin, "dessin", 9216, nullptr, 2, nullptr, 0);
+  xTaskCreatePinnedToCore(tacheDessin, "dessin", 12 * 1024, nullptr, 2, nullptr, 0);
   if (!ecran->begin(VITESSE_QSPI)) Serial.println("Ecran : echec d'initialisation");
   ecran->fillScreen(0x0000);
   ecran->setBrightness(luminosite);
