@@ -304,8 +304,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     <h2>Radar</h2>
     <div class="carte">
       <canvas id="rdPlan" style="width:100%;height:190px;display:block;border-radius:12px;background:#0f0c13"></canvas>
-      <div class="inter"><div>Le cou suit la personne la plus proche<small id="rdInfo">—</small></div>
+      <div class="inter"><div>Claudy suit la personne la plus proche<small id="rdInfo">—</small></div>
         <label class="bascule"><input type="checkbox" id="rdSuivi"><span></span></label></div>
+      <div class="inter" id="rdTeteL"><div>La tête aide le cou<small>elle se lève ou se baisse un peu vers ton visage, doucement ; à couper si elle grogne</small></div>
+        <label class="bascule"><input type="checkbox" id="rdTete"><span></span></label></div>
       <div class="inter"><div>Sens inversé<small>s'il tourne la tête du mauvais côté</small></div>
         <label class="bascule"><input type="checkbox" id="rdInv"><span></span></label></div>
       <div class="inter"><div>La base aide le cou<small>personne trop sur le côté : la base tourne doucement, le cou revient au centre</small></div>
@@ -918,7 +920,7 @@ const ACTIONS = {
   ps1: {t: "🦾 Preset 2 (Non)", f: () => cv("jouer", "p=1")},
   ps2: {t: "🦾 Preset 3 (Coucou)", f: () => cv("jouer", "p=2")},
   ps3: {t: "🦾 Preset 4", f: () => cv("jouer", "p=3")},
-  suivi: {t: "👀 Le cou suit (marche/arrêt)", f: () => { $("rdSuivi").checked = !$("rdSuivi").checked; $("rdSuivi").onchange(); }},
+  suivi: {t: "👀 Il suit les gens (marche/arrêt)", f: () => { $("rdSuivi").checked = !$("rdSuivi").checked; $("rdSuivi").onchange(); }},
   feu: {t: "💥 Feu ! (futur Nerf)", f: () => { envoyer("/feu"); toast("💥 Pan !"); }},
   scene: {t: "🖼️ Panneau : scène suivante", f: (() => { let k = 0; return () => { k = (k + 1) % SCENES.length; envoyer("/scene?n=" + SCENES[k][0]); toast(SCENES[k][1] + " " + SCENES[k][2]); }; })()},
 };
@@ -1028,6 +1030,8 @@ function cvMaj(e) {
   });
   const rd = e.radar || {};
   if (document.activeElement !== $("rdSuivi")) $("rdSuivi").checked = !!rd.suivi;
+  $("rdTeteL").style.display = rd.tete === undefined ? "none" : "";      // cerveau pas encore à jour
+  if (document.activeElement !== $("rdTete")) $("rdTete").checked = !!rd.tete;
   if (document.activeElement !== $("rdInv")) $("rdInv").checked = !!rd.inv;
   if (document.activeElement !== $("rdBase")) $("rdBase").checked = !!rd.base;
   if (document.activeElement !== $("rdBinv")) $("rdBinv").checked = !!rd.binv;
@@ -1131,15 +1135,16 @@ function cvEtat() {
 $("rdSuivi").onchange = $("rdInv").onchange = $("rdBase").onchange = $("rdBinv").onchange = () => {
   $("rdBinvL").style.display = $("rdBase").checked ? "" : "none";
   cv("suivi", `on=${$("rdSuivi").checked ? 1 : 0}&inv=${$("rdInv").checked ? 1 : 0}&b=${$("rdBase").checked ? 1 : 0}&binv=${$("rdBinv").checked ? 1 : 0}`);
-  toast($("rdSuivi").checked ? "👀 Il te suit du regard" : "Suivi coupé");
+  toast($("rdSuivi").checked ? "👀 Il te suit du regard" : "Suivi coupé, jusqu'au prochain démarrage");
 };
+$("rdTete").onchange = () => { cv("tete", `on=${$("rdTete").checked ? 1 : 0}`); toast($("rdTete").checked ? "👀 La tête aide le cou" : "La tête reste droite"); };
 $("rdVivant").onchange = $("rdVinv").onchange = () => {
   $("rdVinvL").style.display = $("rdVivant").checked ? "" : "none";
   cv("vivant", `on=${$("rdVivant").checked ? 1 : 0}&inv=${$("rdVinv").checked ? 1 : 0}`);
   toast($("rdVivant").checked ? "👀 Ses yeux te suivent" : "Regard libre");
 };
 $("cvTenir").onclick = () => { cv("stop"); toast("✋ Servos figés"); };
-$("cvDroit").onclick = () => { cv("montage"); toast("🧍 Tout droit"); };
+$("cvDroit").onclick = () => { cv("montage"); toast("🧍 Tout droit, suivi coupé"); };
 $("cvRelache").onclick = () => { cv("relacher"); toast("💤 Servos relâchés"); };
 $("cvDemo").onclick = () => { cv("demo"); toast("🎪 Démo : les butées protègent les bras"); };
 // presets

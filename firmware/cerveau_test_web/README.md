@@ -50,7 +50,7 @@ Nouvelles commandes :
 - `c=stop` : tout s'arrête (démo, preset, suivi), les servos **tiennent** leur position. `c=relacher` (sans `i`) coupe aussi le couple.
 - `c=jouer&p=0..7` : joue un preset. Pendant un preset le suivi radar est en pause, puis reprend.
 - `c=preset&p=0..7&nom=Timide&poses=cou,tete,brasD,brasG;…` (`x` = ce servo ne bouge pas, 8 poses max) ; `poses=` vide = case effacée.
-- Bouger le cou à la main coupe le suivi.
+- Bouger le cou ou la tête à la main coupe le suivi.
 
 Presets d'usine : Oui, Non, Coucou, Curieux, Tout droit. Ils sont enregistrés dans la carte (clé `presets`), à côté des réglages.
 Mise à jour sans rien perdre : `claudy_test_web_moteurs_0x10000.bin` à l'adresse **0x10000**.
@@ -84,6 +84,16 @@ Mesure sur le vrai Claudy : pièce vide, chaise et veste devant = 0 cible en 60 
 Test sur PC : `g++ -std=c++17 -O2 -o /tmp/tp test/test_pisteur.cpp && /tmp/tp test/mesure_2026-12-22.csv` (rejoue la mesure réelle dans l'ancien et le nouveau calcul).
 
 Quand la caméra voit un visage, elle fixe la direction (le radar se balade de ±10° à 1 m) ; le radar reprend la main si la personne marche vraiment (plus de 0,35 m/s et 20 cm) ou après 3 s sans visage.
+
+## Suivi allumé à chaque démarrage, cou et tête (24 déc.)
+
+Demande de matt : le suivi s'allume tout seul à la fin du démarrage. Il s'arrête avec le bouton « Claudy suit la personne » de l'appli (`c=suivi&on=0`), STOP, « Tout droit », « Relâcher », un réglage des moteurs, ou si le cou ou la tête sont bougés à la main ; il revient avec le bouton ou au prochain démarrage. Pendant une démo, un preset, une party, un réglage ou un jeu il se met en pause (`suiviLibre()`).
+
+**La tête** (`SuiviTete` dans `src/pisteur.h`) est lourde et peine à revenir vers l'avant, donc elle n'est qu'un appoint : les yeux font déjà le haut et le bas. Elle ne bouge que si la caméra voit 2 fois de suite un visage à plus de 6° du milieu de l'image, 7° au plus de chaque côté, 12 °/s, un geste toutes les 6 s au plus, et se remet droite après 8 s sans visage. `c=tete&on=0` la garde droite (gardé dans la carte). `c=tete&sens=-1` si elle part du mauvais côté ; contrôle : `radar.haut` de `/etat` (hauteur du visage dans l'image) doit se rapprocher de 0 après un geste.
+
+Le cou se relâche après 2 min sans mouvement, même avec quelqu'un devant (30 s sinon), et repart dès que la personne bouge.
+
+Test sur PC : `test/test_suivi_auto.cpp` (commandes en tête du fichier).
 
 ## Le visage suit la voix (22 déc.)
 
