@@ -90,15 +90,8 @@ public:
       float r = haut.r + (bas.r - haut.r) * k, v = haut.v + (bas.v - haut.v) * k, b = haut.b + (bas.b - haut.b) * k;
       uint16_t motif[4];                                                  // dégradé sans marches : trame fine
       for (int x = 0; x < 4; x++) motif[x] = trame((int)(r * 8), (int)(v * 8), (int)(b * 8), x, y);
-      for (int x = 0; x < L; x++) ligne[x] = motif[x & 3];
-      auto poser = [&](int x, uint8_t R, uint8_t V, uint8_t B, int a) {
-        if (a >= 250) { ligne[x] = trame(R * 8, V * 8, B * 8, x, y); return; }
-        if (a <= 0) return;
-        uint16_t d = ligne[x];
-        int dr = (d >> 8) & 0xF8, dv = (d >> 3) & 0xFC, db = (d << 3) & 0xF8;
-        dr |= dr >> 5; dv |= dv >> 6; db |= db >> 5;
-        ligne[x] = trame((dr * 256 + (R - dr) * a) >> 5, (dv * 256 + (V - dv) * a) >> 5, (db * 256 + (B - db) * a) >> 5, x, y);
-      };
+      remplirMotif(ligne, 0, L - 1, motif);
+      const Poseur poser = {ligne, y};
       fond.ligne(y, L, poser);
       dev.ligne(y, L, poser);
     }
@@ -106,6 +99,27 @@ public:
   }
 
 private:
+  struct Poseur {                  // un point, ou d'un coup un morceau opaque (formes.h)
+    uint16_t* ligne; int y;
+    void operator()(int x, int R, int V, int B, int a) const {
+      if (a >= 250) { ligne[x] = trame(R * 8, V * 8, B * 8, x, y); return; }
+      if (a <= 0) return;
+      uint16_t d = ligne[x];
+      int dr = (d >> 8) & 0xF8, dv = (d >> 3) & 0xFC, db = (d << 3) & 0xF8;
+      dr |= dr >> 5; dv |= dv >> 6; db |= db >> 5;
+      ligne[x] = trame((dr * 256 + (R - dr) * a) >> 5, (dv * 256 + (V - dv) * a) >> 5, (db * 256 + (B - db) * a) >> 5, x, y);
+    }
+    void plage(int xa, int xb, int R, int V, int B) const {
+      uint16_t m[4]; for (int i = 0; i < 4; i++) m[i] = trame(R * 8, V * 8, B * 8, i, y);
+      remplirMotif(ligne, xa, xb, m);
+    }
+  };
+  static void remplirMotif(uint16_t* l, int xa, int xb, const uint16_t* m) {       // 2 points à la fois
+    if ((xa & 1) && xa <= xb) { l[xa] = m[xa & 3]; xa++; }
+    const uint32_t p[2] = {m[0] | (uint32_t)m[1] << 16, m[2] | (uint32_t)m[3] << 16};
+    for (; xa < xb; xa += 2) *(uint32_t*)(l + xa) = p[(xa >> 1) & 1];
+    if (xa == xb) l[xa] = m[xa & 3];
+  }
   struct Boule { bool la; float x, y, r, v, balance, teinte; bool etoile; };
   struct Eclat { float x, y, vx, vy, r, vie, vieMax; CoulVec c; };
   static const int NB_BOULES = 5, NB_ECLATS = 30;

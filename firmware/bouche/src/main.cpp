@@ -50,7 +50,8 @@ Arduino_ST7789* ecran = new Arduino_ST7789(bus, PIN_LCD_RST, ROTATION_ECRAN, tru
                                            170, 320, 35, 0, 35, 0);
 
 uint16_t* image = nullptr;          // 320 x 170, toute l'image
-DessinBouche dessin;
+DessinBouche dessin, dessinHaut;      // un par cœur (voir dessinerA2)
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);  // le dessin prépare ses tables sur la pile
 AnimateurBouche animateur;
 Parole parole;
 Preferences prefs;
@@ -429,26 +430,72 @@ ClaudyFluide fluide;                 // images par seconde, dites au cerveau (ro
 void envoyerImage() {
   const int CL = 16, CH = 10, NX = BOUCHE_L / CL, NY = BOUCHE_H / CH;
   static uint32_t avant[NY][NX];
-  int x0 = NX, y0 = NY, x1 = -1, y1 = -1;
-  for (int j = 0; j < NY; j++) for (int i = 0; i < NX; i++) {
-    uint32_t h = 2166136261u;
-    for (int l = 0; l < CH; l++) {
-      const uint32_t* p = (const uint32_t*)(image + (j * CH + l) * BOUCHE_L + i * CL);
-      for (int k = 0; k < CL / 2; k++) { h = (h ^ p[k]) * 16777619u; h ^= h >> 15; }
+  int px0 = 0, px1 = -1, py0 = 0, py1 = 0;     // rectangle en attente, en carrés (px1 < px0 : aucun)
+  auto envoyer = [&]() {
+    if (px1 < px0) return;
+    int X = px0 * CL, Y = py0 * CH, W = (px1 - px0 + 1) * CL, Hh = (py1 - py0 + 1) * CH;
+    if (W == BOUCHE_L) { ecran->draw16bitRGBBitmap(0, Y, image + Y * BOUCHE_L, BOUCHE_L, Hh); return; }
+    ecran->startWrite();
+    ecran->writeAddrWindow(X, Y, W, Hh);
+    for (int l = 0; l < Hh; l++) ecran->writePixels(image + (Y + l) * BOUCHE_L + X, W);
+    ecran->endWrite();
+  };
+  for (int j = 0; j < NY; j++) {
+    int a = NX, b = -1;                        // ce qui a changé dans cette rangée de carrés
+    for (int i = 0; i < NX; i++) {
+      uint32_t h = 2166136261u;
+      for (int l = 0; l < CH; l++) {
+        const uint32_t* p = (const uint32_t*)(image + (j * CH + l) * BOUCHE_L + i * CL);
+        for (int k = 0; k < CL / 2; k++) { h = (h ^ p[k]) * 16777619u; h ^= h >> 15; }
+      }
+      if (h == avant[j][i] && !toutEnvoyer) continue;
+      avant[j][i] = h;
+      if (i < a) a = i;
+      b = i;
     }
-    if (h == avant[j][i] && !toutEnvoyer) continue;
-    avant[j][i] = h;
-    if (i < x0) x0 = i; if (i > x1) x1 = i;
-    if (j < y0) y0 = j; if (j > y1) y1 = j;
+    if (b < 0) { envoyer(); px0 = 0; px1 = -1; continue; }
+    // Avec le rectangle du dessus si ça ne fait pas envoyer beaucoup de points pour rien
+    int u0 = min(a, px0), u1 = max(b, px1), n = j - py0;
+    if (px1 >= px0 && (u1 - u0 + 1) * (n + 1) <= (px1 - px0 + 1) * n + (b - a + 1) + 2) { px0 = u0; px1 = u1; py1 = j; }
+    else { envoyer(); px0 = a; px1 = b; py0 = py1 = j; }
   }
+  envoyer();
   toutEnvoyer = false;
-  if (x1 < 0) return;                        // rien n'a bougé
-  int X = x0 * CL, Y = y0 * CH, W = (x1 - x0 + 1) * CL, Hh = (y1 - y0 + 1) * CH;
-  if (W == BOUCHE_L) { ecran->draw16bitRGBBitmap(0, Y, image + Y * BOUCHE_L, BOUCHE_L, Hh); return; }
-  ecran->startWrite();
-  ecran->writeAddrWindow(X, Y, W, Hh);
-  for (int l = 0; l < Hh; l++) ecran->writePixels(image + (Y + l) * BOUCHE_L + X, W);
-  ecran->endWrite();
+}
+
+// Les deux cœurs dessinent en même temps : l'un le haut de l'image, l'autre le bas.
+// La limite se déplace un peu à chaque image pour qu'ils finissent ensemble.
+const ImageBouche* imCommune = nullptr;     // nullptr = un jeu tactile
+// Jeu tactile : chaque cœur prend la tranche suivante
+int prochaineTranche = 0;
+void jeuTranches() {
+  const int H = 10;
+  for (int y; (y = __atomic_fetch_add(&prochaineTranche, H, __ATOMIC_RELAXED)) < BOUCHE_H;) jeu.bande(image + y * BOUCHE_L, y, min(H, BOUCHE_H - y));
+}
+SemaphoreHandle_t semGo = nullptr, semFini = nullptr;
+int coupe = BOUCHE_H / 2;
+uint32_t dureeHaut = 0;
+void tacheDessin(void*) {
+  for (;;) {
+    xSemaphoreTake(semGo, portMAX_DELAY);
+    uint32_t t = micros();
+    if (imCommune) dessinHaut.dessiner(image, *imCommune, 0, coupe - 1);
+    else jeuTranches();
+    dureeHaut = micros() - t;
+    xSemaphoreGive(semFini);
+  }
+}
+void dessinerA2(const ImageBouche& im) {
+  const uint8_t filtre = styleVisage(im.style).filtre;
+  if (filtre == FIL_PIXEL || filtre == FIL_LED) coupe = 80;      // multiple de la taille des gros pixels
+  imCommune = &im;
+  xSemaphoreGive(semGo);
+  uint32_t t = micros();
+  dessin.dessiner(image, im, coupe, BOUCHE_H - 1);
+  uint32_t bas = micros() - t;
+  xSemaphoreTake(semFini, portMAX_DELAY);
+  if (dureeHaut > bas + 300) coupe -= 2; else if (bas > dureeHaut + 300) coupe += 2;
+  coupe = constrain(coupe, 30, BOUCHE_H - 30);
 }
 
 void dessinerImage() {
@@ -459,7 +506,10 @@ void dessinerImage() {
   if (jeuAffiche) {
     uint32_t us0 = micros();
     jeu.preparer(m, dt);
-    jeu.bande(image, 0, BOUCHE_H);
+    imCommune = nullptr; prochaineTranche = 0;
+    xSemaphoreGive(semGo);
+    jeuTranches();
+    xSemaphoreTake(semFini, portMAX_DELAY);
     uint32_t us1 = micros();
     fluide.dessin(us1 - us0);
     envoyerImage();
@@ -492,7 +542,7 @@ void dessinerImage() {
   animateur.appliquer(m, dt, im);
   agrandirBouche(im, ECHELLE_BOUCHE);
   uint32_t us0 = micros();
-  dessin.dessiner(image, im);
+  dessinerA2(im);
 
   // Texte immobile à la place de la bouche : l'heure (si on la connaît), ou un jeu
   char voulu[8] = "";
@@ -560,6 +610,8 @@ void setup() {
 
   image = (uint16_t*)heap_caps_malloc(BOUCHE_L * BOUCHE_H * 2, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
   if (!image) image = (uint16_t*)malloc(BOUCHE_L * BOUCHE_H * 2);
+  semGo = xSemaphoreCreateBinary(); semFini = xSemaphoreCreateBinary();
+  xTaskCreatePinnedToCore(tacheDessin, "dessin", 16 * 1024, nullptr, 1, nullptr, 0);
   if (!ecran->begin(VITESSE_SPI)) Serial.println("Ecran : echec d'initialisation");
   ecran->setRotation(rotation);
   ecran->fillScreen(0x0000);
