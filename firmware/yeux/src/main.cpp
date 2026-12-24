@@ -1022,17 +1022,77 @@ static inline void agrandir(Boite& b, const Boite& o) {
   if (o.x1 > b.x1) b.x1 = o.x1; if (o.y1 > b.y1) b.y1 = o.y1;
 }
 
+// Range les colonnes a..b d'une bande dans l'image complète
+static void ranger(const uint16_t* t, int y0, int h, int a, int b) {
+  const int N = ECRAN_TAILLE, P = PAS_IMAGE;
+  // Déjà tournée comme l'écran : chaque colonne de la bande donne h pixels contigus
+  if (rotationDessin == 1) {          // dessin (ligne y, colonne x) -> écran (X = N-1-y, Y = x)
+    int X0 = N - y0 - h;
+    for (int x = a; x <= b; x++) {
+      uint16_t* d = image + (size_t)x * P + X0;
+      const uint16_t* s = t + (h - 1) * N + x;
+      if (h & 1) for (int l = 0; l < h; l++, s -= N) d[l] = versEcran(*s);
+      else for (uint32_t *e = (uint32_t*)d, *f = (uint32_t*)(d + h); e < f; s -= 2 * N) *e++ = versEcran2(s[0] | ((uint32_t)s[-N] << 16));
+    }
+  } else if (rotationDessin == 3) {   // dessin (y, x) -> écran (X = y, Y = N-1-x)
+    for (int x = a; x <= b; x++) {
+      uint16_t* d = image + (size_t)(N - 1 - x) * P + y0;
+      const uint16_t* s = t + x;
+      if (h & 1) for (int l = 0; l < h; l++, s += N) d[l] = versEcran(*s);
+      else for (uint32_t *e = (uint32_t*)d, *f = (uint32_t*)(d + h); e < f; s += 2 * N) *e++ = versEcran2(s[0] | ((uint32_t)s[N] << 16));
+    }
+  } else {
+    const int a2 = a & ~1, n = (b - a2 + 2) >> 1;
+    for (int l = 0; l < h; l++) {
+      const uint32_t* s = (const uint32_t*)(t + l * N + a2); uint32_t* d = (uint32_t*)(image + (size_t)(y0 + l) * P + a2);
+      for (int k = 0; k < n; k++) d[k] = versEcran2(s[k]);
+    }
+  }
+}
+
+// Jeux tactiles : l'écran est tout allumé, mais peu de choses bougent d'une image à l'autre. On compare
+// donc par carreaux de 16 x 16, et on ne range et n'envoie que ceux qui ont changé.
+static_assert(LIGNES_BANDE == 16 && NB_BANDES <= 32, "un bit par carreau");
+uint32_t empreinte[NB_BANDES][NB_BANDES], change[NB_BANDES];     // [bande][colonne], repère du dessin
+static bool carreauVisible(int i, int k) {                       // les coins sont hors de l'écran rond
+  const int C = ECRAN_TAILLE / 2;
+  auto ecart = [&](int a) { int d = a * 16 > C ? a * 16 - C : C - (a * 16 + 15); return d < 0 ? 0 : d; };
+  return ecart(i) * ecart(i) + ecart(k) * ecart(k) <= (C + 2) * (C + 2);
+}
+static void bandeJeu(uint16_t* t, int i, int y0, int h) {
+  jeu.bande(t, y0, h);
+  uint32_t m = 0;
+  for (int k = 0; k < NB_BANDES; k++) {
+    if (!toutRedessiner && !carreauVisible(i, k)) continue;
+    const int mots = min(16, ECRAN_TAILLE - k * 16) / 2;
+    uint32_t e = 2166136261u;
+    for (int l = 0; l < h; l++) {
+      const uint32_t* s = (const uint32_t*)(t + l * ECRAN_TAILLE + k * 16);
+      for (int q = 0; q < mots; q++) e = (((e << 5) | (e >> 27)) ^ s[q]) * 16777619u;
+    }
+    if (e != empreinte[i][k] || toutRedessiner) { empreinte[i][k] = e; m |= 1u << k; }
+  }
+  change[i] = m;
+  bandeX0[i] = 0; bandeX1[i] = ECRAN_TAILLE - 1;                 // à effacer au retour du visage
+  for (int k = 0; k < NB_BANDES; k++) if (m >> k & 1) {
+    int f = k; while (f + 1 < NB_BANDES && (m >> (f + 1) & 1)) f++;
+    ranger(t, y0, h, k * 16, min(f * 16 + 15, ECRAN_TAILLE - 1));
+    k = f;
+  }
+}
+
 // Chaque cœur prend la prochaine bande à dessiner, et la range dans l'image complète
 void dessinerBandes(int c) {
-  const int N = ECRAN_TAILLE, P = PAS_IMAGE;
+  const int N = ECRAN_TAILLE;
   uint16_t* t = tamponDessin[c];
   Boite bo = {N, N, -1, -1};
   for (;;) {
     const int i = __atomic_fetch_add(&prochaineBande, 1, __ATOMIC_RELAXED);
     if (i >= NB_BANDES) break;
     const int y0 = i * LIGNES_BANDE, h = min(LIGNES_BANDE, N - y0);
+    if (jeuAffiche) { bandeJeu(t, i, y0, h); continue; }
     int xa = N, xb = -1;                     // partie allumée de la bande
-    if (jeuAffiche ? jeu.bande(t, y0, h) : dessin.bande(t, y0, h)) for (int l = 0; l < h; l++) {
+    if (dessin.bande(t, y0, h)) for (int l = 0; l < h; l++) {
       const uint16_t* src = t + l * N;
       int a = 0; while (a < N && !src[a]) a++;
       if (a == N) continue;
@@ -1046,35 +1106,38 @@ void dessinerBandes(int c) {
     const int a = min(xa, (int)bandeX0[i]), b = max(xb, (int)bandeX1[i]);
     bandeX0[i] = xa; bandeX1[i] = xb;
     if (a > b) continue;
-    // Déjà tournée comme l'écran : chaque colonne de la bande donne h pixels contigus
-    if (rotationDessin == 1) {          // dessin (ligne y, colonne x) -> écran (X = N-1-y, Y = x)
-      int X0 = N - y0 - h;
-      for (int x = a; x <= b; x++) {
-        uint16_t* d = image + (size_t)x * P + X0;
-        const uint16_t* s = t + (h - 1) * N + x;
-        if (h & 1) for (int l = 0; l < h; l++, s -= N) d[l] = versEcran(*s);
-        else for (uint32_t *e = (uint32_t*)d, *f = (uint32_t*)(d + h); e < f; s -= 2 * N) *e++ = versEcran2(s[0] | ((uint32_t)s[-N] << 16));
-      }
-    } else if (rotationDessin == 3) {   // dessin (y, x) -> écran (X = y, Y = N-1-x)
-      for (int x = a; x <= b; x++) {
-        uint16_t* d = image + (size_t)(N - 1 - x) * P + y0;
-        const uint16_t* s = t + x;
-        if (h & 1) for (int l = 0; l < h; l++, s += N) d[l] = versEcran(*s);
-        else for (uint32_t *e = (uint32_t*)d, *f = (uint32_t*)(d + h); e < f; s += 2 * N) *e++ = versEcran2(s[0] | ((uint32_t)s[N] << 16));
-      }
-    } else {
-      const int a2 = a & ~1, n = (b - a2 + 2) >> 1;
-      for (int l = 0; l < h; l++) {
-        const uint32_t* s = (const uint32_t*)(t + l * N + a2); uint32_t* d = (uint32_t*)(image + (size_t)(y0 + l) * P + a2);
-        for (int k = 0; k < n; k++) d[k] = versEcran2(s[k]);
-      }
-    }
+    ranger(t, y0, h, a, b);
   }
   boiteCoeur[c] = bo;
 }
 
+// Jeux tactiles : les carreaux changés, en fenêtres d'écran, de haut en bas
+Fenetre morceaux[NB_BANDES * 8];
+void decouperJeu() {
+  const int N = ECRAN_TAILLE;
+  const bool tourne = rotationDessin == 1 || rotationDessin == 3;
+  nbBandesEnvoi = 0;
+  for (int r = 0; r < NB_BANDES; r++) {
+    const int q = rotationDessin == 3 ? NB_BANDES - 1 - r : r;                    // rangée d'écran = colonne du dessin s'il est tourné
+    uint32_t m = 0;
+    if (tourne) { for (int i = 0; i < NB_BANDES; i++) if (change[i] >> q & 1) m |= 1u << i; } else m = change[q];
+    const int e = min(16, N - q * 16), Y = rotationDessin == 3 ? N - q * 16 - e : q * 16;
+    for (int k = 0; k < NB_BANDES; k++) if (m >> k & 1) {
+      int f = k; for (int g = k + 1; g < NB_BANDES && g <= f + 4; g++) if (m >> g & 1) f = g;      // petit trou : une seule fenêtre
+      const int a = k * 16, b = min(f * 16 + 15, N - 1), X = rotationDessin == 1 ? N - 1 - b : a;
+      morceaux[nbBandesEnvoi++] = {(int16_t)X, (int16_t)Y, (int16_t)(b - a + 1), (int16_t)e};
+      k = f;
+    }
+  }
+}
+
 // Prépare la bande d'écran n (LIGNES_BANDE lignes de l'écran) dans tamponDessin[b]
 void preparerEnvoi(int n, int b) {
+  if (jeuAffiche) {
+    const Fenetre f = fenetres[b] = morceaux[n];
+    for (int r = 0; r < f.h; r++) memcpy(tamponDessin[b] + r * f.w, image + (size_t)(f.y + r) * PAS_IMAGE + f.x, (size_t)f.w * 2);
+    return;
+  }
   const int N = ECRAN_TAILLE;
   const Boite& e = envoiEcran;
   int Y0 = e.y0 + n * LIGNES_BANDE, hs = min(LIGNES_BANDE, e.y1 + 1 - Y0), w = e.x1 - e.x0 + 1;
@@ -1099,26 +1162,13 @@ void tacheDessin(void*) {
 
 ClaudyFluide fluide;                         // images par seconde, dites au cerveau (route /qui)
 
-void afficher(const ImageOeil& im) {
+// Rectangle à envoyer : ce qui est allumé, ou l'était dans l'image d'avant
+void preparerRectangle() {
   const int N = ECRAN_TAILLE;
-  if (!jeuAffiche) dessin.preparer(im);
-  if (rotationDessin != rotationOeil || !image) {    // l'image change de sens : on repart d'une image noire
-    rotationDessin = rotationOeil;
-    image = memoireImage + (rotationDessin == 1 ? 14 : 0);
-    memset(memoireImage, 0, TAILLE_IMAGE);
-    for (int i = 0; i < NB_BANDES; i++) { bandeX0[i] = N; bandeX1[i] = -1; }
-  }
-  uint32_t us0 = micros();
-  // 1) Dessin de toute l'image sur les 2 cœurs
-  phase = 0; prochaineBande = 0;
-  xSemaphoreGive(semGo);
-  dessinerBandes(0);
-  xSemaphoreTake(semFini, portMAX_DELAY);
-  uint32_t us1 = micros();
-  fluide.dessin(us1 - us0);
+  nbBandesEnvoi = 0;
   Boite bo = boiteCoeur[0];
   agrandir(bo, boiteCoeur[1]);
-  Boite tout = bo;                                 // à envoyer : allumé maintenant + avant
+  Boite tout = bo;
   agrandir(tout, ancienneBoite);
   if (toutRedessiner) { tout = {0, 0, (int16_t)(N - 1), (int16_t)(N - 1)}; toutRedessiner = false; }
   ancienneBoite = bo;
@@ -1134,6 +1184,28 @@ void afficher(const ImageOeil& im) {
   if (e.y1 > N - 1) e.y1 = N - 1;
   envoiEcran = e;
   nbBandesEnvoi = (e.y1 - e.y0 + LIGNES_BANDE) / LIGNES_BANDE;
+}
+
+void afficher(const ImageOeil& im) {
+  const int N = ECRAN_TAILLE;
+  if (!jeuAffiche) dessin.preparer(im);
+  if (rotationDessin != rotationOeil || !image) {    // l'image change de sens : on repart d'une image noire
+    rotationDessin = rotationOeil;
+    image = memoireImage + (rotationDessin == 1 ? 14 : 0);
+    memset(memoireImage, 0, TAILLE_IMAGE); toutRedessiner = true;
+    for (int i = 0; i < NB_BANDES; i++) { bandeX0[i] = N; bandeX1[i] = -1; }
+  }
+  uint32_t us0 = micros();
+  // 1) Dessin de toute l'image sur les 2 cœurs
+  phase = 0; prochaineBande = 0;
+  xSemaphoreGive(semGo);
+  dessinerBandes(0);
+  xSemaphoreTake(semFini, portMAX_DELAY);
+  uint32_t us1 = micros();
+  fluide.dessin(us1 - us0);
+  if (jeuAffiche) { decouperJeu(); toutRedessiner = false; ancienneBoite = {0, 0, (int16_t)(N - 1), (int16_t)(N - 1)}; }
+  else preparerRectangle();
+  if (!nbBandesEnvoi) return;                      // rien de neuf
   // 2) Envoi d'un coup, de haut en bas de l'écran
   phase = 1;
   xSemaphoreGive(semGo);

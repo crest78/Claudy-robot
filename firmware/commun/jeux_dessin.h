@@ -161,6 +161,11 @@ private:
   }
 
   // ---------------- petits dessins ----------------
+  // Grand disque transparent posé directement sur le fond : couleurs déjà mélangées, donc rempli d'un coup
+  void halo(float x, float y, float r, CoulVec k, float a) {
+    auto teinte = [&](float Y) { float q = Y / (H - 1); q = q < 0 ? 0 : q > 1 ? 1 : q; return melangeVec(melangeVec(haut, bas, q), k, a); };
+    fond.disque(x, y, r, teinte(y - r)); fond.versLeBas(teinte(y + r));
+  }
   void coeur(CoucheVec& c, float x, float y, float r, CoulVec k, float a = 1) {
     c.capsule(x - r * 0.46f, y - r * 0.30f, r * 0.54f, x, y + r * 0.80f, r * 0.10f, k, a);
     c.capsule(x + r * 0.46f, y - r * 0.30f, r * 0.54f, x, y + r * 0.80f, r * 0.10f, k, a);
@@ -340,14 +345,15 @@ private:
 
   void attrape() {
     float cx = L * 0.5f, cy = H * (S < 1 ? 0.62f : 0.56f), s = S < 1 ? 0.50f : 1.15f, plonge = H * 1.05f;
-    neige(fond, 9);
     bool ici = e.cible == moi;
+    if (!(ici && e.evt == EV_CADEAU)) neige(fond, 9);                     // cadeau : après son halo
     if (ici && (e.evt == EV_LUTIN || e.evt == EV_CADEAU)) {
       float reste = e.evtDuree / 1000.0f - te;
       float y = cy + plonge * (1 - ressort(te / 0.26f)) + plonge * lisse((0.16f - reste) / 0.16f);   // surgit, puis replonge
       if (e.evt == EV_LUTIN) lutin(fond, cx - 12 * s, y, s, 0, sinf(T * 0.012f));
       else {
-        fond.disque(cx, y - 10 * s, (150 + 10 * sinf(T * 0.01f)) * s, OR, 0.28f);
+        halo(cx, y - 10 * s, (150 + 10 * sinf(T * 0.01f)) * s, OR, 0.28f);
+        neige(fond, 9);
         cadeau(fond, cx, y + 4 * sinf(T * 0.015f) * s, 1.1f * s);
       }
     } else if (ici && e.evt == EV_ATTRAPE) {
@@ -379,7 +385,7 @@ private:
     if (allume || e.evt == EV_BRAVO) {
       haut = melangeVec(k, BLANC, 0.18f); bas = k;
       float g = ressort(te / 0.14f);
-      fond.disque(cx, cy, R * (0.9f + 0.18f * g), melangeVec(k, BLANC, 0.55f), 0.7f);
+      halo(cx, cy, R * (0.9f + 0.18f * g), melangeVec(k, BLANC, 0.55f), 0.7f);
       symbole(fond, moi, cx, cy, R * (0.55f + 0.22f * g), BLANC);
     } else {
       haut = melangeVec(k, NUIT, 0.90f); bas = melangeVec(k, NUIT, 0.70f);
