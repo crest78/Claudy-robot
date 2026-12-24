@@ -35,6 +35,7 @@
 #include "config_bouche.h"
 #include "claudy_envoi.h"
 #include "claudy_canal.h"       // suit le canal du cerveau (ou mène, si reliée à la box)
+#include "claudy_fluide.h"      // images par seconde
 #define CLAUDY_MAJ_CARTE MAJ_BOUCHE
 #include "claudy_maj.h"         // mise à jour par Wi-Fi (réveillée par l'appli, via le cerveau ou la base)
 #include "animations_bouche.h"
@@ -57,7 +58,7 @@ PontWled wled;            // prévient les dalles LED (WLED) de ce que fait le v
 TexteBouche texte;        // message de l'appli qui défile dans la bouche
 // L'heure (envoyée par la télécommande ou le cerveau), pour l'animation « heure »
 bool heureConnue = false; uint8_t heureH = 0, heureM = 0; uint32_t heureRecueMs = 0;
-bool heureAffichee = false;
+char texteFixe[8] = "";              // texte immobile affiché en ce moment (l'heure, un jeu)
 
 // ---- État ----
 uint8_t humeur = EXPR_NEUTRE;
@@ -74,6 +75,7 @@ bool synchroVue = false;
 uint8_t dernierAnimSeq = 0;
 uint32_t derniereAnimLancee = 0; uint8_t derniereAnimId = 0;
 uint32_t dernierImage = 0;
+bool toutEnvoyer = true;             // l'écran a été effacé ou tourné : on renvoie tout
 float fondu = 0;                    // allumage en douceur
 
 // tactile
@@ -366,6 +368,7 @@ void lireClavier() {
       case 'r':
         rotation = rotation == 1 ? 3 : 1;
         ecran->setRotation(rotation);
+        toutEnvoyer = true;
         prefs.putUChar("rotation", rotation);
         Serial.printf("Rotation : %d (memorisee)\n", rotation);
         break;
@@ -378,6 +381,36 @@ void lireClavier() {
 // ---------------------------------------------------------------------
 //  Image
 // ---------------------------------------------------------------------
+ClaudyFluide fluide;                 // images par seconde, dites au cerveau (route /qui)
+
+// Envoie seulement ce qui a changé depuis l'image d'avant : une image entière prend
+// ~22 ms à passer, la bouche au repos n'en change qu'un petit morceau. Il n'y a pas
+// la place de garder l'image d'avant : on garde une empreinte de chaque carré de 16 x 10.
+void envoyerImage() {
+  const int CL = 16, CH = 10, NX = BOUCHE_L / CL, NY = BOUCHE_H / CH;
+  static uint32_t avant[NY][NX];
+  int x0 = NX, y0 = NY, x1 = -1, y1 = -1;
+  for (int j = 0; j < NY; j++) for (int i = 0; i < NX; i++) {
+    uint32_t h = 2166136261u;
+    for (int l = 0; l < CH; l++) {
+      const uint32_t* p = (const uint32_t*)(image + (j * CH + l) * BOUCHE_L + i * CL);
+      for (int k = 0; k < CL / 2; k++) { h = (h ^ p[k]) * 16777619u; h ^= h >> 15; }
+    }
+    if (h == avant[j][i] && !toutEnvoyer) continue;
+    avant[j][i] = h;
+    if (i < x0) x0 = i; if (i > x1) x1 = i;
+    if (j < y0) y0 = j; if (j > y1) y1 = j;
+  }
+  toutEnvoyer = false;
+  if (x1 < 0) return;                        // rien n'a bougé
+  int X = x0 * CL, Y = y0 * CH, W = (x1 - x0 + 1) * CL, Hh = (y1 - y0 + 1) * CH;
+  if (W == BOUCHE_L) { ecran->draw16bitRGBBitmap(0, Y, image + Y * BOUCHE_L, BOUCHE_L, Hh); return; }
+  ecran->startWrite();
+  ecran->writeAddrWindow(X, Y, W, Hh);
+  for (int l = 0; l < Hh; l++) ecran->writePixels(image + (Y + l) * BOUCHE_L + X, W);
+  ecran->endWrite();
+}
+
 void dessinerImage() {
   uint32_t m = millis();
   float dt = (m - dernierImage) / 1000.0f;
@@ -408,25 +441,30 @@ void dessinerImage() {
   if (!animateur.bloqueParole()) parole.appliquer(m, dt, im);
   animateur.appliquer(m, dt, im);
   agrandirBouche(im, ECHELLE_BOUCHE);
+  uint32_t us0 = micros();
   dessin.dessiner(image, im);
 
-  // Animation « heure » : la bouche affiche l'heure (si on la connaît)
-  bool heureVoulue = animateur.courante() == ANIM_HEURE && heureConnue;
-  if (heureVoulue && !heureAffichee) {
+  // Texte immobile à la place de la bouche : l'heure (si on la connaît), ou un jeu
+  char voulu[8] = "";
+  if (animateur.courante() == ANIM_HEURE && heureConnue) {
     uint32_t ecoule = (millis() - heureRecueMs) / 60000;
     int h = (heureH + (heureM + ecoule) / 60) % 24, mi = (heureM + ecoule) % 60;
-    char b[8]; snprintf(b, sizeof b, "%02d:%02d", h, mi);
-    texte.afficherFixe(b, m);
+    snprintf(voulu, sizeof voulu, "%02d:%02d", h, mi);
+  } else if (!animateur.texte(m, voulu, sizeof voulu)) voulu[0] = 0;
+  if (strcmp(voulu, texteFixe)) {
+    if (voulu[0]) texte.afficherFixe(voulu, m); else texte.arreter();
+    strcpy(texteFixe, voulu);
   }
-  if (!heureVoulue && heureAffichee) texte.arreter();
-  heureAffichee = heureVoulue;
   // Un message qui défile remplace la bouche le temps de passer
   if (texte.actif(m)) {
     float r = im.forme.r, v = im.forme.v, b = im.forme.b;
     couleurStyle(STYLES_VISAGE[styleCourant].palette, r, v, b);
     texte.dessiner(image, BOUCHE_L, BOUCHE_H, m, r, v, b);
   }
-  ecran->draw16bitRGBBitmap(0, 0, image, BOUCHE_L, BOUCHE_H);
+  uint32_t us1 = micros();
+  fluide.dessin(us1 - us0);
+  envoyerImage();
+  fluide.envoi(micros() - us1);
 }
 
 // ---------------------------------------------------------------------
@@ -512,7 +550,7 @@ void setup() {
 }
 
 void loop() {
-  if (claudyMajBoucle()) return;           // mode « mise à jour par Wi-Fi »
+  if (claudyMajBoucle()) { toutEnvoyer = true; return; }   // mode « mise à jour par Wi-Fi »
   traiterRecus();
   static bool animAvant = false;           // fin d'animation : les dalles reviennent à l'humeur
   bool animMaintenant = animateur.active();
@@ -523,9 +561,10 @@ void loop() {
   gererTactile();
   gererDemo();
   dessinerImage();
-  // ~40 images/s au maximum
+  if (fluide.image(millis(), 2)) Serial.printf("%.1f images/s\n", fluide.ips());
+  // ~60 images/s au maximum
   static uint32_t dernier = 0;
   uint32_t d = millis() - dernier;
-  if (d < 25) delay(25 - d);
+  if (d < 16) delay(16 - d); else delay(1);
   dernier = millis();
 }

@@ -202,15 +202,21 @@ private:
     return (uint16_t)(((R & 0xF8) << 8) | ((V & 0xFC) << 3) | (B >> 3));
   }
 
+  // Une perle ronde, au bord lissé (le fond est noir : la couverture assombrit la couleur)
   static void perle(uint16_t* img, int L, int H, float cx, float cy, float r, uint16_t k, uint16_t reflet) {
-    int x0 = (int)(cx - r), x1 = (int)(cx + r + 1), y0 = (int)(cy - r), y1 = (int)(cy + r + 1);
+    int x0 = (int)(cx - r - 1), x1 = (int)(cx + r + 2), y0 = (int)(cy - r - 1), y1 = (int)(cy + r + 2);
     if (x1 < 0 || x0 >= L || y1 < 0 || y0 >= H) return;
     for (int y = y0 < 0 ? 0 : y0; y <= y1 && y < H; y++)
       for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < L; x++) {
-        float dx = x - cx, dy = y - cy;
-        if (dx * dx + dy * dy > r * r) continue;
+        float dx = x - cx, dy = y - cy, d2 = dx * dx + dy * dy;
+        if (d2 >= (r + 0.5f) * (r + 0.5f)) continue;
         bool brille = reflet && (dx + r * 0.3f) * (dx + r * 0.3f) + (dy + r * 0.3f) * (dy + r * 0.3f) < r * r * 0.12f;
-        img[y * L + x] = brille ? reflet : k;
+        uint16_t c = brille ? reflet : k;
+        if (d2 > (r - 0.5f) * (r - 0.5f)) {
+          int q = (int)(32 * (r + 0.5f - sqrtf(d2)));
+          c = (uint16_t)((((c >> 11) * q >> 5) << 11) | ((((c >> 5) & 63) * q >> 5) << 5) | ((c & 31) * q >> 5));
+        }
+        img[y * L + x] = c;
       }
   }
 

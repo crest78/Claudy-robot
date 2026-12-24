@@ -30,6 +30,7 @@
 #include "config_oeil.h"
 #include "claudy_envoi.h"
 #include "claudy_canal.h"       // suit le canal du cerveau tout seul
+#include "claudy_fluide.h"      // images par seconde
 #define CLAUDY_MAJ_CARTE (OEIL_DROIT ? MAJ_OEIL_DROIT : MAJ_OEIL_GAUCHE)
 #include "claudy_maj.h"         // mise à jour par Wi-Fi (réveillé par l'appli, via le cerveau ou la base)
 #include "dessin_oeil.h"
@@ -274,12 +275,13 @@ const uint8_t ANIMS_COURANTES[] = { ANIM_CLIN_OEIL, ANIM_ROULE_YEUX, ANIM_REGARD
                                     ANIM_ECLIPSE, ANIM_TROU_NOIR, ANIM_YIN_YANG, ANIM_AQUARIUM, ANIM_PLUIE,
                                     ANIM_FANTOME, ANIM_PAPILLON, ANIM_TRAIN, ANIM_FUSEE, ANIM_SOUCOUPE, ANIM_POISSONS,
                                     ANIM_SERPENT, ANIM_ABEILLE, ANIM_CANARDS, ANIM_PIZZA, ANIM_ARAIGNEE, ANIM_BATTERIE,
-                                    ANIM_FLAMMES, ANIM_HYPERESPACE, ANIM_VIEILLE_TELE, ANIM_FLEUR };
+                                    ANIM_FLAMMES, ANIM_HYPERESPACE, ANIM_VIEILLE_TELE, ANIM_FLEUR,
+                                    ANIM_DENTIER, ANIM_CHEWING, ANIM_ESSUIE, ANIM_POUSSIN, ANIM_PINGPONG, ANIM_DES };
 const uint8_t ANIMS_RARES[] = { ANIM_POMPETTE, ANIM_POMPETTE, ANIM_TOURNIS, ANIM_GLITCH,
                                 ANIM_ARC_EN_CIEL, ANIM_ETERNUE, ANIM_EBLOUI, ANIM_AMOUREUX,
                                 ANIM_FEU_ARTIFICE, ANIM_BOUDE, ANIM_COMETE, ANIM_BISOU_VOLANT,
                                 ANIM_HEURE, ANIM_EXCLAMATION };
-const uint8_t ANIMS_HIVER[] = { ANIM_NEIGE, ANIM_NOEL, ANIM_TRAINEAU, ANIM_TRAINEAU };
+const uint8_t ANIMS_HIVER[] = { ANIM_NEIGE, ANIM_NOEL, ANIM_TRAINEAU, ANIM_TRAINEAU, ANIM_BOULE_NEIGE, ANIM_BOULE_NEIGE };
 const uint8_t ANIMS_TAPOTEMENT[] = { ANIM_SURSAUT, ANIM_SURSAUT, ANIM_RIRE, ANIM_AMOUREUX,
                                      ANIM_CLIN_OEIL, ANIM_EBLOUI, ANIM_HOQUET, ANIM_RIRE,
                                      ANIM_EXCLAMATION, ANIM_QUESTION };
@@ -967,15 +969,20 @@ void tacheDessin(void*) {
   }
 }
 
+ClaudyFluide fluide;                         // images par seconde, dites au cerveau (route /qui)
+
 void afficher(const ImageOeil& im) {
   const int N = ECRAN_TAILLE;
   dessin.preparer(im);
   rotationDessin = rotationOeil;
+  uint32_t us0 = micros();
   // 1) Dessin de toute l'image sur les 2 cœurs
   phase = 0;
   xSemaphoreGive(semGo);
   dessinerMoitie(0);
   xSemaphoreTake(semFini, portMAX_DELAY);
+  uint32_t us1 = micros();
+  fluide.dessin(us1 - us0);
   Boite bo = boiteCoeur[0];
   agrandir(bo, boiteCoeur[1]);
   Boite tout = bo;                                 // à envoyer : allumé maintenant + avant
@@ -1004,6 +1011,7 @@ void afficher(const ImageOeil& im) {
     xSemaphoreGive(semLibre);
   }
   xSemaphoreTake(semFini, portMAX_DELAY);
+  fluide.envoi(micros() - us1);
 }
 
 // ---------------------------------------------------------------------
@@ -1039,12 +1047,14 @@ void setup() {
 
   image = (uint16_t*)heap_caps_malloc((size_t)ECRAN_TAILLE * ECRAN_TAILLE * 2, MALLOC_CAP_SPIRAM);
   for (int b = 0; b < 2; b++) tamponDessin[b] = (uint16_t*)heap_caps_aligned_alloc(16, ECRAN_TAILLE * LIGNES_BANDE * 2, MALLOC_CAP_DMA);
+  dessin.texture((uint8_t*)heap_caps_malloc(DessinOeil::TAILLE_TEXTURE, MALLOC_CAP_SPIRAM));   // les stries de l'iris
+  animSeq = (uint8_t)esp_random();                   // sinon les jeux donneraient les mêmes tirages à chaque allumage
   if (!image || !tamponDessin[0] || !tamponDessin[1]) Serial.println("Memoire : echec d'allocation des images");
   semGo = xSemaphoreCreateBinary();
   semFini = xSemaphoreCreateBinary();
   semPret = xSemaphoreCreateCounting(2, 0);  // envoi : bandes prêtes
   semLibre = xSemaphoreCreateCounting(2, 2);
-  xTaskCreatePinnedToCore(tacheDessin, "dessin", 6144, nullptr, 2, nullptr, 0);
+  xTaskCreatePinnedToCore(tacheDessin, "dessin", 9216, nullptr, 2, nullptr, 0);
   if (!ecran->begin(VITESSE_QSPI)) Serial.println("Ecran : echec d'initialisation");
   ecran->fillScreen(0x0000);
   ecran->setBrightness(luminosite);
@@ -1073,7 +1083,6 @@ void loop() {
   if (claudyMajBoucle()) return;                    // mode « mise à jour par Wi-Fi »
   static uint32_t derniereImage = millis();
   static uint32_t derniereSynchroEnvoyee = 0;
-  static uint32_t comptageImages = 0, debutComptage = millis();
   uint32_t t = millis();
   float dt = (t - derniereImage) / 1000.0f;
   derniereImage = t;
@@ -1150,9 +1159,5 @@ void loop() {
   animateur.appliquer(t, dt, im, COTE);
   afficher(im);
 
-  comptageImages++;
-  if (t - debutComptage >= 10000) {
-    Serial.printf("%.1f images/s\n", comptageImages * 1000.0f / (t - debutComptage));
-    comptageImages = 0; debutComptage = t;
-  }
+  if (fluide.image(t, OEIL_DROIT ? 1 : 0)) Serial.printf("%.1f images/s\n", fluide.ips());
 }

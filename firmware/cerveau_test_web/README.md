@@ -97,6 +97,7 @@ Rien à mettre à jour dans les yeux ni dans la bouche. Nouvelle phrase = une li
 - `c=pousser&i=0..3&d=±deg` : avance de 6° au plus (doigt levé = arrêt). Sans appui pendant 15 s, retour dans les butées. La caméra ne bouge plus les bras pendant 30 s.
 - `c=butee&i=&cote=-1|1` : butée = position actuelle moins 2° de marge. `c=droit&i=` : la position actuelle devient 0°, les butées restent au même endroit en vrai. `c=essai&i=` : une butée, l'autre, puis 0. `c=vitesse&v=&garde=1` : vitesse gardée.
 - `/etat` donne `course` (ce que le servo peut vraiment faire, ±20° au plus pour la tête) et `reglage` (moteur poussé, -1 = aucun).
+- 🎲 **Aléatoire** (`aleatoire.h`, onglet Visage) : `/alea?anims=1|0` et `/alea?styles=1|0`, indépendants. Tout passe une fois dans le désordre, sans bruit, jusqu'à l'arrêt, en suivant 😇/😈.
 - Les gestes d'usine (démo, party, presets non modifiés) grandissent avec les butées, 2 fois au plus (`ample()`).
 - Essai sur PC : `test/test_reglage.cpp`.
 

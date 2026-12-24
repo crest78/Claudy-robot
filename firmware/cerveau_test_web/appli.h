@@ -265,7 +265,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <button class="bouton" id="demo" style="flex:1">🎪 Grand spectacle</button>
     </div>
     <p class="note">Grand spectacle : tout ce qu'il sait faire, jusqu'à ce que tu l'arrêtes. Trash en 😈, gentil en 😇 (onglet Bruits).</p>
+    <h2>Jeux</h2>
+    <div class="grille petite" id="jeux" style="grid-template-columns:repeat(2,1fr)"></div>
+    <p class="note">Le résultat s'affiche dans ses yeux et sur sa bouche. « Qui ? » : posez Claudy au milieu, la flèche choisit quelqu'un. « Oracle » : pose une question à voix haute, il répond.</p>
     <h2>Animations</h2>
+    <button class="bouton" id="aleaA" style="width:100%;margin-bottom:10px" aria-pressed="false">🎲 Aléatoire</button>
     <div class="puces" id="anims"></div>
     <h2>Style du visage</h2>
     <div class="ligne" style="margin-bottom:10px">
@@ -273,6 +277,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <div class="carte" style="flex:1;text-align:center;padding:12px;font-weight:600" id="stNom">Claudy</div>
       <button class="bouton" id="stSuiv">▶</button>
     </div>
+    <button class="bouton" id="aleaS" style="width:100%;margin-bottom:10px" aria-pressed="false">🎲 Aléatoire</button>
     <div class="puces" id="styles"></div>
     <h2>Panneau LED</h2>
     <div class="grille petite" id="scenes"></div>
@@ -783,27 +788,29 @@ const ANIMS = ["", "😉 Clin d'œil", "🤪 Louche", "🙄 Roule des yeux", "�
   "🏃 Fugue", "🏓 Rebond", "🎰 Jackpot", "⏳ 3, 2, 1", "🌠 Étoiles filantes", "🌧️ Pluie", "📟 Morse", "🔍 Zoom",
   "🌘 Éclipse", "🕳️ Trou noir", "☯️ Yin yang", "🐠 Aquarium", "👻 Fantôme", "🦋 Papillon", "🚂 Petit train", "🚀 Fusée",
   "🛸 Soucoupe", "🐟 Poissons", "🐍 Serpent", "🐝 Abeille", "🦆 Canards", "🛷 Traîneau", "🍕 Pizza", "🕷️ Araignée",
-  "🔋 Batterie", "🔥 Flammes", "💫 Hyperespace", "📺 Vieille télé", "🌸 Fleur"];
+  "🔋 Batterie", "🔥 Flammes", "💫 Hyperespace", "📺 Vieille télé", "🌸 Fleur",
+  "🦷 Dentier", "🫧 Chewing-gum", "🚗 Essuie-glace", "🐣 Poussin", "🔮 Boule à neige", "🏓 Ping-pong", "🎲 Dés", "🏹 Qui ?", "🧞 Oracle"];
 ANIMS.forEach((nom, n) => {
   if (!n) return;
   const b = document.createElement("button"); b.className = "puce"; b.textContent = nom;
-  b.onclick = () => envoyer("/anim?n=" + n);
+  b.onclick = () => { aleaStop("A"); envoyer("/anim?n=" + n); };
   $("anims").appendChild(b);
 });
-const b0 = document.createElement("button"); b0.className = "puce"; b0.textContent = "✋ Arrêter"; b0.onclick = () => envoyer("/anim?n=0"); $("anims").appendChild(b0);
+const b0 = document.createElement("button"); b0.className = "puce"; b0.textContent = "✋ Arrêter"; b0.onclick = () => { aleaStop("A"); envoyer("/anim?n=0"); }; $("anims").appendChild(b0);
 
 const STYLES = ["Claudy", "Néon", "Dessin animé", "Pixel 8 bits", "Matrice LED", "Écran vert", "Terminal ambre", "Robot", "Losange",
   "Pastel", "Bonbon", "Glacier", "Chat de nuit", "Viseur", "Éclipse", "Arc-en-ciel", "Minuit", "Fantôme", "Mosaïque", "Alarme",
   "Grands yeux", "Lumignon", "Rétro TV", "Bulle",
   "🧑 Humain bleu", "🧑 Humain vert", "🧑 Humain marron", "🧑 Humain noisette", "🧑 Humain gris", "🧑 Humain humeur",
-  "🥸 Moustachu", "🎅 Papi Noël", "🧛 Vampire", "🐉 Dragon", "🧸 Doudou", "🧟 Zombie", "⭐ Star", "🧚 Fée", "💘 Amoureux", "🐐 Chèvre", "👽 Extraterrestre", "🥊 K.-O."];
+  "🥸 Moustachu", "🎅 Papi Noël", "🧛 Vampire", "🐉 Dragon", "🧸 Doudou", "🧟 Zombie", "⭐ Star", "🧚 Fée", "💘 Amoureux", "🐐 Chèvre", "👽 Extraterrestre", "🥊 K.-O.",
+  "🏴‍☠️ Pirate", "🤓 Premier de la classe", "😎 Frimeur", "👶 Bébé", "💄 Diva", "🦆 Canard", "🐰 Lapin", "⛄ Bonhomme de neige", "🎄 Boules de Noël", "👴 Papy ronchon"];
 let style = +(localStorage.style || 0);
-function choisirStyle(n) {
+function montrerStyle(n) {
   style = (n + STYLES.length) % STYLES.length; localStorage.style = style;
   $("stNom").textContent = STYLES[style];
   document.querySelectorAll("#styles .puce").forEach((p, i) => p.classList.toggle("choisi", i === style));
-  envoyer("/style?n=" + style);
 }
+function choisirStyle(n) { aleaStop("S"); montrerStyle(n); envoyer("/style?n=" + style); }
 STYLES.forEach((nom, n) => {
   const b = document.createElement("button"); b.className = "puce"; b.textContent = nom; b.onclick = () => choisirStyle(n);
   $("styles").appendChild(b);
@@ -812,6 +819,25 @@ $("stNom").textContent = STYLES[style];
 document.querySelectorAll("#styles .puce")[style].classList.add("choisi");
 $("stPrec").onclick = () => choisirStyle(style - 1);
 $("stSuiv").onclick = () => choisirStyle(style + 1);
+// 🎲 Aléatoire : le cerveau fait défiler les animations ou les visages, sans bruit, même si l'appli est fermée
+const alea = {A: false, S: false}, ALEA_NOM = {A: "anims", S: "styles"};
+function aleaMaj(e) {
+  const suivait = alea.S;
+  for (const k of ["A", "S"]) {
+    alea[k] = !!e[ALEA_NOM[k]];
+    const b = $("alea" + k); b.classList.toggle("plein", alea[k]); b.setAttribute("aria-pressed", alea[k]);
+    b.textContent = alea[k] ? `⏹ Arrêter l'aléatoire (${e["fait" + k]}/${e["total" + k]})` : "🎲 Aléatoire";
+  }
+  document.querySelectorAll("#anims .puce").forEach((p, i) => p.classList.toggle("choisi", alea.A && i + 1 === e.anim));
+  if ((alea.S || suivait) && e.style >= 0 && e.style < STYLES.length) montrerStyle(e.style);
+}
+function aleaCmd(k, on) {
+  return pcGet(cvUrl("/alea?" + ALEA_NOM[k] + "=" + (on ? 1 : 0))).then(aleaMaj)
+    .catch(() => { if (on) toast("⚠️ Cerveau injoignable, ou à mettre à jour"); });
+}
+function aleaStop(k) { if (alea[k]) { alea[k] = false; aleaCmd(k, false); } }       // un choix à la main reprend la main
+["A", "S"].forEach(k => $("alea" + k).onclick = () => aleaCmd(k, !alea[k]));
+setInterval(() => { if ($("p-visage").classList.contains("active") && !document.hidden) pcGet(cvUrl("/alea")).then(aleaMaj).catch(() => {}); }, 2000);
 $("cligne").onclick = () => envoyer("/cligne");
 let demo = false;
 function demoMaj(on) { demo = on; $("demo").classList.toggle("plein", on); $("demo").textContent = on ? "⏹ Arrêter le spectacle" : "🎪 Grand spectacle"; }
@@ -1269,7 +1295,9 @@ const ANIMS_BR = [[23, "😂", "Rire"], [24, "🤧", "Atchoum"], [15, "😖", "H
   [54, "👻", "Fantôme"], [55, "🦋", "Papillon"], [56, "🚂", "Petit train"], [57, "🚀", "Fusée"], [58, "🛸", "Soucoupe"],
   [59, "🐟", "Poissons"], [60, "🐍", "Serpent"], [61, "🐝", "Abeille"], [62, "🦆", "Canards"], [63, "🛷", "Traîneau"],
   [64, "🍕", "Pizza"], [65, "🕷️", "Araignée"], [66, "🔋", "Batterie"], [67, "🔥", "Flammes"], [68, "💫", "Hyperespace"],
-  [69, "📺", "Vieille télé"], [70, "🌸", "Fleur"]];
+  [69, "📺", "Vieille télé"], [70, "🌸", "Fleur"],
+  [71, "🦷", "Dentier"], [72, "🫧", "Chewing-gum"], [73, "🚗", "Essuie-glace"], [74, "🐣", "Poussin"], [75, "🔮", "Boule à neige"],
+  [76, "🏓", "Ping-pong"], [77, "🎲", "Dés"], [78, "🏹", "Qui ?"], [79, "🧞", "Oracle"]];
 // ses 20 phrases : le cerveau joue v_xxx en 😇 et la réplique t_xxx en 😈
 const PHRASES = [["coucou", "👋", "Coucou"], ["revoila", "🔁", "Te revoilà"], ["vu", "👀", "Je t'ai vu"], ["aurevoir", "🚪", "Au revoir"],
   ["sourire", "😁", "Sourire"], ["rire", "😂", "Rire"], ["bisou", "💋", "Bisou"], ["langue", "😛", "Langue"],
@@ -1309,10 +1337,13 @@ function brTuile(ou, ic, nom, f) {
   b.onclick = () => { b.classList.add("joue"); setTimeout(() => b.classList.remove("joue"), 900); f(); }; $(ou).appendChild(b);
 }
 BETISES.forEach(([n, ic, nom]) => brTuile("brBetises", ic, nom, () => br("?n=" + n)));
-ANIMS_BR.forEach(([k, ic, nom]) => brTuile("brAnims", ic, nom, () => {
+function animBruit(k) {
+  aleaStop("A");
   pcGet(cvUrl("/anim?n=" + k)).catch(() => {});                       // le visage joue l'animation...
   if (brD && brD.auto === 0) br("?anim=" + k);                         // ...et si les bruitages auto sont coupés, on le demande
-}));
+}
+ANIMS_BR.forEach(([k, ic, nom]) => brTuile("brAnims", ic, nom, () => animBruit(k)));
+[[77, "🎲", "Dés"], [78, "🏹", "Qui ?"], [79, "🧞", "Oracle"], [76, "🏓", "Ping-pong"]].forEach(([k, ic, nom]) => brTuile("jeux", ic, nom, () => animBruit(k)));
 PHRASES.forEach(([n, ic, nom]) => brTuile("brPhrases", ic, nom, () => br("?n=v_" + n)));
 BOULOT.forEach(([n, ic, nom]) => brTuile("brBoulot", ic, nom, () => br("?n=" + n)));
 document.querySelectorAll("#brMode .puce").forEach(b => b.onclick = () => br("?mode=" + b.dataset.m + "&n=v_coucou").then(e => {
@@ -1662,6 +1693,7 @@ function quiMaj() {
   const cerveau = pcGet(cvUrl("/qui")).then(q => {
     r.cerveau = [true, q.ip || cvAdr];
     ["oeil_gauche", "oeil_droit", "bouche", "corps", "telecommande", "manette"].forEach(k => r[k] = quiAge(q[k], k));
+    ["oeil_gauche", "oeil_droit", "bouche"].forEach((k, i) => { const v = q.ips && q.ips[i]; if (r[k][0] && v && v[0]) r[k][1] = "OK · " + Math.round(v[0]) + " images/s"; });
     if (r.manette[0] && q.manette_ip) r.manette[1] = q.manette_ip;
     if (q.base >= 0 && q.base <= 5) r.base = [true, "OK"];
     if (r.telecommande[0] === false && q.telecommande < 0) r.telecommande[1] = "éteinte";

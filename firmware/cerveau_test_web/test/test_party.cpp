@@ -42,7 +42,7 @@ float arg(const char*, float d = 0) { return d; }
 struct { uint8_t expr = EXPR_CURIEUX; uint32_t vuMs = 1; } visageLum;
 bool claudyEnvoyerAnimation(uint8_t a, uint16_t = 0) { if (a) jouees.push_back(a); return true; }
 bool claudyEnvoyerHumeur(ClaudyExpression e, uint8_t = 0) { visageLum.expr = e; return true; }
-namespace lumieres { uint16_t DUREES[ANIM_NB]; }
+bool aleaMuet(); namespace lumieres { uint16_t DUREES[ANIM_NB]; }
 uint32_t finSon = 0;
 namespace son { bool joue = false; const int FIC_VOIX = 1000; String dernier; void stop() { joue = false; } void fichier(int) { joue = true; finSon = horloge + 2500; } }
 namespace mimique { void* enCours = nullptr; uint8_t exprMise = 0xFF; bool enPhrase() { return false; } void lancer(const String&, uint32_t) {} }
@@ -55,8 +55,9 @@ bool jouer(const String&) { return true; }
 }
 bool claudyEnvoyerStyle(uint8_t s) { if (perdus-- > 0) return true; styleOeil = bruit::syncRecu.style = s; stylesVus.insert(s); return true; }
 #include "party.h"
+#include "aleatoire.h"
 
-void avancer(uint32_t ms) { for (uint32_t f = horloge + ms; horloge < f; horloge += 20) { visageLum.vuMs = horloge; if (son::joue && horloge > finSon) son::joue = false; party::boucle(); } }
+void avancer(uint32_t ms) { for (uint32_t f = horloge + ms; horloge < f; horloge += 20) { visageLum.vuMs = horloge; alea::boucle(); if (son::joue && horloge > finSon) son::joue = false; party::boucle(); } }
 int main() {
   FILE* p = fopen("sons/claudy_voix_trash.pcmpak", "rb"); assert(p);          // les vrais noms
   uint32_t t[2]; assert(fread(t, 4, 2, p) == 2); bruit::nbPhrases = t[1]; assert(t[1] <= 96 && fread(bruit::phrases, 32, t[1], p) == t[1]); fclose(p);
@@ -119,5 +120,21 @@ int main() {
   bruit::trash = true; partySpectacle(true); debut = horloge; while (party::on) { avancer(200); assert(horloge - debut < 5400000); }
   printf("Grand spectacle 😈 oublié : arrêté seul après %u min\n", (horloge - debut) / 60000); assert(party::tour == 5);
   partySpectacle(true); avancer(9000); partySpectacle(false); assert(!party::on);
+  // 10) 🎲 aléatoire : tout passe une fois avant de recommencer, chacun de son côté, et jamais rien de méchant en 😇
+  bruit::trash = false; avancer(3000); party::styleARendre = -1; jouees.clear(); stylesVus.clear(); styleOeil = bruit::syncRecu.style = 5;
+  alea::mettre(alea::anims, true); assert(aleaMuet());
+  while (alea::anims.n == 0 || alea::anims.i < alea::anims.n) avancer(100);
+  std::set<int> tous(jouees.begin(), jouees.end()); assert(tous.size() == jouees.size() && tous.size() == ANIM_NB - 1 - sizeof party::ANIMS_PAS_GENTILLES && stylesVus.empty() && styleOeil == 5);
+  for (uint8_t x : jouees) assert(!party::parmi(party::ANIMS_PAS_GENTILLES, x));
+  avancer(60000); for (size_t i = 1; i < jouees.size(); i++) assert(jouees[i] != jouees[i - 1]);
+  aleaArreter(); jouees.clear(); avancer(20000); assert(jouees.empty() && !aleaEnCours());
+  alea::mettre(alea::styles, true); assert(!aleaMuet()); avancer(100); tetePassage(true);
+  while (alea::styles.i < alea::styles.n) avancer(100);
+  assert(jouees.empty() && (int)stylesVus.size() == NB_STYLES - (int)sizeof party::STYLES_PAS_GENTILS);
+  for (uint8_t x : party::STYLES_PAS_GENTILS) assert(!stylesVus.count(x));
+  changerMode(true); while (!alea::styles.n || alea::styles.i < alea::styles.n) avancer(100); assert((int)stylesVus.size() == NB_STYLES);
+  int reste = styleOeil; alea::mettre(alea::styles, false); avancer(30000); assert(styleOeil == reste);      // il garde le visage affiché
+  alea::mettre(alea::anims, true); party::lancer(); assert(!aleaEnCours() && party::on); alea::mettre(alea::styles, true); assert(!party::on);
+  partyStop(false); assert(!aleaEnCours());
   puts("TOUT EST BON");
 }
