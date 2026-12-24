@@ -67,6 +67,13 @@ et que l'œil gauche guide l'œil droit.
   claudyEnvoyerHeure(2026, 12, 24, 18, 30, 0); // met l'horloge des yeux à l'heure (saisons, nuit)
   ```
 
+## Révision 11 (24 déc.) : plus net, 10 visages, 9 animations et 4 jeux
+
+- **Dessin** : bords lissés, stries de l'iris, dégradés tramés (`src/dessin_oeil.h`). Lunettes, bandeau, cils, sourcils : `src/accessoires.h`.
+- **Visages 42 à 51** : pirate, premier de la classe, frimeur, bébé, diva, canard, lapin, bonhomme de neige, boules de Noël, papy ronchon (`../commun/styles_visage.h`).
+- **Animations 71 à 79** : dentier, chewing-gum, essuie-glace, poussin, boule à neige, et les jeux ping-pong, dés, « Qui ? », oracle. Le résultat d'un jeu vient de la graine de l'animation : les yeux, la bouche, les lumières et le son tombent d'accord sans message de plus (`../commun/jeux.h`).
+- **Images par seconde** : chaque écran envoie sa mesure au cerveau toutes les 5 s (`../commun/claudy_fluide.h`), visible dans l'appli (Réglages → Qui est connecté ?) et dans `/qui`.
+
 ## Les animations
 
 ![Planche des animations](planche_animations.png)

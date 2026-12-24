@@ -16,6 +16,7 @@
 #include <FastLED.h>
 #include <initializer_list>
 #include "claudy_messages.h"
+#include "jeux.h"
 
 #define LED_VIVANT 6
 
@@ -31,7 +32,8 @@ static const uint16_t DUREES[ANIM_NB] = {
   6500, 8000, 7000, 8000, 8000, 9000, 4500, 7000, 7000, 10000,
   6500, 4500, 8000, 9000, 6500, 5000, 8000, 7000, 7000, 9000,
   7800, 8300, 8600, 7300, 8400, 8300, 7800, 8300, 9200, 6800, 6800, 8400,
-  7500, 6000, 7000, 5500, 7500
+  7500, 6000, 7000, 5500, 7500,
+  7600, 8000, 6200, 9600, 9500, 9900, 6800, 7200, 7000
 };
 
 // Couleur de chaque humeur (la même que l'iris des yeux)
@@ -226,6 +228,26 @@ static bool animation(CRGB* p, int n, uint8_t z, const Visage& v, uint32_t t) {
       case ANIM_FLAMMES: { float w = hasard01(i, (uint32_t)(ta / 70)); q = blend(CRGB(230, 30, 0), CRGB(255, 190, 40), (uint8_t)(w * w * 255)); break; }
       case ANIM_HYPERESPACE: { float pos = fmodf(ts * (0.4f + ts * 0.25f) + hasard01(i, g) * 0.1f, 1.0f);
         float x = fabsf(u - 0.5f) * 2; q = fois(CRGB(170, 200, 255), bosse(x, pos, 0.25f)); break; }              // ça file du centre vers les bords
+      // --- révision 11 ---
+      case ANIM_DENTIER: q = ((int)(ta / 180) + i) & 1 ? CRGB(255, 255, 255) : CRGB(255, 70, 130); q.nscale8(150); break;     // clac clac clac
+      case ANIM_CHEWING: {                                                   // la bulle gonfle du centre, puis POP !
+        float x = fabsf(u - 0.5f) * 2, k = fminf(1, fmaxf(0, ta - 1000) / 3600);
+        q = ta < 4600 ? fois(CRGB(255, 60, 140), x < k ? 0.35f + 0.4f * k : 0.03f) : blend(fois(CRGB(255, 60, 140), 0.4f), CRGB::White, (uint8_t)(255 * expf(-(ta - 4600) / 250))); break; }
+      case ANIM_ESSUIE: q = fois(CRGB(90, 170, 255), 0.06f + bosse(u, 0.5f + 0.5f * sinf(ts * 4), 0.22f)); break;             // le balai va et vient
+      case ANIM_POUSSIN: q = ta < 3800 ? fois(CRGB(255, 220, 160), 0.15f + 0.25f * hasard01(1, (uint32_t)(ta / 160))) : fois(CRGB(255, 200, 20), 0.35f + 0.3f * sinf(ts * 9 + u * 6)); break;
+      case ANIM_BOULE_NEIGE: q = random8() < 16 ? CRGB(255, 255, 255) : CRGB(12, 30, 80); break;
+      case ANIM_PINGPONG: { EtatPingPong e = etatPingPong(v.seq, ta);        // la balle traverse le ruban
+        q = e.balle ? fois(CRGB(255, 240, 200), bosse(u, 0.5f - e.x / 100, 0.12f)) : CRGB(0, 0, 0);
+        if (u < 0.08f) q += fois(CRGB(255, 50, 40), 0.5f); if (u > 0.92f) q += fois(CRGB(50, 110, 255), 0.5f); break; }
+      case ANIM_DES: { int a, b; tirageDes(v.seq, a, b);
+        if (ta < DES_FIN) q = hasard01(i, (uint32_t)(ta / 90)) < 0.5f ? CRGB(255, 50, 40) : CRGB(50, 110, 255);
+        else if (a == b) q = CHSV((uint8_t)(i * 20 + ta / 4), 230, 255);      // un double : la fête
+        else q = u < 0.5f ? CRGB(255, 50, 40) : CRGB(50, 110, 255);
+        q.nscale8(170); break; }
+      case ANIM_FLECHE: { float x = 0.5f + 0.5f * cosf(angleFleche(v.seq, ta));      // du côté où pointe la flèche
+        q = ta < FLECHE_FIN ? fois(CRGB(255, 150, 40), 0.05f + bosse(u, x, 0.2f)) : fois(CRGB(255, 60, 50), 0.1f + bosse(u, x, 0.35f) * (0.6f + 0.4f * sinf(ts * 12))); break; }
+      case ANIM_ORACLE: { static const CRGB REP[4] = { CRGB(40, 255, 100), CRGB(255, 40, 30), CRGB(60, 110, 255), CRGB(255, 180, 30) };
+        q = ta < ORACLE_REPOND ? CHSV((uint8_t)(190 + 40 * sinf(u * 6 + ts * 3)), 255, 200) : fois(REP[reponseOracle(v.seq).humeur & 3], 0.5f + 0.3f * sinf(ts * 5)); break; }
       case ANIM_VIEILLE_TELE: q = fois(CRGB(220, 225, 255), 0.5f * hasard01(i, (uint32_t)(ta / 45))); break;
       default:
         if (v.anim < ANIM_FANTOME) return false;                 // les visiteurs : une lueur qui passe, à leur couleur

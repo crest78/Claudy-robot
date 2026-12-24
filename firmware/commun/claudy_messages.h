@@ -340,7 +340,7 @@ struct __attribute__((packed)) ClaudyPanneauMsg {
 // Images par seconde (révision 11) : chaque écran du visage dit au cerveau, toutes
 // les 5 secondes, à quelle vitesse il dessine vraiment (route /qui du cerveau).
 // ---------------------------------------------------------------------
-#define CLAUDY_FLUIDE_MAGIC   0xD0   // (0xCE, 0xCF : claudy_corps.h)
+#define CLAUDY_FLUIDE_MAGIC   0xD9   // (0xCE à 0xD3 : claudy_corps.h ; 0xDA : jeux tactiles)
 #define CLAUDY_FLUIDE_VERSION 1
 
 struct __attribute__((packed)) ClaudyFluideMsg {
