@@ -12,7 +12,7 @@
 //   - Claudy garde la même personne : il ne change que si une autre est nettement plus proche
 //   - un point figé au millimètre depuis 20 s (veste sur une chaise) ne compte plus
 //   - si quelqu'un bouge, un point figé depuis 2,5 s ou collé au torse passe après lui
-//   - le radar perd la personne et saute sur un autre point : il doit prouver qu'il est vivant avant que Claudy le regarde
+//   - tout nouveau point (démarrage, saut du radar, arrivée) doit prouver qu'il est vivant avant que Claudy le regarde
 //   - la CAMÉRA, quand elle voit un visage, corrige l'angle et garde la personne immobile
 //
 //  Aucune dépendance Arduino : testé sur PC par test/test_pisteur.cpp.
@@ -37,7 +37,7 @@ const float COLLE = 450;               // mm : si près, c'est une main ou un re
 const uint32_t FIGE_MS = 20000;        // point rigoureusement immobile : un meuble, pas quelqu'un
 const uint32_t VISAGE_MS = 3000;       // un visage vu il y a moins longtemps : la caméra confirme
 
-const float AILLEURS = 700;            // mm : un point qui naît plus loin que ça de la personne suivie n'est pas elle, sauf preuve
+const float AILLEURS = 700;            // mm : un point qui naît moins loin que ça de la personne suivie est encore elle ; sinon il faut une preuve
 const uint32_t PREUVE_MS = 2500;       // preuve : il a bougé (même de quelques mm) pendant ce temps en tout...
 const float PREUVE_PAS = 400;          // ... ou il s'est vraiment déplacé de tant (mm)
 
@@ -52,7 +52,7 @@ struct Piste {
   float srcX = 0, srcY = 0;            // la même, telle que le radar l'a donnée
   float biais = 0;                     // degrés : écart caméra - radar, ajouté aux mesures du radar
   int vues = 0;
-  bool doute = false; float neX = 0, neY = 0; uint32_t neMs = 0, vieMs = 0;   // né loin de la personne suivie : pas encore cru
+  bool doute = false; float neX = 0, neY = 0; uint32_t vieMs = 0;   // pas encore cru
   uint32_t vuMs = 0, radarMs = 0, bougeMs = 0, visageMs = 0;
   bool visage = false;
   // visage vu : la direction est fixée par la caméra, le radar ne sert plus qu'à voir un vrai départ
@@ -145,8 +145,6 @@ class Pisteur {
       if (q.visage && ms - q.visageMs > VISAGE_MS) q.visage = q.ancre = false;
       if (ms - q.vuMs > (q.sure ? OUBLI_MS : q.visage ? VISAGE_MS : 350)) { q = Piste(); if (suivie == i) suivie = -1; }
     }
-    if (suivie >= 0 && ms - p[suivie].radarMs < 200)        // les deux sont vus ensemble : c'est quelqu'un d'autre, pas un saut du radar
-      for (auto& q : p) if (q.doute && q.sure && ms - q.neMs > 500) q.doute = false;
     bool vif = false;                  // quelqu'un bouge, au-delà de COLLE
     for (int i = 0; i < NP; i++) if (valable(i, ms) && ms - p[i].bougeMs < 1000 && distance(i) > COLLE) vif = true;
     int b = -1; float bs = 1e9f;
@@ -193,9 +191,9 @@ class Pisteur {
     int i = libre(); if (i < 0) return;
     p[i] = Piste(); p[i].prise = true; p[i].id = ++compteur; p[i].x = p[i].brutX = m.x; p[i].y = p[i].brutY = m.y;
     p[i].srcX = src.x; p[i].srcY = src.y; p[i].vues = 1; p[i].vuMs = p[i].radarMs = p[i].bougeMs = ms;
-    p[i].neX = m.x; p[i].neY = m.y; p[i].neMs = ms;
-    // mesuré le 24 déc. : matt passe tout près, le radar le perd et saute sur un point figé 30 s ; le cou y revenait
-    p[i].doute = dernierMs && ms - dernierMs < FIGE_MS && hypotf(m.x - dernierX, m.y - dernierY) > AILLEURS;
+    p[i].neX = m.x; p[i].neY = m.y;
+    // mesuré le 24 déc. : matt passe tout près, le radar le perd et saute sur un point figé 30 s ; le cou y revenait. Même chose juste après un démarrage
+    p[i].doute = !(dernierMs && ms - dernierMs < FIGE_MS && hypotf(m.x - dernierX, m.y - dernierY) < AILLEURS);
   }
   Point droit(const Point& m) const {    // point remis droit, autour de l'axe du cou
     float d = hypotf(m.x, m.y + DEPORT), a = atan2f(m.x, m.y + DEPORT) + decalage / 57.2958f;

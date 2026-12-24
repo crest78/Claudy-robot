@@ -63,7 +63,7 @@ int main(int c, char** av) {
       Point m{roundf(l[k].x + u * (l[k + 1].x - l[k].x)), roundf(l[k].y + u * (l[k + 1].y - l[k].y))};
       a.trame(m.x, m.y); n.p.trame(&m, 1, ms); a.cou(ms); n.cou(ms);
       a.m.avance(.1f); n.m.avance(.1f);
-      if (ms < 2000) continue;
+      if (ms < 3000) continue;                       // au démarrage, il faut 2,5 s pour croire quelqu'un qui bouge peu
       if (n.p.suivie < 0) toujours = false;
       float v = borne(angCou(m.x, m.y), -40, 40);
       (hypotf(m.x, m.y) < 700 ? ea : la).push_back(fabsf(a.m.pos - v));
@@ -119,10 +119,10 @@ int main(int c, char** av) {
     Pisteur p; bool saute = false; uint8_t id = 0;
     for (uint32_t ms = 100; ms < 8000; ms += 100) {
       Point m[2] = {{-500 + 30 * bruit(g), 1400}, {600 + 30 * bruit(g), 1700}}; if ((ms / 700) & 1) std::swap(m[0], m[1]);
-      p.trame(m, 2, ms); if (ms > 1000) { if (!id) id = p.p[p.suivie].id; if (p.suivie < 0 || p.p[p.suivie].id != id) saute = true; }
+      p.trame(m, 2, ms); if (ms > 3000) { if (!id) id = p.p[p.suivie].id; if (p.suivie < 0 || p.p[p.suivie].id != id) saute = true; }
     }
     verifier(!saute && p.angle(p.suivie) < 0, "deux personnes : ne saute pas de l'une à l'autre");
-    for (uint32_t ms = 8000; ms < 11000; ms += 100) { Point m[2] = {{-500, 1400}, {150, 600}}; p.trame(m, 2, ms); }
+    for (uint32_t ms = 8000; ms < 11000; ms += 100) { Point m[2] = {{-500 + 5 * bruit(g), 1400}, {150 + 5 * bruit(g), std::max(600.f, 1500 - 0.8f * (ms - 8000))}}; p.trame(m, 2, ms); }
     verifier(p.suivie >= 0 && p.distance(p.suivie) < 800, "une personne vient bien plus près : il la regarde");
   }
   // 5) reflets isolés, trous de mesure, trop loin, meuble
@@ -131,14 +131,14 @@ int main(int c, char** av) {
     for (uint32_t ms = 100; ms < 10000; ms += 100) { Point m{900 * bruit(g), 1200}; p.trame(&m, ms % 700 == 0, ms); if (p.suivie >= 0) vu = true; }
     verifier(!vu, "reflets isolés : personne");
     Pisteur q; bool perdu = false;
-    for (uint32_t ms = 100; ms < 12000; ms += 100) { Point m{300, 1500.f + ms % 300}; q.trame(&m, ms % 4000 < 1500 ? 1 : 0, ms); if (ms > 1000 && q.suivie < 0) perdu = true; }
+    for (uint32_t ms = 100; ms < 24000; ms += 100) { Point m{300, 1500.f + ms % 300}; q.trame(&m, ms % 4000 < 1500 ? 1 : 0, ms); if (ms > 6000 && q.suivie < 0) perdu = true; }
     verifier(!perdu, "2,5 s sans mesure : la personne est toujours là");
-    for (uint32_t ms = 12000; ms < 18000; ms += 100) q.trame(nullptr, 0, ms);
+    for (uint32_t ms = 24000; ms < 30000; ms += 100) q.trame(nullptr, 0, ms);
     verifier(q.suivie < 0, "partie : oubliée");
     Pisteur r; for (uint32_t ms = 100; ms < 5000; ms += 100) { Point m{0, 3500}; r.trame(&m, 1, ms); }
     verifier(r.suivie < 0, "au-delà de la portée : ignorée");
     Pisteur s; bool debut = false; uint32_t ms = 100;
-    for (; ms < 40000; ms += 100) { Point m{200, 1000}; s.trame(&m, 1, ms); if (ms == 5000) debut = s.suivie >= 0; }
+    for (; ms < 40000; ms += 100) { Point m{ms < 4000 ? 200.f - (4000 - ms) / 5 : 200.f, 1000}; s.trame(&m, 1, ms); if (ms == 5000) debut = s.suivie >= 0; }
     verifier(debut && s.suivie < 0, "point figé (veste) : plus regardé après 20 s");
     for (int k = 0; k < 10; k++, ms += 100) { Point m{200.f + 5 * k, 1000}; s.trame(&m, 1, ms); }
     verifier(s.suivie >= 0, "il rebouge : de nouveau regardé");
@@ -172,8 +172,8 @@ int main(int c, char** av) {
     verifier(essai(true, 123, 264) == 0, "point lent à 30 cm : regarde la personne qui bouge plus loin");
     verifier(essai(false, 217, 154) == 0, "point figé à 30 cm : regarde la personne qui bouge plus loin");
     verifier(essai(false, 300, 900) == 0, "point figé à 90 cm : regarde la personne qui bouge plus loin");
-    Pisteur q; for (uint32_t ms = 100; ms < 9000; ms += 100) { Point m{100, 300}; q.trame(&m, 1, ms); }
-    verifier(q.suivie >= 0, "seul et immobile à 30 cm : toujours regardé");
+    Pisteur q; for (uint32_t ms = 100; ms < 9000; ms += 100) { Point m{100, ms < 3000 ? 1200 - 0.3f * ms : 300.f}; q.trame(&m, 1, ms); }
+    verifier(q.suivie >= 0, "venu à 30 cm puis immobile : toujours regardé");
   }
   // 6) la caméra corrige l'angle, et suffit seule si le radar perd la personne
   {
@@ -300,6 +300,23 @@ int main(int c, char** av) {
     for (; ms < t0 + 4000; ms += 100) { Point m{300 + 0.8f * (ms - t0), 1900}; p.trame(&m, 1, ms); if (t > 90 && p.suivie >= 0 && p.angle(p.suivie) > 5) t = (ms - t0) / 1000.f; }
     printf("     retrouvé en train de marcher : repris après %.1f s\n", t);
     verifier(t < 1.2f, "le radar le retrouve en marche : repris plus vite");
+  }
+  // 9 ter) 24 déc. : juste après un démarrage, le cou est parti à 48° et y est resté, sans personne. Un meuble n'est jamais cru
+  {
+    Pisteur p; bool vu = false; uint32_t ms = 100;
+    for (; ms < 60000; ms += 100) { Point m{530, 900}; p.trame(&m, 1, ms); if (p.suivie >= 0) vu = true; }
+    verifier(!vu, "démarrage devant un point figé : pas regardé");
+    float t = 99; uint32_t t0 = ms;
+    for (; ms < t0 + 4000; ms += 100) { Point m[2] = {{530, 900}, {-900 + 0.7f * (ms - t0), 1600}}; p.trame(m, 2, ms); if (t > 90 && p.suivie >= 0 && p.distance(p.suivie) > 1300) t = (ms - t0) / 1000.f; }
+    printf("     quelqu'un arrive en marchant : regardé après %.1f s\n", t);
+    verifier(t < 1, "quelqu'un arrive en marchant : regardé tout de suite");
+    vu = false; for (t0 = ms; ms < t0 + 30000; ms += 100) { Point m{530, 900}; p.trame(&m, 1, ms); if (ms > t0 + 6000 && p.suivie >= 0) vu = true; }
+    verifier(!vu, "il repart, le point figé vu en même temps que lui n'est pas pris pour lui");
+    Pisteur q; t = 99; for (ms = 100; ms < 6000; ms += 100) { Point m{300 + 8 * bruit(g), 1500 + 8 * bruit(g)}; q.trame(&m, 1, ms); if (t > 90 && q.suivie >= 0) t = ms / 1000.f; }
+    printf("     déjà là au démarrage, debout : regardé après %.1f s\n", t);
+    verifier(t < 3, "déjà là au démarrage, debout : regardé");
+    Pisteur v; for (ms = 100; ms < 3000; ms += 100) { Point m{530, 900}; v.trame(&m, 1, ms); if (ms % 1000 == 0) v.visage(angCou(530, 900), 1100, ms); }
+    verifier(v.suivie >= 0, "déjà là, immobile, visage vu : regardé");
   }
   // 10) la caméra voit la personne, le radar voit autre chose (chaise de bureau) : l'écart radar/tête n'apprend rien de faux
   for (float chaise : {-20.f, -12.f}) {

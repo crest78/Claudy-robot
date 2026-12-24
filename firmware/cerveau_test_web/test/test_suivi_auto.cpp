@@ -35,10 +35,10 @@ const uint8_t DIFFUSION[6] = {}; void esp_now_send(const uint8_t*, const uint8_t
 struct { void end() {} void setRxBufferSize(int) {} void begin(int, int, int, int) {} int available() { return 0; } int read() { return 0; } } Serial1;
 struct { void putFloat(const char*, float) {} } prefs;
 float pos[4], cible[4], posGarde[4]; bool actif[4], enRepos[4]; uint32_t bougeMs[4]; uint16_t sortieUs[9]; int brutUs[9];
-bool corpsChange, espnowOk = true, pcaOk = true, reposAuto = true, radarSuivi = true, radarSuiviInv = false, teteSuit = true, teteLente = false, radarDistant = false, suiviBase = false, suiviBaseInv = false;
+bool corpsChange, espnowOk = true, pcaOk = true, reposAuto = true, radarSuivi = true, radarSuiviInv = false, teteSuit = true, teteLente = false, couLent = false, radarDistant = false, suiviBase = false, suiviBaseInv = false;
 uint8_t trameDistante[30]; int presetJoue = -1; float decalageNote = 0; int8_t camSens = 1; uint32_t baseFinMs = 0; const float SEUIL_BASE = 50;
 extern int reglageI; void reglageFin(); bool suiviLibre(); bool moteursPris();
-pisteur::Pisteur piste; pisteur::SuiviCou suiviCou; pisteur::GesteCou gesteCou; pisteur::SuiviTete suiviTete; pisteur::GesteCou gesteTete(12, 40);
+pisteur::Pisteur piste; pisteur::SuiviCou suiviCou; pisteur::GesteCou gesteCou; pisteur::SuiviTete suiviTete; pisteur::GesteCou gesteTete(12, 40), gesteCouLent(20, 60);
 uint32_t posGardeOk; const uint32_t POS_GARDE = 1, REPOS_MS = 30000, REPOS_SUIVI_MS = 120000;
 bool partyEnCours() { return false; } bool jeuEnCours() { return false; } void baseStop() {} bool baseTourne() { return false; } void basePivoter(float) {} void sauverConfig() {}
 #include "servos.h"
@@ -107,5 +107,17 @@ int main() {
   // 11) si le haut était inversé sur le vrai Claudy : elle part du mauvais côté mais reste à 7° et ne s'agite pas (à régler avec sens=-1)
   teteSensVrai = -1; gestesTete = 0; personne(0, 10); avancer(120000); printf("sens inversé : tête %.1f°, %d gestes en 2 min\n", pos[1], gestesTete); assert(fabsf(pos[1]) <= 7.01f && gestesTete <= 4);
   suiviTete.sens = -1; avancer(30000); assert(pos[1] < 0);
+  // 12) plus personne : le cou reste 1 min là où il l'a vue, puis revient au centre doucement, une seule fois
+  suiviTete.sens = teteSensVrai = 1; personne(45, 0); avancer(15000); assert(fabsf(pos[0] - 45) < 4);
+  la = false; avancer(55000); assert(fabsf(pos[0] - 45) < 4);
+  float vm = 0; int departs = 0; bool route = false; uint32_t debut = horloge, fin = 0;
+  for (int k = 0; k < 15000; k++) { float av = pos[0]; avancer(20); float v = fabsf(pos[0] - av) / 0.02f; vm = max(vm, v); if (v > 0 && !route) departs++; route = v > 0; if (route) fin = horloge; }
+  printf("plus personne : cou à %.1f°, %.0f °/s au plus, %d mouvement(s), fini %.0f s après, %s\n", pos[0], vm, departs, (fin - debut) / 1000.0f + 55, actif[0] ? "tenu" : "au repos");
+  assert(fabsf(pos[0]) < 0.5f && vm <= 22 && departs == 1 && !actif[0]);
+  // quelqu'un revient pendant le retour : il le suit aussitôt, à la vitesse normale
+  personne(45, 0); avancer(15000); la = false; for (int k = 0; k < 6000 && !couLent; k++) avancer(20); assert(couLent); avancer(500);
+  personne(-30, 0); avancer(6000); assert(!couLent && fabsf(pos[0] + 30) < 4);
+  // une pose voulue (preset) n'est pas défaite, et un preset en cours n'est pas dérangé
+  la = false; presetJoue = 1; aller(0, 25); avancer(90000); assert(fabsf(pos[0] - 25) < 0.1f); presetJoue = -1; avancer(90000); assert(fabsf(pos[0] - 25) < 0.1f);
   puts("TOUT EST BON");
 }

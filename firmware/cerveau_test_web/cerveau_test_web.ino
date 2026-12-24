@@ -115,7 +115,9 @@ pisteur::SuiviCou suiviCou;
 pisteur::GesteCou gesteCou;          // vitesse du cou pendant le suivi : /cmd?c=vif&v=130
 pisteur::SuiviTete suiviTete;        // la tête (haut/bas) participe un peu, rarement : /cmd?c=tete&on=0|1&sens=1|-1
 pisteur::GesteCou gesteTete(12, 40); // et tout doucement : elle est lourde
+pisteur::GesteCou gesteCouLent(20, 60);   // retour au centre
 bool teteSuit = true, teteLente = false;
+bool couLent = false;                // le cou revient au centre : doucement
 float decalageNote = 0;              // écart radar/tête enregistré dans la carte
 int8_t camSens = 1;                  // sens de l'image, 1 = normal (vérifié en tournant le cou, 22 déc.). Pas appris avec le radar :
                                      // son écart de 10° passait pour un miroir. Réglable : /cmd?c=camera&sens=1|-1&dec=0
@@ -243,8 +245,9 @@ void activerServo(int i) {
   ecrire(i);                       // il reprend où il était, puis rampe() l'amène à la cible sans à-coup
 }
 
-void aller(int i, float a) { cible[i] = limite(i, a); if (i == 1) teteLente = false; activerServo(i); }
+void aller(int i, float a) { cible[i] = limite(i, a); if (i == 1) teteLente = false; if (i == 0) couLent = false; activerServo(i); }
 void allerTete(float a) { aller(1, a); teteLente = true; gesteTete.v = 0; }     // geste du suivi
+void allerCentre() { aller(0, 0); couLent = true; gesteCouLent.v = gesteCou.v = 0; }     // plus personne depuis un moment
 
 bool arrive() {
   for (int i = 0; i < 4; i++) if (actif[i] && fabs(pos[i] - cible[i]) > 0.5) return false;
@@ -262,7 +265,8 @@ void rampe() {                       // toutes les 20 ms, vitesse constante
     float e = cible[i] - pos[i];
     if (fabs(e) < 0.01f) continue;
     bougeMs[i] = t0;
-    if (i == 0 && suiviLibre()) pos[0] = gesteCou.pas(pos[0], cible[0], 0.02f);   // il suit quelqu'un : geste vif
+    if (i == 0 && couLent) pos[0] = gesteCouLent.pas(pos[0], cible[0], 0.02f);
+    else if (i == 0 && suiviLibre()) pos[0] = gesteCou.pas(pos[0], cible[0], 0.02f);   // il suit quelqu'un : geste vif
     else if (i == 1 && teteLente) pos[1] = gesteTete.pas(pos[1], cible[1], 0.02f);
     else { float p = i >= 2 && partyEnCours() ? max(pas, 90 * 0.02f) : pas;   // 🎉 bras plus vifs
       if (i == 1) p = min(p, 45 * 0.02f);                                        // la tête est lourde
@@ -532,6 +536,7 @@ uint32_t radarOctets = 0, radarTrames = 0, radarTrameMs = 0, radarModeMs = 0;
 float octetsS = 0, tramesS = 0;
 // Suivi des personnes : src/pisteur.h (pistes lissées, une seule personne regardée, caméra en renfort)
 float zoneMorte = 4;                 // degrés : le cou ne bouge pas pour moins que ça
+const uint32_t CENTRE_MS = 60000;    // sans personne depuis ça : le cou revient au centre
 uint32_t horsZoneMs = 0;             // personne trop loin sur le côté pour le cou : depuis quand
 bool personneLa() { return piste.suivie >= 0; }
 float personneAngle() { return piste.angle(piste.suivie) * (radarSuiviInv ? -1 : 1); }   // comme le cou, depuis l'axe du corps
@@ -655,6 +660,14 @@ void radar() {
   if (!radarSuivi && baseFinMs) baseStop();
   if (baseTourne()) { piste.oublier(); suiviCou.stop(); horsZoneMs = 0; return; }
   if (baseFinMs) baseFinMs = 0;
+  // plus personne depuis 1 min : le cou revient au centre, une fois. Jamais une pose voulue par matt ou un preset
+  static float couSuivi = cible[0];  // dernier ordre du suivi (au démarrage : la position gardée)
+  static uint32_t seulMs = 0;
+  if (!suiviLibre() || personneLa()) seulMs = millis();
+  else if (millis() - seulMs > CENTRE_MS && fabsf(cible[0] - limite(0, 0)) > 1 && fabsf(cible[0] - couSuivi) < 0.2f) {
+    allerCentre(); couSuivi = cible[0];
+    journaliser("plus personne depuis 1 min : le cou revient au centre");
+  }
   // option : le cou suit la personne, en continu dès qu'elle sort de la zone morte
   static uint32_t ts = 0;
   if (!suiviLibre() || millis() - ts < 50) return;
@@ -673,7 +686,7 @@ void radar() {
     }
   } else horsZoneMs = 0;
   a = limite(0, a);
-  if (suiviCou.pas(a, cible[0], zoneMorte, personneDist(), millis())) aller(0, a);
+  if (suiviCou.pas(a, cible[0], zoneMorte, personneDist(), millis())) { aller(0, a); couSuivi = cible[0]; }
 }
 
 // ---------------- visage vivant (radar -> yeux) ----------------
