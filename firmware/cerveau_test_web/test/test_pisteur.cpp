@@ -38,7 +38,7 @@ struct Nouveau {
     p.entretenir(ms);
     if (p.suivie < 0) { s.stop(); return; }
     float a = borne(p.angle(p.suivie), -40, 40);
-    if (s.pas(a, m.cible, zone, p.distance(p.suivie), ms)) m.aller(a);
+    if (s.pas(a, m.cible, zone, p.distance(p.suivie), ms, p.p[p.suivie].visage)) m.aller(a);
   }
 };
 float mediane(std::vector<float> v, float q = 0.5f) { std::sort(v.begin(), v.end()); return v[(size_t)((v.size() - 1) * q)]; }
@@ -322,7 +322,7 @@ int main(int c, char** av) {
   //    Le cou allait vers matt, puis revenait sur cette chose 3 s après, dès que le visage n'était plus vu
   {
     struct C { float x0, y0, x1, y1, deg, mm; };       // le point du radar avant et 3 s après le visage ; le visage (angle du corps, distance)
-    for (C e : {C{81, 558, 56, 505, -30.0f, 1032}, C{151, 254, 108, 375, -33.6f, 971}, C{129, 270, 39, 540, -37.9f, 970}}) {
+    for (C e : {C{81, 558, 56, 505, -30.0f, 1032}, C{151, 254, 108, 375, -33.6f, 971}, C{129, 270, 39, 540, -37.9f, 970}, C{30, 205, 52, 191, 42.6f, 1265}}) {
       Nouveau n; n.p.decalage = 8.2f; uint32_t ms = 100; float avant = 0, pire = 0;
       auto pt = [&](float u) { return Point{e.x0 + u * (e.x1 - e.x0) + 3 * bruit(g), e.y0 + u * (e.y1 - e.y0) + 3 * bruit(g)}; };
       for (; ms < 6000; ms += 100) { Point m = pt(0); n.p.trame(&m, 1, ms); n.cou(ms); n.m.avance(.1f); }
@@ -339,6 +339,28 @@ int main(int c, char** av) {
     for (; ms < t0 + 2000; ms += 100) { Point m{81 + 0.6f * (ms - t0), 558 + 0.3f * (ms - t0)}; p.trame(&m, 1, ms); }
     for (; ms < t0 + 5000; ms += 100) { Point m{1281 + 5 * bruit(g), 1158}; p.trame(&m, 1, ms); }
     verifier(p.suivie >= 0 && p.angle(p.suivie) > 40, "puis le radar suit quelqu'un qui marche : cru de nouveau");
+  }
+  // 9 quinquies) mesuré le 24 déc. à 14 h 02, points bruts du radar : une main (ou un enfant) tout près, aucun visage ; le cou balayait 40° toutes les 2 à 3 s
+  {
+    struct R { float s, x, y; };
+    const std::vector<R> l{{0, -42, 343}, {2, 38, 245}, {3, 81, 267}, {8, 74, 263}, {10, 140, 183}, {13, -8, 166}, {16, 132, 160}, {18, -49, 142}, {21, 118, 144}, {24, 4, 150}};
+    Nouveau n; n.p.decalage = 18; uint32_t ms = 100; float voyage = 0;
+    for (size_t i = 0; ms < 24000;) {
+      while (l[i + 1].s * 1000 <= ms) i++;
+      float u = (ms / 1000.f - l[i].s) / (l[i + 1].s - l[i].s), av = n.m.pos;
+      Point m{l[i].x + u * (l[i + 1].x - l[i].x) + 2 * bruit(g), l[i].y + u * (l[i + 1].y - l[i].y) + 2 * bruit(g)};
+      n.p.trame(&m, 1, ms); n.cou(ms); n.m.avance(.1f); voyage += fabsf(n.m.pos - av); ms += 100;
+    }
+    printf("     main qui bouge tout près, 24 s : le cou parcourt %.0f°\n", voyage);
+    verifier(voyage < 75, "main qui bouge tout près : le cou bouge deux fois moins (151° avant)");
+    // quelqu'un qui reste tout près sur le côté est quand même regardé
+    Nouveau q; float vu = 0;
+    for (uint32_t t = 100; t < 12000; t += 100) { Point m{200 + 3 * bruit(g), 230 + 3 * bruit(g)}; q.p.trame(&m, 1, t); q.cou(t); q.m.avance(.1f); if (!vu && q.m.pos > 25) vu = t / 1000.f; }
+    printf("     quelqu'un qui reste tout près sur le côté : regardé après %.1f s\n", vu);
+    verifier(vu > 0 && vu < 7, "quelqu'un qui reste tout près : le cou va vers lui");
+    // le même remuement, mais la caméra voit un visage : suivi normal
+    Nouveau f; for (uint32_t t = 100; t < 6000; t += 100) { Point m{-200 + 0.1f * t, 330}; f.p.trame(&m, 1, t); if (t % 700 == 0) f.p.visage(atan2f(m.x, m.y + DEPORT) * 57.2958f, 390, t); f.cou(t); f.m.avance(.1f); }
+    verifier(f.m.pos > 30, "tout près mais visage vu : suivi normal");
   }
   // 10) la caméra voit la personne, le radar voit autre chose (chaise de bureau) : l'écart radar/tête n'apprend rien de faux
   for (float chaise : {-20.f, -12.f}) {

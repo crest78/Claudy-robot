@@ -259,7 +259,16 @@ class SuiviCou {
   bool enRoute = false;
   // a = angle de la personne, cou = angle demandé au cou, zone = zone morte réglée, dist en mm
   // rend true quand il faut donner l'ordre a au cou
-  bool pas(float a, float cou, float zone, float dist, uint32_t ms) {
+  // visage = la caméra vient de voir le visage de cette personne
+  bool pas(float a, float cou, float zone, float dist, uint32_t ms, bool visage = true) {
+    // mesuré le 24 déc. : une main tout près, sans visage, et le cou balayait 40° toutes les 2 à 3 s.
+    // Si près, le radar passe de la main au bras et au torse : le cou attend que ça se pose.
+    pres = !visage && dist < (pres ? COLLE + 100 : COLLE);
+    if (!pres) poseMs = 0;
+    else {
+      if (!poseMs || fabsf(a - poseA) > POSE_DEG) { poseA = a; poseMs = ms ? ms : 1; }
+      if (ms - poseMs < POSE_MS) { enRoute = false; horsMs = 0; return false; }
+    }
     zone *= borne(900.0f / (dist < 1 ? 1 : dist), 1.0f, 1.5f);   // tout près, un petit geste fait un grand angle
     float e = fabsf(a - cou);
     if (!enRoute) {
@@ -276,9 +285,12 @@ class SuiviCou {
     pretMs = 0;
     return true;
   }
-  void stop() { enRoute = false; horsMs = pretMs = 0; }
+  void stop() { enRoute = pres = false; horsMs = pretMs = poseMs = 0; }
  private:
-  uint32_t horsMs = 0, pretMs = 0;
+  static constexpr float POSE_DEG = 8;             // degrés
+  static constexpr uint32_t POSE_MS = 2000;
+  uint32_t horsMs = 0, pretMs = 0, poseMs = 0;
+  bool pres = false; float poseA = 0;
 };
 
 // Le geste : départ et freinage progressifs (rien ne claque), mais une vraie vitesse au milieu.

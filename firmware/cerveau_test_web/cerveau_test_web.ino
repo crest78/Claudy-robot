@@ -686,7 +686,7 @@ void radar() {
     }
   } else horsZoneMs = 0;
   a = limite(0, a);
-  if (suiviCou.pas(a, cible[0], zoneMorte, personneDist(), millis())) { aller(0, a); couSuivi = cible[0]; }
+  if (suiviCou.pas(a, cible[0], zoneMorte, personneDist(), millis(), piste.p[piste.suivie].visage)) { aller(0, a); couSuivi = cible[0]; }
 }
 
 // ---------------- visage vivant (radar -> yeux) ----------------
