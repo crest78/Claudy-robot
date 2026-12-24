@@ -108,7 +108,7 @@ bool  corpsChange = true;
 volatile uint32_t corpsVuMs = 0;     // dernier état reçu de l'ESP du corps
 ClaudyCorpsMsg corpsEtat = {};
 String ipMaison = "";
-bool radarSuivi = false, radarSuiviInv = false;   // Claudy suit la personne (radar + caméra) : allumé à la fin de setup(), à chaque démarrage
+bool radarSuivi = false, radarSuiviInv = true;   // Claudy suit la personne (radar + caméra) : allumé à la fin de setup(), à chaque démarrage
 bool suiviLibre();                   // suivi allumé ET rien d'autre ne tient les moteurs (réglage, démo, preset, jeu)
 pisteur::Pisteur piste;               // les personnes devant Claudy (radar + caméra)
 pisteur::SuiviCou suiviCou;
@@ -118,7 +118,7 @@ pisteur::GesteCou gesteTete(12, 40); // et tout doucement : elle est lourde
 pisteur::GesteCou gesteCouLent(20, 60);   // retour au centre
 bool teteSuit = true, teteLente = false;
 bool couLent = false;                // le cou revient au centre : doucement
-int8_t camSens = 1;                  // sens de l'image, 1 = normal (vérifié en tournant le cou, 22 déc.). Pas appris avec le radar :
+int8_t camSens = -1;                 // sens de l'image par rapport au COU (24 déc. : le cou compte à l'envers du radar et de la caméra, d'où radarSuiviInv et -1 ici). Pas appris avec le radar :
                                      // son écart de 10° passait pour un miroir. Réglable : /cmd?c=camera&sens=1|-1&dec=0
 bool visageVivant = true, visageInv = false;       // les yeux suivent la personne (radar), voir visage()
 
@@ -510,7 +510,7 @@ void chargerConfig() {
     journaliser("réglages passés à l'ESP du corps : tête sur GPIO 6 (voie 8), cou voie " + String(cfg.voie[0]));
   }
   visageVivant = prefs.getBool("vivant", true); visageInv = prefs.getBool("vinv", false);
-  camSens = prefs.getChar("camSens2", 1); piste.portee = prefs.getFloat("portee", 2500); gesteCou.vmax = prefs.getFloat("vif", 130); piste.decalage = prefs.getFloat("camDec2", 10);
+  camSens = prefs.getChar("camSens2", -1); radarSuiviInv = prefs.getBool("suiviInv", true); piste.portee = prefs.getFloat("portee", 2500); gesteCou.vmax = prefs.getFloat("vif", 130); piste.decalage = prefs.getFloat("camDec2", 10);
   reposAuto = prefs.getBool("repos", true);
   teteSuit = prefs.getBool("teteSuit", true); suiviTete.sens = prefs.getChar("teteSens", 1);
   cfg.vitesse = constrain(cfg.vitesse, 5, 240);
@@ -948,7 +948,7 @@ void pageCommande() {
     }
   }
   else if (c == "brutoff") { int v = (int)arg("voie", -1); if (voieOk(v)) { sortie(v, 0); brutUs[v] = 0; journaliser("voie " + String(v) + " relâchée"); } }
-  else if (c == "suivi") { radarSuivi = arg("on") > 0; radarSuiviInv = arg("inv") > 0; zoneMorte = constrain(arg("z", zoneMorte), 2, 30); horsZoneMs = 0;
+  else if (c == "suivi") { radarSuivi = arg("on") > 0; bool inv = arg("inv", radarSuiviInv) > 0; if (inv != radarSuiviInv) { radarSuiviInv = inv; prefs.putBool("suiviInv", inv); } zoneMorte = constrain(arg("z", zoneMorte), 2, 30); horsZoneMs = 0;
     suiviBase = arg("b", suiviBase) > 0; suiviBaseInv = arg("binv", suiviBaseInv) > 0; if (!radarSuivi || !suiviBase) baseStop();
     presetJoue = -1;
     if (radarSuivi) { demoPas = -1; reglageFin(); reglageMs = 0; activerServo(0); if (voieOk(cfg.voie[1])) activerServo(1); }   // réglage fini : il suit tout de suite

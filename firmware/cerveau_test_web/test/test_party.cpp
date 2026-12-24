@@ -48,6 +48,7 @@ bool aleaMuet(); namespace lumieres { uint16_t DUREES[ANIM_NB]; }
 uint32_t finSon = 0;
 namespace son { void note(int, int) {} bool joue = false; const int FIC_VOIX = 1000; String dernier; void stop() { joue = false; } void fichier(int) { joue = true; finSon = horloge + 2500; } }
 namespace mimique { void* enCours = nullptr; uint8_t exprMise = 0xFF; bool enPhrase() { return false; } void lancer(const String&, uint32_t) {} }
+namespace led { void evenement(uint8_t) {} }                             // les LED réagissent aux jeux (pieces.h)
 std::vector<std::string> dites;
 namespace bruit {
 struct Phrase { char nom[20]; uint32_t debut, taux, nb; }; const int MAX_PHRASES = 96; Phrase phrases[MAX_PHRASES]; int nbPhrases = 0;

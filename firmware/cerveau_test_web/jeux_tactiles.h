@@ -28,6 +28,7 @@ void commander(uint8_t jeu) {                // envoyé 5 fois (un message peut 
 
 void melodie(std::initializer_list<std::array<uint16_t, 2>> notes) { son::stop(); for (auto& n : notes) son::note(n[0], n[1]); }
 void bruiter(uint8_t s) {
+  led::evenement(s);                         // les LED de tout le corps réagissent aussi
   switch (s) {
     case SJ_MENU:      melodie({{523, 90}, {659, 90}, {784, 90}, {1047, 160}}); break;
     case SJ_BIP:       melodie({{659, 130}}); break;

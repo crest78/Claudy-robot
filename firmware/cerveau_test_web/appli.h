@@ -1391,7 +1391,7 @@ function brOuvrir() {
 }
 if (!localStorage.bruitsVus) $("ongletBruits").classList.add("nouveau");
 // LED
-const EFFETS = ["Éteint", "Fixe", "Respire", "Arc-en-ciel", "Chenillard", "Scintille", "✨ Vivant (suit le visage)"];
+const EFFETS = ["Éteint", "Fixe", "Respire", "Arc-en-ciel", "Chenillard", "Scintille", "✨ Vivant (visage, voix, gens)", "🔥 Flammes", "🌊 Océan", "🌌 Aurore", "☄️ Comètes", "⭐ Étoiles", "❤️ Cœur battant"];
 const cLedLum = curseur("ledLum", v => Math.round(v / 2.55) + " %", (v, fin) => fin && pc("/led?lum=" + v));
 const cLedK = curseur("ledK", v => v, (v, fin) => fin && pc("/led?compte=" + v));
 function ledMaj(l) {
