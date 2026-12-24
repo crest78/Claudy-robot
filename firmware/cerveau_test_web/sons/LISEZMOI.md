@@ -80,12 +80,14 @@ Zone des phrases : 6 291 456 octets, 96 phrases au plus (programme du 23 déc. ;
 - **Variantes** : `t_coucou2`, `v_coucou2`… sont d'autres façons de dire `t_coucou`, `v_coucou`. Le cerveau tire au
   hasard parmi celles dites il y a le plus longtemps, jamais deux fois la même à la suite.
 - **Quand la caméra voit passer quelqu'un** (coucou, revoila, vu, peur), il pioche dans 36 répliques en 😈 (« Au boulot »
-  compris) et 9 en 😇 (18 avec les nouvelles), et prend un visage, une humeur et une animation au hasard. Son visage habituel revient après 9 s.
+  compris) et 18 en 😇, et prend un visage, une humeur et une animation au hasard. Son visage habituel revient après 9 s.
 - **😇 = pour les enfants** : `repliques_normales/`. Aucune réplique 😈 ne peut sortir en 😇, party comprise, et repasser
   en 😇 coupe celle en cours. Une seule voix par mode : **Fenrir en 😇**, n° 3 en 😈.
-  Les 11 nouvelles phrases 😇 (textes dans `variantes.json`) attendent leur enregistrement en Fenrir (quota Google).
-- **En ajouter** : une ligne dans `variantes.json`, `fabriquer_repliques.py` (hors ligne), puis `assembler_paquet.py`.
-  Rien à changer dans le programme. Il reste environ 0,68 Mo, à garder pour les 11 phrases 😇.
+  Les 11 phrases 😇 en plus (textes et tons dans `variantes.json`) sont en Fenrir aussi : `fabriquer_variantes.py`, qui rend
+  plus graves les prises trop aiguës et raccourcit les longs silences (24 déc.).
+- **En ajouter** : une ligne dans `variantes.json`, `fabriquer_repliques.py` (😈, hors ligne) ou `fabriquer_variantes.py` (😇, clé
+  Google), puis `assembler_paquet.py`. Rien à changer dans le programme. Le paquet est tout en 16 kHz (le son est coupé à
+  7,6 kHz de toute façon) : 84 phrases, il reste environ 0,26 Mo.
 - **Party** (`party.h`, bouton 🎉 de l'onglet Bruits, `/party?on=1|0`) : toutes les animations sauf le dodo et tous les
   visages, dans un ordre tiré au hasard, avec bruitages (même coupés dans l'appli), répliques du mode en cours, LED, bras, cou et tête. Environ
   6 minutes, puis tout revient comme avant. Les roues ne bougent jamais. Arrêt : le même bouton, STOP, ou BOOT.
