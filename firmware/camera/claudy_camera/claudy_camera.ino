@@ -30,6 +30,7 @@
 #include "esp_camera.h"
 #include <driver/gpio.h>
 #define CLAUDY_MAJ_CARTE MAJ_CAMERA
+#include "src/commun/claudy_box.h"
 #include "src/commun/claudy_maj.h"   // mise à jour par Wi-Fi : /maj (copie de firmware/commun)
 
 // ---------------- Wi-Fi ----------------
@@ -372,7 +373,10 @@ void initWifi() {
   WiFi.setHostname("claudy-cam");
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);              // comme les autres cartes : réponses plus régulières
-  if (ssid.length()) {                                   // 1) la box : Internet, donc Claude peut voir
+  // À l'allumage : la box d'abord (le cerveau y arrive après 1 min). Après un redémarrage voulu (Wi-Fi perdu, cerveau
+  // muet) : « Claudy robot » visible = le cerveau ou la base n'est pas sur la box, on le suit.
+  bool robotLa = esp_reset_reason() == ESP_RST_SW && claudyForceWifi(ROBOT_NOM, CLAUDY_ROBOT_CANAL) >= CLAUDY_ROBOT_FORTE;
+  if (ssid.length() && !robotLa && claudyBoxForte(ssid)) {   // 1) la box : Internet, donc Claude peut voir
     WiFi.begin(ssid.c_str(), mdp.c_str());
     for (uint32_t t = millis(); WiFi.status() != WL_CONNECTED && millis() - t < 15000;) delay(200);
     if (WiFi.status() == WL_CONNECTED) { surBox = true; reseau = ssid; }
@@ -426,7 +430,20 @@ void loop() {
     t = millis();
     int n = WiFi.scanNetworks();
     static String box = prefs.getString("ssid", "");
-    for (int i = 0; i < n; i++) if (WiFi.SSID(i) == ROBOT_NOM || (box.length() && WiFi.SSID(i) == box && WiFi.RSSI(i) > -82)) { Serial.println("Wi-Fi trouvé : redémarrage"); delay(200); ESP.restart(); }
+    for (int i = 0; i < n; i++) if (WiFi.SSID(i) == ROBOT_NOM || (box.length() && WiFi.SSID(i) == box && WiFi.RSSI(i) >= CLAUDY_BOX_FORTE)) { Serial.println("Wi-Fi trouvé : redémarrage"); delay(200); ESP.restart(); }
+  }
+  // Sur la box mais le cerveau ne répond plus (il a quitté une box trop faible) : on le rejoint sur « Claudy robot »
+  static uint32_t tCerveau = 0;
+  static int muet = 0;
+  if (surBox && WiFi.status() == WL_CONNECTED && millis() - tCerveau > 10000) {
+    tCerveau = millis();
+    WiFiClient c;
+    muet = c.connect(vision.cerveau ? vision.cerveau : IPAddress(192, 168, 100, 164), 80, 800) ? 0 : muet + 1;
+    c.stop();
+    if (muet >= 9) {                   // 90 s : au démarrage, le cerveau passe d'abord 1 min sur « Claudy robot »
+      muet = 0;
+      if (claudyForceWifi(ROBOT_NOM, CLAUDY_ROBOT_CANAL) >= CLAUDY_ROBOT_FORTE) { Serial.println("le cerveau est sur « Claudy robot » : redémarrage pour le suivre"); delay(200); ESP.restart(); }
+    }
   }
   // Wi-Fi parti depuis 1 min → redémarrage : la box d'abord, sinon « Claudy robot ». Marche dans les deux sens :
   // quand la base ou le cerveau retourne sur la box, « Claudy robot » s'arrête et la caméra les suit.

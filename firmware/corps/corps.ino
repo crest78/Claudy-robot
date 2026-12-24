@@ -37,6 +37,7 @@
 #include "src/commun/claudy_corps.h"
 #include "src/commun/claudy_lumieres.h"   // effet 6 « Vivant » : le torse et le socle suivent le visage
 #define CLAUDY_MAJ_CARTE MAJ_CORPS
+#include "src/commun/claudy_box.h"
 #include "src/commun/claudy_maj.h"
 
 const int PIN_VOIE[CLAUDY_CORPS_NB_VOIES] = {25, 26, 32, 33, 27, 13, 4, 19};
@@ -296,7 +297,7 @@ void setup() {
   WiFi.setSleep(false);
   WiFi.setHostname("claudy-corps");
   WiFi.setAutoReconnect(true);
-  rejoindre(boxSsid.length() > 0);
+  rejoindre(false);                  // comme le cerveau : « Claudy robot » d'abord, la box ensuite
   if (MDNS.begin("claudy-corps")) MDNS.addService("http", "tcp", 80);
   serveur.on("/", [] { claudyMajCors(serveur); serveur.send(200, "application/json", jsonEtat()); });
   serveur.on("/wifi", [] {           // /wifi?ssid=MaBox&mdp=xxx ; /wifi?ssid= pour oublier (l'appli l'envoie à toutes les cartes)
@@ -315,9 +316,18 @@ void loop() {
   wifi();
   static uint32_t tWifi = 0;
   if (connecte) tWifi = millis();
-  else if (millis() - tWifi > 15000) {   // pas de Wi-Fi depuis 15 s : on essaie l'autre (box <-> « Claudy robot »)
+  else if (millis() - tWifi > 10000) {   // pas de Wi-Fi depuis 10 s : on essaie l'autre (box <-> « Claudy robot »)
     tWifi = millis();
     rejoindre(boxSsid.length() && !essaiBox);
+  }
+  // Connecté, mais le cerveau ne parle plus : il est peut-être sur l'autre Wi-Fi (box trop faible en bas). On va le
+  // rejoindre seulement si cet autre Wi-Fi est là, sinon rien ne change.
+  static uint32_t tSuivre = 0;
+  if (!connecte || (dernierOrdre && millis() - dernierOrdre < 15000)) tSuivre = millis();
+  else if (millis() - tSuivre > 15000) {
+    tSuivre = millis();
+    bool versBox = !surBox;
+    if (versBox ? claudyBoxForte(boxSsid) : claudyForceWifi(CLAUDY_MAJ_WIFI, CLAUDY_ROBOT_CANAL) >= CLAUDY_ROBOT_FORTE) rejoindre(versBox);
   }
   // Servos réveillés UN PAR UN (16 déc., revue électrique) : un servo relâché qui reçoit un ordre attend 400 ms
   // après le réveil du précédent → pas de gros appel de courant quand tout démarre en même temps.

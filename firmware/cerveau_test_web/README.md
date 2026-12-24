@@ -61,6 +61,8 @@ Option du suivi (`c=suivi&...&b=1`, `binv=1` = sens de la base inversé), coupé
 
 ### Un seul Wi-Fi « Claudy robot » (15 déc.)
 
+**Depuis le 24 déc. 2026** : le cerveau démarre toujours sur « Claudy robot » (celui de la base si elle est là, sinon le sien). Après 1 minute, il rejoint la box enregistrée si elle est bien captée (−76 dBm ou mieux) et si personne ne se sert de l'appli depuis 1 minute. Il quitte une box coupée ou trop faible (sous −82 dBm) au bout d'environ 30 s, sans redémarrer. Essai sans couper la box : `/cmd?c=sansbox&s=60`. Ce qui suit décrit le reste du fonctionnement ; en cas de différence, ce paragraphe compte.
+
 Au démarrage le cerveau essaie d'abord le Wi-Fi **« Claudy robot »** (mot de passe claudy1234) créé par la base roulante, à l'adresse fixe **http://192.168.100.164** (pas de Wi-Fi Claudy-test dans ce cas). Sinon la box enregistrée, sinon son Wi-Fi de secours « Claudy-test » (192.168.100.164) ; dans ce dernier cas il regarde toutes les 30 s si « Claudy robot » est apparu et redémarre pour s'y mettre (seulement si aucun servo n'est tenu). Bin : `claudy_test_web_wifi_robot_0x10000.bin` (0x10000).
 
 **Claudy sans sa base** : si « Claudy robot » de la base n'est pas là (ni la box), le cerveau crée lui-même le Wi-Fi **« Claudy robot »** (claudy1234) et sert l'appli iPhone sur **http://192.168.100.164** (onglets Moteurs et Visage : servos, presets, radar, humeurs, regard, animations, panneau ; le cerveau envoie lui-même les visages en ESP-NOW). La page de test complète est maintenant sur **/test**. L'appli est une copie (`appli/telecommande.html` → `appli.h` par `appli/generer_appli.py`) de celle de robot-claudy-deplacement.
