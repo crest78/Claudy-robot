@@ -99,3 +99,10 @@ Rien à mettre à jour dans les yeux ni dans la bouche. Nouvelle phrase = une li
 - `/etat` donne `course` (ce que le servo peut vraiment faire, ±20° au plus pour la tête) et `reglage` (moteur poussé, -1 = aucun).
 - Les gestes d'usine (démo, party, presets non modifiés) grandissent avec les butées, 2 fois au plus (`ample()`).
 - Essai sur PC : `test/test_reglage.cpp`.
+
+## Ma 5G : Internet par l'iPhone, loin de la box (24 déc. 2026)
+
+Appli → Réglages → « 📶 Ma 5G » (`tel5g.h`, `src/relais.h`). Seul le cerveau entre sur le partage de connexion ;
+« Claudy robot » reste allumé, et la caméra passe par le cerveau (port 8443) pour joindre Gemini.
+L'iPhone qui partage ouvre `http://172.20.10.13` ; un autre appareil reste sur « Claudy robot », `http://192.168.100.164`.
+Rien ne se passe sans le bouton ; pas avec la base allumée. Essai du relais sur PC : `test/test_relais.cpp`.

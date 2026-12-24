@@ -1,0 +1,146 @@
+// =====================================================================
+//  relais.h — passe-plat TCP (24 déc.) : ce qui entre par une porte ressort vers une seule adresse, octet pour octet.
+//
+//  Pourquoi : quand le cerveau est sur le partage de connexion de l'iPhone, lui seul a Internet. La caméra reste sur
+//  « Claudy robot » et passe par ici pour joindre Gemini (le chiffrement va de la caméra à Google : le cerveau ne lit
+//  rien). Le cœur 2.0.17 ne sait pas faire routeur (IP_FORWARD absent), d'où ce relais.
+//
+//  Sockets simples, sans rien d'Arduino : test/test_relais.cpp le fait tourner sur un PC.
+// =====================================================================
+#pragma once
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <sys/select.h>
+#include <netinet/in.h>
+#include <netdb.h>
+
+namespace relais {
+const int N_PAIRES = 3;                  // 16 sockets en tout sur l'ESP32 : 2 portes + 3 x 2, le reste pour l'appli
+const int TAMPON = 2048;
+const uint32_t OUBLI_MS = 100000;        // rien depuis 100 s : on ferme (Gemini répond en 90 s au plus)
+
+struct Porte {
+  const char* hote; uint16_t vers;       // où ça va
+  uint16_t port;                         // où on écoute
+  uint32_t ip;                           // sur quelle adresse on écoute (ordre réseau), 0 = toutes
+  int s;
+};
+struct Paire {
+  int s[2];                              // 0 = celui qui est venu, 1 = là où il va ; -1 = libre
+  uint8_t* t[2];                         // t[k] : lu sur s[k], à écrire sur l'autre
+  int n[2], fait[2];
+  bool fin[2], finDite[2];               // s[k] n'enverra plus rien ; dit à l'autre
+  bool attend;                           // connexion vers s[1] en cours
+  uint32_t ms;
+};
+struct Etat { Porte p[2]; Paire paires[N_PAIRES]; uint32_t octets = 0, faits = 0, rates = 0; };
+
+inline void nonBloquant(int s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK); }
+
+inline int connecter(const char* hote, uint16_t port, bool& attend) {
+  struct addrinfo h, *r = nullptr;
+  memset(&h, 0, sizeof h); h.ai_family = AF_INET; h.ai_socktype = SOCK_STREAM;
+  if (getaddrinfo(hote, nullptr, &h, &r) != 0 || !r) return -1;
+  struct sockaddr_in a = *(struct sockaddr_in*)r->ai_addr;
+  freeaddrinfo(r);
+  a.sin_port = htons(port);
+  int s = socket(AF_INET, SOCK_STREAM, 0);
+  if (s < 0) return -1;
+  nonBloquant(s);
+  int c = connect(s, (struct sockaddr*)&a, sizeof a);
+  if (c != 0 && errno != EINPROGRESS) { close(s); return -1; }
+  attend = c != 0;
+  return s;
+}
+
+inline bool ouvrir(Porte& p) {
+  p.s = socket(AF_INET, SOCK_STREAM, 0);
+  if (p.s < 0) return false;
+  int oui = 1; setsockopt(p.s, SOL_SOCKET, SO_REUSEADDR, &oui, sizeof oui);
+  struct sockaddr_in a; memset(&a, 0, sizeof a);
+  a.sin_family = AF_INET; a.sin_port = htons(p.port); a.sin_addr.s_addr = p.ip;
+  if (bind(p.s, (struct sockaddr*)&a, sizeof a) != 0 || listen(p.s, 2) != 0) { close(p.s); p.s = -1; return false; }
+  nonBloquant(p.s);
+  return true;
+}
+inline void fermerPaire(Paire& q) {
+  for (int k = 0; k < 2; k++) { if (q.s[k] >= 0) close(q.s[k]); q.s[k] = -1; free(q.t[k]); q.t[k] = nullptr; }
+}
+inline void vider(Etat& e) {             // à appeler une fois avant tout le reste
+  for (Porte& p : e.p) p.s = -1;
+  for (Paire& q : e.paires) { q.s[0] = q.s[1] = -1; q.t[0] = q.t[1] = nullptr; }
+}
+inline void fermer(Etat& e) {
+  for (Porte& p : e.p) { if (p.s >= 0) close(p.s); p.s = -1; }
+  for (Paire& q : e.paires) fermerPaire(q);
+}
+
+inline void accepter(Etat& e, Porte& p, uint32_t ms) {
+  Paire* q = nullptr;
+  for (Paire& x : e.paires) if (x.s[0] < 0) { q = &x; break; }
+  if (!q) return;                        // plein : il attend son tour à la porte
+  int c = accept(p.s, nullptr, nullptr);
+  if (c < 0) return;
+  nonBloquant(c);
+  memset(q, 0, sizeof *q);
+  q->s[0] = c; q->ms = ms;
+  q->s[1] = connecter(p.hote, p.vers, q->attend);
+  if (q->s[1] >= 0) { q->t[0] = (uint8_t*)malloc(TAMPON); q->t[1] = (uint8_t*)malloc(TAMPON); }
+  if (q->s[1] < 0 || !q->t[0] || !q->t[1]) { e.rates++; fermerPaire(*q); return; }
+  e.faits++;
+}
+
+// Un tour : attend au plus attenteMs qu'il se passe quelque chose, puis fait passer ce qui est prêt.
+inline void tour(Etat& e, uint32_t ms, int attenteMs) {
+  fd_set l, w; FD_ZERO(&l); FD_ZERO(&w);
+  int haut = -1;
+  auto veut = [&](int s, fd_set& f) { FD_SET(s, &f); if (s > haut) haut = s; };
+  bool place = false;
+  for (Paire& q : e.paires) {
+    if (q.s[0] < 0) { place = true; continue; }
+    if (q.attend) { veut(q.s[1], w); continue; }
+    for (int k = 0; k < 2; k++) {
+      if (q.n[k] > 0) veut(q.s[1 - k], w);                 // d'abord écrire ce qu'on a : pas de lecture d'avance
+      else if (!q.fin[k]) veut(q.s[k], l);
+    }
+  }
+  if (place) for (Porte& p : e.p) if (p.s >= 0) veut(p.s, l);
+  struct timeval tv = {attenteMs / 1000, (attenteMs % 1000) * 1000};
+  if (haut < 0 || select(haut + 1, &l, &w, nullptr, &tv) <= 0) { FD_ZERO(&l); FD_ZERO(&w); }
+
+  for (Paire& q : e.paires) {
+    if (q.s[0] < 0) continue;
+    bool casse = ms - q.ms > OUBLI_MS;
+    if (q.attend) {
+      if (FD_ISSET(q.s[1], &w)) {
+        int err = 0; socklen_t t = sizeof err;
+        getsockopt(q.s[1], SOL_SOCKET, SO_ERROR, &err, &t);
+        if (err) casse = true; else { q.attend = false; q.ms = ms; }
+      } else if (ms - q.ms > 8000) casse = true;
+      if (casse) { e.rates++; fermerPaire(q); }
+      continue;
+    }
+    for (int k = 0; k < 2 && !casse; k++) {
+      if (q.n[k] == 0 && !q.fin[k] && FD_ISSET(q.s[k], &l)) {
+        int n = recv(q.s[k], q.t[k], TAMPON, 0);
+        if (n > 0) { q.n[k] = n; q.fait[k] = 0; q.ms = ms; e.octets += n; }
+        else if (n == 0) q.fin[k] = true;
+        else if (errno != EAGAIN && errno != EWOULDBLOCK) casse = true;
+      }
+      if (q.n[k] > 0 && !casse) {
+        int n = send(q.s[1 - k], q.t[k] + q.fait[k], q.n[k], 0);
+        if (n > 0) { q.fait[k] += n; q.n[k] -= n; q.ms = ms; }
+        else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) casse = true;
+      }
+      if (q.fin[k] && q.n[k] == 0 && !q.finDite[k]) { q.finDite[k] = true; shutdown(q.s[1 - k], SHUT_WR); }
+    }
+    if (casse || (q.finDite[0] && q.finDite[1])) fermerPaire(q);
+  }
+  if (place) for (Porte& p : e.p) if (p.s >= 0 && FD_ISSET(p.s, &l)) accepter(e, p, ms);
+}
+}  // namespace relais

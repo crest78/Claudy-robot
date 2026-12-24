@@ -49,6 +49,7 @@ const char* CONSIGNE =
 
 WebServer serveur(80);
 Preferences prefs;
+String lire(IPAddress ip, const char* chemin);
 bool camOk = false, enAP = false, surBox = false;
 String reseau = "", ip = "", derniereReponse = "";
 int appelsJour = 0, jourAppels = -1;
@@ -112,6 +113,25 @@ void routePhoto() {
   libererPhoto(p);
 }
 
+// ---------------- Internet : la box, ou l'iPhone de matt par le cerveau (24 déc.) ----------------
+// Le cerveau est sur le partage de connexion et fait suivre 192.168.100.164:8443 -> Gemini (cerveau_test_web/tel5g.h).
+bool parTel = false;
+bool internet() {
+  static uint32_t t = 0;
+  if (surBox) return true;
+  if (t && millis() - t < 5000) return parTel;
+  t = millis();
+  String q = lire(IPAddress(192, 168, 100, 164), "/qui");
+  parTel = q.indexOf("\"tel\":true") >= 0;
+  int h = q.indexOf("\"heure\":");
+  time_t s = h < 0 ? 0 : q.substring(h + 8).toInt();
+  if (parTel && s > 1700000000 && time(nullptr) < 1700000000) {   // l'heure, pour les plafonds par jour
+    setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1); tzset();
+    timeval tv = {s, 0}; settimeofday(&tv, nullptr);
+  }
+  return parTel;
+}
+
 // ---------------- plafonds d'appels par jour ----------------
 int jourActuel() { time_t t = time(nullptr); if (t < 1700000000) return -1; struct tm l; localtime_r(&t, &l); return l.tm_yday; }
 bool plafondOk() {
@@ -132,7 +152,7 @@ String echapper(const String& s) { String r; for (char c : s) { if (c == '"' || 
 const char* GEMINI_DEFAUT = "gemini-flash-latest";
 String appelGemini(const Photo* photos, int n, const char* const* legendes, const String& systeme,
                    const String& question, const char* schema, int& code) {
-  if (!surBox) { code = 503; return "Pas d'Internet sur ce Wi-Fi : enregistre la box dans la caméra."; }
+  if (!internet()) { code = 503; return "Pas d'Internet : box, ou « Ma 5G » dans l'appli."; }
   String modele = prefs.getString("modeleG", GEMINI_DEFAUT);
   String avant = "{\"system_instruction\":{\"parts\":[{\"text\":\"" + echapper(systeme) + "\"}]},\"contents\":[{\"role\":\"user\",\"parts\":[";
   String apres = "{\"text\":\"" + echapper(question) + "\"}]}]";
@@ -163,6 +183,10 @@ String appelGemini(const Photo* photos, int n, const char* const* legendes, cons
   tls.setInsecure();
   HTTPClient http;
   http.setTimeout(90000);
+  if (!surBox) {                     // porte déjà ouverte par le cerveau : HTTPClient s'en sert telle quelle
+    tls.connect(IPAddress(192, 168, 100, 164), 8443, "generativelanguage.googleapis.com", nullptr, nullptr, nullptr);
+    tls.setTimeout(90);
+  }
   http.begin(tls, "https://generativelanguage.googleapis.com/v1beta/models/" + modele + ":generateContent");
   http.addHeader("content-type", "application/json");
   http.addHeader("x-goog-api-key", prefs.getString("cleG", ""));
@@ -288,7 +312,7 @@ struct EtatVisages {
 
 String jsonEtat() {
   JsonDocument d;
-  d["cam"] = camOk; d["psram"] = psramFound(); d["reseau"] = reseau; d["ip"] = ip; d["internet"] = surBox; d["rssi"] = WiFi.RSSI();
+  d["cam"] = camOk; d["psram"] = psramFound(); d["reseau"] = reseau; d["ip"] = ip; d["internet"] = internet(); d["rssi"] = WiFi.RSSI();
   d["cle"] = prefs.getString("cle", "").length() > 0; d["modele"] = prefs.getString("modele", MODELE_DEFAUT);
   d["cleG"] = prefs.getString("cleG", "").length() > 0; d["modeleG"] = prefs.getString("modeleG", GEMINI_DEFAUT);
   plafondOk(); d["appels"] = appelsJour; d["max"] = prefs.getInt("max", 30);
@@ -375,7 +399,7 @@ void initWifi() {
   WiFi.setSleep(false);              // comme les autres cartes : réponses plus régulières
   // À l'allumage : la box d'abord (le cerveau y arrive après 1 min). Après un redémarrage voulu (Wi-Fi perdu, cerveau
   // muet) : « Claudy robot » visible = le cerveau ou la base n'est pas sur la box, on le suit.
-  bool robotLa = esp_reset_reason() == ESP_RST_SW && claudyForceWifi(ROBOT_NOM, CLAUDY_ROBOT_CANAL) >= CLAUDY_ROBOT_FORTE;
+  bool robotLa = esp_reset_reason() == ESP_RST_SW && claudyForceWifi(ROBOT_NOM) >= CLAUDY_ROBOT_FORTE;
   if (ssid.length() && !robotLa && claudyBoxForte(ssid)) {   // 1) la box : Internet, donc Claude peut voir
     WiFi.begin(ssid.c_str(), mdp.c_str());
     for (uint32_t t = millis(); WiFi.status() != WL_CONNECTED && millis() - t < 15000;) delay(200);
@@ -406,6 +430,7 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   prefs.begin("camera", false);
+  prefs.remove("r-1"); prefs.remove("n-1");   // comptes faits sans connaître la date : ils ne se remettraient jamais à zéro
   verrouCam = xSemaphoreCreateMutex();
   verrouClaude = xSemaphoreCreateMutex();
   camOk = initCamera();
@@ -442,7 +467,7 @@ void loop() {
     c.stop();
     if (muet >= 9) {                   // 90 s : au démarrage, le cerveau passe d'abord 1 min sur « Claudy robot »
       muet = 0;
-      if (claudyForceWifi(ROBOT_NOM, CLAUDY_ROBOT_CANAL) >= CLAUDY_ROBOT_FORTE) { Serial.println("le cerveau est sur « Claudy robot » : redémarrage pour le suivre"); delay(200); ESP.restart(); }
+      if (claudyForceWifi(ROBOT_NOM) >= CLAUDY_ROBOT_FORTE) { Serial.println("le cerveau est sur « Claudy robot » : redémarrage pour le suivre"); delay(200); ESP.restart(); }
     }
   }
   // Wi-Fi parti depuis 1 min → redémarrage : la box d'abord, sinon « Claudy robot ». Marche dans les deux sens :
