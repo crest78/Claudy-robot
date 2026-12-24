@@ -185,6 +185,9 @@ void tache(void*) {
         phase += 2 * PI * n.f / TAUX; if (phase > 2 * PI) phase -= 2 * PI;
       }
     }
+    // Fin du son : i2s_write rend la main alors que les 96 dernières ms (6 x 256 points) attendent encore d'être jouées.
+    // On pousse du silence derrière, sinon l'effacement ci-dessous les avale (un « pop » de 60 ms ne s'entendait pas).
+    for (int k = 0; k < 6 * 256 && !couper && !uxQueueMessagesWaiting(file); k++) pousser(0);
     vider();
     if (couper) { xQueueReset(file); couper = false; }
     if (!uxQueueMessagesWaiting(file)) { i2s_zero_dma_buffer(I2S_NUM_0); joue = false; }
