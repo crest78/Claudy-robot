@@ -311,8 +311,10 @@ struct EtatVisages {
 #include "src/vision.h"     // réactions, tour d'horizon, gyroscope
 #include "src/visages.h"    // où sont les visages (détection dans la carte), pour aider le radar
 
+extern int wifiPertes;
 String jsonEtat() {
   JsonDocument d;
+  d["pertes"] = wifiPertes; d["mem"] = ESP.getFreeHeap();   // Wi-Fi perdu combien de fois depuis l'allumage, mémoire interne libre
   if (majEssai) d["essai"] = true;
   d["cam"] = camOk; d["psram"] = psramFound(); d["reseau"] = reseau; d["ip"] = ip; d["internet"] = internet(); d["rssi"] = WiFi.RSSI();
   d["cle"] = prefs.getString("cle", "").length() > 0; d["modele"] = prefs.getString("modele", MODELE_DEFAUT);
@@ -449,6 +451,11 @@ void majGarder() {
   if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) majEssai = false;
 }
 
+// Vraiment reliée ? WiFi.status() ne suffit pas (24 déc.) : quand l'autre côté coupe avec la raison 2 (AUTH_EXPIRE), le cœur
+// 2.0.17 laisse l'état à « connecté » et ne se reconnecte pas. La carte se croit en ligne et reste injoignable.
+int wifiPertes = 0;
+bool relie() { wifi_ap_record_t a; return WiFi.status() == WL_CONNECTED && esp_wifi_sta_get_ap_info(&a) == ESP_OK; }
+
 void setup() {
   Serial.begin(115200);
   delay(500);
@@ -496,7 +503,9 @@ void loop() {
   // Wi-Fi parti depuis 1 min → redémarrage : la box d'abord, sinon « Claudy robot ». Marche dans les deux sens :
   // quand la base ou le cerveau retourne sur la box, « Claudy robot » s'arrête et la caméra les suit.
   static uint32_t perdu = 0;
-  if (enAP || WiFi.status() == WL_CONNECTED) perdu = 0;
-  else if (!perdu) perdu = millis();
+  static uint32_t tRelance = 0;
+  if (enAP || relie()) perdu = 0;
+  else if (!perdu) { perdu = tRelance = millis(); wifiPertes++; }
+  else if (millis() - tRelance > 4000) { tRelance = millis(); esp_wifi_connect(); }   // sans effet si une connexion est déjà en cours
   else if (millis() - perdu > CLAUDY_BOX_PERDUE_MS) { Serial.println("Wi-Fi perdu : redémarrage"); delay(200); ESP.restart(); }
 }
