@@ -287,7 +287,7 @@ void reposer() {
   static uint32_t t = 0;
   if (!reposAuto || millis() - t < 500) return;
   t = millis();
-  if (demoPas >= 0 || presetJoue >= 0 || partyEnCours()) return;
+  if (demoPas >= 0 || presetJoue >= 0 || partyEnCours() || jeuEnCours()) return;      // un enfant joue : la tête reste tenue
   for (int i : {0, 2, 3}) {
     // il regarde quelqu'un : le cou tient 2 min, puis se repose aussi (le suivi est toujours allumé, un meuble peut passer
     // pour quelqu'un). Rien ne pèse sur lui, il reste en place, et repart dès que la personne bouge.
@@ -899,10 +899,10 @@ void pageCommande() {
   }
   else if (c == "activer") { if (i >= 0) activerServo(i); else for (int k = 0; k < 4; k++) activerServo(k); journaliser(i >= 0 ? String(NOM[i]) + " activé" : "servos activés"); }
   else if (c == "relacher") {
-    if (i <= 1) radarSuivi = false;                                    // cou, tête ou tout
+    if (i <= 1) { radarSuivi = false; jeuSansSuivi(); }                // cou, tête ou tout
     demoPas = -1;
     if (i >= 0) { relacherServo(i); journaliser(String(NOM[i]) + " relâché"); }
-    else { jeuSansSuivi(); radarSuivi = false; presetJoue = -1; baseStop(); relacherTout(); journaliser("TOUT relâché"); }
+    else { presetJoue = -1; baseStop(); relacherTout(); journaliser("TOUT relâché"); }
   }
   else if (c == "montage") montage();
   else if (c == "demo") demo();
