@@ -353,6 +353,17 @@ int main(int c, char** av) {
     }
     printf("     main qui bouge tout près, 24 s : le cou parcourt %.0f°\n", voyage);
     verifier(voyage < 75, "main qui bouge tout près : le cou bouge deux fois moins (151° avant)");
+    // la suite, 14 h 05 min 44 à 14 h 06 min 05, une lecture toutes les 1 à 2 s : le cou relevé allait de -7 à -41° et revenait
+    const std::vector<R> l2{{0, 205, 486}, {2, 147, 361}, {4, 98, 295}, {6, 30, 255}, {8, 43, 243}, {10, 57, 186}, {12, 132, 150}, {14, -27, 154}, {16, 108, 208}, {18, 137, 162}, {20, 36, 137}, {21, -10, 139}};
+    Nouveau o; o.p.decalage = 10; ms = 100; voyage = 0;
+    for (size_t i = 0; ms < 21000;) {
+      while (l2[i + 1].s * 1000 <= ms) i++;
+      float u = (ms / 1000.f - l2[i].s) / (l2[i + 1].s - l2[i].s), av = o.m.pos;
+      Point m{l2[i].x + u * (l2[i + 1].x - l2[i].x) + 2 * bruit(g), l2[i].y + u * (l2[i + 1].y - l2[i].y) + 2 * bruit(g)};
+      o.p.trame(&m, 1, ms); o.cou(ms); o.m.avance(.1f); if (ms > 6000) voyage += fabsf(o.m.pos - av); ms += 100;
+    }
+    printf("     matt collé à un meuble, 15 s : le cou parcourt %.0f°\n", voyage);
+    verifier(voyage < 50, "point qui saute tout près : le cou ne balaie pas");
     // quelqu'un qui reste tout près sur le côté est quand même regardé
     Nouveau q; float vu = 0;
     for (uint32_t t = 100; t < 12000; t += 100) { Point m{200 + 3 * bruit(g), 230 + 3 * bruit(g)}; q.p.trame(&m, 1, t); q.cou(t); q.m.avance(.1f); if (!vu && q.m.pos > 25) vu = t / 1000.f; }

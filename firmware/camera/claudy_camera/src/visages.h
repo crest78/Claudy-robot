@@ -30,7 +30,10 @@ int largeurJpeg(const uint8_t* b, size_t n) {
 
 const int VIS_L = 320, VIS_H = 240;      // photo VGA réduite de moitié au décodage
 const float VISAGE_PX_MM = 67500;        // distance (mm) = ça / côté du carré de pico en pixels (mesuré : 45 px à 1,5 m) ; ne dépend pas de fov
-const int   VISAGE_MIN = 22;             // px : ~3 m
+// Balayage mesuré le 24 déc. sur PC (700 photos, visage de 28 à 75 px) : pas de 1,15 au lieu de 1,1 et rien sous 27 px = 2,3 fois moins
+// de calcul pour presque autant de visages (67 % au lieu de 68 %), donc plus d'essais par seconde
+const float VISAGE_PAS = 1.15f;
+const int   VISAGE_MIN = 27;             // px : 2,5 m, la portée du suivi ; une image sur deux part de 29, pour essayer d'autres tailles
 
 void tacheVisages(void*) {
   uint8_t* im565 = (uint8_t*)ps_malloc(VIS_L * VIS_H * 2);
@@ -58,7 +61,7 @@ void tacheVisages(void*) {
       uint16_t c = im565[2 * k] | (im565[2 * k + 1] << 8);
       gris[k] = ((c >> 11) * 8 * 77 + ((c >> 5) & 0x3F) * 4 * 150 + (c & 0x1F) * 8 * 29) >> 8;
     }
-    int n = find_objects(r, PICO_BRUTES_MAX, (void*)pico_visages, 0, gris, VIS_H, VIS_L, VIS_L, 1.1f, 0.1f, VISAGE_MIN, VIS_H);
+    int n = find_objects(r, PICO_BRUTES_MAX, (void*)pico_visages, 0, gris, VIS_H, VIS_L, VIS_L, VISAGE_PAS, 0.1f, VISAGE_MIN + 2 * (visages.images & 1), VIS_H);
     n = cluster_detections(r, n);
     ClaudyVisageMsg m = {}; m.magic = CLAUDY_VISAGE_MAGIC; m.version = CLAUDY_CORPS_VERSION;
     float f = VIS_L / 2.0f / tanf(visages.fov / 2 / 57.2958f);          // focale en pixels

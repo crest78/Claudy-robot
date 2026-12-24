@@ -14,7 +14,7 @@ int main() {
   { SeuilVisage s; uint32_t dernier = 0;                  // la personne part, un décor à 2,5 reste là
     s.garder(160, 120, 45, 3.5f, 1000);
     for (uint32_t t = 1700; t < 60000; t += 700) if (s.garder(160, 120, 45, 2.5f, t)) dernier = t;
-    assert(dernier > 1000 && dernier <= 9000); }
+    assert(dernier > 1000 && dernier <= 16000); }
   { SeuilVisage s;                                        // plusieurs visages, chacun sa place ; le 5e prend la plus ancienne
     for (int k = 0; k < 5; k++) assert(s.garder(40 + 60 * k, 120, 40, 3.1f, 1000 + k));
     assert(!s.garder(40, 120, 40, 2.5f, 1100));

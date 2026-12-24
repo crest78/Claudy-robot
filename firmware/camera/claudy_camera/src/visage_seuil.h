@@ -4,7 +4,7 @@
 //  Mesuré le 24 déc., matt assis en face : 6 images retenues sur 48. Ses visages acceptés
 //  avaient 3,1 à 3,8, et beaucoup d'images voisines 2,2 à 2,9, juste sous le seuil de 3.
 //  Un NOUVEAU visage doit donc toujours atteindre 3 (rien au-dessus sans visage). Mais là où
-//  un visage vient d'être vu, à la même taille, 2,2 suffit, pendant 8 s au plus après la
+//  un visage vient d'être vu, à la même taille, 2,2 suffit, pendant 15 s au plus après la
 //  dernière vraie note de 3 : un bout de mur ne peut pas garder la place indéfiniment.
 //
 //  Aucune dépendance Arduino : testé sur PC par ../test/test_visage_seuil.cpp.
@@ -15,7 +15,7 @@
 
 const float VISAGE_NOTE = 3;             // nouveau visage (rien au-dessus sans visage : essais PC et 900 images sur Claudy)
 const float VISAGE_NOTE_SUITE = 2.2f;    // visage déjà vu là
-const uint32_t VISAGE_SUITE_MS = 8000;   // depuis la dernière note de 3
+const uint32_t VISAGE_SUITE_MS = 15000;  // depuis la dernière note de 3
 const float VISAGE_PLACE = 0.6f;         // même place : écart du centre, en part de la largeur du visage
 const float VISAGE_TAILLE = 1.35f;       // même taille : rapport au plus
 
