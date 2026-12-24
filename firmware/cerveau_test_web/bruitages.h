@@ -225,6 +225,8 @@ static const char* const PAR_ANIM[ANIM_NB] = {
   // révision 10 : des bruitages déjà dans le paquet, en attendant les leurs
   "halloween", "filantes", "sifflet", "feu", "radar", "aquarium", "miam", "louche", "pouet", "noel", "miam", "cri",
   "chargement", "colere", "comete", "glitch", "amoureux",
+  // révision 11 (chewing-gum, ping-pong, flèche : voir jouerAnim)
+  "hihi", nullptr, "zip", "sifflet", "noel", nullptr, "tambour", nullptr, "hypnose",
 };
 
 // Même tirage que les yeux (yeux/src/animations.h) pour la graine = animSeq du meneur
@@ -253,7 +255,37 @@ void jouerAnim(uint8_t a, uint8_t graine) {
     }
     dernier = "morse"; return;
   }
+  if (a == ANIM_CHEWING) {                    // il souffle... POP ! en même temps que la bulle à l'écran
+    son::stop(); son::note(0, 4550); jouer("pop", false); jouer("oups", false); return;
+  }
+  if (a == ANIM_PINGPONG) {                  // un « toc » à chaque coup de raquette, un bip quand un point est marqué
+    son::stop();
+    uint32_t dit = 0; bool frappe = false; int points = 0;
+    for (uint32_t t = 0; t < (uint32_t)PP_FIN; t += 10) {
+      EtatPingPong e = etatPingPong(graine, t);
+      uint16_t f = e.g + e.d > points ? 1320 : (e.balle && e.frappe && !frappe ? 620 : 0);
+      frappe = e.balle && e.frappe; points = e.g + e.d;
+      if (!f || t < dit) continue;
+      if (t > dit) son::note(0, t - dit);
+      uint16_t d = f > 1000 ? 160 : 35; son::note(f, d); dit = t + d;
+    }
+    dernier = "ping-pong"; return;
+  }
+  if (a == ANIM_FLECHE) {                    // tic tic tic... de plus en plus lent, puis TOI !
+    son::stop();
+    uint32_t dit = 0; int cran = 0;
+    for (uint32_t t = 0; t < (uint32_t)FLECHE_FIN; t += 10) {
+      int c = (int)(angleFleche(graine, t) / 1.5707963f);
+      if (c == cran || t < dit) continue;
+      cran = c; if (t > dit) son::note(0, t - dit);
+      son::note(1500, 18); dit = t + 18;
+    }
+    if (dit < (uint32_t)FLECHE_FIN) son::note(0, (uint32_t)FLECHE_FIN - dit);
+    jouer("tadaa", false); return;
+  }
   if (!jouer(PAR_ANIM[a])) return;
+  if (a == ANIM_DES) { int g, d; tirageDes(graine, g, d); jouer(g == d ? "youpi" : "pop", false); }
+  if (a == ANIM_ORACLE) { static const char* const REP[4] = {"youpi", "oups", "bof", "ohoh"}; jouer(REP[reponseOracle(graine).humeur & 3], false); }
   if (a == ANIM_JACKPOT) jouer(jackpotGagne(graine) ? "jackpot_gagne" : "jackpot_perdu", false);
 }
 
@@ -272,20 +304,31 @@ void recu(const uint8_t* d, int n) {          // appelé par la réception ESP-N
 }
 
 // 🎉 pendant la party, les bruitages sortent même si matt les a coupés le reste du temps
-bool oserParler() { return partyEnCours() || bavard >= 2 || (bavard == 1 && esp_random() % 3 == 0); }
+bool oserParler() { if (aleaMuet()) return false; return partyEnCours() || bavard >= 2 || (bavard == 1 && esp_random() % 3 == 0); }
+
+// L'appli demande le bruit d'une animation qu'elle vient de lancer : on attend de la voir commencer, pour avoir la même
+// graine que les yeux (sinon les dés feraient « youpi » sans double). Yeux muets : on le joue quand même après 0,8 s.
+uint8_t animDemandee = 0; uint32_t demandeMs = 0, animVueMs = 0;
+void demanderAnim(uint8_t a) {
+  if (syncVu && a == animEnCours && millis() - animVueMs < 1000) { jouerAnim(a, animSeqVu); return; }
+  animDemandee = a; demandeMs = millis();
+}
 
 void boucle() {
+  if (animDemandee && millis() - demandeMs > 800) { uint8_t a = animDemandee; animDemandee = 0; jouerAnim(a, esp_random() & 0xFF); }
   if (!syncNouveau) return;
   syncNouveau = false;
   ClaudyYeuxSync s = syncRecu;
   if (!syncVu) { syncVu = true; animSeqVu = s.animSeq; tapVu = s.tapotements; animEnCours = s.animation; return; }
   if (s.animSeq != animSeqVu) {
-    animSeqVu = s.animSeq; animEnCours = s.animation;
+    animSeqVu = s.animSeq; animEnCours = s.animation; animVueMs = millis();
+    bool demandee = animDemandee && s.animation == animDemandee;
+    if (demandee) animDemandee = 0;
     if (mimique::enPhrase()) mimique::rendreLaBouche();        // il parle : la phrase continue, l'animation reste muette et sur les yeux
     else if (s.animation == ANIM_AUCUNE) { if (son::joue && dernier != "") son::stop(); }
-    else if (nb && oserParler()) { jouerAnim(s.animation, s.animSeq); dernierAuto = millis(); }
+    else if (nb && (demandee || oserParler())) { jouerAnim(s.animation, s.animSeq); dernierAuto = millis(); }
     if (s.animation == ANIM_DODO) dernierDodo = millis();
-  } else if (s.animation == ANIM_DODO && bavard && nb && millis() - dernierDodo > 14000) {
+  } else if (s.animation == ANIM_DODO && bavard && nb && !aleaMuet() && millis() - dernierDodo > 14000) {
     dernierDodo = millis(); if (!son::joue) jouer("dodo");      // il ronfle tant qu'il dort
   }
   if (s.tapotements != tapVu) {
@@ -454,7 +497,7 @@ void routes() {
     if (serveur.arg("c") == "stop") { partyStop(true); son::stop(); }
     if (partyOccupe()) { repondre(); return; }          // 🎉 la caméra attend la fin de la party
     if (serveur.hasArg("n")) jouer(serveur.arg("n"), true, !serveur.header("User-Agent").startsWith("ESP32"));   // la caméra (ESP32HTTPClient) envoie déjà l'humeur et l'animation
-    if (serveur.hasArg("anim")) jouerAnim((uint8_t)arg("anim", 0), esp_random() & 0xFF);
+    if (serveur.hasArg("anim")) demanderAnim((uint8_t)arg("anim", 0));
     repondre(serveur.hasArg("liste") || serveur.args() == 0);
   });
   serveur.on("/bruit/voix/somme", HTTP_GET, sommeVoix);

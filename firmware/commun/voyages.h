@@ -20,6 +20,7 @@
 #include <math.h>
 #include "claudy_messages.h"
 #include "personnages.h"
+#include "jeux.h"
 
 static const float VOY_OEIL_X   = 37.0f;    // mm
 static const float VOY_BOUCHE_Y = 48.0f;    // mm
@@ -45,7 +46,9 @@ static const float COMETE_BOUCHE  = 3200;
 static const float BISOU_DEPART   = 900;
 static const float BISOU_ARRIVEE  = 2700;
 
-static inline bool estVisite(uint8_t a) { return a >= ANIM_FANTOME && a <= ANIM_ARAIGNEE; }
+static inline bool estVisite(uint8_t a) {
+  return (a >= ANIM_FANTOME && a <= ANIM_ARAIGNEE) || a == ANIM_DENTIER || a == ANIM_POUSSIN || a == ANIM_PINGPONG;
+}
 static inline bool estVoyage(uint8_t a) {
   return estVisite(a) || a == ANIM_BALLE || a == ANIM_LUCIOLE || a == ANIM_COMETE || a == ANIM_BISOU_VOLANT;
 }
@@ -141,6 +144,10 @@ static const float CADEAU_LACHE   = 2300, CADEAU_BOUCHE = 3500;
 static const float PIZZA_BOUCHE   = 2300, PIZZA_CROC = 700;      // une bouchée toutes les 700 ms (4 bouchées)
 static const float ARAIGNEE_2 = 3300, ARAIGNEE_3 = 6000;         // sur l'autre œil, puis sur la bouche
 
+// Révision 11
+static const float DENTIER_SORT = 700, DENTIER_REVIENT = 6300;     // sort de la bouche, y retourne
+static const float POUSSIN_FEND = 1900, POUSSIN_ECLOT = 3300, POUSSIN_PART = 4700, POUSSIN_BOUCHE = 5900, POUSSIN_VA = 7000;
+
 #define VOY_CHEMIN(tab, t, x, y) voyCourbe(tab, sizeof(tab) / sizeof(tab[0]), t, x, y)
 
 static const PointDate FANTOME_PTS[] = {
@@ -160,6 +167,10 @@ static const PointDate POISSON_PTS[] = {
 static const PointDate ABEILLE_PTS[] = {
   { 0, -75, -20 }, { 700, -42, -5 }, { 1300, -32, 6 }, { 1900, 0, -6 }, { 2600, 42, -6 }, { 3200, 33, 5 }, { 3800, 45, 22 },
   { 4400, 14, 36 }, { 4800, 9, 38 }, { ABEILLE_PIQUE, 5, 44 }, { 5250, 14, 36 }, { 6300, 85, 0 } };
+
+static const PointDate DENTIER_PTS[] = {
+  { DENTIER_SORT, 0, 48 }, { 1300, 22, 20 }, { 1800, 37, 2 }, { 2900, 37, 2 }, { 3500, 0, -12 }, { 4000, -37, 2 }, { 5300, -37, 2 },
+  { 5800, -20, 24 }, { DENTIER_REVIENT, 0, 48 } };
 
 static inline void posAraignee(float ta, float& x, float& y) {
   // descend dans un œil, remonte, recommence dans l'autre, puis tombe sur la bouche
@@ -196,8 +207,21 @@ static inline void posSerpent(float dist, float& x, float& y, int* dir = nullptr
 }
 
 // Le personnage principal (celui que les yeux suivent). false = plus personne
-static inline bool posVisite(uint8_t anim, float ta, float& x, float& y) {
+static inline bool posVisite(uint8_t anim, float ta, float& x, float& y, uint32_t graine = 0) {
   switch (anim) {
+    case ANIM_DENTIER:
+      if (ta < DENTIER_SORT || ta > DENTIER_REVIENT) return false;
+      VOY_CHEMIN(DENTIER_PTS, ta, x, y);
+      if (y < 12) y -= 2.4f * fabsf(sinf(ta * 0.0121f));                      // il sautille en claquant
+      return true;
+    case ANIM_POUSSIN:
+      if (ta < POUSSIN_PART) { x = VOY_OEIL_X; y = -34 + 36 * voyLisse(ta / 700); return true; }      // l'œuf tombe du ciel
+      if (ta < POUSSIN_BOUCHE) { voyArc(VOY_OEIL_X, 2, 4, VOY_BOUCHE_Y - 1, 10, (ta - POUSSIN_PART) / (POUSSIN_BOUCHE - POUSSIN_PART), x, y); return true; }
+      if (ta < POUSSIN_VA) { x = 4 - 8 * voyLisse((ta - POUSSIN_BOUCHE) / 1000); y = VOY_BOUCHE_Y - 1 - 1.5f * fabsf(sinf(ta * 0.012f)); return true; }
+      voyArc(-4, VOY_BOUCHE_Y - 1, -40, 0, 12, (ta - POUSSIN_VA) / 900, x, y);
+      if (ta > POUSSIN_VA + 1500) { x -= (ta - POUSSIN_VA - 1500) * 0.045f; y -= 1.5f * fabsf(sinf(ta * 0.014f)); }
+      return x > -66;
+    case ANIM_PINGPONG: { EtatPingPong e = etatPingPong(graine, ta); x = e.x; y = e.y; return e.balle && fabsf(x) < 60; }
     case ANIM_FANTOME:  if (ta > 7300) return false; VOY_CHEMIN(FANTOME_PTS, ta, x, y); y += 1.6f * sinf(ta * 0.005f); return true;
     case ANIM_PAPILLON: if (ta > 7800) return false; VOY_CHEMIN(PAPILLON_PTS, ta, x, y);
       if (ta < PAPILLON_POSE - 200 || ta > PAPILLON_PART + 200) y += 2.2f * sinf(ta * 0.012f);
@@ -226,13 +250,54 @@ static inline ObjetVoyage unPerso(uint8_t id, float x, float y, float taille, bo
   return { x, y, taille, FV_PERSO, (float)id, gauche ? 1.0f : 0.0f, (float)angle, eclat };
 }
 
-static inline int objetsVisite(uint8_t anim, float ta, ObjetVoyage* o, int n) {
+static inline int objetsVisite(uint8_t anim, float ta, ObjetVoyage* o, int n, uint32_t graine = 0) {
   int k = 0;
   float x, y;
   if (n < 20) return 0;                       // la taille des tableaux des yeux et de la bouche
-  bool la = posVisite(anim, ta, x, y);
+  bool la = posVisite(anim, ta, x, y, graine);
   bool pas = ((int)(ta / 160)) & 1;           // deux dessins qui alternent
   switch (anim) {
+    case ANIM_DENTIER: {
+      if (!la) break;
+      bool pose = y < 12 && y > -8;
+      bool ouvert = pose ? ((int)(ta / 130)) & 1 : true;
+      if (pose && !ouvert) for (int i = 0; i < 4; i++) {                          // clac clac !
+        float a = 0.8f + i * 1.57f;
+        o[k++] = { x + 11.5f * cosf(a), y + 9.5f * sinf(a), 1.7f, FV_ETINCELLE, 255, 240, 160, 1 };
+      }
+      o[k++] = unPerso(ouvert ? PERSO_DENTIER_O : PERSO_DENTIER_F, x, y, 9.5f, false, pose ? (uint8_t)(int)(7 * sinf(ta * 0.009f)) : (uint8_t)(int)(ta * 0.25f));
+      break;
+    }
+    case ANIM_POUSSIN: {
+      if (!la) break;
+      if (ta < POUSSIN_ECLOT) {                                                     // l'œuf tremble, se fend...
+        float f = ta > 900 ? 9 * sinf(ta * 0.045f) * voyLisse((ta - 900) / 1800) * (sinf(ta * 0.006f) > -0.2f ? 1 : 0) : 0;
+        o[k++] = unPerso(ta < POUSSIN_FEND ? PERSO_OEUF1 : PERSO_OEUF2, x, y, 10.5f, false, (uint8_t)(int)f);
+        break;
+      }
+      float e = ta - POUSSIN_ECLOT;
+      if (e < 900) for (int i = 0; i < 9; i++) {                                    // ... éclate !
+        float a = i * 0.698f, d = e * 0.018f;
+        o[k++] = { x + cosf(a) * d, y + sinf(a) * d + e * e * 0.000012f, 1.8f * (1 - e / 900), FV_ROND, 250, 246, 235, 1 };
+      }
+      bool gauche = ta > POUSSIN_PART;
+      bool aile = ta > POUSSIN_PART && (y < 44 && y > 4 ? ((int)(ta / 70)) & 1 : ((int)(ta / 210)) & 1);
+      if (ta < POUSSIN_PART) o[k++] = unPerso(PERSO_POUSSIN_COQUILLE, x, y, 9.5f - 3 * (1 - voyLisse(e / 250)), ((int)(ta / 420)) & 1);
+      else o[k++] = unPerso(aile ? PERSO_POUSSIN2 : PERSO_POUSSIN1, x, y, 8.5f, gauche);
+      break;
+    }
+    case ANIM_PINGPONG: {
+      EtatPingPong e = etatPingPong(graine, ta);
+      float entre = 26 * (1 - voyLisse(ta / 600)) + 26 * voyLisse((ta - PP_FIN) / 500);
+      o[k++] = unPerso(PERSO_RAQUETTE_R, PP_X + 3 + entre, e.yG, 9, true, (uint8_t)(int)(e.frappe && e.x > 0 ? 244 : 0));
+      o[k++] = unPerso(PERSO_RAQUETTE_B, -PP_X - 3 - entre, e.yD, 9, false, (uint8_t)(int)(e.frappe && e.x < 0 ? 12 : 0));
+      if (la) {
+        EtatPingPong q = etatPingPong(graine, ta - 35);
+        if (q.balle) o[k++] = { q.x, q.y, 2.2f, FV_ROND, 255, 190, 90, 0.35f };
+        o[k++] = { x, y, 2.8f, FV_ROND, 255, 236, 200, 1 };
+      }
+      break;
+    }
     case ANIM_FANTOME: {
       if (!la) break;
       float t = 7.5f;
@@ -374,8 +439,8 @@ static inline int objetsVisite(uint8_t anim, float ta, ObjetVoyage* o, int n) {
 // ---------------------------------------------------------------------
 //  Objets visibles à l'instant ta (mm). Renvoie leur nombre (max n).
 // ---------------------------------------------------------------------
-static inline int objetsVoyage(uint8_t anim, float ta, ObjetVoyage* o, int n) {
-  if (estVisite(anim)) return objetsVisite(anim, ta, o, n);
+static inline int objetsVoyage(uint8_t anim, float ta, ObjetVoyage* o, int n, uint32_t graine = 0) {
+  if (estVisite(anim)) return objetsVisite(anim, ta, o, n, graine);
   int k = 0;
   switch (anim) {
     case ANIM_BALLE: {
@@ -434,8 +499,8 @@ static inline int objetsVoyage(uint8_t anim, float ta, ObjetVoyage* o, int n) {
 }
 
 // Où les yeux regardent pendant un voyage (mm). false = regard libre.
-static inline bool regardVoyage(uint8_t anim, float ta, float& x, float& y) {
-  if (estVisite(anim)) return posVisite(anim, ta, x, y);
+static inline bool regardVoyage(uint8_t anim, float ta, float& x, float& y, uint32_t graine = 0) {
+  if (estVisite(anim)) return posVisite(anim, ta, x, y, graine);
   switch (anim) {
     case ANIM_BALLE: {
       float r;

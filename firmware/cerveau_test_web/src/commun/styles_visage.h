@@ -49,6 +49,7 @@ enum Palette : uint8_t {
   PAL_H_MARRON,     //   marron
   PAL_H_NOISETTE,   //   noisette (vert-brun, cercle doré autour de la pupille)
   PAL_H_GRIS,       //   gris
+  PAL_CHARBON,      // morceaux de charbon (bonhomme de neige)
   PAL_NB
 };
 enum Filtre : uint8_t { FIL_AUCUN = 0, FIL_PIXEL, FIL_LED, FIL_CRT };
@@ -63,15 +64,38 @@ enum TraitBouche : uint8_t {
   TB_MOUSTACHE,     // tube et grosse moustache (blanche avec PAL_GLACE)
   TB_CROCS,         // tube et deux petits crocs
   TB_COUTURE,       // bouche de doudou, cousue de fil
+  TB_DENT_OR,       // tube, barbe de trois jours et une dent en or (pirate)
+  TB_BAGUES,        // grand sourire à bagues
+  TB_TETINE,        // une tétine qu'il suçote
+  TB_ROUGE,         // rouge à lèvres brillant
+  TB_BEC,           // bec de canard
+  TB_LAPIN,         // museau, moustaches et deux grandes dents
+  TB_CHARBON,       // petits morceaux de charbon, et le bout de la carotte
+  TB_GUIRLANDE,     // guirlande électrique qui clignote
 };
-// Teint de la peau autour des yeux et de la bouche (styles humains)
-enum Peau : uint8_t { PEAU_AUCUNE = 0, PEAU_CLAIRE, PEAU_MATE, PEAU_FONCEE, PEAU_DORE };
+// Ce qu'il porte devant les yeux
+enum Accessoire : uint8_t {
+  ACC_AUCUN = 0,
+  ACC_BANDEAU,      // bandeau de pirate sur l'œil droit de Claudy
+  ACC_LUNETTES,     // grosses lunettes rondes
+  ACC_SOLEIL,       // lunettes de soleil (il regarde par-dessus quand il est surpris)
+  ACC_CILS,         // longs cils et fard à paupières
+  ACC_SOURCILS,     // énormes sourcils en bataille
+  ACC_BOULE,        // boules de Noël : attache dorée et décor
+};
+// Teint de la peau autour des yeux et de la bouche (styles humains), ou couleur du
+// pelage, des plumes, de la neige : tout l'écran est coloré autour de l'œil
+enum Peau : uint8_t { PEAU_AUCUNE = 0, PEAU_CLAIRE, PEAU_MATE, PEAU_FONCEE, PEAU_DORE,
+                      PEAU_CANARD, PEAU_LAPIN, PEAU_NEIGE };
 inline void couleurPeau(uint8_t p, float& r, float& v, float& b) {
   switch (p) {
     case PEAU_CLAIRE: r = 236; v = 198; b = 172; break;
     case PEAU_MATE:   r = 200; v = 150; b = 110; break;
     case PEAU_FONCEE: r = 120; v = 80;  b = 58;  break;
     case PEAU_DORE:   r = 226; v = 176; b = 126; break;
+    case PEAU_CANARD: r = 255; v = 208; b = 50;  break;
+    case PEAU_LAPIN:  r = 206; v = 190; b = 200; break;
+    case PEAU_NEIGE:  r = 215; v = 230; b = 248; break;
     default:          r = 0;   v = 0;   b = 0;   break;
   }
 }
@@ -87,6 +111,7 @@ struct StyleVisage {
   uint8_t reflets;        // 1 = petits reflets blancs
   uint8_t bouche;         // TraitBouche
   uint8_t peau;           // Peau (0 = fond noir, comme avant)
+  uint8_t accessoire;     // Accessoire (0 = rien)
 };
 
 static const StyleVisage STYLES_VISAGE[] = {
@@ -135,6 +160,17 @@ static const StyleVisage STYLES_VISAGE[] = {
   { "Chevre",          YEUX_OVALE,   PUP_BARRE,  0.9f, SCH_NORMAL,  PAL_OR,     FIL_AUCUN, 1, TB_FIN },
   { "Extraterrestre",  YEUX_OVALE,   PUP_AUCUNE, 1.0f, SCH_INVERSE, PAL_VERT,   FIL_AUCUN, 1, TB_FIN },
   { "KO",              YEUX_ROND,    PUP_X,      1.2f, SCH_CARTOON, PAL_HUMEUR, FIL_AUCUN, 0, TB_EPAIS },
+  // Révision 11 : ils portent quelque chose
+  { "Pirate",          YEUX_ROND,    PUP_RONDE,  1.0f, SCH_CARTOON, PAL_HUMEUR, FIL_AUCUN, 1, TB_DENT_OR,   PEAU_AUCUNE, ACC_BANDEAU },
+  { "Premier de la classe", YEUX_ROND, PUP_RONDE, 1.2f, SCH_CARTOON, PAL_HUMEUR, FIL_AUCUN, 1, TB_BAGUES,   PEAU_AUCUNE, ACC_LUNETTES },
+  { "Frimeur",         YEUX_ROND,    PUP_RONDE,  1.0f, SCH_NORMAL,  PAL_HUMEUR, FIL_AUCUN, 1, TB_TUBE,      PEAU_AUCUNE, ACC_SOLEIL },
+  { "Bebe",            YEUX_ROND,    PUP_RONDE,  1.55f,SCH_NORMAL,  PAL_PASTEL, FIL_AUCUN, 1, TB_TETINE },
+  { "Diva",            YEUX_ROND,    PUP_RONDE,  1.1f, SCH_CARTOON, PAL_VIOLET, FIL_AUCUN, 1, TB_ROUGE,     PEAU_AUCUNE, ACC_CILS },
+  { "Canard",          YEUX_ROND,    PUP_RONDE,  1.1f, SCH_CARTOON, PAL_CYAN,   FIL_AUCUN, 1, TB_BEC,       PEAU_CANARD },
+  { "Lapin",           YEUX_ROND,    PUP_RONDE,  1.35f,SCH_CARTOON, PAL_ROSE,   FIL_AUCUN, 1, TB_LAPIN,     PEAU_LAPIN },
+  { "Bonhomme de neige", YEUX_ROND,  PUP_AUCUNE, 1.0f, SCH_PLEIN,   PAL_CHARBON, FIL_AUCUN, 1, TB_CHARBON,  PEAU_NEIGE },
+  { "Boules de Noel",  YEUX_ROND,    PUP_RONDE,  0.9f, SCH_NORMAL,  PAL_ROUGE,  FIL_AUCUN, 1, TB_GUIRLANDE, PEAU_AUCUNE, ACC_BOULE },
+  { "Papy ronchon",    YEUX_ROND,    PUP_RONDE,  0.8f, SCH_CARTOON, PAL_GLACE,  FIL_AUCUN, 1, TB_MOUSTACHE, PEAU_AUCUNE, ACC_SOURCILS },
 };
 static const int NB_STYLES = sizeof(STYLES_VISAGE) / sizeof(STYLES_VISAGE[0]);
 
@@ -158,6 +194,7 @@ inline void couleurStyle(uint8_t palette, float& r, float& v, float& b) {
     case PAL_H_MARRON:   r = 105; v = 62;  b = 30;  break;
     case PAL_H_NOISETTE: r = 125; v = 115; b = 55;  break;
     case PAL_H_GRIS:     r = 125; v = 140; b = 150; break;
+    case PAL_CHARBON:    r = 62;  v = 64;  b = 78;  break;
     default: break;   // PAL_HUMEUR, PAL_ARC
   }
 }

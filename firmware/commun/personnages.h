@@ -28,6 +28,10 @@ enum Personnage : uint8_t {
   PERSO_RENNE1, PERSO_RENNE2, PERSO_TRAINEAU, PERSO_CADEAU,
   PERSO_PIZZA1, PERSO_PIZZA2, PERSO_PIZZA3, PERSO_PIZZA4,
   PERSO_ARAIGNEE1, PERSO_ARAIGNEE2,
+  PERSO_DENTIER_O, PERSO_DENTIER_F,
+  PERSO_OEUF1, PERSO_OEUF2, PERSO_POUSSIN1, PERSO_POUSSIN2, PERSO_POUSSIN_COQUILLE,
+  PERSO_RAQUETTE_R, PERSO_RAQUETTE_B,
+  PERSO_CRANE,
   PERSO_NB
 };
 
@@ -197,6 +201,56 @@ static const char* const PERSOS[PERSO_NB][16] = {
     "...LLLLLLLLLL...", "KKKLWWWLLWWWLKKK", "...LKWWLLKWWL...", "KKKLWWWLLWWWLKKK",
     "...LLLLLLLLLL...", "...LLWKKKKWLL...", ".KKKLLWKKWLLKKK.", "K....LLLLLL....K",
     "................", "................", "................", "................" },
+  { // dentier baladeur, ouvert
+    "................", "...PPPPPPPPPP...", ".PPPPPPPPPPPPPP.", "PPPPPPPPPPPPPPPP",
+    "PPWWHWWHWWHWWHPP", "PPWWHWWHWWHWWHPP", ".PWWHWWHWWHWWHP.", "................",
+    "................", "................", ".PWWHWWHWWHWWHP.", "PPWWHWWHWWHWWHPP",
+    "PPPPPPPPPPPPPPPP", ".PPPPPPPPPPPPPP.", "...pppppppppp...", "................" },
+  { // dentier, clac !
+    "................", "................", "................", "...PPPPPPPPPP...",
+    ".PPPPPPPPPPPPPP.", "PPPPPPPPPPPPPPPP", "PPWWHWWHWWHWWHPP", ".PWWHWWHWWHWWHP.",
+    ".HHHHHHHHHHHHHH.", ".PWWHWWHWWHWWHP.", "PPWWHWWHWWHWWHPP", "PPPPPPPPPPPPPPPP",
+    ".PPPPPPPPPPPPPP.", "...pppppppppp...", "................", "................" },
+  { // oeuf
+    "......SSSS......", "....SSWWWWSS....", "...SWWWWWWWWS...", "...SWWWWPWWWS...",
+    "..SWWWWWWWWWWS..", "..SWWPWWWWWWWS..", ".SWWWWWWWWPWWWS.", ".SWWWWWWWWWWWWS.",
+    ".SWWWWWWWWWWWWS.", ".SWWWPWWWWWWWWS.", ".SWWWWWWWWPWWWS.", ".SSWWWWWWWWWWSS.",
+    "..SSWWWWWWWWSS..", "...SSSWWWWSSS...", ".....SSSSSS.....", "................" },
+  { // oeuf fendu
+    "......SSSS......", "....SSWWWWSS....", "...SWWWWWWWWS...", "...SWWWWPWWWS...",
+    "..SWWWWWWWWWWS..", "..SWWPWKWWWWWS..", ".SKWWWKWKWWPKWS.", ".SWKWKWWWKWKWKS.",
+    ".SWWKWWWWWKWWWS.", ".SWWWPWWWWWWWWS.", ".SWWWWWWWWPWWWS.", ".SSWWWWWWWWWWSS.",
+    "..SSWWWWWWWWSS..", "...SSSWWWWSSS...", ".....SSSSSS.....", "................" },
+  { // poussin
+    "................", ".......Y.Y......", "........Y.......", ".....YYYYYYY....",
+    "....YYYYYYYYY...", "...YYYYYYKWYY...", "...YYYYYYKKYYOO.", "...YYYYYYYYYOOOO",
+    "...YYYYYYPPYYOO.", "..YYYyyyYYYYY...", ".YYYYYyyyYYYY...", "..YYYYYYYYYYY...",
+    "...YYYYYYYYY....", ".....YYYYY......", ".....O...O......", "....OO..OO......" },
+  { // poussin, ailes levées
+    "................", ".......Y.Y......", "........Y.......", ".....YYYYYYY....",
+    "....YYYYYYYYY...", "...YYYYYYKWYY...", ".yYYYYYYYKKYYOO.", "yyyYYYYYYYYYO...",
+    ".yyyYYYYYPPYYOO.", "..yyyYYYYYYYY...", "...YYYYYYYYYY...", "...YYYYYYYYYY...",
+    "....YYYYYYYY....", ".....YYYYY......", "......O.O.......", ".....OO.OO......" },
+  { // poussin et son chapeau de coquille
+    "......SWWS......", "....SWWWWWWS....", "...SWWWPWWWWS...", "...SWWWWWWWWS...",
+    "...SWYWWYWWYS...", "...YYYYYYKWYY...", "...YYYYYYKKYYOO.", "...YYYYYYYYYOOOO",
+    "...YYYYYYPPYYOO.", "..YYYyyyYYYYY...", ".YYYYYyyyYYYY...", "..YYYYYYYYYYY...",
+    "...YYYYYYYYY....", ".....YYYYY......", ".....O...O......", "....OO..OO......" },
+  { // raquette rouge
+    "....RRRRRR......", "..RRRRRRRRRR....", ".RRRRRRRRRRRR...", ".RRWRRRRRRRRR...",
+    "RRWWRRRRRRRRRR..", "RRWRRRRRRRRRRR..", "RRRRRRRRRRRRRR..", "RRRRRRRRRRRRRr..",
+    ".RRRRRRRRRRRr...", ".rRRRRRRRRRrr...", "..rrRRRRRrrr....", "....SSSSSS......",
+    ".....MMMM.......", ".....MmMM.......", ".....MmMM.......", ".....MMMM......." },
+  { // raquette bleue
+    "....BBBBBB......", "..BBBBBBBBBB....", ".BBBBBBBBBBBB...", ".BBWBBBBBBBBB...",
+    "BBWWBBBBBBBBBB..", "BBWBBBBBBBBBBB..", "BBBBBBBBBBBBBB..", "BBBBBBBBBBBBBb..",
+    ".BBBBBBBBBBBb...", ".bBBBBBBBBBbb...", "..bbBBBBBbbb....", "....SSSSSS......",
+    ".....MMMM.......", ".....MmMM.......", ".....MmMM.......", ".....MMMM......." },
+  { // petit crâne rigolo (bandeau du pirate)
+    "................", "....WWWWWWWW....", "..WWWWWWWWWWWW..", ".WWWWWWWWWWWWWW.",
+    ".WWWWWWWWWWWWWW.", ".WWKKKWWWWKKKWW.", ".WKKKKKWWKKKKKW.", ".WKKKKKWWKKKKKW.",
+    ".WWKKKWWWWKKKWW.", "..WWWWWKKWWWWW..", "...WWWWWWWWWW...", "....WWWWWWWW....",
+    "....WKWKKWKW....", "....WWWWWWWW....", ".....WWWWWW.....", "................" },
 };
 
 // Couleur d'une lettre. false = case vide
@@ -231,28 +285,107 @@ static inline bool couleurPerso(char c, uint8_t& r, uint8_t& v, uint8_t& b) {
 // Le demi-côté dessiné, contour compris, pour un personnage de demi-côté t
 static const float PERSO_MARGE = 1.125f;
 
+// ---------------------------------------------------------------------
+//  Dessin net à toutes les tailles (24 déc.) : les cases ne sont plus des
+//  carrés. Quand deux voisines qui se touchent par un coin ont la même
+//  couleur, le coin est coupé en biais : les escaliers deviennent des
+//  pentes. Et le bord entre deux couleurs est lissé (2 x 2 points).
+//  La grille (contour compris) d'un personnage est calculée une fois.
+// ---------------------------------------------------------------------
+struct GrillePerso {
+  static const int C = 22;                 // 16 cases, 1 de contour et 2 de marge de chaque côté
+  int id = -1;
+  uint32_t vu = 0;
+  char l[C][C];                            // '#' = contour, '.' = vide
+  bool uni[C][C];                          // les 8 voisines sont pareilles : rien à lisser
+  void remplir(uint8_t p) {
+    id = p;
+    const char* const* d = PERSOS[p < PERSO_NB ? p : 0];
+    auto brut = [&](int x, int y) { return ((unsigned)x < 16 && (unsigned)y < 16) ? d[y][x] : '.'; };
+    bool contour = p != PERSO_FAISCEAU;
+    for (int y = 0; y < C; y++) for (int x = 0; x < C; x++) {
+      int X = x - 3, Y = y - 3;
+      char c = brut(X, Y);
+      if (c == '.' && contour && (brut(X - 1, Y) != '.' || brut(X + 1, Y) != '.' || brut(X, Y - 1) != '.' || brut(X, Y + 1) != '.')) c = '#';
+      l[y][x] = c;
+    }
+    for (int y = 0; y < C; y++) for (int x = 0; x < C; x++) {
+      bool u = true;
+      for (int j = -1; j <= 1 && u; j++) for (int i = -1; i <= 1; i++) {
+        int a = x + i, b = y + j;
+        if (((unsigned)a < (unsigned)C && (unsigned)b < (unsigned)C ? l[b][a] : '.') != l[y][x]) { u = false; break; }
+      }
+      uni[y][x] = u;
+    }
+  }
+};
+
+// Les grilles des derniers personnages dessinés (jamais plus de 8 différents à la fois)
+class CachePersos {
+public:
+  const GrillePerso* prendre(uint8_t id) {
+    tour++;
+    int vieux = 0;
+    for (int i = 0; i < NB; i++) {
+      if (g[i].id == id) { g[i].vu = tour; return &g[i]; }
+      if (g[i].vu < g[vieux].vu) vieux = i;
+    }
+    g[vieux].remplir(id); g[vieux].vu = tour;
+    return &g[vieux];
+  }
+private:
+  static const int NB = 10;
+  GrillePerso g[NB];
+  uint32_t tour = 0;
+};
+
 // Prépare la rotation d'un personnage, puis donne la couleur d'un point
 struct TracePerso {
-  const char* const* dessin;
-  float c, s, k;
-  bool miroir, contour;
+  const GrillePerso* g = nullptr;
+  float c = 1, s = 0, k = 1;
+  bool miroir = false;
+  TracePerso() {}
   // demi : demi-côté (pixels) ; miroir : regarde à gauche ; angle : en tours / 256
-  TracePerso(uint8_t id, float demi, bool m, uint8_t angle) {
-    dessin = PERSOS[id < PERSO_NB ? id : 0];
+  TracePerso(const GrillePerso* grille, float demi, bool m, uint8_t angle) {
+    g = grille;
     float a = angle * (6.2831853f / 256);
     c = angle ? cosf(a) : 1; s = angle ? sinf(a) : 0;
-    k = 8.0f / (demi > 1 ? demi : 1); miroir = m; contour = id != PERSO_FAISCEAU;
+    k = 8.0f / (demi > 1 ? demi : 1); miroir = m;
   }
-  char lettre(int x, int y) const { return ((unsigned)x < 16 && (unsigned)y < 16) ? dessin[y][x] : '.'; }
-  bool point(float dx, float dy, uint8_t& r, uint8_t& v, uint8_t& b) const {
+  // La lettre au point (x, y), en cases depuis le coin de la grille
+  char lettre(float x, float y) const {
+    const int C = GrillePerso::C;
+    if (x < 1 || y < 1 || x >= C - 1 || y >= C - 1) return '.';
+    int X = (int)x, Y = (int)y;
+    char e = g->l[Y][X];
+    if (g->uni[Y][X]) return e;
+    float fx = x - X, fy = y - Y;
+    int ix = fx < 0.5f ? -1 : 1, iy = fy < 0.5f ? -1 : 1;                 // le coin le plus proche
+    char h = g->l[Y][X + ix], v = g->l[Y + iy][X];
+    if (h != v || h == e) return e;
+    if (g->l[Y][X - ix] == h || g->l[Y - iy][X] == h) return e;             // un trait fin ou une pointe : on n'y touche pas
+    float a = fx < 0.5f ? fx : 1 - fx, b = fy < 0.5f ? fy : 1 - fy;
+    return a + b < 0.5f ? h : e;                                            // le coin est coupé en biais
+  }
+  static void couleur(char l, uint8_t& r, uint8_t& v, uint8_t& b) {
+    if (l == '#') r = v = b = 0; else couleurPerso(l, r, v, b);
+  }
+  // Renvoie la couverture du point : 0 (vide) à 4 (plein)
+  int point(float dx, float dy, uint8_t& r, uint8_t& v, uint8_t& b) const {
     float x = (dx * c + dy * s) * k, y = (-dx * s + dy * c) * k;
     if (miroir) x = -x;
-    int X = (int)floorf(x + 8), Y = (int)floorf(y + 8);
-    if (X < -1 || X > 16 || Y < -1 || Y > 16) return false;
-    if (couleurPerso(lettre(X, Y), r, v, b)) return true;
-    if (!contour) return false;
-    if (lettre(X - 1, Y) == '.' && lettre(X + 1, Y) == '.' && lettre(X, Y - 1) == '.' && lettre(X, Y + 1) == '.') return false;
-    r = v = b = 0;
-    return true;
+    x += 11; y += 11;
+    const int C = GrillePerso::C;
+    if (x < 1 || y < 1 || x >= C - 1 || y >= C - 1) return 0;
+    int X = (int)x, Y = (int)y;
+    if (g->uni[Y][X]) { char l = g->l[Y][X]; if (l == '.') return 0; couleur(l, r, v, b); return 4; }
+    float q = k * 0.25f;
+    char l[4] = { lettre(x - q, y - q), lettre(x + q, y - q), lettre(x - q, y + q), lettre(x + q, y + q) };
+    if (l[0] == l[1] && l[1] == l[2] && l[2] == l[3]) { if (l[0] == '.') return 0; couleur(l[0], r, v, b); return 4; }
+    int n = 0, R = 0, V = 0, B = 0;
+    for (char m : l) if (m != '.') { uint8_t a, d, e; couleur(m, a, d, e); R += a; V += d; B += e; n++; }
+    if (!n) return 0;
+    r = R / n; v = V / n; b = B / n;
+    return n;
   }
 };
