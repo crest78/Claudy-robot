@@ -590,7 +590,7 @@ void visagesTraiter() {
     if (be < 18) {
       visageVuMs = millis();
       float a;                                                 // la tête ne bougeait plus au moment de la photo : la hauteur est juste
-      if (teteSuit && suiviLibre() && actif[1] && (int32_t)(millis() - age - bougeMs[1]) > 100 && suiviTete.visage(visageHaut, pos[1], millis(), a)) allerTete(a);
+      if (teteSuit && suiviLibre() && actif[1] && (int32_t)(millis() - age - bougeMs[1]) > 100 && suiviTete.visage(visageHaut, pos[1], millis(), a)) { allerTete(a); suiviTete.posee(cible[1]); }
     }
   }
 }
@@ -680,6 +680,12 @@ void radar() {
     }
   } else horsZoneMs = 0;
   a = limite(0, a);
+  float h;                                           // quelqu'un, mais aucun visage : la tête se lève une fois pour le chercher
+  bool pret = teteSuit && actif[1] && camVuMs && millis() - camVuMs < 4000 && !piste.p[piste.suivie].visage && personneDist() > 700 && fabsf(pos[0] - cible[0]) < 1;
+  if (suiviTete.chercher(pret, cible[1], visageVuMs, millis(), h)) {
+    allerTete(h); suiviTete.posee(cible[1]);
+    journaliser("quelqu'un, mais pas de visage : la tête se lève pour le chercher");
+  }
   if (suiviCou.pas(a, cible[0], zoneMorte, personneDist(), millis(), piste.p[piste.suivie].visage)) { aller(0, a); couSuivi = cible[0]; }
 }
 
@@ -714,6 +720,7 @@ void visage() {
   float x = constrain(a * 2.5f, -100.0f, 100.0f) * (visageInv ? -1 : 1);
   float y = -15 - 25 * constrain((1500 - sy) / 1200.0f, 0.0f, 1.0f);     // tout près : il lève les yeux
   if (visageVuMs && millis() - visageVuMs < 1500) y = constrain(-visageHaut * 3.0f, -80.0f, 60.0f);     // la caméra voit le visage : droit dans les yeux
+  else if (suiviTete.enRecherche()) y = -70;                              // il cherche un visage plus haut : les yeux se lèvent aussi
   int8_t gx = (int8_t)x, gy = (int8_t)y;
   if (abs(gx - dernierX) > 3 || abs(gy - dernierY) > 3 || millis() - dernierEnvoi > 1000) {
     claudyEnvoyerRegard(gx, gy, CIBLE_YEUX);

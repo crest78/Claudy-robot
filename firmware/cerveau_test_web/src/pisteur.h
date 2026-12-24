@@ -314,31 +314,46 @@ class GesteCou {
 // ---------------- la tête : un petit appoint, haut et bas ----------------
 // Elle est lourde et peine à revenir vers l'avant : les yeux font déjà le haut et le bas, elle ne fait que les aider.
 // Seulement un visage vu 2 fois au même endroit, nettement trop haut ou trop bas ; un geste toutes les 6 s au plus,
-// 7° au plus de chaque côté (les butées de matt, ±10°, restent au-dessus), et droite après 8 s sans visage.
+// 10° vers le haut (la butée de matt) et 7° vers le bas au plus, et droite après 8 s sans visage.
+// « Tête chercheuse » (idée de matt, 24 déc.) : le radar sent quelqu'un mais la caméra ne voit aucun visage depuis 4 s, elle se
+// lève une fois pour le chercher (adulte debout), et pas de nouveau avant 2 min. Visage trouvé : elle attend 30 s avant de redescendre.
 class SuiviTete {
  public:
-  static constexpr float ZONE = 6, PART = 0.6f, AMPLITUDE = 7, UTILE = 2;
+  static constexpr float ZONE = 6, PART = 0.6f, AMPLITUDE = 7, HAUT = 10, UTILE = 2;
   static constexpr uint32_t PAUSE_MS = 6000, RETOUR_MS = 8000, SUITE_MS = 4000;
+  static constexpr uint32_t CHERCHE_MS = 4000, ENCORE_MS = 120000, TROUVE_MS = 30000;
   int8_t sens = 1;                     // 1 : un angle positif lève la tête
   // haut = hauteur du visage dans l'image (degrés, + au-dessus), tete = angle de la tête sur la photo
   bool visage(float haut, float tete, uint32_t ms, float& ordre) {
+    if (cherche) { cherche = false; trouve = true; }
     n = n && ms - vuMs < SUITE_MS && fabsf(haut - avant) < 5 ? n + 1 : 1;
     vuMs = ms; avant = haut;
     if (n < 2 || fabsf(haut) <= ZONE || (gesteMs && ms - gesteMs < PAUSE_MS)) return false;
-    float a = borne(tete + sens * PART * haut, -AMPLITUDE, AMPLITUDE);
+    float a = sens * borne(sens * tete + PART * haut, -AMPLITUDE, HAUT);
     if (fabsf(a - tete) < UTILE) return false;
     gesteMs = ms ? ms : 1; n = 0; mien = true; dernier = a; ordre = a;
     return true;
   }
+  // pret = quelqu'un de vrai devant, à bonne distance, le cou ne tourne plus, la caméra répond ; visageMs = dernier visage vu (0 = jamais)
+  bool chercher(bool pret, float tete, uint32_t visageMs, uint32_t ms, float& ordre) {
+    if (!pret || fabsf(tete) > 1) { pretMs = 0; return false; }
+    if (!pretMs) pretMs = ms ? ms : 1;
+    if (ms - pretMs < CHERCHE_MS || (visageMs && ms - visageMs < CHERCHE_MS) || (gesteMs && ms - gesteMs < PAUSE_MS) || (chercheMs && ms - chercheMs < ENCORE_MS)) return false;
+    chercheMs = gesteMs = ms ? ms : 1; vuMs = ms; n = 0; cherche = mien = true; trouve = false; pretMs = 0; dernier = ordre = sens * HAUT;
+    return true;
+  }
+  bool enRecherche() const { return cherche; }
+  void posee(float cible) { dernier = cible; }     // l'ordre vraiment donné, une fois dans les butées
   bool aMoi(float cible) const { return mien && fabsf(cible - dernier) < 0.2f; }   // penchée par le suivi, pas par matt ni un preset
   bool retour(float cible, uint32_t ms) {
-    if (!mien || ms - vuMs < RETOUR_MS || ms - gesteMs < PAUSE_MS) return false;
+    if (!mien || ms - vuMs < (trouve ? TROUVE_MS : RETOUR_MS) || ms - gesteMs < PAUSE_MS) return false;
     bool oui = aMoi(cible); stop();
-    if (oui) gesteMs = ms ? ms : 1;
+    if (oui) gesteMs = chercheMs = ms ? ms : 1;       // pas de nouvelle recherche juste après être redescendue
     return oui;
   }
-  void stop() { mien = false; n = 0; }
+  void stop() { mien = cherche = trouve = false; n = 0; pretMs = 0; }
  private:
+  bool cherche = false, trouve = false; uint32_t chercheMs = 0, pretMs = 0;
   bool mien = false; int n = 0; float avant = 0, dernier = 0; uint32_t vuMs = 0, gesteMs = 0;
 };
 

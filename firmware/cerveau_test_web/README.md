@@ -101,7 +101,11 @@ Quand la caméra voit un visage, elle fixe la direction (le radar se balade de �
 
 Demande de matt : le suivi s'allume tout seul à la fin du démarrage. Il s'arrête avec le bouton « Claudy suit la personne » de l'appli (`c=suivi&on=0`), STOP, « Tout droit », « Relâcher », un réglage des moteurs, ou si le cou ou la tête sont bougés à la main ; il revient avec le bouton ou au prochain démarrage. Pendant une démo, un preset, une party, un réglage ou un jeu il se met en pause (`suiviLibre()`).
 
-**La tête** (`SuiviTete` dans `src/pisteur.h`) est lourde et peine à revenir vers l'avant, donc elle n'est qu'un appoint : les yeux font déjà le haut et le bas. Elle ne bouge que si la caméra voit 2 fois de suite un visage à plus de 6° du milieu de l'image, 7° au plus de chaque côté, 12 °/s, un geste toutes les 6 s au plus, et se remet droite après 8 s sans visage. `c=tete&on=0` la garde droite (gardé dans la carte). `c=tete&sens=-1` si elle part du mauvais côté ; contrôle : `radar.haut` de `/etat` (hauteur du visage dans l'image) doit se rapprocher de 0 après un geste.
+**La tête** (`SuiviTete` dans `src/pisteur.h`) est lourde et peine à revenir vers l'avant, donc elle n'est qu'un appoint : les yeux font déjà le haut et le bas. Elle ne bouge que si la caméra voit 2 fois de suite un visage à plus de 6° du milieu de l'image, 10° au plus vers le haut et 7° vers le bas, 12 °/s, un geste toutes les 6 s au plus, et se remet droite après 8 s sans visage. « Tête chercheuse » : si le radar sent quelqu'un à plus de 70 cm mais que la caméra ne voit aucun visage depuis 4 s, elle se lève une fois à 10° pour le chercher ; rien trouvé en 8 s, elle redescend et n'essaie plus avant 2 min.
+
+Calcul pour une personne de 1,80 m debout (caméra à 28 cm du bas de Claudy, angle de vue vertical ±26°) : sur un tabouret de 50 cm, son visage est visible à partir de 2,1 m tête droite et de 1,4 m tête levée ; sur une table de 75 cm, à partir de 1,6 m et de 1,1 m. Au-delà de 2,5 m le visage est trop petit.
+
+ `c=tete&on=0` la garde droite (gardé dans la carte). `c=tete&sens=-1` si elle part du mauvais côté ; contrôle : `radar.haut` de `/etat` (hauteur du visage dans l'image) doit se rapprocher de 0 après un geste.
 
 Le cou se relâche après 2 min sans mouvement, même avec quelqu'un devant (30 s sinon), et repart dès que la personne bouge.
 
