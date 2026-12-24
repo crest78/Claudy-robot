@@ -16,6 +16,7 @@
 #pragma once
 #include <stdint.h>
 #include <math.h>
+#include <string.h>
 
 struct CoulVec { uint8_t r, v, b; };
 
@@ -116,7 +117,8 @@ public:
   void versLeBas(CoulVec c) { if (n) f_[n - 1].c1 = c; }
 
   // poser(x, r, v, b, k) : k = couverture 0..256. Si poser a aussi une fonction
-  // plage(xa, xb, r, v, b), elle remplit d'un coup les morceaux opaques (bien plus rapide).
+  // plage(xa, xb, r, v, b), elle remplit d'un coup les morceaux opaques (bien plus rapide),
+  // et voile(xa, xb, r, v, b, k) les morceaux transparents.
   template <class Poser> void ligne(int y, int largeur, Poser poser) const {
     for (int i = 0; i < n; i++) {
       const Forme& f = f_[i];
@@ -127,90 +129,32 @@ public:
       if (f.c1.r != c.r || f.c1.v != c.v || f.c1.b != c.b) c = melangeVec(c, f.c1, (float)(y - f.y0) / (f.y1 - f.y0 + 1));
       const int plein = f.alpha;
       float Y = y - f.ay;
-      auto bord = [&](int x, float dist) {              // dist : distance signée au bord (négative dedans)
-        if (dist >= 0.5f) return;
-        poser(x, c.r, c.v, c.b, dist <= -0.5f ? plein : (int)(plein * (0.5f - dist)));
-      };
-      switch (f.type) {
-        case CAPSULE: {
-          float a, b;
-          if (!porteeEffilee(f, Y, 0.5f, a, b)) break;
-          borner(f.ax + a, f.ax + b, xa, xb);
-          int p0 = 1, p1 = 0;                              // le milieu de la ligne est plein
-          if (porteeEffilee(f, Y, -0.5f, a, b)) { p0 = xa; p1 = xb; borner(f.ax + a, f.ax + b, p0, p1); }
-          for (int x = xa; x <= xb; x++) {
-            if (x == p0 && p0 <= p1) { remplir(poser, p0, p1, c, plein, 0); x = p1 + 1; if (x > xb) break; }
-            bord(x, distCapsule(f, x - f.ax, Y));
-          }
-          break;
-        }
-        case OVALE: {
-          // q(X) = A.X² + 2.B.X + C : 1 sur le bord ; d'où le morceau de ligne touché, et sa partie pleine
-          float ia = 1 / f.bx, ib = 1 / f.by, ux = f.ca * ia, uy = f.sa * ia, vx = -f.sa * ib, vy = f.ca * ib;
-          float A = ux * ux + vx * vx, B = (ux * uy + vx * vy) * Y, C = (uy * uy + vy * vy) * Y * Y, iA = 1 / A;
-          float m = 1 + 1.0f * (ia > ib ? ia : ib), dedans = 1 - 1.5f * (ia > ib ? ia : ib);
-          const bool rond = f.bx == f.by;
-          if (rond) { m = 1 + 0.5f * ia; dedans = 1 - 0.5f * ia; }
-          float D = B * B - A * (C - m * m);
-          if (D <= 0) break;
-          D = racine(D); borner(f.ax + (-B - D) * iA, f.ax + (-B + D) * iA, xa, xb);
-          int p0 = 1, p1 = 0;
-          if (dedans > 0) {
-            D = B * B - A * (C - dedans * dedans);
-            if (D > 0) { D = racine(D); p0 = xa; p1 = xb; borner(f.ax + (-B - D) * iA, f.ax + (-B + D) * iA, p0, p1); }
-          }
-          for (int x = xa; x <= xb; x++) {
-            if (x == p0 && p0 <= p1) { remplir(poser, p0, p1, c, plein, 0); x = p1 + 1; if (x > xb) break; }
-            float X = x - f.ax;
-            if (rond) { bord(x, racine(X * X + Y * Y) - f.bx); continue; }
-            float nx = X * ux + Y * uy, ny = X * vx + Y * vy;
-            bord(x, distOvale(nx, ny, ia, ib, nx * nx + ny * ny));
-          }
-          break;
-        }
-        case BOITE: {
-          int p0 = 1, p1 = 0;
-          if (f.droit) {                                 // le milieu de la ligne est plein
-            float qy = fabsf(Y) - f.by, l = -1;
-            if (qy <= 0) l = f.bx + f.ra - 0.5f; else if (qy <= f.ra - 0.5f) l = f.bx;
-            if (l > 0) { p0 = xa; p1 = xb; borner(f.ax - l, f.ax + l, p0, p1); }
-          }
-          for (int x = xa; x <= xb; x++) {
-            if (x == p0 && p0 <= p1) { remplir(poser, p0, p1, c, plein, 0); x = p1 + 1; if (x > xb) break; }
-            float X = x - f.ax, lx = X, ly = Y;
-            if (!f.droit) { lx = X * f.ca + Y * f.sa; ly = -X * f.sa + Y * f.ca; }
-            float qx = fabsf(lx) - f.bx, qy = fabsf(ly) - f.by, d;
-            if (qx <= 0 && qy <= 0) d = (qx > qy ? qx : qy) - f.ra;
-            else if (qx <= 0) d = qy - f.ra;
-            else if (qy <= 0) d = qx - f.ra;
-            else d = racine(qx * qx + qy * qy) - f.ra;
-            bord(x, d);
-          }
-          break;
-        }
-        case ANNEAU: {
-          float re = f.ra + f.rb + 0.5f, ri = f.ra - f.rb - 0.5f;
-          float re2 = re * re, ri2 = ri > 0 ? ri * ri : -1;
-          int s0 = 1, s1 = 0;                            // le trou : on le saute
-          if (ri2 > Y * Y) { float d = racine(ri2 - Y * Y) - 1; s0 = (int)ceilf(f.ax - d); s1 = (int)floorf(f.ax + d); }
-          for (int x = xa; x <= xb; x++) {
-            if (x >= s0 && x <= s1) { x = s1; continue; }
-            float X = x - f.ax, d2 = X * X + Y * Y;
-            if (d2 >= re2 || d2 <= ri2) continue;
-            bord(x, fabsf(racine(d2) - f.ra) - f.rb);
-          }
-          break;
-        }
+      switch (f.type) {                                 // une fonction par forme : toutes ensemble, le compilateur de l'ESP32 plante
+        case CAPSULE: ligneCapsule(f, Y, xa, xb, c, plein, poser); break;
+        case OVALE:   ligneOvale(f, Y, xa, xb, c, plein, poser); break;
+        case BOITE:   ligneBoite(f, Y, xa, xb, c, plein, poser); break;
+        case ANNEAU:  ligneAnneau(f, Y, xa, xb, c, plein, poser); break;
       }
+    }
+  }
+  // Agrandit le rectangle [x0..x1] x [y0..y1] de toutes les formes, ou seulement de celles qui diffèrent d'avant
+  void etendue(int& x0, int& y0, int& x1, int& y1) const { for (int i = 0; i < n; i++) f_[i].dans(x0, y0, x1, y1); }
+  void differences(const CoucheVec& avant, int& x0, int& y0, int& x1, int& y1) const {
+    for (int i = 0; i < n || i < avant.n; i++) {
+      if (i < n && i < avant.n && !memcmp(&f_[i], &avant.f_[i], sizeof(Forme))) continue;
+      if (i < n) f_[i].dans(x0, y0, x1, y1);
+      if (i < avant.n) avant.f_[i].dans(x0, y0, x1, y1);
     }
   }
   bool touche(int y) const { for (int i = 0; i < n; i++) if (y >= f_[i].y0 && y <= f_[i].y1) return true; return false; }
 
 private:
-  template <class P> static auto remplir(P& p, int a, int b, CoulVec c, int k, int) -> decltype(p.plage(a, b, 0, 0, 0)) {
-    if (k >= 256) p.plage(a, b, c.r, c.v, c.b); else for (; a <= b; a++) p(a, c.r, c.v, c.b, k);
+  template <class P> static auto remplir(const P& p, int a, int b, CoulVec c, int k, int) -> decltype(p.plage(a, b, 0, 0, 0)) {
+    if (k >= 256) p.plage(a, b, c.r, c.v, c.b); else voiler(p, a, b, c, k, 0);
   }
-  template <class P> static void remplir(P& p, int a, int b, CoulVec c, int k, long) {
+  template <class P> static auto voiler(const P& p, int a, int b, CoulVec c, int k, int) -> decltype(p.voile(a, b, 0, 0, 0, 0)) { p.voile(a, b, c.r, c.v, c.b, k); }
+  template <class P> static void voiler(const P& p, int a, int b, CoulVec c, int k, long) { for (; a <= b; a++) p(a, c.r, c.v, c.b, k); }
+  template <class P> static void remplir(const P& p, int a, int b, CoulVec c, int k, long) {
     for (; a <= b; a++) p(a, c.r, c.v, c.b, k);
   }
   enum Type : uint8_t { CAPSULE, OVALE, BOITE, ANNEAU };
@@ -219,6 +163,7 @@ private:
     CoulVec c0, c1;
     int16_t x0, y0, x1, y1;
     float ax, ay, bx, by, ra, rb, ca, sa, inv;
+    void dans(int& a, int& b, int& c, int& d) const { if (x0 < a) a = x0; if (y0 < b) b = y0; if (x1 > c) c = x1; if (y1 > d) d = y1; }
   };
   Forme f_[MAX];
   int n = 0;
@@ -238,6 +183,93 @@ private:
   static int16_t borne(float a) { return (int16_t)(a < -3000 ? -3000 : (a > 3000 ? 3000 : a)); }
   static void bornes(Forme* f, float x0, float y0, float x1, float y1) {
     f->x0 = borne(floorf(x0)); f->y0 = borne(floorf(y0)); f->x1 = borne(ceilf(x1)); f->y1 = borne(ceilf(y1));
+  }
+  // Les deux morceaux pleins (g, h) d'un anneau sur la ligne Y ; à part aussi à cause du compilateur
+  static __attribute__((noinline)) void pleinAnneau(const Forme& f, float Y, int xa, int xb, int& g0, int& g1, int& h0, int& h1) {
+    g0 = h0 = 1; g1 = h1 = 0;
+    const float pe = f.ra + f.rb - 0.5f, pi = f.ra - f.rb + 0.5f;
+    if (pe <= pi || pe <= 0 || pe * pe <= Y * Y) return;
+    const float de = racine(pe * pe - Y * Y), di = pi > 0 && pi * pi > Y * Y ? racine(pi * pi - Y * Y) : -1;
+    g0 = xa; g1 = xb;
+    if (di < 0) { borner(f.ax - de, f.ax + de, g0, g1); return; }
+    h0 = xa; h1 = xb;
+    borner(f.ax - de, f.ax - di, g0, g1); borner(f.ax + di, f.ax + de, h0, h1);
+    if (h0 <= g1) h0 = g1 + 1;
+  }
+  // dist : distance signée au bord (négative dedans)
+  template <class P> static inline void bord(const P& poser, int x, CoulVec c, int plein, float dist) {
+    if (dist >= 0.5f) return;
+    poser(x, c.r, c.v, c.b, dist <= -0.5f ? plein : (int)(plein * (0.5f - dist)));
+  }
+  template <class P> static __attribute__((noinline)) void ligneCapsule(const Forme& f, float Y, int xa, int xb, CoulVec c, int plein, const P& poser) {
+    float a, b;
+    if (!porteeEffilee(f, Y, 0.5f, a, b)) return;
+    borner(f.ax + a, f.ax + b, xa, xb);
+    int p0 = 1, p1 = 0;                              // le milieu de la ligne est plein
+    if (porteeEffilee(f, Y, -0.5f, a, b)) { p0 = xa; p1 = xb; borner(f.ax + a, f.ax + b, p0, p1); }
+    for (int x = xa; x <= xb; x++) {
+      if (x == p0 && p0 <= p1) { remplir(poser, p0, p1, c, plein, 0); x = p1 + 1; if (x > xb) break; }
+      bord(poser, x, c, plein, distCapsule(f, x - f.ax, Y));
+    }
+  }
+  template <class P> static __attribute__((noinline)) void ligneOvale(const Forme& f, float Y, int xa, int xb, CoulVec c, int plein, const P& poser) {
+    // q(X) = A.X² + 2.B.X + C : 1 sur le bord ; d'où le morceau de ligne touché, et sa partie pleine
+    float ia = 1 / f.bx, ib = 1 / f.by, ux = f.ca * ia, uy = f.sa * ia, vx = -f.sa * ib, vy = f.ca * ib;
+    float A = ux * ux + vx * vx, B = (ux * uy + vx * vy) * Y, C = (uy * uy + vy * vy) * Y * Y, iA = 1 / A;
+    float m = 1 + 1.0f * (ia > ib ? ia : ib), dedans = 1 - 1.5f * (ia > ib ? ia : ib);
+    const bool rond = f.bx == f.by;
+    if (rond) { m = 1 + 0.5f * ia; dedans = 1 - 0.5f * ia; }
+    float D = B * B - A * (C - m * m);
+    if (D <= 0) return;
+    D = racine(D); borner(f.ax + (-B - D) * iA, f.ax + (-B + D) * iA, xa, xb);
+    int p0 = 1, p1 = 0;
+    if (dedans > 0) {
+      D = B * B - A * (C - dedans * dedans);
+      if (D > 0) { D = racine(D); p0 = xa; p1 = xb; borner(f.ax + (-B - D) * iA, f.ax + (-B + D) * iA, p0, p1); }
+    }
+    for (int x = xa; x <= xb; x++) {
+      if (x == p0 && p0 <= p1) { remplir(poser, p0, p1, c, plein, 0); x = p1 + 1; if (x > xb) break; }
+      float X = x - f.ax;
+      if (rond) { bord(poser, x, c, plein, racine(X * X + Y * Y) - f.bx); continue; }
+      float nx = X * ux + Y * uy, ny = X * vx + Y * vy;
+      bord(poser, x, c, plein, distOvale(nx, ny, ia, ib, nx * nx + ny * ny));
+    }
+  }
+  template <class P> static __attribute__((noinline)) void ligneBoite(const Forme& f, float Y, int xa, int xb, CoulVec c, int plein, const P& poser) {
+    int p0 = 1, p1 = 0;
+    if (f.droit) {                                 // le milieu de la ligne est plein
+      float qy = fabsf(Y) - f.by, l = -1;
+      if (qy <= 0) l = f.bx + f.ra - 0.5f; else if (qy <= f.ra - 0.5f) l = f.bx;
+      if (l > 0) { p0 = xa; p1 = xb; borner(f.ax - l, f.ax + l, p0, p1); }
+    }
+    for (int x = xa; x <= xb; x++) {
+      if (x == p0 && p0 <= p1) { remplir(poser, p0, p1, c, plein, 0); x = p1 + 1; if (x > xb) break; }
+      float X = x - f.ax, lx = X, ly = Y;
+      if (!f.droit) { lx = X * f.ca + Y * f.sa; ly = -X * f.sa + Y * f.ca; }
+      float qx = fabsf(lx) - f.bx, qy = fabsf(ly) - f.by, d;
+      if (qx <= 0 && qy <= 0) d = (qx > qy ? qx : qy) - f.ra;
+      else if (qx <= 0) d = qy - f.ra;
+      else if (qy <= 0) d = qx - f.ra;
+      else d = racine(qx * qx + qy * qy) - f.ra;
+      bord(poser, x, c, plein, d);
+    }
+  }
+  template <class P> static __attribute__((noinline)) void ligneAnneau(const Forme& f, float Y, int xa, int xb, CoulVec c, int plein, const P& poser) {
+    float re = f.ra + f.rb + 0.5f, ri = f.ra - f.rb - 0.5f;
+    float re2 = re * re, ri2 = ri > 0 ? ri * ri : -1;
+    int s0 = 1, s1 = 0;                            // le trou : on le saute
+    if (ri2 > Y * Y) { float d = racine(ri2 - Y * Y) - 1; s0 = (int)ceilf(f.ax - d); s1 = (int)floorf(f.ax + d); }
+    // l'épaisseur du trait est pleine : un morceau de chaque côté du trou, ou un seul au-dessus et en dessous
+    int g0, g1, h0, h1;
+    pleinAnneau(f, Y, xa, xb, g0, g1, h0, h1);
+    for (int x = xa; x <= xb; x++) {
+      if (x == g0 && g0 <= g1) { remplir(poser, g0, g1, c, plein, 0); x = g1; continue; }
+      if (x == h0 && h0 <= h1) { remplir(poser, h0, h1, c, plein, 0); x = h1; continue; }
+      if (x >= s0 && x <= s1) { x = s1; continue; }
+      float X = x - f.ax, d2 = X * X + Y * Y;
+      if (d2 >= re2 || d2 <= ri2) continue;
+      bord(poser, x, c, plein, fabsf(racine(d2) - f.ra) - f.rb);
+    }
   }
   // Garde de [a, b] les X où p.X + q >= 0
   static inline void couper(float p, float q, float& a, float& b) {

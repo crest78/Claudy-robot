@@ -1086,11 +1086,20 @@ void dessinerBandes(int c) {
   const int N = ECRAN_TAILLE;
   uint16_t* t = tamponDessin[c];
   Boite bo = {N, N, -1, -1};
+  const bool partie = !jeuAffiche && dessin.partielle();       // peau, pelage : seulement ce qui a bougé
+  const auto z = dessin.zone();
   for (;;) {
     const int i = __atomic_fetch_add(&prochaineBande, 1, __ATOMIC_RELAXED);
     if (i >= NB_BANDES) break;
     const int y0 = i * LIGNES_BANDE, h = min(LIGNES_BANDE, N - y0);
     if (jeuAffiche) { bandeJeu(t, i, y0, h); continue; }
+    if (partie) {
+      if (z.x1 < z.x0 || y0 > z.y1 || y0 + h <= z.y0) continue;
+      dessin.bande(t, y0, h);
+      ranger(t, y0, h, z.x0, z.x1);
+      agrandir(bo, {(int16_t)z.x0, (int16_t)y0, (int16_t)z.x1, (int16_t)(y0 + h - 1)});
+      continue;
+    }
     int xa = N, xb = -1;                     // partie allumée de la bande
     if (dessin.bande(t, y0, h)) for (int l = 0; l < h; l++) {
       const uint16_t* src = t + l * N;
@@ -1169,7 +1178,7 @@ void preparerRectangle() {
   Boite bo = boiteCoeur[0];
   agrandir(bo, boiteCoeur[1]);
   Boite tout = bo;
-  agrandir(tout, ancienneBoite);
+  if (dessin.partielle()) bo = ancienneBoite; else agrandir(tout, ancienneBoite);
   if (toutRedessiner) { tout = {0, 0, (int16_t)(N - 1), (int16_t)(N - 1)}; toutRedessiner = false; }
   ancienneBoite = bo;
   if (tout.x1 < 0) return;                         // tout noir, et déjà noir
@@ -1188,13 +1197,15 @@ void preparerRectangle() {
 
 void afficher(const ImageOeil& im) {
   const int N = ECRAN_TAILLE;
-  if (!jeuAffiche) dessin.preparer(im);
+  bool imageNeuve = false;
   if (rotationDessin != rotationOeil || !image) {    // l'image change de sens : on repart d'une image noire
     rotationDessin = rotationOeil;
     image = memoireImage + (rotationDessin == 1 ? 14 : 0);
-    memset(memoireImage, 0, TAILLE_IMAGE); toutRedessiner = true;
+    memset(memoireImage, 0, TAILLE_IMAGE); toutRedessiner = true; imageNeuve = true;
     for (int i = 0; i < NB_BANDES; i++) { bandeX0[i] = N; bandeX1[i] = -1; }
   }
+  if (jeuAffiche || imageNeuve) dessin.toutRefaire();            // l'image d'avant n'est pas un visage
+  if (!jeuAffiche) dessin.preparer(im);
   uint32_t us0 = micros();
   // 1) Dessin de toute l'image sur les 2 cœurs
   phase = 0; prochaineBande = 0;
