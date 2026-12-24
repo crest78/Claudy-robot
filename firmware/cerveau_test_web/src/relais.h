@@ -41,9 +41,10 @@ struct Paire {
   int n[2], fait[2];
   bool fin[2], finDite[2];               // s[k] n'enverra plus rien ; dit à l'autre
   bool attend;                           // connexion vers s[1] en cours
+  bool dehors;                           // passe par Internet (compte dans la 5G)
   uint32_t ms;
 };
-struct Etat { Porte p[2]; Paire paires[N_PAIRES]; uint32_t octets = 0, faits = 0, rates = 0; };
+struct Etat { Porte p[2]; Paire paires[N_PAIRES]; uint32_t octets = 0, faits = 0, rates = 0; volatile int enCours = 0; };   // octets : ceux d'Internet seulement (porte 0)
 
 inline void nonBloquant(int s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK); }
 
@@ -69,7 +70,7 @@ inline bool ouvrir(Porte& p) {
   int oui = 1; setsockopt(p.s, SOL_SOCKET, SO_REUSEADDR, &oui, sizeof oui);
   struct sockaddr_in a; memset(&a, 0, sizeof a);
   a.sin_family = AF_INET; a.sin_port = htons(p.port); a.sin_addr.s_addr = p.ip;
-  if (bind(p.s, (struct sockaddr*)&a, sizeof a) != 0 || listen(p.s, 2) != 0) { close(p.s); p.s = -1; return false; }
+  if (bind(p.s, (struct sockaddr*)&a, sizeof a) != 0 || listen(p.s, 6) != 0) { close(p.s); p.s = -1; return false; }
   nonBloquant(p.s);
   return true;
 }
@@ -88,12 +89,12 @@ inline void fermer(Etat& e) {
 inline void accepter(Etat& e, Porte& p, uint32_t ms) {
   Paire* q = nullptr;
   for (Paire& x : e.paires) if (x.s[0] < 0) { q = &x; break; }
-  if (!q) return;                        // plein : il attend son tour à la porte
+  if (!q) return;                        // plein : il attend son tour à la porte (6 au plus ; à 2, les suivants étaient refusés)
   int c = accept(p.s, nullptr, nullptr);
   if (c < 0) return;
   nonBloquant(c);
   memset(q, 0, sizeof *q);
-  q->s[0] = c; q->ms = ms;
+  q->s[0] = c; q->ms = ms; q->dehors = &p == &e.p[0];
   q->s[1] = connecter(p.hote, p.vers, q->attend);
   if (q->s[1] >= 0) { q->t[0] = (uint8_t*)malloc(TAMPON); q->t[1] = (uint8_t*)malloc(TAMPON); }
   if (q->s[1] < 0 || !q->t[0] || !q->t[1]) { e.rates++; fermerPaire(*q); return; }
@@ -133,7 +134,7 @@ inline void tour(Etat& e, uint32_t ms, int attenteMs) {
     for (int k = 0; k < 2 && !casse; k++) {
       if (q.n[k] == 0 && !q.fin[k] && FD_ISSET(q.s[k], &l)) {
         int n = recv(q.s[k], q.t[k], TAMPON, 0);
-        if (n > 0) { q.n[k] = n; q.fait[k] = 0; q.ms = ms; e.octets += n; }
+        if (n > 0) { q.n[k] = n; q.fait[k] = 0; q.ms = ms; if (q.dehors) e.octets += n; }
         else if (n == 0) q.fin[k] = true;
         else if (errno != EAGAIN && errno != EWOULDBLOCK) casse = true;
       }
@@ -147,5 +148,8 @@ inline void tour(Etat& e, uint32_t ms, int attenteMs) {
     if (casse || (q.finDite[0] && q.finDite[1])) fermerPaire(q);
   }
   if (place) for (Porte& p : e.p) if (p.s >= 0 && FD_ISSET(p.s, &l)) accepter(e, p, ms);
+  int pris = 0;
+  for (Paire& q : e.paires) if (q.s[0] >= 0) pris++;
+  e.enCours = pris;
 }
 }  // namespace relais

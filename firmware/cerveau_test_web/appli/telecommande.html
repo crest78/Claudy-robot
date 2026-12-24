@@ -497,15 +497,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     </div>
     <h2>📶 Ma 5G (loin de la box)</h2>
     <div class="carte">
-      <p class="note" style="margin-top:0">Internet pour la caméra, par le partage de connexion de ton iPhone. Seulement quand tu le demandes, et sans la base. « Claudy robot » reste allumé.</p>
+      <p class="note" style="margin-top:0">Internet pour la caméra, par le partage de connexion de ton iPhone, loin de la box et sans la base. « Claudy robot » reste allumé.</p>
       <input class="champ" id="telNom" placeholder="Nom de l'iPhone (Réglages › Général › Informations)" style="width:100%;margin:6px 0" autocomplete="off" autocapitalize="off">
       <input class="champ" id="telMdp" placeholder="Mot de passe du partage de connexion" type="password" style="width:100%;margin:6px 0">
       <div class="ligne" style="margin-top:6px">
         <button class="bouton" id="telOk" style="flex:1">Enregistrer</button>
         <button class="bouton plein" id="telGo" style="flex:1">🚀 Passer sur ma 5G</button>
       </div>
+      <div class="ligne" style="margin-top:8px"><button class="bouton" id="telSeul" style="flex:1">🤖 Tout seul</button></div>
       <p class="note" id="telInfo">…</p>
-      <p class="note">Après 🚀 : iPhone › Réglages › Partage de connexion, active « Autoriser d'autres utilisateurs » et « Maximiser la compatibilité », et <b>reste sur cet écran</b> jusqu'à ce que la bouche dise « 5G OK ! ». Puis ouvre <b>http://172.20.10.13</b>. Pour revenir : coupe le partage et remets l'iPhone sur « Claudy robot ».</p>
+      <p class="note"><b>Tout seul</b> : sans box ni base, il va sur ton iPhone dès qu'il voit son partage, si personne ne joue ni ne se sert de l'appli. Mais un iPhone cache son partage, même activé : il se montre sur l'écran Réglages › Partage de connexion, ou environ 90 s après l'avoir rallumé. Active aussi « Maximiser la compatibilité ». Quand la bouche dit « 5G OK ! », ouvre <b>http://172.20.10.13</b>.</p>
     </div>
     <h2>🎮 Boutons de la manette</h2>
     <div class="carte">
@@ -1223,6 +1224,10 @@ function telAffiche(j) {
   $("telInfo").textContent = (j.nom ? "iPhone : " + j.nom + (j.msg ? " · " + j.msg : "") : "Aucun iPhone enregistré.") + (j.ip ? " · http://" + j.ip : "");
   $("telGo").textContent = j.etat ? "↩️ Revenir sur « Claudy robot »" : "🚀 Passer sur ma 5G";
   $("telGo").dataset.go = j.etat ? "0" : "1";
+  $("telSeul").hidden = !("seul" in j);          // cerveau pas encore à jour
+  $("telSeul").dataset.on = j.seul && !j.pause ? "1" : "0";
+  $("telSeul").textContent = "🤖 Tout seul : " + (!j.seul ? "non" : j.pause ? "en pause" : "oui");
+  if (j.ko) $("telInfo").textContent += " · caméra : " + (j.ko / 1024).toFixed(1).replace(".", ",") + " Mo de 5G depuis l'allumage";
   if (!$("telNom").value && j.nom) $("telNom").value = j.nom;
 }
 function telDemande(q) { return pcGet(cvUrl("/tel" + (q || ""))).then(j => { telAffiche(j); return j; }); }
@@ -1233,6 +1238,7 @@ $("telOk").onclick = () => {
   telDemande("?nom=" + encodeURIComponent(n) + "&mdp=" + encodeURIComponent($("telMdp").value))
     .then(() => { $("telMdp").value = ""; toast(n ? "✅ iPhone enregistré" : "iPhone oublié"); }).catch(telMuet);
 };
+$("telSeul").onclick = () => telDemande("?seul=" + ($("telSeul").dataset.on === "1" ? "0" : "1")).catch(telMuet);
 $("telGo").onclick = () => {
   const go = $("telGo").dataset.go || "1";
   telDemande("?go=" + go).then(j => {
@@ -1241,11 +1247,12 @@ $("telGo").onclick = () => {
   }).catch(telMuet);
 };
 // L'iPhone change de Wi-Fi : l'appli restée ouverte retrouve le cerveau de l'autre côté toute seule
-let telPerdu = 0;
+let telPerdu = 0, cvPerdu = 0;                    // cvPerdu : il est peut-être passé sur l'iPhone tout seul
 setInterval(() => {
   if (document.hidden) return;
   if ($("p-reglages").classList.contains("active")) telDemande().catch(telMuet);
-  if (!SUR_TEL && Date.now() < telSuivre) pcGet(TEL_URL + "/etat").then(e => { if (e.tel && e.tel.etat === 3) location.href = TEL_URL; }).catch(() => {});
+  if (!SUR_TEL && surCerveau) pcGet("/tel").then(() => cvPerdu = 0).catch(() => cvPerdu++);
+  if (!SUR_TEL && (Date.now() < telSuivre || cvPerdu >= 2)) pcGet(TEL_URL + "/etat").then(e => { if (e.tel && e.tel.etat === 3) location.href = TEL_URL; }).catch(() => {});
   if (SUR_TEL) pcGet("/tel").then(() => telPerdu = 0).catch(() => {
     if (++telPerdu >= 3) pcGet("http://192.168.100.164/etat").then(e => { if ("pca" in e) location.href = "http://192.168.100.164"; }).catch(() => {});
   });
