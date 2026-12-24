@@ -10,6 +10,8 @@
 //    humeur, clignement, regard imposé, luminosité, démo, animation.
 //  - L'œil gauche mène : il envoie regard, clignements et animations à l'œil
 //    droit, pour que les deux yeux fassent la même chose en même temps.
+//  - Jeux tactiles (jeux_regles.h, jeux_dessin.h) : un doigt posé sans bouger sur CHAQUE œil
+//    pendant 1,2 s ouvre le menu (2 s pour quitter) ; l'appli aussi. L'œil gauche arbitre.
 //  - Tapoter l'écran : une réaction au hasard. 3 tapotements rapides : le
 //    tournis. 6 : il se fâche.
 //
@@ -36,6 +38,8 @@
 #include "dessin_oeil.h"
 #include "animations.h"
 #include "capteurs.h"
+#include "jeux_regles.h"
+#include "jeux_dessin.h"
 #include <Preferences.h>
 
 // Sens des capteurs : réglables au clavier sans recompiler, gardés en mémoire
@@ -179,6 +183,15 @@ uint8_t gesteSeq = 0, dernierGeste = GESTE_AUCUN;
 
 bool nuit = false;
 
+// Jeux tactiles
+JeuArbitre arbitre;                         // les règles (l'œil gauche seulement)
+JeuEcran jeu;                               // ce que cet œil affiche
+bool jeuAffiche = false;                    // le jeu prend tout l'écran à la place de l'œil
+uint8_t jeuTouches = 0, jeuTouchesEvt = 0;  // doigts posés, et l'événement affiché à ce moment-là
+uint8_t tenuDs = 0;                         // doigt immobile depuis (dixièmes de seconde)
+uint8_t tenuDroitDs = 0; uint32_t tenuDroitVu = 0;
+int jeuOrdreVu = -1;                        // dernier ordre de l'appli (chacun arrive plusieurs fois)
+
 // ---------------------------------------------------------------------
 //  Petits outils
 // ---------------------------------------------------------------------
@@ -250,7 +263,7 @@ void arreterDemo() {
 // Lance une animation. dureeDs : 0 = normale, 0xFFFF = en boucle.
 // seq : numéro de l'animation chez le meneur (sert de graine aux variations, la même partout)
 void jouerAnimation(uint8_t a, uint16_t dureeDs = 0, int seq = -1) {
-  if (a >= ANIM_NB) return;
+  if (a >= ANIM_NB || jeuAffiche) return;         // un enfant joue : on ne le dérange pas
   uint32_t dureeMs = dureeDs == CLAUDY_ANIM_EN_BOUCLE ? 0xFFFFFFFFu : (uint32_t)dureeDs * 100;
   uint8_t graine = seq >= 0 ? (uint8_t)seq : (uint8_t)(animSeq + 1);
   animateur.lancer(a, millis(), dureeMs, graine);
@@ -363,7 +376,8 @@ void geste(uint8_t g) {
 // ---------------------------------------------------------------------
 //  ESP-NOW : réception (tâche Wi-Fi -> file -> boucle principale)
 // ---------------------------------------------------------------------
-struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyHeureMsg heure; ClaudyStyleMsg style; }; };
+struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyHeureMsg heure; ClaudyStyleMsg style;
+                                     ClaudyJeuEtat jeu; ClaudyJeuTouche touche; ClaudyJeuOrdre ordre; }; };
 QueueHandle_t fileRecus;
 
 void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
@@ -380,6 +394,11 @@ void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
     r.type = 4; memcpy(&r.heure, donnees, sizeof(ClaudyHeureMsg));
   } else if (taille == sizeof(ClaudyStyleMsg) && donnees[0] == CLAUDY_STYLE_MAGIC) {
     r.type = 5; memcpy(&r.style, donnees, sizeof(ClaudyStyleMsg));
+  } else if (taille >= 3 && donnees[0] == CLAUDY_JEU_MAGIC && donnees[1] == CLAUDY_JEU_VERSION) {
+    if (donnees[2] == JEU_MSG_ETAT && taille == sizeof(ClaudyJeuEtat) && OEIL_DROIT) { r.type = 6; memcpy(&r.jeu, donnees, taille); }
+    else if (donnees[2] == JEU_MSG_TOUCHE && taille == sizeof(ClaudyJeuTouche) && MENEUR) { r.type = 7; memcpy(&r.touche, donnees, taille); }
+    else if (donnees[2] == JEU_MSG_ORDRE && taille == sizeof(ClaudyJeuOrdre) && MENEUR) { r.type = 8; memcpy(&r.ordre, donnees, taille); }
+    else return;
   } else return;
   xQueueSend(fileRecus, &r, 0);
 }
@@ -539,18 +558,104 @@ void vecteurVersImage(float& x, float& y) {
   }
 }
 
+// ---------------------------------------------------------------------
+//  Jeux tactiles
+// ---------------------------------------------------------------------
+void jeuEnvoyer() { esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&arbitre.e, sizeof arbitre.e); }
+void jeuEnvoyerTouche() {                     // œil droit -> œil gauche
+  ClaudyJeuTouche m = { CLAUDY_JEU_MAGIC, CLAUDY_JEU_VERSION, JEU_MSG_TOUCHE, ECR_OEIL_DROIT, jeu.e.partie, jeuTouchesEvt, jeuTouches, tenuDs, jeu.points };
+  esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof m);
+}
+
+void jeuToucheRecue(const ClaudyJeuTouche& m, uint32_t t) {
+  if (m.source != ECR_OEIL_DROIT && m.source != ECR_BOUCHE) return;
+  static uint8_t dernier[ECR_NB]; static uint32_t vu[ECR_NB];
+  bool suivi = vu[m.source] && t - vu[m.source] < 3000;       // une carte qui vient d'arriver : son compteur n'est pas un appui
+  vu[m.source] = t | 1;
+  arbitre.present(m.source, t);
+  if (suivi && m.touches != dernier[m.source]) arbitre.toucher(m.source, m.evtSeq, t);
+  dernier[m.source] = m.touches;
+  arbitre.totalBulles(m.source, m.partie, m.points, t);
+  if (m.source == ECR_OEIL_DROIT) { tenuDroitDs = m.tenuDs; tenuDroitVu = t; }
+}
+
+void jeuOrdreRecu(const ClaudyJeuOrdre& m, uint32_t t) {
+  if (m.numero == jeuOrdreVu) return;
+  jeuOrdreVu = m.numero;
+  if (m.jeu == JEU_AUCUN) arbitre.fermer(t);
+  else if (m.jeu == JEU_MENU) arbitre.ouvrirMenu(t);
+  else arbitre.lancer(m.jeu, t);
+}
+
+// Doigt pendant un jeu : il compte dès qu'il se pose (pas quand il se lève), c'est plus vif
+void jeuDoigt(bool pose, bool avant, float x, float y, uint32_t t) {
+  if (pose && !avant) {
+    jeu.poser(x, y, t);
+    jeuTouches++; jeuTouchesEvt = jeu.e.evtSeq;
+    if (MENEUR) arbitre.toucher(ECR_OEIL_GAUCHE, jeu.e.evtSeq, t);
+    else { jeuEnvoyerTouche(); jeuEnvoyerTouche(); }
+  } else if (pose) jeu.glisser(x, y);
+  else if (avant) jeu.lever();
+}
+
+void jeuBoucle(uint32_t t) {
+  static uint32_t envoi = 0; static uint8_t adieux = 0;
+  if (MENEUR) {
+    if (jeuAffiche) arbitre.totalBulles(ECR_OEIL_GAUCHE, jeu.e.partie, jeu.points, t);
+    if (!doigtLocal && !tactile.pose) tenuDs = 0;
+    arbitre.doigtsTenus(tenuDs, t - tenuDroitVu < 400 ? tenuDroitDs : 0, t);
+    arbitre.tic(t);
+    if (arbitre.ouvert()) adieux = 12;                         // en fermant : l'état « fermé » part 12 fois
+    if (adieux && (arbitre.envoyer || t - envoi >= 50)) {
+      arbitre.envoyer = false; envoi = t;
+      if (!arbitre.ouvert()) adieux--;
+      jeuEnvoyer();
+    }
+    jeu.recevoir(arbitre.e, t);
+    if (arbitre.recordChange) {
+      arbitre.recordChange = false;
+      for (int k = 1; k < JEU_NB; k++) { char cle[8]; snprintf(cle, sizeof cle, "jeu%d", k); if (memoire.getUShort(cle, 0) != arbitre.records[k]) memoire.putUShort(cle, arbitre.records[k]); }
+    }
+  } else if (OEIL_DROIT && (jeuAffiche || tenuDs) && t - envoi >= 100) { envoi = t; jeuEnvoyerTouche(); }
+
+  bool ouvert = jeu.ouvert(t);
+  if (ouvert == jeuAffiche) return;
+  if (ouvert) {
+    arreterDemo();
+    animateur.arreter(t);
+    if (MENEUR) { animDemandee = ANIM_AUCUNE; animSeq++; animDureeDs = 0; envoyerSynchro(); }
+    doigtLocal = false;
+  }
+  jeuAffiche = ouvert;
+  toutRedessiner = true;
+  prochaineAnimSpontanee = t + 8000; prochaineEtapeDemo = t + 3000;
+  Serial.printf("Jeu %s\n", ouvert ? "ouvert" : "ferme");
+}
+
 void gererTactile(uint32_t t) {
   static bool avant = false;
   static uint32_t debut = 0;
   static float x0 = 0, y0 = 0, xp = 0, yp = 0, chemin = 0, tour = 0, anglePrec = 0;
   static bool appuiLongFait = false, cercleFait = false;
   static uint32_t dernierEnvoi = 0;
-  if (!tactile.lire()) return;
+  if (!tactile.lire()) { tenuDs = 0; return; }
   float x = tactile.x, y = tactile.y;
   if (invTactX) x = ECRAN_TAILLE - 1 - x;
   if (invTactY) y = ECRAN_TAILLE - 1 - y;
   ecranVersImage(x, y);
   const float C = ECRAN_TAILLE / 2.0f;
+
+  // Doigt immobile : posé sur les deux yeux à la fois, il ouvre les jeux
+  static float tenuX = 0, tenuY = 0; static uint32_t tenuMs = 0;
+  if (tactile.pose && (!avant || hypotf(x - tenuX, y - tenuY) > 45)) { tenuX = x; tenuY = y; tenuMs = t; }
+  tenuDs = tactile.pose ? (uint8_t)min((t - tenuMs) / 100 + 1, (uint32_t)250) : 0;
+  static bool pendantJeu = false;             // ce doigt s'est posé pendant un jeu : pas de geste ni de tapotement après
+  if (jeuAffiche || pendantJeu) {
+    if (jeuAffiche) jeuDoigt(tactile.pose, avant && pendantJeu, x, y, t);
+    pendantJeu = tactile.pose;
+    avant = tactile.pose;
+    return;
+  }
 
   if (tactile.pose && !avant) {               // le doigt arrive
     debut = t; x0 = xp = x; y0 = yp = y; chemin = 0; tour = 0;
@@ -914,7 +1019,7 @@ void dessinerMoitie(int c) {
   Boite bo = {N, N, -1, -1};
   for (int i = c; i < NB_BANDES; i += 2) {
     int y0 = i * LIGNES_BANDE, h = min(LIGNES_BANDE, N - y0);
-    bool allume = dessin.bande(t, y0, h);
+    bool allume = jeuAffiche ? jeu.bande(t, y0, h) : dessin.bande(t, y0, h);
     // Bornes allumées de la bande
     if (allume) for (int l = 0; l < h; l++) {
       const uint16_t* src = t + l * N;
@@ -973,7 +1078,7 @@ ClaudyFluide fluide;                         // images par seconde, dites au cer
 
 void afficher(const ImageOeil& im) {
   const int N = ECRAN_TAILLE;
-  dessin.preparer(im);
+  if (!jeuAffiche) dessin.preparer(im);
   rotationDessin = rotationOeil;
   uint32_t us0 = micros();
   // 1) Dessin de toute l'image sur les 2 cœurs
@@ -1061,6 +1166,9 @@ void setup() {
 
   chargerReglages();
   capteursDemarrer();
+  jeu.demarrer(COTE, ECRAN_TAILLE, ECRAN_TAILLE, esp_random());
+  arbitre.alea = esp_random() | 1; arbitre.e.partie = (uint8_t)esp_random(); arbitre.e.evtSeq = (uint8_t)esp_random();
+  for (int k = 1; k < JEU_NB; k++) { char cle[8]; snprintf(cle, sizeof cle, "jeu%d", k); arbitre.records[k] = memoire.getUShort(cle, 0); }
 
   claudyMajEcran = dessinMaj;
   fileRecus = xQueueCreate(16, sizeof(Recu));
@@ -1095,6 +1203,9 @@ void loop() {
     else if (r.type == 2) appliquerSynchro(r.sync);
     else if (r.type == 3) appliquerAnimationRecue(r.anim);
     else if (r.type == 5) { if (r.style.version == CLAUDY_STYLE_VERSION && !suitLeMeneur()) ordreStyle(r.style.style); }
+    else if (r.type == 6) jeu.recevoir(r.jeu, t);
+    else if (r.type == 7) jeuToucheRecue(r.touche, t);
+    else if (r.type == 8) jeuOrdreRecu(r.ordre, t);
     else if (r.type == 4 && r.heure.version == CLAUDY_HEURE_VERSION) {
       horloge.regler(r.heure.annee, r.heure.mois, r.heure.jour, r.heure.heure, r.heure.minute, r.heure.seconde);
       Serial.printf("Mis a l'heure par le cerveau : %02d/%02d/%04d %02d:%02d\n", r.heure.jour, r.heure.mois,
@@ -1111,8 +1222,9 @@ void loop() {
     derniereLecture = t;
     prochaineLecture = t + 20;
     gererTactile(t);
-    if (dtc > 0 && dtc < 0.2f) gererImu(t, dtc);
+    if (dtc > 0 && dtc < 0.2f && !jeuAffiche) gererImu(t, dtc);
   }
+  jeuBoucle(t);
   gererHorloge(t);
 
   // Un doigt posé (sur cet œil, ou sur l'œil droit) : le regard le suit
@@ -1123,7 +1235,7 @@ void loop() {
     prochainRegard = t + 1500;
   }
 
-  vieAutonome(t);
+  if (!jeuAffiche) vieAutonome(t);
 
   // L'œil meneur prévient l'autre (20 fois par seconde, et à chaque clignement)
   static uint8_t dernierCompteurEnvoye = 0;
@@ -1157,6 +1269,7 @@ void loop() {
   im.retourne = (rotationOeil == 2);
   im.style = styleCourant;
   animateur.appliquer(t, dt, im, COTE);
+  if (jeuAffiche) jeu.preparer(t, dt);
   afficher(im);
 
   if (fluide.image(t, OEIL_DROIT ? 1 : 0)) Serial.printf("%.1f images/s\n", fluide.ips());

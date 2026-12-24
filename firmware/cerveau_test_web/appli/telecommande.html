@@ -250,6 +250,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <p id="plRep" style="font-size:16px;margin:12px 2px 0" aria-live="polite" hidden></p>
       <p class="note" style="margin-bottom:0">Micro 🎤 du clavier de l'iPhone = tu parles, il écrit. Claudy regarde aussi par sa caméra, et répond sur sa bouche. Il lui faut la box (Internet).</p>
     </div>
+    <h2>🎮 Jeux à toucher <span style="text-transform:none;letter-spacing:0">— pour les enfants</span></h2>
+    <div class="carte" id="jeuxTact">
+      <div class="grille petite" id="jtJeux"></div>
+      <p id="jtEtat" style="font-size:16px;font-weight:600;margin:12px 2px 0" aria-live="polite" hidden></p>
+      <button class="bouton" id="jtStop" style="width:100%;margin-top:12px" hidden>⏹ Arrêter le jeu</button>
+      <p class="note" style="margin-bottom:0">L'enfant touche les yeux et la bouche. Le cou, la tête et les bras ne bougent pas pendant le jeu. Sans téléphone : un doigt posé sur chaque œil, une bonne seconde.</p>
+    </div>
     <h2>Humeur</h2>
     <div class="grille petite" id="humeurs"></div>
     <h2>Regard <span style="text-transform:none;letter-spacing:0">— glisse le doigt</span></h2>
@@ -1227,6 +1234,21 @@ const PHRASES = [["coucou", "👋", "Coucou"], ["revoila", "🔁", "Te revoilà"
 const BOULOT = [["t_cafe", "☕", "Café"], ["t_lundi", "📅", "Lundi"], ["t_reunion", "👥", "Réunion"], ["t_chef", "👔", "Le chef"],
   ["t_retard", "⏰", "En retard"], ["t_pause", "🛋️", "Pause"], ["t_midi", "🍔", "Midi"], ["t_bug", "💻", "Ça bugue"],
   ["t_urgent", "🚨", "Urgent"], ["t_bosse", "🔨", "Bosse !"], ["t_collegue", "🧍", "Collègue"], ["t_weekend", "🎉", "Week-end"]];
+// Jeux tactiles : le cerveau passe l'ordre à l'œil gauche (route /jeu)
+const JEUX_TACT = [[1, "🧝", "Attrape le lutin"], [2, "🌈", "Refais la suite"], [3, "🎄", "Éclate les boules"]];
+let jtDemande = 0;
+function jtMaj(e) {
+  const j = JEUX_TACT.find(x => x[0] === e.jeu);
+  $("jtStop").hidden = $("jtEtat").hidden = !e.ouvert;
+  if (e.ouvert) jtDemande = 0;
+  else if (jtDemande && Date.now() - jtDemande > 3000) { jtDemande = 0; toast("⚠️ Les yeux ne répondent pas : il faut d'abord les mettre à jour"); }
+  $("jtEtat").textContent = !j ? "L'enfant choisit son jeu sur le visage" : `${j[1]} ${j[2]} · ${e.score}` + (e.record ? ` (record ${e.record})` : "");
+}
+function jt(q) { return pcGet(cvUrl("/jeu" + q)).then(jtMaj); }
+JEUX_TACT.forEach(([n, ic, nom]) => { const b = document.createElement("button"); b.className = "tuile"; b.innerHTML = `<i>${ic}</i>${nom}`;
+  b.onclick = () => { jtDemande = Date.now(); jt("?n=" + n).catch(() => { jtDemande = 0; toast("⚠️ Cerveau injoignable, ou à mettre à jour"); }); }; $("jtJeux").appendChild(b); });
+$("jtStop").onclick = () => jt("?n=0").catch(() => toast("⚠️ Cerveau injoignable"));
+setInterval(() => { if ($("p-visage").classList.contains("active") && !document.hidden) jt("").catch(() => {}); }, 1500);
 let brD = null, brPret = false;
 function br(q) { return pcGet(cvUrl("/bruit" + q)).then(e => { brMaj(e); return e; }).catch(() => { $("brEtat").textContent = "Cerveau injoignable (" + cvAdr + ") : adresse dans l'onglet Moteurs"; }); }
 function brMaj(e) {

@@ -14,6 +14,7 @@ copy /Y ..\commun\claudy_messages.h src\commun\ >nul
 copy /Y ..\commun\claudy_maj.h src\commun\ >nul
 copy /Y ..\commun\claudy_box.h src\commun\ >nul
 copy /Y ..\commun\claudy_corps.h src\commun\ >nul
+copy /Y ..\commun\claudy_jeu.h src\commun\ >nul
 copy /Y ..\commun\styles_visage.h src\commun\ >nul
 set URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
 arduino-cli core update-index --additional-urls %URL%

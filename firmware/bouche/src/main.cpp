@@ -43,6 +43,7 @@
 #include "imu_bouche.h"
 #include "pont_wled.h"
 #include "texte_bouche.h"     // messages qui défilent dans la bouche
+#include "jeux_dessin.h"      // jeux tactiles (l'œil gauche arbitre)
 
 Arduino_DataBus* bus = new Arduino_ESP32SPI(PIN_LCD_DC, PIN_LCD_CS, PIN_LCD_SCK, PIN_LCD_MOSI, GFX_NOT_DEFINED);
 Arduino_ST7789* ecran = new Arduino_ST7789(bus, PIN_LCD_RST, ROTATION_ECRAN, true /* ips */,
@@ -77,6 +78,11 @@ uint32_t derniereAnimLancee = 0; uint8_t derniereAnimId = 0;
 uint32_t dernierImage = 0;
 bool toutEnvoyer = true;             // l'écran a été effacé ou tourné : on renvoie tout
 float fondu = 0;                    // allumage en douceur
+
+// jeux tactiles
+JeuEcran jeu;
+bool jeuAffiche = false;             // le jeu prend tout l'écran à la place de la bouche
+uint8_t jeuTouches = 0, jeuTouchesEvt = 0;
 
 // tactile
 bool tactileOk = false;
@@ -117,7 +123,7 @@ void changerStyle(int n, bool memoriser = true) {
 }
 
 void jouerAnimation(uint8_t a, uint32_t dureeMs = 0, uint32_t graine = 0) {
-  if (a >= ANIM_NB) return;
+  if (a >= ANIM_NB || jeuAffiche) return;
   derniereAnimId = a; derniereAnimLancee = millis();
   animateur.lancer(a, millis(), dureeMs, graine);
   wled.animation(a);
@@ -129,7 +135,7 @@ void jouerAnimation(uint8_t a, uint32_t dureeMs = 0, uint32_t graine = 0) {
 // ---------------------------------------------------------------------
 struct Recu {
   uint8_t type;
-  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; ClaudyStyleMsg style; ClaudyPanneauMsg panneau; ClaudyHeureMsg heure; };
+  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; ClaudyStyleMsg style; ClaudyPanneauMsg panneau; ClaudyHeureMsg heure; ClaudyJeuEtat jeu; };
   uint8_t taille;
 };
 QueueHandle_t fileRecus;
@@ -144,6 +150,7 @@ void surReception(const uint8_t* mac, const uint8_t* d, int n) {
   else if (n == sizeof(ClaudyParoleMsg) && d[0] == CLAUDY_PAROLE_MAGIC) { r.type = 4; memcpy(&r.parole, d, n); }
   else if (n == sizeof(ClaudyStyleMsg) && d[0] == CLAUDY_STYLE_MAGIC) { r.type = 5; memcpy(&r.style, d, n); }
   else if (n == sizeof(ClaudyHeureMsg) && d[0] == CLAUDY_HEURE_MAGIC) { r.type = 7; memcpy(&r.heure, d, n); }
+  else if (n == sizeof(ClaudyJeuEtat) && d[0] == CLAUDY_JEU_MAGIC && d[1] == CLAUDY_JEU_VERSION && d[2] == JEU_MSG_ETAT) { r.type = 8; memcpy(&r.jeu, d, n); }
   else if (d[0] == CLAUDY_PANNEAU_MAGIC && n >= (int)offsetof(ClaudyPanneauMsg, texte) && n <= (int)sizeof(ClaudyPanneauMsg)) {
     r.type = 6; memset(&r.panneau, 0, sizeof(r.panneau)); memcpy(&r.panneau, d, n);   // pour les dalles WLED
   }
@@ -222,6 +229,7 @@ void traiterRecus() {
           Serial.printf("Message : %s\n", r.panneau.texte);
         }
         break;
+      case 8: jeu.recevoir(r.jeu, millis()); break;
       case 7:
         if (r.heure.version == CLAUDY_HEURE_VERSION) {
           heureConnue = true; heureH = r.heure.heure; heureM = r.heure.minute;
@@ -267,6 +275,31 @@ void reactionLocale(bool long_) {
   }
 }
 
+// ---------------------------------------------------------------------
+//  Jeux tactiles : la bouche dessine sa part et renvoie les appuis à l'œil gauche
+// ---------------------------------------------------------------------
+void jeuEnvoyerTouche() {
+  ClaudyJeuTouche m = { CLAUDY_JEU_MAGIC, CLAUDY_JEU_VERSION, JEU_MSG_TOUCHE, ECR_BOUCHE, jeu.e.partie, jeuTouchesEvt, jeuTouches, 0, jeu.points };
+  esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof m);
+}
+void jeuDoigt(bool p, bool avant, int x, int y) {
+  // dalle (debout, 170 x 320) -> image (couchée, 320 x 170)
+  float X = rotation == 1 ? y : 319 - y, Y = rotation == 1 ? 169 - x : x;
+  if (p && !avant) { jeu.poser(X, Y, millis()); jeuTouches++; jeuTouchesEvt = jeu.e.evtSeq; jeuEnvoyerTouche(); jeuEnvoyerTouche(); }
+  else if (p) jeu.glisser(X, Y);
+  else if (avant) jeu.lever();
+}
+void jeuBoucle() {
+  static uint32_t envoi = 0;
+  uint32_t m = millis();
+  if (jeuAffiche && m - envoi >= 100) { envoi = m; jeuEnvoyerTouche(); }
+  bool ouvert = jeu.ouvert(m);
+  if (ouvert == jeuAffiche) return;
+  if (ouvert) { animateur.arreter(m); texte.arreter(); }
+  jeuAffiche = ouvert; toutEnvoyer = true;
+  Serial.printf("Jeu %s\n", ouvert ? "ouvert" : "ferme");
+}
+
 void gererTactile() {
   if (!tactileOk) return;
   static uint32_t dernierLu = 0, debutAppui = 0;
@@ -276,6 +309,12 @@ void gererTactile() {
   dernierLu = millis();
   int x, y;
   bool p = lireDoigt(x, y);
+  static bool pendantJeu = false;          // ce doigt s'est posé pendant un jeu : pas de chatouille après
+  if (jeuAffiche || pendantJeu) {
+    if (jeuAffiche) jeuDoigt(p, pose && pendantJeu, x, y);
+    pendantJeu = p; pose = p; longFait = true;
+    return;
+  }
   if (p && !pose) { debutAppui = millis(); longFait = false; x0 = x1 = x; y0 = y1 = y; }
   if (p) { x1 = x; y1 = y; }
   // Glissé le long de la bouche (le grand côté de l'écran) : style suivant / précédent
@@ -309,6 +348,7 @@ void gererTactile() {
 // ---------------------------------------------------------------------
 void gererDemo() {
   uint32_t m = millis();
+  if (jeuAffiche) { prochainBlabla = m + 6000; return; }
   if (BLABLA_DEMO && demo && (int32_t)(m - prochainBlabla) >= 0) {
     prochainBlabla = m + (uint32_t)(hasard(BLABLA_MIN_S, BLABLA_MAX_S) * 1000);
     if (!animateur.active() && humeur != EXPR_ENDORMI) parole.blabla(m, (uint32_t)hasard(1500, 4000));
@@ -416,6 +456,16 @@ void dessinerImage() {
   float dt = (m - dernierImage) / 1000.0f;
   if (dt > 0.1f) dt = 0.1f;
   dernierImage = m;
+  if (jeuAffiche) {
+    uint32_t us0 = micros();
+    jeu.preparer(m, dt);
+    jeu.bande(image, 0, BOUCHE_H);
+    uint32_t us1 = micros();
+    fluide.dessin(us1 - us0);
+    envoyerImage();
+    fluide.envoi(micros() - us1);
+    return;
+  }
 
   float k = 1 - expf(-dt / 0.09f);
   melangerForme(forme, formeBouche(humeur), k);
@@ -523,6 +573,7 @@ void setup() {
     Wire.beginTransmission(0x15);
     tactileOk = Wire.endTransmission() == 0;
     Serial.printf("Tactile : %s\n", tactileOk ? "OK" : "absent (il dort peut-etre : on reessaiera)");
+    if (tactileOk) { Wire.beginTransmission(0x15); Wire.write(0xFE); Wire.write(0x01); Wire.endTransmission(); }   // qu'il ne s'endorme plus : un appui bref compte
     tactileOk = true;   // le CST816S dort souvent au démarrage : il répond quand on le touche
   }
   if (IMU_ACTIF) {
@@ -531,6 +582,7 @@ void setup() {
   }
 
   claudyMajEcran = dessinMaj;
+  jeu.demarrer(ECR_BOUCHE, BOUCHE_L, BOUCHE_H, esp_random());
   fileRecus = xQueueCreate(16, sizeof(Recu));
   wled.demarrer(prefs);                    // Wi-Fi de la box (si réglé) avant ESP-NOW
   if (claudyEnvoiDemarrer()) {
@@ -559,6 +611,7 @@ void loop() {
   animAvant = animMaintenant;
   lireClavier();
   gererTactile();
+  jeuBoucle();
   gererDemo();
   dessinerImage();
   if (fluide.image(millis(), 2)) Serial.printf("%.1f images/s\n", fluide.ips());
