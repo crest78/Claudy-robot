@@ -24,6 +24,7 @@
 #include "claudy_messages.h"
 #include "styles_visage.h"
 #include "personnages.h"
+#include "formes.h"
 
 #ifndef BOUCHE_L
 #define BOUCHE_L 320
@@ -113,6 +114,8 @@ struct ImageBouche {
   uint8_t style;       // style du visage (styles_visage.h)
   const ParticuleB* objets;   // objets des voyages (balle, luciole...) dessinés par-dessus tout
   int nbObjets;
+  float temps;                // ms, pour ce qui bouge tout seul (tétine, guirlande, moustaches)
+  const CoucheVec* scene;     // formes de l'animation, par-dessus la bouche (nullptr = rien)
 };
 
 // Agrandit (ou réduit) toute la bouche autour de son centre
@@ -150,8 +153,8 @@ public:
   // Dessine toute l'image dans img (L x H pixels RGB565)
   void dessiner(uint16_t* img, const ImageBouche& im) {
     fb = img;
-    memset(fb, 0, (size_t)L * H * 2);
     f = im.forme;
+    temps = im.temps;
     if (f.largeur < 4) f.largeur = 4;
     if (f.ouvHaut < 0) f.ouvHaut = 0;
     if (f.ouvBas < 0) f.ouvBas = 0;
@@ -167,11 +170,17 @@ public:
     vague = im.vague; phaseV = im.phaseVague; freqV = im.freqVague;
     eclat = im.eclat < 0 ? 0 : (im.eclat > 1 ? 1 : im.eclat);
     const StyleVisage& st = styleVisage(im.style);
+    for (int i = 0; i <= NG; i++) tabG[i] = powf((float)i / NG, f.rondeur);
+    if (st.peau != PEAU_AUCUNE && st.bouche != TB_LEVRES) fondColore(st.peau); else memset(fb, 0, (size_t)L * H * 2);
+    porte.vider();
     bool arc = im.arcEnCiel || st.palette == PAL_ARC;
     if (!im.arcEnCiel) couleurStyle(st.palette, f.r, f.v, f.b);
     uint8_t tb = st.bouche;
     if (tb == TB_FIN) f.epaisseur *= 0.5f;
     if (tb == TB_EPAIS) f.epaisseur *= 1.6f;
+    if (tb == TB_BAGUES) {             // toujours un grand sourire à montrer
+      if (f.largeur > 50) { f.ouvHaut = fmaxf(f.ouvHaut, 7); f.ouvBas = fmaxf(f.ouvBas, 24); f.rondeur = fminf(f.rondeur, 0.7f); f.dents = 1; }
+    }
     float R = f.r * eclat, V = f.v * eclat, B = f.b * eclat;
 
     // Couleurs, comme l'iris : anneau sombre, couleur, cœur clair, reflet
@@ -184,20 +193,26 @@ public:
     bool ouverte = ouv > 2.5f;
     if (tb == TB_EGALISEUR) {          // robot : barres verticales, sans intérieur ni fossettes
       egaliseur(ouverte, coulR, sombre, clair, arc, im.phase);
-      for (int i = 0; i < im.nbParticules; i++) if (im.particules[i].actif) particule(im.particules[i]);
-      for (int i = 0; i < im.nbObjets; i++) particule(im.objets[i]);
-      if (im.glitch > 0.01f) glitcher(im.glitch, im.graine);
-      filtrer(st.filtre);
+      finir(im, st.filtre);
       return;
     }
-    if (tb == TB_LEVRES) {             // style humain : peau, vraies lèvres
-      levres(im, ouverte, R, V, B, st.peau);
-      for (int i = 0; i < im.nbParticules; i++) if (im.particules[i].actif) particule(im.particules[i]);
-      for (int i = 0; i < im.nbObjets; i++) particule(im.objets[i]);
-      if (im.glitch > 0.01f) glitcher(im.glitch, im.graine);
+    if (tb == TB_BEC || tb == TB_LAPIN || tb == TB_TETINE || tb == TB_CHARBON || tb == TB_GUIRLANDE) {
+      bool tenue = true;
+      if (tb == TB_BEC) bec(im, ouverte, R, V, B);
+      else if (tb == TB_LAPIN) museau(im, ouverte, R, V, B);
+      else if (tb == TB_CHARBON) charbon(im, ouverte, R, V, B);
+      else if (tb == TB_GUIRLANDE) guirlande(im, ouverte, R, V, B);
+      else tenue = tetine(coulR);
+      if (tenue) { finir(im, st.filtre); return; }
+    }
+    if (tb == TB_LEVRES || tb == TB_ROUGE) {   // style humain : peau, vraies lèvres ; diva : rouge à lèvres
+      levres(im, ouverte, R, V, B, st.peau, tb == TB_ROUGE);
+      finir(im, FIL_AUCUN);
       return;
     }
     if (ouverte) interieur(im, R, V, B);
+    if (ouverte && tb == TB_BAGUES && f.dents > 0.3f) bagues();
+    if (tb == TB_DENT_OR) barbe();
 
     // ---- 1b. La langue tirée, sous la lèvre du bas ----
     if (im.langueSortie > 0.02f) langueTiree(im.langueSortie, ouverte);
@@ -260,15 +275,11 @@ public:
       capsule(ax, ay, bx, by, e * 0.16f + 0.6f, blanc);
     }
 
-    // ---- 5. Particules, puis les objets des voyages ----
-    for (int i = 0; i < im.nbParticules; i++) if (im.particules[i].actif) particule(im.particules[i]);
-    for (int i = 0; i < im.nbObjets; i++) particule(im.objets[i]);
+    // ---- 5. Dent en or, tétine tombée... ----
+    if (tb == TB_DENT_OR) dentEnOr(ouverte, e);
+    if (tb == TB_TETINE) tetineTombee(coulR);
 
-    // ---- 6. Glitch : lignes décalées ----
-    if (im.glitch > 0.01f) glitcher(im.glitch, im.graine);
-
-    // ---- 7. Rendu du style : gros pixels, LED, vieil écran ----
-    filtrer(st.filtre);
+    finir(im, st.filtre);
   }
 
 private:
@@ -276,12 +287,62 @@ private:
   FormeBouche f;
   float ox = 0, oy = 0, ca = 1, sa = 0, vague = 0, phaseV = 0, freqV = 1.5f, eclat = 1;
   float px[80], py[80];
+  float temps = 0;
+  static const int NG = 256;
+  float tabG[NG + 1];                 // (i / NG) ^ rondeur : bien plus rapide que powf à chaque point
+  CoucheVec porte;                    // formes lisses des nouvelles bouches
+  CachePersos persos;
+
+  // Particules, objets des voyages, scène, glitch, puis le rendu du style (gros pixels, LED, vieil écran)
+  void finir(const ImageBouche& im, uint8_t filtre) {
+    if (im.scene && im.scene->nombre()) coucher(*im.scene);
+    for (int i = 0; i < im.nbParticules; i++) if (im.particules[i].actif) particule(im.particules[i]);
+    for (int i = 0; i < im.nbObjets; i++) particule(im.objets[i]);
+    if (im.glitch > 0.01f) glitcher(im.glitch, im.graine);
+    filtrer(filtre);
+  }
+  void coucher(const CoucheVec& c) {
+    const int ec = (int)(eclat * 256);
+    for (int y = 0; y < H; y++) if (c.touche(y)) c.ligne(y, L, [&](int x, int r, int v, int b, int k) {
+      if (k <= 0) return;
+      r = (r * ec) >> 8; v = (v * ec) >> 8; b = (b * ec) >> 8;
+      uint16_t& p = fb[y * L + x];
+      if (k < 256) {
+        int R = (p >> 11) & 31, V = (p >> 5) & 63, B = p & 31;
+        R = (R << 3) | (R >> 2); V = (V << 2) | (V >> 4); B = (B << 3) | (B >> 2);
+        r = R + (((r - R) * k) >> 8); v = V + (((v - V) * k) >> 8); b = B + (((b - B) * k) >> 8);
+      }
+      p = tramer(r, v, b, x, y);
+    });
+  }
+  // Encore n formes à ajouter à porte : on la dessine si elle est pleine
+  void place(int n) { if (porte.nombre() + n > CoucheVec::MAX) { coucher(porte); porte.vider(); } }
+  // Trame : de quoi donner l'illusion des teintes que l'écran n'a pas (65 000 couleurs)
+  static inline uint16_t tramer(int r, int v, int b, int x, int y) {
+    static const uint8_t T[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+    int t = T[y & 3][x & 3];
+    r += t >> 1; v += t >> 2; b += t >> 1;
+    if (r > 255) r = 255; else if (r < 0) r = 0;
+    if (v > 255) v = 255; else if (v < 0) v = 0;
+    if (b > 255) b = 255; else if (b < 0) b = 0;
+    return (uint16_t)(((r & 0xF8) << 8) | ((v & 0xFC) << 3) | (b >> 3));
+  }
+  void fondColore(uint8_t peau) {
+    float r, v, b; couleurPeau(peau, r, v, b);
+    for (int y = 0; y < H; y++) {
+      float q = (y - H * 0.5f) / (H * 0.5f), l = eclat * (1.0f - 0.08f * q * q - 0.07f * q);
+      uint16_t m[4];
+      for (int x = 0; x < 4; x++) m[x] = tramer((int)(r * l), (int)(v * l), (int)(b * l), x, y);
+      for (int x = 0; x < L; x++) fb[y * L + x] = m[x & 3];
+    }
+  }
 
   bool ouverte_ovale() const { return f.rondeur < 0.62f && f.ouvHaut + f.ouvBas > 12; }
 
   float g(float u) const {
-    float a = 1 - u * u; if (a <= 0) return 0;
-    return powf(a, f.rondeur);
+    float a = (1 - u * u) * NG; if (a <= 0) return 0;
+    int i = (int)a; if (i >= NG) return 1;
+    return tabG[i] + (tabG[i + 1] - tabG[i]) * (a - i);
   }
   float ligne(float u) const {
     float y = -f.sourire * u * u + f.penche * u;
@@ -308,9 +369,9 @@ private:
   inline void poser(int x, int y, const float* c, float k) {
     if ((unsigned)x >= (unsigned)L || (unsigned)y >= (unsigned)H) return;
     uint16_t& p = fb[y * L + x];
-    if (k >= 0.999f) { p = rgb(c[0], c[1], c[2]); return; }
+    if (k >= 0.999f) { p = tramer((int)c[0], (int)c[1], (int)c[2], x, y); return; }
     float r = ((p >> 11) & 31) * (255 / 31.0f), v = ((p >> 5) & 63) * (255 / 63.0f), b = (p & 31) * (255 / 31.0f);
-    p = rgb(r + (c[0] - r) * k, v + (c[1] - v) * k, b + (c[2] - b) * k);
+    p = tramer((int)(r + (c[0] - r) * k), (int)(v + (c[1] - v) * k), (int)(b + (c[2] - b) * k), x, y);
   }
 
   // Bout de trait arrondi, bords adoucis
@@ -320,7 +381,8 @@ private:
     if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > L - 1) x1 = L - 1; if (y1 > H - 1) y1 = H - 1;
     float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
     float inv = l2 > 1e-6f ? 1 / l2 : 0;
-    float rr = (rayon + 0.5f) * (rayon + 0.5f);
+    float rr = (rayon + 0.5f) * (rayon + 0.5f), rp = (rayon - 0.5f) * (rayon - 0.5f);
+    const int cr = (int)c[0], cv = (int)c[1], cb = (int)c[2];
     for (int y = y0; y <= y1; y++) {
       float wy = y - ay;
       for (int x = x0; x <= x1; x++) {
@@ -330,6 +392,7 @@ private:
         float ex = wx - dx * t, ey = wy - dy * t;
         float d2 = ex * ex + ey * ey;
         if (d2 >= rr) continue;
+        if (rayon > 0.5f && d2 <= rp) { fb[y * L + x] = tramer(cr, cv, cb, x, y); continue; }
         float k = rayon + 0.5f - sqrtf(d2);
         poser(x, y, c, k > 1 ? 1 : k);
       }
@@ -504,47 +567,68 @@ private:
     float rxL = f.largeur * 0.5f * f.langue, ryL = ouv * 0.5f * f.langue;
     float largDent = f.largeur > 60 ? 21 : 13;
 
-    for (int y = y0; y <= y1; y++) {
-      for (int x = x0; x <= x1; x++) {
-        float wx = x - ox, wy = y - oy;
-        float lx = wx * ca + wy * sa, ly = -wx * sa + wy * ca;   // repère bouche
-        float u = lx / f.largeur;
-        if (u <= -1 || u >= 1) continue;
-        float h = haut(u), b = bas(u);
-        if (ly <= h || ly >= b) continue;
-        const float* c = fond;
-        float bord = f.epaisseur * 0.5f + 3;   // caché sous le tube des lèvres
-        float dh = ly - h - bord, db = b - ly - bord;
-        switch (im.modeDents) {
-          case DENTS_RANGEE:
-            if (dh < hDents * (0.55f + 0.45f * sqrtf(fmaxf(0, 1 - u * u)))) c = (dh > hDents * 0.7f) ? dentOmbre : dent;
-            break;
-          case DENTS_SEPAREES:
-          case DENTS_CLAQUENT: {
-            float m = fmodf(lx + f.largeur * 4 + largDent * 0.5f, largDent);
-            bool fente = m < 2.2f;
-            if (dh < hDents && !fente) c = dent;
-            else if (db < hDents && !fente) c = dent;
-            if (fabsf(dh - db) < 1.2f && f.dents > 0.5f) c = fond;   // ligne entre les deux rangées
-            break;
-          }
-          case DENTS_CITROUILLE: {
-            float m = fmodf(lx + f.largeur * 4, 26) / 26;     // dents en triangle
-            float tri = 1 - fabsf(m * 2 - 1);
-            if (dh < hDents * 1.3f * tri) c = dent;
-            float m2 = fmodf(lx + f.largeur * 4 + 13, 26) / 26;
-            float tri2 = 1 - fabsf(m2 * 2 - 1);
-            if (db < hDents * 1.1f * tri2 && fabsf(u) < 0.7f) c = dent;
-            break;
-          }
+    // Ce qu'il y a au point (x, y) : -1 dehors, sinon un indice de couleur
+    const float* const pal[5] = { fond, dent, dentOmbre, lang, langSombre };
+    const float bas0 = bas(0);
+    auto quoi = [&](float x, float y) -> int {
+      float wx = x - ox, wy = y - oy;
+      float lx = wx * ca + wy * sa, ly = -wx * sa + wy * ca;   // repère bouche
+      float u = lx / f.largeur;
+      if (u <= -1 || u >= 1) return -1;
+      float h = haut(u), b = bas(u);
+      if (ly <= h || ly >= b) return -1;
+      float bord = f.epaisseur * 0.5f + 3;   // caché sous le tube des lèvres
+      float dh = ly - h - bord, db = b - ly - bord;
+      switch (im.modeDents) {
+        case DENTS_RANGEE: {
+          float m = fabsf(fmodf(lx + f.largeur * 4, largDent) - largDent * 0.5f) / largDent;   // une dent : arrondie en bas
+          float hd = hDents * (0.55f + 0.45f * sqrtf(fmaxf(0, 1 - u * u))) * (1 - 1.1f * m * m * m);
+          if (dh < hd) return m > 0.46f || dh > hd * 0.8f ? 2 : 1;
+          break;
         }
-        if (c == fond && f.langue > 0.05f) {
-          float tx = lx / rxL, ty = (ly - bas(0) + ryL * 0.35f) / ryL;
-          float d = tx * tx + ty * ty;
-          if (d < 1) c = (fabsf(lx) < 1.6f && ty < 0.2f) ? langSombre : lang;
+        case DENTS_SEPAREES:
+        case DENTS_CLAQUENT: {
+          float m = fmodf(lx + f.largeur * 4 + largDent * 0.5f, largDent);
+          bool fente = m < 2.2f;
+          if (fabsf(dh - db) < 1.2f && f.dents > 0.5f) return 0;   // ligne entre les deux rangées
+          if ((dh < hDents || db < hDents) && !fente) return m < 4 || m > largDent - 1.8f ? 2 : 1;
+          break;
         }
-        poser(x, y, c, 1);
+        case DENTS_CITROUILLE: {
+          float m = fmodf(lx + f.largeur * 4, 26) / 26;     // dents en triangle
+          if (dh < hDents * 1.3f * (1 - fabsf(m * 2 - 1))) return 1;
+          float m2 = fmodf(lx + f.largeur * 4 + 13, 26) / 26;
+          if (db < hDents * 1.1f * (1 - fabsf(m2 * 2 - 1)) && fabsf(u) < 0.7f) return 1;
+          break;
+        }
       }
+      if (f.langue > 0.05f) {
+        float tx = lx / rxL, ty = (ly - bas0 + ryL * 0.35f) / ryL;
+        if (tx * tx + ty * ty < 1) return (fabsf(lx) < 1.6f && ty < 0.2f) ? 4 : 3;
+      }
+      return 0;
+    };
+    // Les pixels dont les 4 coins diffèrent sont sur un bord : moyenne de 4 points
+    int8_t dessus[BOUCHE_L + 1], dessous[BOUCHE_L + 1];
+    for (int x = x0; x <= x1 + 1; x++) dessus[x] = quoi(x - 0.5f, y0 - 0.5f);
+    for (int y = y0; y <= y1; y++) {
+      for (int x = x0; x <= x1 + 1; x++) dessous[x] = quoi(x - 0.5f, y + 0.5f);
+      for (int x = x0; x <= x1; x++) {
+        int z = dessus[x];
+        if (z == dessus[x + 1] && z == dessous[x] && z == dessous[x + 1]) {
+          if (z >= 0) poser(x, y, pal[z], 1);
+          continue;
+        }
+        float c[3] = { 0, 0, 0 }; int n = 0;
+        for (int i = 0; i < 4; i++) {
+          int q = quoi(x + (i & 1 ? 0.25f : -0.25f), y + (i & 2 ? 0.25f : -0.25f));
+          if (q >= 0) { for (int j = 0; j < 3; j++) c[j] += pal[q][j]; n++; }
+        }
+        if (!n) continue;
+        for (int j = 0; j < 3; j++) c[j] /= n;
+        poser(x, y, c, n * 0.25f);
+      }
+      memcpy(dessus + x0, dessous + x0, x1 - x0 + 2);
     }
   }
 
@@ -552,15 +636,15 @@ private:
   //  Style humain : fond de peau et vraies lèvres (arc de Cupidon,
   //  lèvre du bas plus charnue avec un reflet), intérieur comme d'habitude
   // ------------------------------------------------------------------
-  void levres(const ImageBouche& im, bool ouverte, float R, float V, float B, uint8_t typePeau) {
+  void levres(const ImageBouche& im, bool ouverte, float R, float V, float B, uint8_t typePeau, bool diva) {
     float pr, pv, pb; couleurPeau(typePeau ? typePeau : PEAU_CLAIRE, pr, pv, pb);
     // 1. la peau, un peu plus claire au milieu
-    for (int y = 0; y < H; y++) {
+    if (!diva) for (int y = 0; y < H; y++) {
       float dy = (y - H * 0.5f) / (H * 0.5f);
       for (int x = 0; x < L; x++) {
         float dx = (x - L * 0.5f) / (L * 0.5f);
         float l = eclat * (1.03f - 0.1f * (dx * dx + dy * dy));
-        fb[y * L + x] = rgb(pr * l, pv * l, pb * l);
+        fb[y * L + x] = tramer((int)(pr * l), (int)(pv * l), (int)(pb * l), x, y);
       }
     }
     // 2. l'intérieur (dents, langue) si la bouche est ouverte
@@ -568,8 +652,10 @@ private:
     if (im.langueSortie > 0.02f) langueTiree(im.langueSortie, ouverte);
     // couleur des lèvres : un rose tiré de la peau ; « Humain humeur » : un peu de la couleur de l'humeur
     float lr = pr * 0.78f + 45, lv = pv * 0.45f + 10, lb = pb * 0.5f + 18;
-    if (styleVisage(im.style).palette == PAL_HUMEUR) { lr = lr * 0.75f + R / eclat * 0.25f; lv = lv * 0.75f + V / eclat * 0.25f; lb = lb * 0.75f + B / eclat * 0.25f; }
+    if (diva) { lr = 252; lv = 26; lb = 74; }
+    else if (styleVisage(im.style).palette == PAL_HUMEUR) { lr = lr * 0.75f + R / eclat * 0.25f; lv = lv * 0.75f + V / eclat * 0.25f; lb = lb * 0.75f + B / eclat * 0.25f; }
     float e = f.epaisseur * (1 + im.bisou * 0.9f);
+    if (diva) e *= 1.25f;
     float eH = 0.9f * e + 6, eB = 1.35f * e + 8;        // épaisseur des lèvres au milieu
     // boîte englobante
     float bx0 = 1e9f, by0 = 1e9f, bx1 = -1e9f, by1 = -1e9f;
@@ -587,7 +673,7 @@ private:
         float u = lx / f.largeur;
         if (u <= -1.04f || u >= 1.04f) continue;
         float uc = u < -1 ? -1 : (u > 1 ? 1 : u);
-        float g2 = powf(fmaxf(0, 1 - uc * uc), 0.55f);
+        float g2 = sqrtf(fmaxf(0, 1 - uc * uc));
         // arc de Cupidon : petit creux au milieu de la lèvre du haut, deux bosses à côté
         float cupidon = 1 - 0.28f * expf(-(uc / 0.09f) * (uc / 0.09f)) + 0.1f * expf(-((fabsf(uc) - 0.2f) / 0.1f) * ((fabsf(uc) - 0.2f) / 0.1f));
         float hautInt = ouverte ? haut(uc) : ligne(uc), basInt = ouverte ? bas(uc) : ligne(uc);
@@ -606,10 +692,10 @@ private:
           float l = eclat * (0.92f + 0.12f * (1 - fabsf(t - 0.4f) * 2.5f));
           k[0] = lr * l; k[1] = lv * l; k[2] = lb * l;
           float refl = expf(-((t - 0.38f) / 0.12f) * ((t - 0.38f) / 0.12f)) * expf(-(uc / 0.35f) * (uc / 0.35f));
-          for (int j = 0; j < 3; j++) k[j] += (255 * eclat - k[j]) * 0.35f * refl;
+          for (int j = 0; j < 3; j++) k[j] += (255 * eclat - k[j]) * (diva ? 0.85f : 0.35f) * refl;
           float bord = fminf(basExt - ly, 1.2f);
           poser(x, y, k, bord < 1 ? fmaxf(0.2f, bord) : 1);
-        } else if (ly >= basExt && ly < basExt + 7 && fabsf(uc) < 0.6f) {   // ombre sous la lèvre
+        } else if (ly >= basExt && ly < basExt + 7 && fabsf(uc) < 0.6f && !diva) {   // ombre sous la lèvre
           float a = (1 - (ly - basExt) / 7) * 0.22f * (1 - fabsf(uc) / 0.6f);
           float o[3] = { 0, 0, 0 };
           poser(x, y, o, a);
@@ -622,7 +708,12 @@ private:
       }
     }
     // fossettes discrètes aux coins
-    if (f.fossettes > 0.03f) {
+    if (diva) {                                   // un grain de beauté, et un éclat sur la lèvre
+      float X, Y; point(0.98f, -30, X, Y); porte.disque(X + 14, Y, 4, { 120, 70, 60 });
+      float s = sinf(temps * 0.0021f); if (s > 0.7f) { point(-0.45f, (ouverte ? haut(-0.45f) : ligne(-0.45f)) - eH * 0.5f, X, Y);
+        float r = 11 * (s - 0.7f) / 0.3f; porte.capsule(X - r, Y, 0.6f, X + r, Y, 0.6f, { 255, 255, 255 }); porte.capsule(X, Y - r, 0.6f, X, Y + r, 0.6f, { 255, 255, 255 }); porte.disque(X, Y, 2.4f, { 255, 255, 255 }); }
+      coucher(porte);
+    } else if (f.fossettes > 0.03f) {
       for (int cote = -1; cote <= 1; cote += 2) {
         float ax, ay; point((float)cote * 1.04f, ligne((float)cote) - 2, ax, ay);
         float o[3] = { pr * 0.7f * eclat, pv * 0.6f * eclat, pb * 0.6f * eclat };
@@ -652,48 +743,276 @@ private:
     float t = p.taille, e = p.eclat * eclat;
     if (e <= 0.02f) return;
     if (p.type == PB_PERSO) {
-      TracePerso trace(p.r, t, p.v, p.b);
+      TracePerso trace(persos.prendre(p.r), t, p.v, p.b);
       float m = t * PERSO_MARGE * (p.b ? 1.42f : 1);
       int x0 = (int)(p.x - m) - 1, x1 = (int)(p.x + m) + 1, y0 = (int)(p.y - m) - 1, y1 = (int)(p.y + m) + 1;
       if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > L - 1) x1 = L - 1; if (y1 > H - 1) y1 = H - 1;
       for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
         uint8_t r, v, b;
-        if (!trace.point(x - p.x, y - p.y, r, v, b)) continue;
+        int n = trace.point(x - p.x, y - p.y, r, v, b);
+        if (!n) continue;
         float c[3] = { r * eclat, v * eclat, b * eclat };
-        poser(x, y, c, p.eclat);
+        poser(x, y, c, p.eclat * n * 0.25f);
       }
       return;
     }
-    float c[3] = { p.r * e, p.v * e, p.b * e };
+    float c[3] = { p.r * eclat, p.v * eclat, p.b * eclat };
+    const float fondu = p.eclat > 1 ? 1 : p.eclat;
     float m = (p.type == PB_Z || p.type == PB_GOUTTE || p.type == PB_NOTE) ? 2.1f : 1.1f;
     int x0 = (int)(p.x - t * 1.3f) - 1, x1 = (int)(p.x + t * 1.3f) + 1;
     int y0 = (int)(p.y - t * m) - 1, y1 = (int)(p.y + t * m) + 1;
     if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > L - 1) x1 = L - 1; if (y1 > H - 1) y1 = H - 1;
+    const float ep = t * 0.18f + 1.5f;
     for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
-      float dx = x - p.x, dy = y - p.y;
-      bool in = false;
-      switch (p.type) {
-        case PB_ROND: in = dx * dx + dy * dy < t * t; break;
-        case PB_ANNEAU: { float d = dx * dx + dy * dy, ep = t * 0.18f + 1.5f;
-                          in = d < t * t && d > (t - ep) * (t - ep); break; }
-        case PB_COEUR: { float X = dx / t * 1.2f, Y = -dy / t * 1.2f + 0.25f;
-                         float a = X * X + Y * Y - 1; in = a * a * a - X * X * Y * Y * Y < 0; break; }
-        case PB_ETINCELLE: { float a = sqrtf(fabsf(dx) / t), b = sqrtf(fabsf(dy) / t); in = a + b < 1; break; }
-        case PB_GOUTTE: if (dy >= 0) in = dx * dx + dy * dy < t * t;
-                        else in = dy > -2 * t && fabsf(dx) < t * (1 + dy / (2 * t)); break;
-        case PB_Z: { float ep = t * 0.24f;
-                     if (fabsf(dx) > t || fabsf(dy) > t) break;
-                     in = fabsf(dy + t * 0.85f) < ep || fabsf(dy - t * 0.85f) < ep || fabsf(dx + dy) < ep * 1.3f; break; }
-        case PB_NOTE: { // croche : tête ronde penchée + hampe + crochet
-                        float hx = dx + t * 0.35f, hy = dy - t * 0.9f;
-                        float a = (hx * 0.8f + hy * 0.6f) / (t * 0.62f), b = (-hx * 0.6f + hy * 0.8f) / (t * 0.45f);
-                        in = a * a + b * b < 1;
-                        if (dx > t * 0.05f && dx < t * 0.3f && dy > -t * 1.6f && dy < t * 0.9f) in = true;
-                        if (dy > -t * 1.6f && dy < -t * 1.2f && dx > t * 0.05f && dx < t * 0.05f + (dy + t * 1.6f) * 1.6f + t * 0.4f) in = true;
-                        break; }
-      }
-      if (in) poser(x, y, c, 1);
+      float dx = x - p.x, dy = y - p.y, k;
+      if (p.type == PB_ROND || p.type == PB_ANNEAU) {
+        float d2 = dx * dx + dy * dy;
+        if (d2 >= (t + 0.5f) * (t + 0.5f)) continue;
+        float d = sqrtf(d2);
+        k = t + 0.5f - d;
+        if (p.type == PB_ANNEAU) k = fminf(k, d - (t - ep) + 0.5f);
+        if (k > 1) k = 1;
+      } else k = 0.25f * (dansParticule(p.type, dx - 0.25f, dy - 0.25f, t) + dansParticule(p.type, dx + 0.25f, dy - 0.25f, t) +
+                          dansParticule(p.type, dx - 0.25f, dy + 0.25f, t) + dansParticule(p.type, dx + 0.25f, dy + 0.25f, t));
+      if (k > 0) poser(x, y, c, k * fondu);
     }
+  }
+
+  static bool dansParticule(uint8_t type, float dx, float dy, float t) {
+    switch (type) {
+      case PB_COEUR: { float X = dx / t * 1.2f, Y = -dy / t * 1.2f + 0.25f;
+                       float a = X * X + Y * Y - 1; return a * a * a - X * X * Y * Y * Y < 0; }
+      case PB_ETINCELLE: return sqrtf(fabsf(dx) / t) + sqrtf(fabsf(dy) / t) < 1;
+      case PB_GOUTTE: if (dy >= 0) return dx * dx + dy * dy < t * t;
+                      return dy > -2 * t && fabsf(dx) < t * (1 + dy / (2 * t));
+      case PB_Z: { float ep = t * 0.24f;
+                   if (fabsf(dx) > t || fabsf(dy) > t) return false;
+                   return fabsf(dy + t * 0.85f) < ep || fabsf(dy - t * 0.85f) < ep || fabsf(dx + dy) < ep * 1.3f; }
+      case PB_NOTE: { // croche : tête ronde penchée + hampe + crochet
+                      float hx = dx + t * 0.35f, hy = dy - t * 0.9f;
+                      float a = (hx * 0.8f + hy * 0.6f) / (t * 0.62f), b = (-hx * 0.6f + hy * 0.8f) / (t * 0.45f);
+                      if (a * a + b * b < 1) return true;
+                      if (dx > t * 0.05f && dx < t * 0.3f && dy > -t * 1.6f && dy < t * 0.9f) return true;
+                      return dy > -t * 1.6f && dy < -t * 1.2f && dx > t * 0.05f && dx < t * 0.05f + (dy + t * 1.6f) * 1.6f + t * 0.4f; }
+      default: return false;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  //  Les bouches de la révision 11 (24 déc.)
+  // ------------------------------------------------------------------
+  // Pirate : barbe de trois jours...
+  void barbe() {
+    uint32_t h = 0x51F15E;
+    float poil[3] = { 118 * eclat, 104 * eclat, 96 * eclat };
+    for (int i = 0; i < 90; i++) {
+      h ^= h << 13; h ^= h >> 17; h ^= h << 5;
+      float x = 14 + (h % 292), y = 92 + ((h >> 10) % 74), dx = (x - 160) / 150;
+      if (y < 100 + 34 * (1 - dx * dx) * 0.6f && fabsf(dx) < 0.8f && (h >> 20) % 3) continue;
+      capsule(x, y, x + 0.8f, y + 3.2f, 0.7f, poil);
+    }
+  }
+  // ... et une dent en or qui brille
+  void dentEnOr(bool ouverte, float e) {
+    float u = f.largeur < 45 ? 0.2f : 0.34f, X, Y;
+    point(u, (ouverte ? haut(u) : ligne(u)) + e * 0.5f + 9, X, Y);
+    porte.boite(X, Y, 10.5f, 12, 4, 0, { 60, 36, 0 });
+    porte.boite(X, Y - 1, 9, 11, 3.5f, 0, { 255, 226, 110 }); porte.versLeBas({ 206, 136, 20 });
+    porte.capsule(X - 4, Y - 6, 1.6f, X - 4, Y + 1, 1.2f, { 255, 255, 230 }, 0.9f);
+    float s = fmodf(temps, 3100) / 420;
+    if (s < 1) { float r = 17 * sinf(s * 3.1416f);
+      for (int i = 0; i < 4; i++) { float a = i * 1.5708f + s; porte.capsule(X + 5, Y - 7, 2.2f, X + 5 + cosf(a) * r, Y - 7 + sinf(a) * r, 0.4f, { 255, 255, 245 }); } }
+    coucher(porte);
+  }
+  // Premier de la classe : des bagues sur les dents du haut
+  void bagues() {
+    float ouv = f.ouvHaut + f.ouvBas, larg = f.largeur > 60 ? 21 : 13;
+    float y0 = f.epaisseur * 0.5f + 3 + f.dents * fminf(ouv * 0.42f, 24.0f) * 0.45f;
+    float ax = 0, ay = 0; bool debut = true;
+    int n = (int)(f.largeur * 0.8f / larg);
+    for (int i = -n; i <= n; i++) {                       // le fil
+      float u = i * larg / f.largeur, X, Y; point(u, haut(u) + y0, X, Y);
+      if (!debut) porte.capsule(ax, ay, 1.1f, X, Y, 1.1f, { 150, 164, 184 });
+      ax = X; ay = Y; debut = false;
+    }
+    for (int i = -n; i <= n; i++) {
+      float u = i * larg / f.largeur, X, Y; point(u, haut(u) + y0, X, Y);
+      porte.boite(X, Y, 5.6f, 4.8f, 1.4f, 0, { 236, 242, 250 }); porte.versLeBas({ 128, 142, 166 });
+      static const CoulVec K[4] = { { 80, 200, 255 }, { 255, 110, 160 }, { 140, 230, 110 }, { 255, 206, 80 } };
+      porte.disque(X, Y, 1.7f, K[(i + 40) & 3]);
+    }
+    coucher(porte);
+    porte.vider();
+  }
+
+  // Bébé : la tétine qu'il suçote. Renvoie false quand elle est tombée (il crie, il rit).
+  float chute = 0;
+  bool tetine(const float* c) {
+    float ouv = f.ouvHaut + f.ouvBas, cible = ouv > 30 ? 1 : 0;
+    chute += (cible - chute) * 0.16f;
+    if (chute > 0.12f) return false;
+    dessinerTetine(c, 0);
+
+    return true;
+  }
+  void tetineTombee(const float* c) { if (chute < 0.97f) dessinerTetine(c, chute * chute * 190); }
+  void dessinerTetine(const float* c, float tombe) {
+    float suce = sinf(temps * 0.0085f), pause = sinf(temps * 0.0011f) > -0.3f ? 1 : 0.15f;
+    float s = 1 - 0.045f * suce * pause, x = ox * 0.6f + 64, y = 76 + 2.5f * suce * pause + tombe;
+    float e = 1 / fmaxf(eclat, 0.05f);
+    CoulVec k = coulVec(c[0] * e, c[1] * e, c[2] * e), blanc = { 255, 255, 255 };
+    CoulVec haut = melangeVec(k, blanc, 0.45f), bas = melangeVec(k, { 0, 0, 20 }, 0.25f);
+    porte.ovale(x, y, 80 * s, 48 * s, 0, melangeVec(bas, { 0, 0, 0 }, 0.5f));
+    porte.ovale(x, y - 1, 76 * s, 44 * s, 0, haut); porte.versLeBas(bas);
+    for (int i = -1; i <= 1; i += 2) { porte.ovale(x + i * 48 * s, y, 10, 13, 0, melangeVec(bas, { 0, 0, 0 }, 0.45f)); }
+    porte.ovale(x - 22, y - 28 * s, 26, 6, -0.12f, blanc, 0.6f);
+    porte.anneau(x, y + 40, 25, 9, melangeVec(k, blanc, 0.7f));                                       // l'anneau pend et se balance
+    porte.disque(x, y + 3, 25, bas);
+    porte.disque(x, y, 23, melangeVec(k, blanc, 0.62f)); porte.versLeBas(k);
+    coeur(x, y);
+    coucher(porte);
+    porte.vider();
+  }
+  void coeur(float x, float y) {
+    CoulVec r = { 255, 84, 120 };
+    porte.disque(x - 5, y - 3, 6, r); porte.disque(x + 5, y - 3, 6, r); porte.capsule(x, y + 1, 7, x, y + 9, 1.5f, r);
+  }
+
+  float bx_[40], by_[40];             // points de trace()
+
+  // Canard : un bec qui s'ouvre vraiment
+  void bec(const ImageBouche& im, bool ouverte, float R, float V, float B) {
+    (void)ouverte; (void)R; (void)V; (void)B;
+    float k = fminf(1.15f, fmaxf(0.62f, f.largeur / 92)) * (1 - 0.3f * im.bisou);
+    float ouv = fminf(62, (f.ouvHaut + f.ouvBas) * 1.0f), l = 104 * k, x = 160 + (ox - 160) * 0.8f, y = 66 + im.angle * 20 - ouv * 0.20f;
+    float sour = f.sourire * 0.45f;
+    CoulVec haut = { 255, 176, 40 }, basH = { 246, 124, 16 }, contourC = { 150, 66, 10 };
+    // le bec du bas (il descend), puis l'intérieur, puis le bec du haut
+    float yb = y + 26 + ouv;
+    porte.ovale(x, yb, l * 0.80f, 23, 0, contourC);
+    porte.ovale(x, yb - 1, l * 0.80f - 4, 19, 0, { 240, 128, 24 }); porte.versLeBas({ 204, 88, 10 });
+    if (ouv > 3) {
+      porte.boite(x, y + 14 + ouv * 0.5f, l * 0.72f, ouv * 0.5f + 10, 16, 0, { 104, 22, 30 }); porte.versLeBas({ 60, 8, 20 });
+      if (f.langue > 0.05f || ouv > 24) { porte.ovale(x, yb - 8, l * 0.42f, 6 + ouv * 0.18f, 0, { 250, 110, 130 }); }
+    }
+    if (im.langueSortie > 0.02f) porte.capsule(x, yb, 15, x, yb + 26 * im.langueSortie, 13, { 250, 100, 125 });
+    for (int passe = 0; passe < 2; passe++) for (int i = -1; i <= 1; i += 2) {
+      float e = passe ? 0 : 4;
+      CoulVec c = passe ? basH : contourC;
+      porte.capsule(x, y + 4, 25 + e, x + i * l * 0.86f, y + 14 - sour, 11 + e, c);
+    }
+    porte.ovale(x, y - 1, l * 0.62f, 27, 0, haut); porte.versLeBas(basH);
+    porte.ovale(x, y - 14, l * 0.40f, 7, 0, { 255, 226, 140 }, 0.7f);
+    for (int i = -1; i <= 1; i += 2) porte.ovale(x + i * 17, y - 5, 4.5f, 7, i * 0.35f, { 140, 60, 10 });
+    coucher(porte);
+  }
+
+  // Lapin : nez rose, moustaches et deux grandes dents
+  void museau(const ImageBouche& im, bool ouverte, float R, float V, float B) {
+    (void)R; (void)V; (void)B;
+    float ouv = fminf(60, f.ouvHaut + f.ouvBas), x = 160 + (ox - 160) * 0.8f, y = 56 + (im.y - H * 0.5f) * 0.5f;
+    float nif = 2.2f * sinf(temps * 0.021f) * (sinf(temps * 0.0017f) > 0 ? 1 : 0);                      // il renifle
+    CoulVec trait_ = { 106, 82, 98 }, blanc = { 255, 252, 250 };
+    float l = 40 * fminf(1.4f, fmaxf(0.7f, f.largeur / 80)), s = f.sourire * 0.5f;
+    if (ouverte || ouv > 2.5f) {
+      porte.ovale(x, y + 34 + ouv * 0.42f, l * 0.80f, 8 + ouv * 0.62f, 0, trait_);
+      porte.ovale(x, y + 34 + ouv * 0.42f, l * 0.80f - 4, 4 + ouv * 0.62f, 0, { 112, 24, 48 });
+      if (ouv > 14) porte.ovale(x, y + 36 + ouv * 0.80f, l * 0.46f, ouv * 0.2f, 0, { 250, 110, 140 });
+    }
+    if (im.langueSortie > 0.02f) porte.capsule(x, y + 40, 13, x, y + 46 + 34 * im.langueSortie, 12, { 250, 104, 134 });
+    // les deux dents
+    for (int i = -1; i <= 1; i += 2) {
+      porte.boite(x + i * 10.5f, y + 47, 11.5f, 19, 5, 0, trait_);
+      porte.boite(x + i * 10.5f, y + 46, 9.2f, 17.5f, 4, 0, blanc); porte.versLeBas({ 214, 212, 226 });
+    }
+    // les deux joues rondes par-dessus, et la ligne des babines
+    for (int i = -1; i <= 1; i += 2) {
+      porte.ovale(x + i * l * 0.66f, y + 21, l * 0.78f, 21, 0, { 246, 238, 244 }); porte.versLeBas({ 224, 210, 220 });
+      float ax = x, ay = y + 26;
+      for (int j = 1; j <= 7; j++) { float t = j / 7.0f, X = x + i * l * 1.35f * t, Y = y + 26 + 17 * sinf(t * 2.6f) - s * t * t * 1.2f;
+        porte.capsule(ax, ay, 2.8f, X, Y, 2.8f - t, trait_); ax = X; ay = Y; }
+      for (int j = 0; j < 3; j++) {                                                                      // moustaches
+        float a = (j - 1) * 0.24f + 0.03f * sinf(temps * 0.004f + j + i) + nif * 0.02f;
+        porte.capsule(x + i * (l + 6), y + 16 + j * 8, 1.9f, x + i * (l + 6 + 92 * cosf(a)), y + 16 + j * 8 + 92 * sinf(a) - 6, 0.6f, blanc);
+        porte.disque(x + i * (l * 0.72f + j * 5 - 6), y + 13 + j * 7, 1.7f, { 150, 126, 142 });
+      }
+    }
+    porte.capsule(x, y + 8, 2.6f, x, y + 27, 2.6f, trait_);
+    porte.capsule(x - 11, y - 5 + nif, 9, x + 11, y - 5 + nif, 9, { 255, 128, 160 });
+    porte.capsule(x, y - 2 + nif, 10, x, y + 8 + nif, 5, { 244, 104, 142 });
+    porte.capsule(x - 9, y - 9 + nif, 2.5f, x + 2, y - 10 + nif, 2.5f, { 255, 214, 226 }, 0.9f);
+    coucher(porte);
+  }
+
+  // Le tracé de la bouche en n + 1 points régulièrement espacés
+  int trace(bool ouverte, float pas) {
+    int m = 0; const int NS = 36; float tx[80], ty[80];
+    if (ouverte) {
+      for (int i = 0; i <= NS; i++) { float u = -1 + 2.0f * i / NS; point(u, haut(u), tx[m], ty[m]); m++; }
+      for (int i = NS - 1; i >= 0; i--) { float u = -1 + 2.0f * i / NS; point(u, bas(u), tx[m], ty[m]); m++; }
+    } else for (int i = 0; i <= NS; i++) { float u = -1 + 2.0f * i / NS; point(u, ligne(u), tx[m], ty[m]); m++; }
+    float total = 0;
+    for (int i = 0; i + 1 < m; i++) total += sqrtf((tx[i+1]-tx[i])*(tx[i+1]-tx[i]) + (ty[i+1]-ty[i])*(ty[i+1]-ty[i]));
+    int n = (int)(total / pas + 0.5f); if (n < 3) n = 3; if (n > 24) n = 24;
+    float reste = 0, p = total / n; int k = 0;
+    for (int i = 0; i + 1 < m && k <= n; i++) {
+      float dx = tx[i+1] - tx[i], dy = ty[i+1] - ty[i], l = sqrtf(dx * dx + dy * dy);
+      while (reste <= l + 0.01f && k <= n) { float t = l > 0 ? reste / l : 0; bx_[k] = tx[i] + dx * t; by_[k] = ty[i] + dy * t; k++; reste += p; }
+      reste -= l;
+    }
+    if (ouverte && k > n) k = n;          // le tour est fermé : le dernier point est le premier
+    return k;
+  }
+
+  // Bonhomme de neige : une bouche en charbon, et le bout de la carotte
+  void charbon(const ImageBouche& im, bool ouverte, float R, float V, float B) {
+    (void)R; (void)V; (void)B;
+    if (ouverte && f.ouvHaut + f.ouvBas > 10) {
+      int n = trace(true, 12);
+      float mx = 0, my = 0; for (int i = 0; i < n; i++) { mx += bx_[i]; my += by_[i]; }
+      if (n) porte.ovale(mx / n, my / n, f.largeur * 0.86f, (f.ouvHaut + f.ouvBas) * 0.44f, 0, { 126, 150, 190 }, 0.55f);
+    }
+    int n = trace(ouverte, 26);
+    for (int i = 0; i < n; i++) {
+      uint32_t h = (i + 1) * 2654435761u;
+      float r = 9.5f + ((h >> 8) & 3), a = ((h >> 12) & 15) * 0.4f, x = bx_[i], y = by_[i] + 4;
+      porte.ovale(x + 2, y + 4, r + 2, r * 0.9f, a, { 150, 172, 206 }, 0.8f);                  // creux dans la neige
+      porte.ovale(x, y, r + 1.5f, r, a, { 30, 31, 40 });
+      porte.ovale(x - 2.5f, y - 3, r * 0.5f, r * 0.32f, a, { 98, 102, 122 }, 0.9f);
+      porte.disque(x - 3.5f, y - 4, 1.6f, { 220, 226, 240 }, 0.9f);
+      place(6);
+    }
+    if (im.langueSortie > 0.02f) { float X, Y; point(0, ouverte ? bas(0) : ligne(0), X, Y); porte.capsule(X, Y, 15, X, Y + 30 * im.langueSortie, 13, { 250, 104, 134 }); }
+    float bat = 1.5f * sinf(temps * 0.002f);
+    porte.capsule(150, -10, 25, 214 + bat, 31 + bat, 4.5f, { 206, 84, 10 });
+    porte.capsule(149, -12, 23, 212 + bat, 28 + bat, 3.5f, { 255, 150, 44 }); porte.versLeBas({ 250, 112, 20 });
+    for (int i = 0; i < 3; i++) porte.capsule(158 + i * 15, 6 + i * 8, 1.4f, 166 + i * 13, -1 + i * 8, 1.0f, { 200, 84, 12 });
+    coucher(porte);
+  }
+
+  // Boules de Noël : une guirlande électrique qui clignote et suit la voix
+  void guirlande(const ImageBouche& im, bool ouverte, float R, float V, float B) {
+    static const CoulVec K[5] = { { 255, 70, 70 }, { 255, 196, 50 }, { 80, 220, 110 }, { 80, 170, 255 }, { 240, 110, 230 } };
+    if (ouverte) interieur(im, R, V, B);
+    int n = trace(ouverte, 7.6f);
+    for (int i = 0; i + 1 < n; i++) porte.capsule(bx_[i], by_[i], 3.4f, bx_[i + 1], by_[i + 1], 3.4f, { 26, 92, 50 });
+    if (ouverte && n > 2) porte.capsule(bx_[n - 1], by_[n - 1], 3.4f, bx_[0], by_[0], 3.4f, { 26, 92, 50 });
+    coucher(porte); porte.vider();
+    if (im.langueSortie > 0.02f) langueTiree(im.langueSortie, ouverte);
+    n = trace(ouverte, 24);
+    int tour = (int)(temps / 330);
+    for (int i = 0; i < n; i++) {
+      CoulVec k = K[i % 5];
+      bool on = ouverte || (i + tour) % 3 != 0;
+      float x = bx_[i], y = by_[i] + 7;
+      if (on) { porte.disque(x, y + 3, 19, k, 0.16f); porte.disque(x, y + 3, 14, k, 0.22f); }
+      porte.boite(x, y - 7, 4, 4, 1, 0, { 44, 110, 64 });
+      CoulVec c = on ? k : melangeVec(k, { 0, 0, 0 }, 0.68f);
+      porte.capsule(x, y, 7.5f, x, y + 8, 3.5f, c);
+      if (on) porte.disque(x - 2, y - 1, 2.6f, { 255, 255, 255 }, 0.85f);
+      place(8);
+    }
+    coucher(porte);
   }
 
   void glitcher(float force, uint32_t graine) {

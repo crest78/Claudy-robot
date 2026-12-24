@@ -8,6 +8,7 @@
 #pragma once
 #include "dessin_bouche.h"
 #include "voyages.h"
+#include "scenes.h"
 
 // Mêmes durées que firmware/yeux/src/animations.h
 static const uint16_t DUREES_ANIM[ANIM_NB] = {
@@ -17,7 +18,8 @@ static const uint16_t DUREES_ANIM[ANIM_NB] = {
   6500, 8000, 7000, 8000, 8000, 9000, 4500, 7000, 7000, 10000,
   6500, 4500, 8000, 9000, 6500, 5000, 8000, 7000, 7000, 9000,
   7800, 8300, 8600, 7300, 8400, 8300, 7800, 8300, 9200, 6800, 6800, 8400,
-  7500, 6000, 7000, 5500, 7500
+  7500, 6000, 7000, 5500, 7500,
+  7600, 8000, 6200, 9600, 9500, 9900, 6800, 7200, 7000
 };
 
 static const char* const NOMS_ANIMS[ANIM_NB] = {
@@ -29,7 +31,8 @@ static const char* const NOMS_ANIMS[ANIM_NB] = {
   "chargement", "hypnose", "radar", "lave", "kaleidoscope", "galaxie", "cible", "damier", "fugue", "rebond",
   "jackpot", "decompte", "etoiles filantes", "pluie", "morse", "zoom", "eclipse", "trou noir", "yin yang", "aquarium",
   "fantome", "papillon", "train", "fusee", "soucoupe", "poissons", "serpent", "abeille", "canards", "traineau", "pizza", "araignee",
-  "batterie", "flammes", "hyperespace", "vieille tele", "fleur"
+  "batterie", "flammes", "hyperespace", "vieille tele", "fleur",
+  "dentier", "chewing-gum", "essuie-glace", "poussin", "boule a neige", "ping-pong", "des", "qui ?", "oracle"
 };
 
 // Mêmes tirages que les yeux (firmware/yeux/src/animations.h) : même graine = même résultat
@@ -74,10 +77,16 @@ public:
     if (duree > ta + 350) duree = ta + 350;
   }
 
+  // Ce que la bouche écrit pendant un jeu (score, total des dés, réponse de l'oracle)
+  bool texte(uint32_t t, char* s, int n) const {
+    uint32_t ta = t - debut;
+    return anim != ANIM_AUCUNE && ta + 300 < duree && texteJeu(anim, graineAnim, (float)ta, s, n);
+  }
+
   // Pendant ces animations la bouche ne parle pas (elle est occupée)
   bool bloqueParole() const {
     return anim == ANIM_BAILLE || anim == ANIM_ETERNUE || anim == ANIM_AMOUREUX || anim == ANIM_LOUCHE ||
-           estVoyage(anim) || anim == ANIM_MUSIQUE;
+           estVoyage(anim) || anim == ANIM_MUSIQUE || anim == ANIM_CHEWING || estJeu(anim);
   }
 
   // Modifie l'image (déjà remplie avec l'humeur, le regard...). dt en secondes.
@@ -87,6 +96,9 @@ public:
     im.nbParticules = NB_PARTICULES;
     im.objets = objets;
     im.nbObjets = 0;
+    im.temps = (float)(t % 1000000);
+    scene.vider();
+    im.scene = &scene;
     if (anim == ANIM_AUCUNE) return;
 
     float ta = (float)(t - debut), D = (float)duree;
@@ -747,6 +759,67 @@ public:
           lacher(PB_GOUTTE, hasard(20, BOUCHE_L - 20), -8, hasard(-20, 20), 15, hasard(4, 7), 2500, r, v, b); }
         break;
 
+      // ---------------- révision 11 : soirée en famille ----------------
+      case ANIM_DENTIER:
+        if (ta < DENTIER_SORT) { float k = lisse(ta / 500);              // tchac, il s'échappe
+          c = formeBouche(EXPR_SURPRIS); c.largeur = 60; c.ouvHaut = 34 * k; c.ouvBas = 38 * k; }
+        else if (ta < DENTIER_REVIENT - 250) {                          // plus de dents : la bouche rentre et mâchonne dans le vide
+          c = formeBouche(EXPR_NEUTRE); c.largeur = 40; c.sourire = -5; c.epaisseur = 15; c.fossettes = 1; c.dents = 0;
+          vag = 4.5f; freq = 1.5f; phV = ta * 0.011f; dy = 5 * sinf(ta * 0.011f); bisou = 0.35f; }
+        else if (ta < DENTIER_REVIENT + 120) { c = formeBouche(EXPR_SURPRIS); c.largeur = 62; c.ouvHaut = 38; c.ouvBas = 40; }
+        else { c = formeBouche(EXPR_CONTENT); c.dents = 1; if (ta < DENTIER_REVIENT + 700) { im.modeDents = DENTS_CLAQUENT; c.ouvBas = 34 + 14 * sinf(ta * 0.045f); }
+          if (etape == 0) { etape = 1; for (int i = 0; i < 6; i++) lacher(PB_ETINCELLE, X + hasard(-100, 100), Y + hasard(-50, 50), 0, 0, hasard(7, 13), 800, 255, 255, 220); } }
+        break;
+
+      case ANIM_CHEWING:
+        if (ta < CHEWING_SOUFFLE) { float m = fabsf(sinf(ta * 0.0095f));                               // il mâche
+          c = formeBouche(EXPR_CONTENT); c.largeur = 62; c.sourire = 6; c.ouvHaut = 3 + 5 * m; c.ouvBas = 6 + 20 * m; c.dents = 0; dx = 12 * sinf(ta * 0.0095f); }
+        else if (ta < CHEWING_POP) { bisou = 1; c = formeBouche(EXPR_SURPRIS); c.largeur = 16; c.ouvHaut = 6; c.ouvBas = 7; }
+        else if (ta < CHEWING_POP + 1500) { c = formeBouche(EXPR_SURPRIS); c.largeur = 34; }
+        else { c = formeBouche(EXPR_CONTENT); langue = 0.8f * bosse(ta, CHEWING_POP + 1700, D - 500); }   // il lèche ce qu'il reste
+        { EcranScene ecran = { 0, VOY_BOUCHE_Y, VOY_PX_MM_BOUCHE, BOUCHE_L, BOUCHE_H };
+          sceneChewing(scene, ta, D, ecran, graineAnim); }
+        break;
+
+      case ANIM_ESSUIE:
+        if (ta < 1500) { c = formeBouche(EXPR_SURPRIS); c.largeur = 34; c.ouvHaut = 22; c.ouvBas = 24;       // haaa : il souffle de la buée
+          if (ta > prochain) { prochain = ta + 90; lacher(PB_ROND, X + hasard(-25, 25), Y - 8, hasard(-45, 45), hasard(-70, -40), hasard(5, 9), 1500, 190, 206, 220); } }
+        else if (ta < 4400) { c = formeBouche(EXPR_CURIEUX); c.ouvBas = 0; c.penche = 0; c.largeur = 46;     // squiiik, il suit le balai
+          float k = lisse((ta - 2300) / 750) - lisse((ta - 3500) / 750); dx = -26 + 52 * k; vag = 2; freq = 5; phV = ta * 0.05f; }
+        else c = formeBouche(EXPR_CONTENT);
+        break;
+
+      case ANIM_POUSSIN:
+        if (ta < 700) c = formeBouche(EXPR_SURPRIS);
+        else if (ta < POUSSIN_ECLOT) { c = formeBouche(EXPR_CURIEUX); if (ta > POUSSIN_FEND) { c = formeBouche(EXPR_SURPRIS); c.largeur = 22; } }
+        else if (ta > POUSSIN_BOUCHE - 100 && ta < POUSSIN_VA) { c = formeBouche(EXPR_CONTENT); c.ouvBas = 0; c.ouvHaut = 0; c.largeur = 118; c.sourire = 34; dy = 26; }   // il lui fait une balançoire
+        else c = formeBouche(EXPR_CONTENT);
+        break;
+
+      case ANIM_BOULE_NEIGE:
+        c = formeBouche(ta < 900 ? EXPR_CURIEUX : (ta < 2200 ? EXPR_SURPRIS : EXPR_CONTENT));
+        if (ta > 900 && ta < 2100) { dx = 22 * sinf((ta - 900) * 0.031f); vag = 4; freq = 2; phV = ta * 0.03f; }
+        if (ta > 2200) neige(ta, D, 150);
+        break;
+
+      case ANIM_PINGPONG: {                                       // (le score s'affiche à la place)
+        EtatPingPong q = etatPingPong(graineAnim, ta);
+        c = formeBouche(EXPR_CURIEUX); dx = q.x * 0.6f;
+        break;
+      }
+      case ANIM_DES: {
+        float reste = 1 - fminf(1, ta / DES_FIN);
+        c = formeBouche(EXPR_SURPRIS); c.largeur = 40; c.ouvHaut = 10; c.ouvBas = 12; im.modeDents = DENTS_CLAQUENT; c.dents = 1;
+        dx = 10 * reste * sinf(ta * 0.05f); dy = 6 * reste * sinf(ta * 0.063f);
+        break;
+      }
+      case ANIM_FLECHE:                                           // roulement de tambour... puis il éclate de rire
+        c = formeBouche(ta < FLECHE_FIN ? EXPR_SURPRIS : EXPR_CONTENT);
+        break;
+      case ANIM_ORACLE:
+        c = formeBouche(EXPR_NEUTRE); vag = 5; freq = 2; phV = ta * 0.008f;
+        break;
+
       case ANIM_GLITCH:
         im.glitch = 0.35f + 0.6f * hasard(0, 1) * e;
         im.graine = (uint32_t)(ta / 60) * 2654435761u;
@@ -775,6 +848,7 @@ private:
   uint32_t graineAnim = 0;
   float var[6] = {0, 0, 0, 0, 0, 0};
   float sens = 1;
+  CoucheVec scene;                        // formes de l'animation en cours (la bulle de chewing-gum)
   static void couleurVive(float h, float& r, float& v, float& b) {
     teinteB(h, r, v, b); r = 50 + r * 205; v = 50 + v * 205; b = 50 + b * 205;
   }
@@ -793,7 +867,7 @@ private:
   // Objets des voyages qui tombent sur la bouche (repère de voyages.h -> pixels)
   int placerObjets(float ta, const ImageBouche& im) {
     ObjetVoyage o[NB_OBJETS];
-    int n = objetsVoyage(anim, ta, o, NB_OBJETS), k = 0;
+    int n = objetsVoyage(anim, ta, o, NB_OBJETS, graineAnim), k = 0;
     for (int i = 0; i < n; i++) {
       ParticuleB& p = objets[k];
       p.x = BOUCHE_L / 2.0f + o[i].x * VOY_PX_MM_BOUCHE;

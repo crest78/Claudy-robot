@@ -20,7 +20,8 @@
 //              ajoutées à la fin : les anciennes cartes les ignorent simplement.
 // Révision 8 : mise à jour par Wi-Fi (ClaudyMajMsg, claudy_maj.h).
 // Révision 10 : 17 animations en plus (personnages qui voyagent, batterie, flammes...).
-#define CLAUDY_MESSAGES_REVISION 10
+// Révision 11 : 9 animations en plus (dentier, chewing-gum... et 4 jeux), images par seconde (ClaudyFluideMsg).
+#define CLAUDY_MESSAGES_REVISION 11
 
 #define CLAUDY_MSG_MAGIC    0xC1   // octet de reconnaissance
 #define CLAUDY_MSG_VERSION  1
@@ -149,6 +150,17 @@ enum ClaudyAnimation : uint8_t {
   ANIM_HYPERESPACE,    // on file entre les étoiles
   ANIM_VIEILLE_TELE,   // neige de vieille télé, puis la mire
   ANIM_FLEUR,          // une fleur s'ouvre dans chaque œil
+  // --- révision 11 : soirée en famille ---
+  ANIM_DENTIER,        // son dentier s'échappe et claque des dents d'un œil à l'autre
+  ANIM_CHEWING,        // une énorme bulle de chewing-gum... POP ! il en a partout
+  ANIM_ESSUIE,         // buée sur les yeux, puis coup d'essuie-glaces
+  ANIM_POUSSIN,        // un œuf éclot dans un œil, le poussin se promène
+  ANIM_BOULE_NEIGE,    // une boule à neige dans chaque œil, bien secouée
+  //     les jeux : le résultat dépend de animSeq, le même sur les 3 écrans
+  ANIM_PINGPONG,       // les deux yeux jouent au ping-pong, la bouche tient le score
+  ANIM_DES,            // deux dés, la bouche donne le total
+  ANIM_FLECHE,         // « Qui ? » : une flèche tourne et désigne quelqu'un
+  ANIM_ORACLE,         // on lui pose une question, il répond OUI, NON, BOF...
   ANIM_NB
 };
 
@@ -322,6 +334,23 @@ struct __attribute__((packed)) ClaudyPanneauMsg {
   uint8_t manette;      // 1 = manetteY est valable (mini-jeu)
   int8_t  manetteY;     // -100 (haut) .. 100 (bas)
   char    texte[CLAUDY_PANNEAU_TEXTE];   // SCENE_MESSAGE : le texte, sinon vide
+};
+
+// ---------------------------------------------------------------------
+// Images par seconde (révision 11) : chaque écran du visage dit au cerveau, toutes
+// les 5 secondes, à quelle vitesse il dessine vraiment (route /qui du cerveau).
+// ---------------------------------------------------------------------
+#define CLAUDY_FLUIDE_MAGIC   0xD0   // (0xCE, 0xCF : claudy_corps.h)
+#define CLAUDY_FLUIDE_VERSION 1
+
+struct __attribute__((packed)) ClaudyFluideMsg {
+  uint8_t magic;        // CLAUDY_FLUIDE_MAGIC
+  uint8_t version;      // CLAUDY_FLUIDE_VERSION
+  uint8_t source;       // 0 = œil gauche, 1 = œil droit, 2 = bouche (comme ClaudyYeuxSync)
+  uint16_t ips10;       // images par seconde x 10, en moyenne
+  uint16_t pire10;      // la seconde la plus lente x 10
+  uint16_t dessinUs;    // temps moyen pour calculer une image (microsecondes)
+  uint16_t envoiUs;     // temps moyen pour l'envoyer à l'écran
 };
 
 // ---------------------------------------------------------------------

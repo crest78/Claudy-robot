@@ -13,6 +13,7 @@
 #pragma once
 #include "dessin_oeil.h"
 #include "voyages.h"
+#include "scenes_yeux.h"
 
 struct InfoAnim { const char* nom; uint32_t dureeMs; };
 
@@ -88,6 +89,15 @@ static const InfoAnim ANIMS[ANIM_NB] = {
   { "hyperespace",   7000 },
   { "vieille tele",  5500 },
   { "fleur",         7500 },
+  { "dentier",       7600 },
+  { "chewing-gum",   8000 },
+  { "essuie-glace",  6200 },
+  { "poussin",       9600 },
+  { "boule a neige", 9500 },
+  { "ping-pong",     9900 },
+  { "des",           6800 },
+  { "qui ?",         7200 },
+  { "oracle",        7000 },
 };
 
 // Morse (ANIM_MORSE) : . = clignement court, - = long, espace = entre deux lettres
@@ -145,7 +155,8 @@ public:
            anim == ANIM_ETERNUE || anim == ANIM_HOQUET || estVoyage(anim) ||
            anim == ANIM_QUESTION || anim == ANIM_EXCLAMATION || anim == ANIM_HEURE ||
            anim == ANIM_MORSE || anim == ANIM_FUGUE || anim == ANIM_JACKPOT || anim == ANIM_DECOMPTE ||
-           anim == ANIM_CHARGEMENT || anim == ANIM_ZOOM || anim == ANIM_BATTERIE || anim == ANIM_VIEILLE_TELE;
+           anim == ANIM_CHARGEMENT || anim == ANIM_ZOOM || anim == ANIM_BATTERIE || anim == ANIM_VIEILLE_TELE ||
+           anim == ANIM_CHEWING || anim == ANIM_ESSUIE || anim == ANIM_BOULE_NEIGE || estJeu(anim);
   }
 
   uint32_t dureeCourante() const { return duree; }
@@ -155,6 +166,13 @@ public:
     majParticules(dt);
     im.particules = parts;
     im.nbParticules = NB_PARTICULES;
+    im.temps = (float)(t % 1000000);
+    scene.vider();
+    im.scene = &scene;
+    // Bandeau et lunettes de soleil se relèvent quand il y a quelque chose à voir
+    float leveCible = anim != ANIM_AUCUNE && montreQuelqueChose() && t - debut + 500 < duree ? 1 : 0;
+    leve += (leveCible - leve) * (1 - expf(-dt * 9));
+    im.accessoireLeve = leve;
     if (anim == ANIM_AUCUNE) return;
 
     const float C = ECRAN_TAILLE / 2.0f;
@@ -425,7 +443,7 @@ public:
       case ANIM_BISOU_VOLANT: {
         dessinerVoyage(ta, cote);
         float vx, vy;
-        if (regardVoyage(anim, ta, vx, vy)) { regarderMm(vx, vy, cote, gx, gy); regardChange = true; }
+        if (regardVoyage(anim, ta, vx, vy, graineAnim)) { regarderMm(vx, vy, cote, gx, gy); regardChange = true; }
         float ex = cote == 0 ? VOY_OEIL_X : -VOY_OEIL_X;
         if (anim == ANIM_BALLE) {
           if (cote == 1 && ta < 1000) { cible = formePour(EXPR_SURPRIS, cote); formeChange = true; }   // elle sort de cet œil !
@@ -810,10 +828,11 @@ public:
 
       // ---------------- révision 10 : les visiteurs (voyages.h, personnages.h) ----------------
       case ANIM_FANTOME: case ANIM_PAPILLON: case ANIM_TRAIN: case ANIM_FUSEE: case ANIM_SOUCOUPE: case ANIM_POISSONS:
-      case ANIM_SERPENT: case ANIM_ABEILLE: case ANIM_CANARDS: case ANIM_TRAINEAU: case ANIM_PIZZA: case ANIM_ARAIGNEE: {
+      case ANIM_SERPENT: case ANIM_ABEILLE: case ANIM_CANARDS: case ANIM_TRAINEAU: case ANIM_PIZZA: case ANIM_ARAIGNEE:
+      case ANIM_DENTIER: case ANIM_POUSSIN: case ANIM_PINGPONG: {
         dessinerVoyage(ta, cote);
         float vx, vy;
-        if (regardVoyage(anim, ta, vx, vy)) { regarderMm(vx, vy, cote, gx, gy); regardChange = true; }
+        if (regardVoyage(anim, ta, vx, vy, graineAnim)) { regarderMm(vx, vy, cote, gx, gy); regardChange = true; }
         fermeture = visite(ta, D, cote, cible, im, gx, gy);
         formeChange = true;
         break;
@@ -884,6 +903,90 @@ public:
         }
         break;
 
+      // ---------------- révision 11 : soirée en famille ----------------
+      case ANIM_CHEWING:
+        if (ta < CHEWING_POP) {                                  // il louche sur sa bulle, de plus en plus inquiet
+          float k = rayonChewing(ta) / 48;
+          cible = formePour(k > 0.6f ? EXPR_SURPRIS : EXPR_CURIEUX, cote); cible.rayonPupille -= 14 * k;
+          gx = nez * (28 + 34 * k); gy = 48; regardChange = true;
+          if (k > 0.75f) { gx += hasard(-3, 3); gy += hasard(-3, 3); }
+        } else {
+          float t2 = ta - CHEWING_POP;
+          cible = formePour(t2 < 1500 ? EXPR_SURPRIS : EXPR_CONTENT, cote);
+          fermeture = fmaxf(bosse(t2, -60, 420), 0.9f * (bosse(t2, 900, 1150) + bosse(t2, 1250, 1500)));   // il cligne : c'est collant
+          gx = 0; gy = t2 < 1500 ? 20 : 0; regardChange = true;
+        }
+        formeChange = true;
+        { EcranScene ecran = { cote == 0 ? VOY_OEIL_X : -VOY_OEIL_X, 0, VOY_PX_MM_OEIL, ECRAN_TAILLE, ECRAN_TAILLE };
+          sceneChewing(scene, ta, D, ecran, graineAnim); }
+        break;
+
+      case ANIM_ESSUIE: {
+        EtatEssuie s = etatEssuie(ta);
+        cible = formePour(ta < ESSUIE_1 ? EXPR_ENDORMI : (ta < ESSUIE_3 ? EXPR_CURIEUX : EXPR_CONTENT), cote); formeChange = true;
+        if (ta >= ESSUIE_1 && ta < ESSUIE_3) { cible.haut = -190; gx = 62 * sinf(s.angle); gy = -8; }   // il suit le balai des yeux
+        else { gx = 0; gy = 0; }
+        regardChange = true;
+        im.buee = s.buee * lisse((D - ta) / 300); im.essuieX = s.x; im.essuieDX = s.pente; im.essuieCote = s.cote;
+        sceneEssuie(scene, ta, s);
+        if (ta > ESSUIE_BUEE && ta < ESSUIE_1 && ta > prochainSpawn) {        // des gouttes coulent dans la buée
+          prochainSpawn = ta + 210;
+          lacher(P_GOUTTE, hasard(110, 356), hasard(90, 250), 0, 10, hasard(6, 10), 1300, 214, 232, 246);
+        }
+        break;
+      }
+
+      case ANIM_BOULE_NEIGE: {
+        float s = 0;                                                          // bien secouée, deux fois
+        if (ta > 900 && ta < 2100) s = sinf((ta - 900) * 0.031f) * lisse((ta - 900) / 200) * lisse((2100 - ta) / 250);
+        cible.rayonIris = 0; cible.haut = -230; cible.bas = 230; cible.r = 120; cible.v = 170; cible.b = 255; formeChange = true;
+        sceneBouleNeige(scene, ta, D, cote, 34 * s, -10 * fabsf(s));
+        bool vole = ta > 900 && ta < 6500;
+        if (vole && ta > prochainSpawn) {
+          prochainSpawn = ta + (ta < 2300 ? 22 : 130);
+          float a = hasard(0, 6.283f), r = hasard(20, 150), v = ta < 2300 ? 190 : 20;
+          lacher(P_ROND, C + cosf(a) * r, 200 + sinf(a) * r * 0.8f, hasard(-v, v), hasard(-v, v * 0.4f), hasard(2.5f, 6), 5000, 245, 250, 255);
+        }
+        break;
+      }
+
+      case ANIM_DES:
+        cible.rayonIris = 0; cible.haut = -230; cible.bas = 230; formeChange = true;
+        sceneDe(scene, ta, D, cote, graineAnim);
+        if (ta > DES_FIN + 500 && etape == 0) { etape = 1;
+          int g, d; tirageDes(graineAnim, g, d);
+          if (g == d || g + d >= 11) for (int i = 0; i < 16; i++) { float a = i * 0.3927f;                 // double, ou presque le maximum !
+            lacher(P_ETINCELLE, C + cosf(a) * 150, C + sinf(a) * 150, cosf(a) * 90, sinf(a) * 90, hasard(12, 22), 1300, 255, 226, 120); } }
+        break;
+
+      case ANIM_FLECHE:
+        cible.rayonIris = 0; cible.haut = -230; cible.bas = 230; formeChange = true;
+        sceneFleche(scene, ta, D, graineAnim);
+        if (ta > FLECHE_FIN && etape == 0) { etape = 1; float a0 = angleFleche(graineAnim, ta);
+          for (int i = 0; i < 14; i++) { float a = a0 + hasard(-0.6f, 0.6f);
+            lacher(P_ETINCELLE, C + cosf(a) * 120, C + sinf(a) * 120, cosf(a) * 170, sinf(a) * 170, hasard(9, 18), 900, 255, 220, 120); } }
+        break;
+
+      case ANIM_ORACLE:
+        if (ta < ORACLE_REPOND) {                                             // la boule de cristal tourbillonne
+          mode = IRIS_MOTIF; oeilMotif(cible, 0.76f + var[0] * 0.1f, 0.5f + var[1] * 0.1f, im, M_LAVE); formeChange = true;
+          im.phase = ta * 0.0016f;
+          gx = sinf(ta * 0.0022f) * 12; gy = cosf(ta * 0.0027f) * 8; regardChange = true;
+          if (ta > prochainSpawn) { prochainSpawn = ta + 150; float a = hasard(0, 6.283f), r = hasard(60, 205);
+            lacher(P_ETINCELLE, C + cosf(a) * r, C + sinf(a) * r, 0, -25, hasard(7, 16), 800, 235, 215, 255); }
+        } else {
+          static const uint8_t H[4] = { EXPR_CONTENT, EXPR_FACHE, EXPR_ENDORMI, EXPR_SURPRIS };
+          uint8_t h = reponseOracle(graineAnim).humeur;
+          cible = formePour(H[h], cote); formeChange = true;
+          float t2 = ta - ORACLE_REPOND;
+          fermeture = bosse(t2, -130, 200);
+          gx = 0; gy = 0; regardChange = true;
+          if (h == ORACLE_CONTENT) gy = 26 * sinf(t2 * 0.012f) * lisse((1700 - t2) / 400);     // il dit oui de la tête
+          if (h == ORACLE_NON) gx = 55 * sinf(t2 * 0.012f) * lisse((1700 - t2) / 400);         // ... ou non
+          if (h == ORACLE_BOF) { gx = 45; gy = -30; }                                          // il regarde ailleurs
+        }
+        break;
+
       default: break;
     }
 
@@ -915,6 +1018,17 @@ private:
   float var[6] = {0, 0, 0, 0, 0, 0};       // variations tirées au lancement (0..1)
   float sens = 1;                          // sens de rotation tiré au lancement
 
+  CoucheVec scene;                         // formes de l'animation en cours (dés, bulle...)
+  float leve = 0;                          // accessoires relevés
+
+  // Ces animations ont besoin de tout l'œil
+  bool montreQuelqueChose() const {
+    return estVoyage(anim) || estJeu(anim) || (anim >= ANIM_CHARGEMENT && anim <= ANIM_AQUARIUM && anim != ANIM_FUGUE) ||
+           (anim >= ANIM_BATTERIE && anim < ANIM_NB) || anim == ANIM_AMOUREUX || anim == ANIM_EBLOUI || anim == ANIM_POMPETTE ||
+           anim == ANIM_TOURNIS || anim == ANIM_NOEL || anim == ANIM_HALLOWEEN || anim == ANIM_QUESTION || anim == ANIM_EXCLAMATION ||
+           anim == ANIM_HEURE || anim == ANIM_ARC_EN_CIEL || anim == ANIM_CLIN_OEIL;
+  }
+
   // Une couleur vive au hasard (teinte h en tours)
   static void couleurVive(float h, float& r, float& v, float& b) {
     teinte(h, r, v, b); r = 50 + r * 205; v = 50 + v * 205; b = 50 + b * 205;
@@ -932,6 +1046,21 @@ private:
   float visite(float ta, float D, int cote, FormeOeil& c, ImageOeil& im, float& gx, float& gy) {
     auto humeur = [&](uint8_t e) { c = formePour(e, cote); };
     switch (anim) {
+      case ANIM_DENTIER:                                                            // mon dentier !
+        humeur(ta < 4900 ? EXPR_SURPRIS : EXPR_CONTENT);
+        if (ta > DENTIER_REVIENT) return 0.5f * bosse(ta, DENTIER_REVIENT + 100, DENTIER_REVIENT + 450);
+        if (cote == 0 ? ta > 1800 && ta < 2900 : ta > 4000 && ta < 5300) { c.rayonPupille -= 14; gx += hasard(-4, 4); gy += hasard(-4, 4); }
+        return 0;
+      case ANIM_POUSSIN:
+        humeur(ta < 700 || (ta > POUSSIN_FEND && ta < POUSSIN_ECLOT) ? EXPR_SURPRIS : (ta < POUSSIN_ECLOT ? EXPR_CURIEUX : EXPR_CONTENT));
+        if (cote == 0 && ta < POUSSIN_PART) c.rayonPupille -= 10;
+        return cote == 0 ? 0.5f * bosse(ta, POUSSIN_ECLOT - 60, POUSSIN_ECLOT + 260) : 0;
+      case ANIM_PINGPONG: {
+        EtatPingPong e = etatPingPong(graineAnim, ta);
+        c.rayonIris = 118; c.rayonPupille = 44; c.haut = -200; c.bas = 200;              // la place de voir la raquette
+        if (ta > PP_FIN - 700) humeur((cote == 0) == (e.g > e.d) ? EXPR_CONTENT : EXPR_TRISTE);
+        return 0;
+      }
       case ANIM_FANTOME:
         if (ta < FANTOME_BOUH) { humeur(EXPR_CURIEUX); return 0; }
         if (ta < FANTOME_PART) { humeur(EXPR_SURPRIS); c.rayonPupille -= 16; gx += hasard(-3, 3); gy += hasard(-3, 3); return 0; }   // il a peur !
@@ -1002,7 +1131,7 @@ private:
   // Les objets du voyage qui tombent sur cet œil deviennent des particules fixes
   void dessinerVoyage(float ta, int cote) {
     ObjetVoyage o[NB_FIXES];
-    int n = objetsVoyage(anim, ta, o, NB_FIXES);
+    int n = objetsVoyage(anim, ta, o, NB_FIXES, graineAnim);
     float ex = cote == 0 ? VOY_OEIL_X : -VOY_OEIL_X;
     const float C = ECRAN_TAILLE / 2.0f;
     for (int i = 0; i < NB_FIXES; i++) {
