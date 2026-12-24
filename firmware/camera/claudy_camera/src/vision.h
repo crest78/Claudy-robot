@@ -148,6 +148,7 @@ struct Vision {
   uint32_t baseMs = 0;
   int devant = -1;                 // mm, distance au centre du capteur de la base (-1 = rien)
   // plus vif (23 déc.) : réflexes sans Internet + regard de l'IA dès qu'il se passe quelque chose
+  bool party = false;              // 🎉 party en cours (/etat du cerveau) : la caméra regarde, mais ne fait plus rien
   bool trash = false;              // mode 😈 du cerveau (/bruit mode), relu toutes les 15 s
   uint32_t visageVuMs = 0, modeMs = 0, presMs = 0, presPerduMs = 0, presDebutMs = 0, presRegardMs = 0, prochesMs = 0, reflexeMs = 0, evenementMs = 0, pauseIA = 0;
   int distRegard = 0;              // distance au dernier regard de l'IA
@@ -241,6 +242,10 @@ void bruit(const String& nom, bool famille = false) {   // bruitage joué par le
 }
 
 // ---------------- radar (cerveau) et distance (base) ----------------
+void reglerMode(bool m) {                      // 😇/😈 changé : l'IA oublie ses dernières répliques, qui n'étaient pas du même ton
+  if (m != vision.trash) vision.nbHisto = 0;
+  vision.trash = m;
+}
 const char* const SURGIT[] = {"AAAH ! Tu m'as fait peur !", "Oh là là, mon coeur !", "Ouh ! Préviens, hein !", "Waaah ! Je fais pas le malin..."};
 const char* const CHATOUILLE[] = {"Hihi, ça chatouille !", "Hé, pas sous mes roues !", "Arrête, je suis chatouilleux !"};
 
@@ -268,8 +273,10 @@ void radar() {
   if (millis() - t < 700) return;
   t = millis();
   JsonDocument d;
-  if (deserializeJson(d, lire(trouverCerveau(), "/etat"))) { vision.radarOk = false; return; }
+  if (deserializeJson(d, lire(trouverCerveau(), "/etat"))) { vision.radarOk = vision.party = false; return; }
   vision.radarOk = true;
+  vision.party = d["party"] | false;
+  if (d["trash"].is<bool>()) reglerMode(d["trash"]);           // tout de suite : en 😇 il y a des enfants (avant : jusqu'à 15 s de retard)
   JsonObject r = d["radar"];                                      // (jusqu'au 22 déc. on lisait à côté : la caméra ne voyait jamais personne)
   bool binv = r["binv"] | false;                                  // sens de la base réglé pour le suivi du cerveau
   JsonObject qui = r["personne"];                                 // la personne que le cerveau regarde, déjà lissée (radar + visage)
@@ -282,6 +289,7 @@ void radar() {
   vision.angle = (qui["a"] | 0.0f) * (binv ? -1 : 1);
   if (!voyait && (!vision.radarPerduMs || m - vision.radarPerduMs > 15000)) vision.dernierRegard = 0;   // quelqu'un arrive : on regarde tout de suite
   vision.radarVuMs = m;
+  if (vision.party) return;
   // on surgit : proche et ça s'est rapproché de plus de 40 cm en 0,7 s -> sursaut tout de suite, gratuit
   if (vision.distAvant && vision.dist < 800 && vision.distAvant - vision.dist > 350 && m - vision.surgitMs > 15000) {
     vision.surgitMs = m; vision.reflexeMs = m; vision.reflexe = "surgit"; vision.evenementMs = m;
@@ -333,7 +341,7 @@ void lireMode() {
   vision.modeMs = millis();
   String r = lire(trouverCerveau(), "/bruit");
   int i = r.indexOf("\"mode\":");
-  if (i >= 0) vision.trash = r[i + 7] == '1';
+  if (i >= 0) reglerMode(r[i + 7] == '1');
   if (r.length()) voixDispo = r.indexOf("\"v_coucou\"") >= 0 ? 1 : 0;
 }
 
@@ -502,7 +510,8 @@ void regarder() {
   if (carte.length()) q += "Ce que tu sais de la pièce : " + carte + "\n";
   q += corpsPourClaude();
   q += capteursPourClaude();
-  q += vision.trash ? "MODE INSOLENT : des adultes ; réplique moqueuse et culottée façon stand-up, jamais méchante sur le physique, jamais raciste ni homophobe.\n"
+  const bool trashAvant = vision.trash;
+  q += trashAvant ? "MODE INSOLENT : des adultes ; réplique moqueuse et culottée façon stand-up, jamais méchante sur le physique, jamais raciste ni homophobe.\n"
                     : "MODE GENTIL : il y a peut-être des enfants, rien de vulgaire.\n";
   q += "Voici ce que tu vois maintenant. Réagis !";
   int code = 0;
@@ -524,6 +533,8 @@ void regarder() {
   String h = String((const char*)(r["expression"] | "?")) + " / " + (const char*)(r["geste"] | "?") + " -> " +
              (const char*)(r["humeur"] | "") + ", son " + (const char*)(r["son"] | "") + ", " + (const char*)(r["animation"] | "") + ", bras " +
              (const char*)(r["bras"] | "") + ", « " + (const char*)(r["texte"] | "") + " »";
+  radar();                                       // pendant que l'IA réfléchissait : party lancée, ou retour en 😇 ?
+  if (vision.party || (trashAvant && !vision.trash)) return;
   retenir(h);
   appliquer(r);
 }
@@ -577,8 +588,15 @@ void tacheVision(void*) {
     delay(250);
     if (vision.tourDemande) { vision.tourDemande = false; tourDHorizon(); continue; }
     if (!vision.reacOn) continue;
-    gyro();                                      // marche aussi sans Internet
-    radar();
+    radar();                                     // marche aussi sans Internet
+    // Avant : ses humeurs, ses animations et la phrase d'un geste passaient au milieu de la party (24 déc.)
+    if (vision.party) {
+      suivreVisages();
+      vision.presMs = visageConfirme() ? millis() : 0;   // ni bonjour en double ni au revoir en retard à la fin
+      vision.secousses = -1;                       // il a dansé : ne pas se plaindre d'avoir été secoué
+      continue;
+    }
+    gyro();
     distanceBase();
     lireMode();
     reflexes();                                  // sans Internet aussi

@@ -476,7 +476,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     </div>
     <h2>Wi-Fi de la box</h2>
     <div class="carte">
-      <p class="note" style="margin-top:0">À la maison, tout Claudy va sur la box (Internet pour Claude) : le bouton envoie la box au cerveau, à la caméra, au corps et à la base, qui redémarrent. iPhone sur la box → <b>http://claudy-base.local</b>. Box absente (ailleurs, ou box en panne 1 min) : Claudy refait tout seul son Wi-Fi « Claudy robot » (claudy1234) → http://192.168.100.1. Yeux, bouche et télécommande n'ont besoin de rien.</p>
+      <p class="note" style="margin-top:0">À l'allumage, Claudy fait son Wi-Fi « Claudy robot » (claudy1234). Quand l'appli est fermée depuis 1 min et que la box est bien captée, il passe dessus tout seul : Internet pour « Parle-lui » et les réactions de la caméra. L'adresse reste <b>http://192.168.100.164</b> ; mets l'iPhone sur le même Wi-Fi que lui. Ce bouton donne la box au cerveau, à la caméra, au corps et à la base, qui redémarrent. Yeux, bouche et télécommande n'ont besoin de rien.</p>
       <input class="champ" id="ssid" placeholder="Nom de la box" style="width:100%;margin:6px 0" autocomplete="off" autocapitalize="off">
       <input class="champ" id="mdp" placeholder="Mot de passe" type="password" style="width:100%;margin:6px 0">
       <div class="ligne" style="margin-top:6px">
