@@ -234,6 +234,7 @@ Preferences prefsWifi;
 String boxSsid, boxMdp;
 void rejoindre(bool box) {
   WiFi.disconnect(false, false);
+  connecte = false;                  // sinon un changement rapide passe inaperçu et la carte se croit sur l'ancien Wi-Fi
   essaiBox = box;
   if (box) { WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE); WiFi.begin(boxSsid.c_str(), boxMdp.c_str()); }
   else { WiFi.config(IP_CORPS, PASSERELLE, MASQUE); WiFi.begin(CLAUDY_MAJ_WIFI, CLAUDY_MAJ_MDP); }

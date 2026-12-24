@@ -1122,16 +1122,19 @@ bool auCalme() {
 void chercherRobot() {
   static uint32_t t = 0, tBox = 0, attenteBox = 60000;     // 1re recherche après 1 min, puis toutes les 2 min
   static bool pourBox = false;
+  static int canalBox = 0;
   static String box = prefs.getString("ssid", "");   // changer de box redémarre la carte
   if (surRobot || surBox) { tBox = millis(); return; }
   int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return;
-  if (n >= 0 && pourBox) {           // la box est-elle revenue (coupure de courant, redémarrage de la box) ?
-    pourBox = false;
+  if (pourBox) {                     // la box est-elle là ? Un canal à la fois : en une seule fois, avec notre Wi-Fi allumé,
+    if (millis() - t < 350) return;  // la recherche dépassait 2,4 s, était abandonnée, et coupait servos et appli (24 déc.)
     bool vue = false;
     for (int k = 0; k < n; k++) if (WiFi.SSID(k) == box && WiFi.RSSI(k) >= CLAUDY_BOX_FORTE) vue = true;
-    WiFi.scanDelete();
+    if (n >= 0) WiFi.scanDelete();
     t = tBox = millis();
+    if (!vue && canalBox < 13 && auCalme()) { WiFi.scanNetworks(true, false, false, 120, ++canalBox, box.c_str()); return; }
+    pourBox = false;
     attenteBox = max<uint32_t>(attenteBox, 120000);
     if (vue && auCalme()) {
       quitterRobot("box connue et bien captée : j'y vais");
@@ -1149,8 +1152,8 @@ void chercherRobot() {
     return;
   }
   if (box.length() && !essaiSansBox && millis() - tBox > attenteBox && auCalme()) {
-    tBox = millis(); pourBox = true;
-    WiFi.scanNetworks(true, false, false, 120, 0, box.c_str());
+    t = tBox = millis(); pourBox = true; canalBox = 1;
+    WiFi.scanNetworks(true, false, false, 120, canalBox, box.c_str());
     return;
   }
   if (millis() - t < 10000) return;    // deux « Claudy robot » en même temps : 10 s au plus, puis le cerveau s'efface
