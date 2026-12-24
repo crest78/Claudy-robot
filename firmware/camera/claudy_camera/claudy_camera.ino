@@ -490,14 +490,17 @@ void loop() {
   // Sur la box mais le cerveau ne répond plus (il a quitté une box trop faible) : on le rejoint sur « Claudy robot »
   static uint32_t tCerveau = 0;
   static int muet = 0;
-  if (surBox && WiFi.status() == WL_CONNECTED && millis() - tCerveau > 10000) {
+  static bool entendu = false;         // sur « Claudy robot », il a déjà répondu : son silence veut dire que notre liaison est morte
+  if (!enAP && relie() && millis() - tCerveau > 10000) {
     tCerveau = millis();
     WiFiClient c;
     muet = c.connect(vision.cerveau ? vision.cerveau : IPAddress(192, 168, 100, 164), 80, 800) ? 0 : muet + 1;
+    if (!muet) entendu = true;
     c.stop();
     if (muet >= 9) {                   // 90 s : au démarrage, le cerveau passe d'abord 1 min sur « Claudy robot »
       muet = 0;
-      if (claudyForceWifi(ROBOT_NOM) >= CLAUDY_ROBOT_FORTE) { Serial.println("le cerveau est sur « Claudy robot » : redémarrage pour le suivre"); delay(200); ESP.restart(); }
+      if (!surBox) { if (entendu) { Serial.println("cerveau muet : redémarrage"); delay(200); ESP.restart(); } }
+      else if (claudyForceWifi(ROBOT_NOM) >= CLAUDY_ROBOT_FORTE) { Serial.println("le cerveau est sur « Claudy robot » : redémarrage pour le suivre"); delay(200); ESP.restart(); }
     }
   }
   // Wi-Fi parti depuis 1 min → redémarrage : la box d'abord, sinon « Claudy robot ». Marche dans les deux sens :
@@ -506,6 +509,6 @@ void loop() {
   static uint32_t tRelance = 0;
   if (enAP || relie()) perdu = 0;
   else if (!perdu) { perdu = tRelance = millis(); wifiPertes++; }
-  else if (millis() - tRelance > 4000) { tRelance = millis(); esp_wifi_connect(); }   // sans effet si une connexion est déjà en cours
+  else if (millis() - tRelance > 4000) { tRelance = millis(); wifi_ap_record_t a; if (esp_wifi_sta_get_ap_info(&a) != ESP_OK) esp_wifi_connect(); }   // déjà reliée, adresse en attente : ne pas couper
   else if (millis() - perdu > CLAUDY_BOX_PERDUE_MS) { Serial.println("Wi-Fi perdu : redémarrage"); delay(200); ESP.restart(); }
 }
