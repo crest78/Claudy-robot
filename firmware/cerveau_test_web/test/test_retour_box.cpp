@@ -1,7 +1,7 @@
 // Essai sur PC du retour sur la box pendant que le cou suit quelqu'un, avec le vrai code du cerveau et un faux Wi-Fi (24 déc.).
 //   cd firmware/cerveau_test_web
 //   sed -n '/^bool auCalme() {/,/^void loop() {/p' cerveau_test_web.ino | sed '$d' > /tmp/box.h
-//   g++ -w -std=c++17 -I/tmp test/test_retour_box.cpp -o /tmp/test_box && /tmp/test_box
+//   g++ -w -std=c++17 -I/tmp test/test_retour_box.cpp -o /tmp/test_box && /tmp/test_box && /tmp/test_box 1
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -45,14 +45,20 @@ template <class F> float retour(F bouge) {
   return (horloge - debut) / 1000.0f;
 }
 void verifier(bool ok, const char* quoi, float s) { printf("%s %s : %.0f s\n", ok ? "OK  " : "RATÉ", quoi, s); if (!ok) rates++; }
-int main() {
+int main(int c, char**) {
+  if (c > 1) {                                         // un argument : la 1re recherche, le cou suivant quelqu'un
+    float t = retour([](uint32_t ms) { cible[0] = 20; pos[0] = ms / 1000 % 2 ? 0 : 20; });
+    verifier(t < 70, "le cou suit quelqu'un, 1re recherche", t); return rates;
+  }
   float t = retour([](uint32_t) { pos[0] = cible[0] = 0; });
-  verifier(t < 70, "cou immobile", t);
+  verifier(t < 70, "cou immobile, 1re recherche après le démarrage", t);
+  t = retour([](uint32_t) { pos[0] = cible[0] = 0; });
+  const float normal = t; verifier(t < 130, "cou immobile, les suivantes (2 min d'attente, voulu)", t);
   // quelqu'un marche devant lui : le cou bouge 1 s toutes les 2 s
   t = retour([](uint32_t ms) { cible[0] = 20; pos[0] = ms / 1000 % 2 ? 0 : 20; });
-  verifier(t < 70, "le cou suit quelqu'un", t);
+  verifier(t <= normal + 1, "le cou suit quelqu'un", t);
   t = retour([](uint32_t) { cible[0] = 20; pos[0] = 0; });
-  verifier(t < 70, "le cou bouge sans arrêt", t);
+  verifier(t <= normal + 1, "le cou bouge sans arrêt", t);
   cible[0] = pos[0] = 0;
   // un bras qui bouge ou une party : on attend toujours
   t = retour([](uint32_t) { actif[2] = true; cible[2] = 20; pos[2] = 0; }); verifier(t >= 600, "un bras bouge : il attend", t); actif[2] = false;
