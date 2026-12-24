@@ -1220,7 +1220,13 @@ void surveillerBox() {
 // (Quelqu'un devant lui ne suffit pas à le retenir : matt veut qu'il y aille au bout d'une minute.)
 bool auCalme() {
   if (partyEnCours() || jeuEnCours() || son::joue || demoPas >= 0 || presetJoue >= 0 || millis() - derniereDemande < 60000) return false;
-  return arrive();
+  // le cou et la tête qui suivent quelqu'un ne comptent pas : ils repoussaient le retour sur la box de 2 min en 2 min (24 déc., 304 s).
+  // Pendant la coupure, l'ESP du corps garde leur position.
+  for (int i = 0; i < 4; i++) {
+    if ((i == 0 && suiviLibre()) || (i == 1 && teteLente)) continue;
+    if (actif[i] && fabsf(pos[i] - cible[i]) > 0.5f) return false;
+  }
+  return true;
 }
 void chercherRobot() {
   static uint32_t t = 0, tBox = 0, attenteBox = 60000;     // 1re recherche après 1 min, puis toutes les 2 min
