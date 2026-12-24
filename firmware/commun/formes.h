@@ -133,12 +133,11 @@ public:
       };
       switch (f.type) {
         case CAPSULE: {
-          PorteeCapsule t0(f.bx, f.by);
-          float a, b, gros = f.ra > f.rb ? f.ra : f.rb, fin = f.ra > f.rb ? f.rb : f.ra;
-          if (!t0.ligne(Y, gros + 0.5f, a, b)) break;
+          float a, b;
+          if (!porteeEffilee(f, Y, 0.5f, a, b)) break;
           borner(f.ax + a, f.ax + b, xa, xb);
           int p0 = 1, p1 = 0;                              // le milieu de la ligne est plein
-          if (fin > 0.6f && t0.ligne(Y, fin - 0.5f, a, b)) { p0 = xa; p1 = xb; borner(f.ax + a, f.ax + b, p0, p1); }
+          if (porteeEffilee(f, Y, -0.5f, a, b)) { p0 = xa; p1 = xb; borner(f.ax + a, f.ax + b, p0, p1); }
           for (int x = xa; x <= xb; x++) {
             if (x == p0 && p0 <= p1) { remplir(poser, p0, p1, c, plein, 0); x = p1 + 1; if (x > xb) break; }
             bord(x, distCapsule(f, x - f.ax, Y));
@@ -239,6 +238,36 @@ private:
   static int16_t borne(float a) { return (int16_t)(a < -3000 ? -3000 : (a > 3000 ? 3000 : a)); }
   static void bornes(Forme* f, float x0, float y0, float x1, float y1) {
     f->x0 = borne(floorf(x0)); f->y0 = borne(floorf(y0)); f->x1 = borne(ceilf(x1)); f->y1 = borne(ceilf(y1));
+  }
+  // Garde de [a, b] les X où p.X + q >= 0
+  static inline void couper(float p, float q, float& a, float& b) {
+    if (fabsf(p) < 1e-5f) { if (q < 0) b = a - 1; return; }
+    float x = -q / p;
+    if (p > 0) { if (x > a) a = x; } else if (x < b) b = x;
+  }
+  // Morceau [a, b] de la ligne Y où la distance au bord du trait est sous e (X compté depuis le point a).
+  // e > 0 : tout ce qui est touché ; e < 0 : seulement ce qui est plein d'un seul tenant.
+  static __attribute__((noinline)) bool porteeEffilee(const Forme& f, float Y, float e, float& a, float& b) {
+    const float ra = f.ra + e, rb = f.rb + e, ux = f.bx * f.inv, uy = Y * f.by * f.inv;     // avancée le long du trait : ux.X + uy
+    a = 1e9f; b = -1e9f;
+    if (f.inv > 0) {                                       // le corps, entre les deux bouts
+      const float il = racine(f.inv), sx = f.by * il, sy = -Y * f.bx * il, d = f.rb - f.ra;
+      float p = -1e6f, q = 1e6f;
+      couper(ux, uy, p, q); couper(-ux, 1 - uy, p, q);
+      if (p <= q) { couper(d * ux - sx, ra + d * uy - sy, p, q); couper(d * ux + sx, ra + d * uy + sy, p, q); }
+      if (p <= q) { a = p; b = q; }
+    }
+    for (int i = 0; i < (f.inv > 0 ? 2 : 1); i++) {        // puis chaque bout, un demi-disque (longueur nulle : un disque)
+      const float r = i ? rb : ra, y = i ? Y - f.by : Y, cx = i ? f.bx : 0;
+      if (r <= 0 || r * r <= y * y) continue;
+      const float h = racine(r * r - y * y);
+      float p = cx - h, q = cx + h;
+      if (f.inv > 0) { if (i) couper(ux, uy - 1, p, q); else couper(-ux, -uy, p, q); }
+      if (p > q) continue;
+      if (a > b || e > 0 || (p <= b + 0.01f && q >= a - 0.01f)) { if (p < a) a = p; if (q > b) b = q; }
+      else if (q - p > b - a) { a = p; b = q; }
+    }
+    return a <= b;
   }
   // Distance au bord d'un trait effilé (à part : dans ligne(), le compilateur de l'ESP32 plante)
   static __attribute__((noinline)) float distCapsule(const Forme& f, float X, float Y) {
