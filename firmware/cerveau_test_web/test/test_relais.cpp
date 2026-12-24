@@ -1,0 +1,52 @@
+// Essai du relais sur un PC : g++ -std=c++17 -pthread test/test_relais.cpp -o /tmp/tr && /tmp/tr
+#include "../src/relais.h"
+#include <signal.h>
+#include <time.h>
+#include <cassert>
+#include <cstdio>
+#include <string>
+#include <thread>
+#include <atomic>
+#include <vector>
+static uint32_t ms() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+static int client(int port) {
+  int s = socket(AF_INET, SOCK_STREAM, 0); sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(port); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  timeval tv{10, 0}; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+  return connect(s, (sockaddr*)&a, sizeof a) == 0 ? s : -1;
+}
+// envoie n octets, ferme son côté, relit tout : l'écho doit être identique
+static bool echo(int port, size_t n, int graine) {
+  int s = client(port); if (s < 0) return false;
+  std::string x(n, 0), r; for (size_t i = 0; i < n; i++) x[i] = (char)(i * 31 + graine + (i >> 8));
+  std::thread e([&] { size_t d = 0; while (d < n) { ssize_t k = send(s, x.data() + d, n - d, 0); if (k <= 0) break; d += k; } shutdown(s, SHUT_WR); });
+  char b[5000]; ssize_t k; while ((k = recv(s, b, sizeof b, 0)) > 0) r.append(b, k);
+  e.join(); close(s); return r == x;
+}
+int main() {
+  signal(SIGPIPE, SIG_IGN);
+  int srv = socket(AF_INET, SOCK_STREAM, 0), oui = 1; setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &oui, sizeof oui);
+  sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(28080); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  assert(!bind(srv, (sockaddr*)&a, sizeof a) && !listen(srv, 8));
+  std::thread([&] { for (;;) { int c = accept(srv, 0, 0); std::thread([c] { char b[3000]; ssize_t k;
+    while ((k = recv(c, b, sizeof b, 0)) > 0) { ssize_t d = 0; while (d < k) { ssize_t m = send(c, b + d, k - d, 0); if (m <= 0) break; d += m; } } close(c); }).detach(); } }).detach();
+  relais::Etat e; relais::vider(e);
+  e.p[0] = {"127.0.0.1", 28080, 28443, 0, -1};
+  e.p[1] = {"127.0.0.1", 28099, 28081, 0, -1};            // personne au bout
+  assert(relais::ouvrir(e.p[0]) && relais::ouvrir(e.p[1]));
+  std::atomic<bool> fini{false};
+  std::thread t([&] { while (!fini) relais::tour(e, ms(), 20); });
+  assert(echo(28443, 10, 1)); puts("petit : ok");
+  assert(echo(28443, 400000, 2)); puts("photo de 400 Ko aller-retour : ok");
+  std::vector<std::thread> v; std::atomic<int> bons{0};
+  for (int i = 0; i < 8; i++) v.emplace_back([&, i] { if (echo(28443, 60000 + i, i)) bons++; });
+  for (auto& x : v) x.join();
+  assert(bons == 8); puts("8 en même temps pour 3 places : ok");
+  { int s = client(28081); char b; assert(recv(s, &b, 1, 0) <= 0); close(s); } puts("personne au bout : fermé, ok");
+  for (int i = 0; i < 50; i++) { int s = client(28443); send(s, "abc", 3, 0); linger l{1, 0}; setsockopt(s, SOL_SOCKET, SO_LINGER, &l, sizeof l); close(s); }   // coupés net
+  usleep(300000);
+  assert(echo(28443, 1000, 9)); puts("après 50 coupures nettes : ok");
+  usleep(100000); fini = true; t.join();
+  for (auto& q : e.paires) assert(q.s[0] < 0 && q.s[1] < 0 && !q.t[0] && !q.t[1]);
+  relais::fermer(e); puts("tout est rendu : ok");
+  fflush(stdout); _exit(0);
+}

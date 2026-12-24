@@ -609,7 +609,7 @@ void tacheVision(void*) {
     uint32_t t = millis();
     if (moyenne > 0 && fabsf(l - moyenne) / moyenne > 0.05f) vision.dernierMouvement = t;
     moyenne = moyenne ? moyenne * 0.8f + l * 0.2f : l;
-    if (!surBox || !prefs.getString("cleG", "").length() && !prefs.getString("cle", "").length()) continue;   // pas d'IA : réflexes seuls
+    if (!internet() || !prefs.getString("cleG", "").length() && !prefs.getString("cle", "").length()) continue;   // pas d'IA : réflexes seuls
     if (vision.pauseIA && t - vision.pauseIA < 120000) continue;
     bool la = visageConfirme();                                                     // l'IA ne regarde QUE s'il y a un vrai visage
     bool bouge = la && vision.dernierMouvement && t - vision.dernierMouvement < 800;
@@ -670,7 +670,7 @@ void visionRoutes(WebServer& s) {
     cors();
     if (s.hasArg("ms")) { vision.tourAttenteMs = constrain(s.arg("ms").toInt(), 1000, 15000); prefs.putInt("tourMs", vision.tourAttenteMs); }
     if (s.hasArg("juste")) { s.send(200, "application/json", "{\"ok\":true}"); return; }   // réglage seul
-    if (!surBox) { s.send(200, "application/json", "{\"ok\":false,\"msg\":\"pas d'Internet\"}"); return; }
+    if (!internet()) { s.send(200, "application/json", "{\"ok\":false,\"msg\":\"pas d'Internet\"}"); return; }
     if (vision.tourEtape < 0) vision.tourDemande = true;
     s.send(200, "application/json", "{\"ok\":true}");
   });

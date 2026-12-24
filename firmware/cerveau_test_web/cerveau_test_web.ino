@@ -55,6 +55,7 @@ const int   AP_CANAL = 11;
 // Wi-Fi unique de Claudy, créé par la base roulante : le cerveau s'y met en premier, à une adresse fixe
 const char* ROBOT_NOM = "Claudy robot";
 const char* ROBOT_MDP = "claudy1234";
+const IPAddress SANS_IP(0, 0, 0, 0);        // = adresse donnée par la box (pas INADDR_NONE : voir src/relais.h)
 const IPAddress ROBOT_IP(192, 168, 100, 164), ROBOT_PASSERELLE(192, 168, 100, 1), ROBOT_MASQUE(255, 255, 255, 0);
 bool surRobot = false;          // même canal que la box / l'ESP-NOW de Claudy
 bool surBox = false;            // sur la box de la maison (prioritaire depuis le 20 déc.)
@@ -725,6 +726,9 @@ String jsonRadar() {
 void oublierWifi();
 // ---------------- « Qui est là ? » ----------------
 // Secondes depuis le dernier signe de vie de chaque carte (-1 = jamais depuis le démarrage du cerveau).
+bool telInternet();
+uint32_t telHeure();
+String jsonTel();
 String jsonQui() {
   auto age = [](uint32_t t) { return String(t ? (long)((millis() - t) / 1000) : -1L); };
   String s = "{\"oeil_gauche\":" + age(vuOeilG) + ",\"oeil_droit\":" + age(vuOeilD) + ",\"bouche\":" + age(vuBouche);
@@ -734,6 +738,8 @@ String jsonQui() {
   for (int i = 0; i < 3; i++) s += String(i ? "," : "") + "[" + String(fluide[i].ips10 / 10.0f, 1) + "," + String(fluide[i].pire10 / 10.0f, 1) + "," + String(fluide[i].dessinUs) + "," + String(fluide[i].envoiUs) + "]";
   s += "],\"radar\":"; s += (radarTrames && millis() - radarTrameMs < 3000) ? "true" : "false";
   s += ",\"espnow\":"; s += espnowOk ? "true" : "false";
+  s += ",\"tel\":"; s += telInternet() ? "true" : "false";              // Internet par l'iPhone : la caméra passe par nous (port 8443)
+  s += ",\"heure\":" + String(telHeure());
   s += ",\"ip\":\"" + ipMaison + "\",\"reseau\":\""; s += surBox ? "box" : (surRobot ? "claudy" : "secours");
   return s + "\",\"signal\":" + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0) + ",\"canal\":" + String(WiFi.channel()) + ",\"depuis_s\":" + String(millis() / 1000) + "}";
 }
@@ -759,6 +765,7 @@ String jsonEtat() {
   s += ",\"trash\":"; s += bruit::trash ? "true" : "false";        // et ses textes suivent 😇/😈 tout de suite
   s += ",\"ip\":\"" + ipMaison + "\"";
   s += ",\"reseau\":\""; s += surBox ? "box" : (surRobot ? "claudy" : "secours"); s += "\"";
+  s += ",\"tel\":" + jsonTel();
   s += ",\"joue\":" + String(presetJoue) + ",\"presets\":[";
   for (int k = 0; k < N_PRESETS; k++) {
     if (k) s += ",";
@@ -941,6 +948,8 @@ void oublierWifi() {
 #include "pieces.h"     // pièces du 19 déc. : son, micros, LED par zone, MPU6050
 #include "bruitages.h"  // bruitages (cris, bêtises, rires) avec les animations des yeux
 #include "party.h"      // 🎉 tout ce qu'il sait faire, dans le désordre
+void quitterRobot(const char* raison = "« Claudy robot » de la base perdu : le cerveau reprend la main");
+#include "tel5g.h"      // Internet par le partage de connexion de l'iPhone
 #include "aleatoire.h"  // 🎲 animations ou visages au hasard, sans bruit
 
 // Wi-Fi de secours : le cerveau y a la même adresse que partout ailleurs (192.168.100.164)
@@ -950,6 +959,10 @@ void demarrerSecours(int canal) {
   WiFi.softAP(AP_NOM, AP_MDP, canal, 0, 8);      // 8 places (4 d'origine : corps + caméra + iPhone, presque plein)
   if (WiFi.softAPIP() != ROBOT_IP) WiFi.softAPConfig(ROBOT_IP, ROBOT_IP, ROBOT_MASQUE, premier);
 }
+
+bool telInternet() { return tel::etat == tel::RELIE && tel::internet; }
+uint32_t telHeure() { return tel::heure(); }
+String jsonTel() { return tel::json(); }
 
 void routesVisage();
 void initWifi() {
@@ -973,7 +986,7 @@ void initWifi() {
       journaliser(String("Wi-Fi « ") + ROBOT_NOM + " » OK : http://" + ipMaison);
     } else {
       WiFi.disconnect(true, false);
-      WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+      WiFi.config(SANS_IP, SANS_IP, SANS_IP);
       journaliser(String("pas de Wi-Fi « ") + ROBOT_NOM + " » (base éteinte ?)");
     }
   }
@@ -997,6 +1010,8 @@ void initWifi() {
   serveur.on("/qui", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonQui()); });
   { static const char* entetes[] = {"User-Agent"}; serveur.collectHeaders(entetes, 1); }
   serveur.on("/cmd", pageCommande);
+  tel::charger();
+  serveur.on("/tel", tel::route);
   routesVisage();
   piecesRoutes();
   bruit::routes();
@@ -1072,7 +1087,6 @@ void setup() {
 // toutes les 10 s si le Wi-Fi « Claudy robot » de la base est apparu, et la rejoint sans redémarrer
 // (les servos restent tenus par la PCA). Son propre Wi-Fi de secours porte le même nom : on l'ignore par son adresse.
 void pairEspnow(wifi_interface_t ifx);
-void quitterRobot(const char* raison = "« Claudy robot » de la base perdu : le cerveau reprend la main");
 uint32_t pauseRobot = 0;               // connexion à la base ratée : on attend avant de réessayer
 void passerSurRobot() {
   journaliser(String("« ") + ROBOT_NOM + " » de la base trouvé : le cerveau la rejoint");
@@ -1103,11 +1117,11 @@ void quitterRobot(const char* raison) {
   if (espnowOk) esp_now_deinit();
   WiFi.setAutoReconnect(false);
   WiFi.disconnect(false, false);       // false : le Wi-Fi reste démarré (sinon le cœur 2.0.17 le désinitialise)
-  WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+  WiFi.config(SANS_IP, SANS_IP, SANS_IP);
   String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
   int canal = AP_CANAL;
   WiFi.mode(WIFI_STA);
-  if (ssid.length() && !essaiSansBox && claudyBoxForte(ssid, &boxForce)) {
+  if (ssid.length() && !essaiSansBox && !tel::occupe() && claudyBoxForte(ssid, &boxForce)) {   // 5G demandée : pas la box
     WiFi.begin(ssid.c_str(), mdp.c_str());
     uint32_t t0 = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) { serveur.handleClient(); delay(50); }
@@ -1156,7 +1170,7 @@ void chercherRobot() {
   static bool pourBox = false;
   static int canalBox = 0;
   static String box = prefs.getString("ssid", "");   // changer de box redémarre la carte
-  if (surRobot || surBox) { tBox = millis(); return; }
+  if (surRobot || surBox || tel::occupe()) { tBox = millis(); return; }   // iPhone : la recherche couperait son Wi-Fi
   int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return;
   if (pourBox) {                     // la box est-elle là ? Un canal à la fois : en une seule fois, avec notre Wi-Fi allumé,
@@ -1198,6 +1212,7 @@ void loop() {
   chercherRobot();
   surveillerRobot();
   surveillerBox();
+  tel::boucle();
   demoAvance();
   presetAvance();
   reglageBoucle();

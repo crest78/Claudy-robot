@@ -489,6 +489,18 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <button class="bouton" id="wifiOff">Oublier</button>
       </div>
     </div>
+    <h2>📶 Ma 5G (loin de la box)</h2>
+    <div class="carte">
+      <p class="note" style="margin-top:0">Internet pour la caméra, par le partage de connexion de ton iPhone. Seulement quand tu le demandes, et sans la base. « Claudy robot » reste allumé.</p>
+      <input class="champ" id="telNom" placeholder="Nom de l'iPhone (Réglages › Général › Informations)" style="width:100%;margin:6px 0" autocomplete="off" autocapitalize="off">
+      <input class="champ" id="telMdp" placeholder="Mot de passe du partage de connexion" type="password" style="width:100%;margin:6px 0">
+      <div class="ligne" style="margin-top:6px">
+        <button class="bouton" id="telOk" style="flex:1">Enregistrer</button>
+        <button class="bouton plein" id="telGo" style="flex:1">🚀 Passer sur ma 5G</button>
+      </div>
+      <p class="note" id="telInfo">…</p>
+      <p class="note">Après 🚀 : iPhone › Réglages › Partage de connexion, active « Autoriser d'autres utilisateurs » et « Maximiser la compatibilité », et <b>reste sur cet écran</b> jusqu'à ce que la bouche dise « 5G OK ! ». Puis ouvre <b>http://172.20.10.13</b>. Pour revenir : coupe le partage et remets l'iPhone sur « Claudy robot ».</p>
+    </div>
     <h2>🎮 Boutons de la manette</h2>
     <div class="carte">
       <p class="note" style="margin-top:0">Appuie sur un bouton de la manette : sa ligne s'allume. Choisis ce qu'il fait, c'est gardé sur l'iPhone.</p>
@@ -557,15 +569,18 @@ let enLigne = false;
 // et chaque carte se trouve par son nom (claudy.local, claudy-cam.local…). Sur « Claudy robot » : adresses fixes 192.168.100.x.
 // Le cerveau a la même adresse partout (192.168.100.164) : c'est /etat qui dit sur quel Wi-Fi on est
 // (base : ap = 1 ; cerveau : reseau = "claudy" ou "secours"). Sans réponse : la box.
+// Sur le partage de connexion de l'iPhone (24 déc.) : il ne voit que le cerveau, qui lui fait suivre la caméra (port 8081).
+let SUR_TEL = false;
 const SUR_BOX = (() => {
   try { const x = new XMLHttpRequest(); x.open("GET", "/etat", false); x.send(); const e = JSON.parse(x.responseText);
+    SUR_TEL = !!e.tel && !!e.tel.ip && e.tel.ip === location.hostname;
     return "reseau" in e ? e.reseau === "box" : !e.ap; } catch (_) { return true; }
 })();
 const CLE_ADR = SUR_BOX ? "Box" : "";
 const ADR = SUR_BOX
   ? {base: "claudy-base.local", cerveau: "claudy.local", camera: "claudy-cam.local", corps: "claudy-corps.local",
      oeil_gauche: "claudy-oeil-gauche.local", oeil_droit: "claudy-oeil-droit.local", bouche: "claudy-bouche.local", telecommande: "claudy-telecommande.local"}
-  : {base: "192.168.100.1", cerveau: "192.168.100.164", camera: "192.168.100.201", corps: "192.168.100.215",
+  : {base: "192.168.100.1", cerveau: "192.168.100.164", camera: SUR_TEL ? location.hostname + ":8081" : "192.168.100.201", corps: "192.168.100.215",
      oeil_gauche: "192.168.100.211", oeil_droit: "192.168.100.212", bouche: "192.168.100.213", telecommande: "192.168.100.214"};
 
 // ---------- envoi ----------
@@ -1191,6 +1206,41 @@ $("wifiOk").onclick = () => {
 $("wifiOff").onclick = () => {
   boxPartout("", "").then(ko => toast(ko.length ? "Pas joint : " + ko.join(", ") : "Box oubliée partout : Wi-Fi « Claudy robot »"));
 };
+
+// ---------- « Ma 5G » : le cerveau entre sur le partage de connexion de l'iPhone (tel5g.h) ----------
+const TEL_URL = "http://172.20.10.13";
+let telSuivre = 0;                               // jusqu'à quand on guette le cerveau de l'autre côté
+function telAffiche(j) {
+  $("telInfo").textContent = (j.nom ? "iPhone : " + j.nom + (j.msg ? " · " + j.msg : "") : "Aucun iPhone enregistré.") + (j.ip ? " · http://" + j.ip : "");
+  $("telGo").textContent = j.etat ? "↩️ Revenir sur « Claudy robot »" : "🚀 Passer sur ma 5G";
+  $("telGo").dataset.go = j.etat ? "0" : "1";
+  if (!$("telNom").value && j.nom) $("telNom").value = j.nom;
+}
+function telDemande(q) { return pcGet(cvUrl("/tel" + (q || ""))).then(j => { telAffiche(j); return j; }); }
+const telMuet = () => { $("telInfo").textContent = "Cerveau injoignable, ou pas encore à jour."; };
+$("telOk").onclick = () => {
+  const n = $("telNom").value.trim();
+  if (n && !$("telMdp").value) return toast("Mets aussi le mot de passe");
+  telDemande("?nom=" + encodeURIComponent(n) + "&mdp=" + encodeURIComponent($("telMdp").value))
+    .then(() => { $("telMdp").value = ""; toast(n ? "✅ iPhone enregistré" : "iPhone oublié"); }).catch(telMuet);
+};
+$("telGo").onclick = () => {
+  const go = $("telGo").dataset.go || "1";
+  telDemande("?go=" + go).then(j => {
+    if (go === "1" && j.etat) { telSuivre = Date.now() + 300000; toast("Va dans Réglages › Partage de connexion"); }
+    else if (go === "1") toast(j.msg);
+  }).catch(telMuet);
+};
+// L'iPhone change de Wi-Fi : l'appli restée ouverte retrouve le cerveau de l'autre côté toute seule
+let telPerdu = 0;
+setInterval(() => {
+  if (document.hidden) return;
+  if ($("p-reglages").classList.contains("active")) telDemande().catch(telMuet);
+  if (!SUR_TEL && Date.now() < telSuivre) pcGet(TEL_URL + "/etat").then(e => { if (e.tel && e.tel.etat === 3) location.href = TEL_URL; }).catch(() => {});
+  if (SUR_TEL) pcGet("/tel").then(() => telPerdu = 0).catch(() => {
+    if (++telPerdu >= 3) pcGet("http://192.168.100.164/etat").then(e => { if ("pca" in e) location.href = "http://192.168.100.164"; }).catch(() => {});
+  });
+}, 4000);
 
 // ---------- pièces du 19 déc. : son, micros, LED, MPU6050 (cerveau), obstacles (base), caméra ----------
 let pcVue = "son", pcT = null, pcD = null;
