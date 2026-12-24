@@ -298,6 +298,7 @@ struct GrillePerso {
   uint32_t vu = 0;
   char l[C][C];                            // '#' = contour, '.' = vide
   bool uni[C][C];                          // les 8 voisines sont pareilles : rien à lisser
+  uint8_t coupe[C][C];                     // coins coupés en biais : 1 haut gauche, 2 haut droit, 4 bas gauche, 8 bas droit
   void remplir(uint8_t p) {
     id = p;
     const char* const* d = PERSOS[p < PERSO_NB ? p : 0];
@@ -316,6 +317,14 @@ struct GrillePerso {
         if (((unsigned)a < (unsigned)C && (unsigned)b < (unsigned)C ? l[b][a] : '.') != l[y][x]) { u = false; break; }
       }
       uni[y][x] = u;
+      uint8_t k = 0;
+      if (!u && x > 0 && y > 0 && x < C - 1 && y < C - 1) for (int q = 0; q < 4; q++) {
+        const int ix = q & 1 ? 1 : -1, iy = q & 2 ? 1 : -1;
+        const char h = l[y][x + ix];
+        // les deux voisines de ce coin sont pareilles, et ce n'est ni un trait fin ni une pointe
+        if (h == l[y + iy][x] && h != l[y][x] && l[y][x - ix] != h && l[y - iy][x] != h) k |= 1 << q;
+      }
+      coupe[y][x] = k;
     }
   }
 };
@@ -358,17 +367,51 @@ struct TracePerso {
     if (x < 1 || y < 1 || x >= C - 1 || y >= C - 1) return '.';
     int X = (int)x, Y = (int)y;
     char e = g->l[Y][X];
-    if (g->uni[Y][X]) return e;
+    const uint8_t cp = g->coupe[Y][X];
+    if (!cp) return e;
     float fx = x - X, fy = y - Y;
-    int ix = fx < 0.5f ? -1 : 1, iy = fy < 0.5f ? -1 : 1;                 // le coin le plus proche
-    char h = g->l[Y][X + ix], v = g->l[Y + iy][X];
-    if (h != v || h == e) return e;
-    if (g->l[Y][X - ix] == h || g->l[Y - iy][X] == h) return e;             // un trait fin ou une pointe : on n'y touche pas
+    const int q = (fx < 0.5f ? 0 : 1) | (fy < 0.5f ? 0 : 2);               // le coin le plus proche
+    if (!(cp >> q & 1)) return e;
+    const char h = g->l[Y][X + (q & 1 ? 1 : -1)];
     float a = fx < 0.5f ? fx : 1 - fx, b = fy < 0.5f ? fy : 1 - fy;
     return a + b < 0.5f ? h : e;                                            // le coin est coupé en biais
   }
   static void couleur(char l, uint8_t& r, uint8_t& v, uint8_t& b) {
     if (l == '#') r = v = b = 0; else couleurPerso(l, r, v, b);
+  }
+  // Combien de points de suite, à partir de (dx, dy) et vers la droite, ont la même lettre l, sans bord
+  // à lisser ? 0 : à détailler avec point(). '.' = vide.
+  int suite(float dx, float dy, char& l) const {
+    float x = (dx * c + dy * s) * k, y = (-dx * s + dy * c) * k, px = c * k, py = -s * k;
+    if (miroir) { x = -x; px = -px; }
+    x += 11; y += 11;
+    const int C = GrillePerso::C;
+    if (x < 1 || y < 1 || x >= C - 1 || y >= C - 1) return 0;
+    const int X = (int)x, Y = (int)y;
+    l = g->l[Y][X];
+    float n = 1000;
+    if (g->uni[Y][X]) {
+      if (px > 1e-4f) n = (X + 1 - x) * inverse_(px); else if (px < -1e-4f) n = (x - X) * inverse_(-px);
+      if (py > 1e-4f || py < -1e-4f) { const float m = py > 0 ? (Y + 1 - y) * inverse_(py) : (y - Y) * inverse_(-py); if (m < n) n = m; }
+      return n < 1 ? 1 : (n > 500 ? 500 : (int)n);
+    }
+    if (s != 0) return 0;
+    // Case droite : le milieu est uni ; on s'arrête avant les coins coupés et les bords
+    const float q = k * 0.26f, fx = x - X, fy = y - Y;
+    if (fy < q || fy > 1 - q) return 0;
+    const uint8_t cp = g->coupe[Y][X];
+    float a = q, b = 1 - q;
+    if (cp & 3) { const float e = 0.5f - fy + 2 * q; if (cp & 1 && e > a) a = e; if (cp & 2 && 1 - e < b) b = 1 - e; }
+    if (cp & 12) { const float e = fy - 0.5f + 2 * q; if (cp & 4 && e > a) a = e; if (cp & 8 && 1 - e < b) b = 1 - e; }
+    if (fx < a || fx > b) return 0;
+    n = (px > 0 ? b - fx : fx - a) * inverse_(k);
+    return 1 + (int)n;
+  }
+  static inline float inverse_(float x) {                    // 1 / x, un peu en dessous (la division est lente sur l'ESP32)
+    union { float f; uint32_t i; } u = { x };
+    u.i = 0x7EF311C7u - u.i;
+    float y = u.f; y = y * (2 - x * y); y = y * (2 - x * y);
+    return y * 0.9999f;
   }
   // Renvoie la couverture du point : 0 (vide) à 4 (plein)
   int point(float dx, float dy, uint8_t& r, uint8_t& v, uint8_t& b) const {

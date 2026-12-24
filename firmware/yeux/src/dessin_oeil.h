@@ -321,9 +321,13 @@ public:
     if (ronde) preparerTable(rI, epBord, rInt, rP);
 
     // Paupières : un bord haut et un bord bas par colonne
-    // Elles suivent un peu le regard vertical (comme de vraies paupières)
-    float suitH = im.regardY * (im.regardY > 0 ? 0.55f : 0.35f);
-    float suitB = im.regardY * 0.30f;
+    // Elles suivent un peu le regard vertical (comme de vraies paupières). Humain : pas les minuscules
+    // tremblements du regard, sinon toute la peau serait à redessiner à chaque image
+    float suivi = im.regardY;
+    if (humain) { if (fabsf(suivi - suiviH) < 2.2f) suivi = suiviH; else suiviH = suivi; }
+    float suitH = suivi * (suivi > 0 ? 0.55f : 0.35f);
+    float suitB = suivi * 0.30f;
+    bool paupieresPareilles = !toutNeuf && im.style == styleAvant && im.cote == coteAvant && humain == humainAvant;
     for (int x = 0; x < N; x++) {
       float u = (x - c) / 150.0f;
       if (im.cote == 0) u = -u;           // œil gauche : le nez est vers la gauche de l'écran
@@ -338,7 +342,8 @@ public:
                              : c + fmaxf(f.bas, 60.0f) + 30 * u * u + suitB;
       }
       if (b < h) b = h;
-      hautOuvert[x] = (int16_t)floorf(h);
+      const int16_t ho = (int16_t)entierBas(h);
+      if (ho != hautOuvert[x]) { hautOuvert[x] = ho; paupieresPareilles = false; }
       // Clignement : les deux paupières se rejoignent (un peu plus bas que le milieu)
       float m = h + (b - h) * 0.62f;
       float fe = im.fermeture < 0 ? 0 : (im.fermeture > 1 ? 1 : im.fermeture);
@@ -346,9 +351,12 @@ public:
       b -= (b - m) * fe;
       if (fe >= 0.999f) b = h;
       haut[x] = h; bas[x] = b;
-      haut16[x] = (int16_t)entierBas(h * 16 + 0.5f); bas16[x] = (int16_t)entierBas(b * 16 + 0.5f);
+      const int16_t h16 = (int16_t)entierBas(h * 16 + 0.5f), b16 = (int16_t)entierBas(b * 16 + 0.5f);
+      if (h16 != haut16[x] || b16 != bas16[x]) { haut16[x] = h16; bas16[x] = b16; paupieresPareilles = false; }
     }
-    if (humain) colonnesHumaines();
+    for (int k = 0; k < NB16; k++) { hautB[k] = -32768; basB[k] = 32767; }
+    for (int x = 0; x < N; x++) { const int k = x >> 4; if (haut16[x] > hautB[k]) hautB[k] = haut16[x]; if (bas16[x] < basB[k]) basB[k] = bas16[x]; }
+    if (humain) { if (!paupieresPareilles) colonnesHumaines(); irisHumain(); }
     retourne = im.retourne;
     // Ce qu'il porte, puis la scène de l'animation
     porte.vider();
@@ -382,13 +390,21 @@ public:
         d.trace = TracePerso(persos.prendre(p.r), p.taille, p.v, p.b); d.eclat = p.eclat;
       }
     }
+    chercherChangements(im, paupieresPareilles);
   }
+
+  // Quand la peau ou le pelage remplit l'écran, on ne redessine que ce qui a bougé depuis l'image d'avant.
+  // toutRefaire() : l'image d'avant n'est plus là (jeu, écran tourné...), la prochaine est à dessiner en entier.
+  void toutRefaire() { toutNeuf = true; }
+  bool partielle() const { return partiel; }               // seulement le rectangle zone() ; sinon toute l'image
+  struct Zone { int x0, y0, x1, y1; void ajouter(const Zone& z) { if (z.x0 < x0) x0 = z.x0; if (z.y0 < y0) y0 = z.y0; if (z.x1 > x1) x1 = z.x1; if (z.y1 > y1) y1 = z.y1; } };
+  const Zone& zone() const { return change; }
 
   // Remplit tampon (largeur N, nbLignes lignes) pour les lignes y0..y0+nbLignes-1.
   // Retourne false si toute la bande est noire.
   bool bande(uint16_t* tampon, int y0, int nbLignes) {
     bool allume = false;
-    memset(tampon, 0, (size_t)N * nbLignes * 2);
+    if (!humain && !fondColore) memset(tampon, 0, (size_t)N * nbLignes * 2);      // sinon chaque point est peint
     Coins coins; coins.y = coins.cj = -1000; coins.cx = 1e9f;
     int ycAvant = -1; bool aAvant = false;
     uint16_t brute[ECRAN_TAILLE];                       // styles « gros pixels » et LED : la ligne d'avant le filtre
@@ -434,6 +450,31 @@ public:
   }
 
 private:
+  void chercherChangements(const ImageOeil& im, bool paupieresPareilles) {
+    const Zone rien = { N, N, -1, -1 };
+    const bool plein = (humain || fondColore) && !retourne && glitch <= 0 && buee <= 0.01f;
+    Zone iris = rien, effets = rien;
+    if (plein) {
+      const float r = (humain ? rH + 6 : fmaxf(yExt, rI)) + 4;
+      iris = { (int)(cx - r) - 1, (int)(cy - r) - 1, (int)(cx + r) + 1, (int)(cy + r) + 1 };
+      if (scene) scene->etendue(effets.x0, effets.y0, effets.x1, effets.y1);
+      for (int i = 0; i < nbP; i++) effets.ajouter({ pd[i].x0, pd[i].y0, pd[i].x1, pd[i].y1 });
+    }
+    partiel = plein && pleinAvant && !toutNeuf && im.style == styleAvant && im.cote == coteAvant && (!humain || paupieresPareilles) && humain == humainAvant;
+    if (partiel) {
+      change = iris; change.ajouter(irisAvant); change.ajouter(effets); change.ajouter(effetsAvant);
+      porte.differences(porteAvant, change.x0, change.y0, change.x1, change.y1);
+      if (change.x0 < 0) change.x0 = 0;
+      if (change.y0 < 0) change.y0 = 0;
+      if (change.x1 > N - 1) change.x1 = N - 1;
+      if (change.y1 > N - 1) change.y1 = N - 1;
+      if (change.x1 >= change.x0) { change.x0 &= ~1; change.x1 |= 1; }      // colonnes par paires
+    } else change = { 0, 0, N - 1, N - 1 };
+    if (plein) porteAvant = porte;
+    irisAvant = iris; effetsAvant = effets; pleinAvant = plein; toutNeuf = false;
+    styleAvant = im.style; coteAvant = im.cote; humainAvant = humain;
+  }
+
   static const int MAX_P = 64;
   struct PartDessin { uint8_t type; float x, y, t; int x0, x1, y0, y1; CoulVec coul; TracePerso trace; float eclat; };
 
@@ -460,7 +501,27 @@ private:
     p = tramer(r, v, b, trame(x, y));
   }
   void ligneFormes(const CoucheVec& c, uint16_t* ligne, int y) {
-    c.ligne(y, N, [&](int x, int r, int v, int b, int k) { poser(ligne, x, y, r, v, b, k); });
+    const Poseur p = { this, ligne, y };
+    c.ligne(y, N, p);
+  }
+  struct Poseur {                                          // un point, ou un morceau de ligne d'un coup (formes.h)
+    DessinOeil* o; uint16_t* ligne; int y;
+    void operator()(int x, int r, int v, int b, int k) const { o->poser(ligne, x, y, r, v, b, k); }
+    void plage(int xa, int xb, int r, int v, int b) const { const CoulVec c = { (uint8_t)r, (uint8_t)v, (uint8_t)b }; o->plage(ligne, xa, xb, y, c); }
+    void voile(int xa, int xb, int r, int v, int b, int k) const { o->voile(ligne, xa, xb, y, r, v, b, k); }
+  };
+  // Une couleur transparente (k : 1..255) sur tout un morceau
+  __attribute__((noinline)) void voile(uint16_t* ligne, int x, int xb, int y, int r, int v, int b, int k) const {
+    if (k <= 0) return;
+    const uint8_t* tr = TRAME[y & 3];
+    uint16_t* d = ligne + (retourne ? N - 1 - x : x);
+    const int pas = retourne ? -1 : 1;
+    for (; x <= xb; x++, d += pas) {
+      const int p = *d, t = tr[x & 3];
+      int R = (p >> 11) & 31, V = (p >> 5) & 63, B = p & 31;
+      R = (R << 3) | (R >> 2); V = (V << 2) | (V >> 4); B = (B << 3) | (B >> 2);
+      *d = tramer(R + (((r - R) * k) >> 8), V + (((v - V) * k) >> 8), B + (((b - B) * k) >> 8), t);
+    }
   }
 
   // Forme des yeux : une « distance au centre » au carré, telle que le bord soit à rI
@@ -550,6 +611,16 @@ private:
     couv = m >= 8 ? 256 : (m + 8) * 16;
     lum = dHaut < 320 ? ombres.h[(dHaut + 8) >> 3] : 256;
     if (dBas < 144) lum = (lum * ombres.b[(dBas + 8) >> 3]) >> 8;
+  }
+  // De x (déjà loin des paupières) jusqu'où reste-t-on à plus de mh sous celle du haut et mb au-dessus de celle du bas ? (1/16 de pixel)
+  inline int loin(int x, int f, int yh, int mh, int mb) const {
+    while (x < f) {
+      const int n = x + 1, k = n >> 4;
+      if (yh - hautB[k] >= mh && basB[k] - yh >= mb) { x = (k << 4) + 15; if (x > f) x = f; }        // tout le bloc de 16
+      else if (yh - haut16[n] >= mh && bas16[n] - yh >= mb) x = n;
+      else break;
+    }
+    return x;
   }
   // Le reflet blanc au point (x, y), 0..256 ; e1y, e2y : carrés des écarts en hauteur
   inline int reflet(float x, float e1y, float e2y) const {
@@ -702,7 +773,7 @@ private:
         // Jusqu'où peut-on aller vite ?
         int f = xb < TT - 1 - txd ? xb : TT - 1 - txd, z = x;
         for (int i = 0; i < 3; i++) if (ra[i] <= rb[i] && ra[i] > x && ra[i] <= f) f = ra[i] - 1;
-        while (z < f && yh - haut16[z + 1] >= 320 && bas16[z + 1] - yh >= 144) z++;
+        z = loin(z, f, yh, 320, 144);
         while (z > x && table[idx[z]].k != 255) z--;
         if (arcEnCiel) rondeVite<true>(ligne, x, z, idx, tl + txd * 2, lumY, y);
         else rondeVite<false>(ligne, x, z, idx, tl + txd * 2, lumY, y);
@@ -828,6 +899,7 @@ private:
       garde = coins.y == y || coins.y == y + 1;
       if (coins.y == y + 1) { hautC = autre; basC = coins.z; }
     }
+    const uint8_t* tr = TRAME[y & 3];
     bool allume = false;
     int dernier = -1;                                       // dernier coin calculé sur la ligne
     for (int x = xa; x <= xb; ) {
@@ -859,8 +931,7 @@ private:
         const int dHaut = yh - haut16[x], dBas = bas16[x] - yh;
         if (dHaut <= -8 || dBas <= -8) continue;
         if (uni && !avecR && dHaut >= 320 && dBas >= 144) {               // loin des paupières : au plus vite
-          int e = x;
-          while (e < f && yh - haut16[e + 1] >= 320 && bas16[e + 1] - yh >= 144) e++;
+          const int e = loin(x, f, yh, 320, 144);
           if (base < 100) plage(ligne, x, e, y, couleurZone(base));
           else degrade(ligne, x, e, y, z0, pas, base);
           z0 += pas * (e - x); x = e; allume = true;
@@ -875,6 +946,11 @@ private:
           r = c.r; v = c.v; b = c.b;
         } else {
           const int q[4] = { hautC[x], hautC[x + 1], basC[x], basC[x + 1] };
+          if (q[0] == q[1] && q[0] == q[2] && q[0] == q[3]) {               // loin d'un bord : rien à mélanger
+            if (q[0] < 0) continue;
+            const CoulVec& c = couleurZone(q[0]);
+            if (!avecR && dHaut >= 320 && dBas >= 144) { ligne[retourne ? N - 1 - x : x] = tramer(c.r, c.v, c.b, tr[x & 3]); allume = true; continue; }
+          }
           int n = 0; r = v = b = 0; z = 0;
           for (int j = 0; j < 4; j++) {
             if (q[j] < 0) continue;
@@ -912,7 +988,8 @@ private:
     if (b > 255) b = 255;
     uint16_t m[4];
     for (int x = 0; x < 4; x++) m[x] = tramer(r, v, b, trame(x, y));
-    for (int x = 0; x < N; x++) ligne[x] = m[x & 3];
+    const uint32_t p[2] = { m[0] | (uint32_t)m[1] << 16, m[2] | (uint32_t)m[3] << 16 };
+    for (int x = change.x0 & ~1; x <= change.x1; x += 2) *(uint32_t*)(ligne + x) = p[(x >> 1) & 1];      // 2 points à la fois
     return true;
   }
 
@@ -921,10 +998,11 @@ private:
     const float H = 84;
     bool a = false;
     for (int x = 30; x < N - 30; x++) {
-      float d = haut[x] - y;
+      if (!(x & 15) && hautB[x >> 4] <= y * 16 - 16) { x += 15; continue; }          // tout le bloc est sous la paupière
+      const float d = haut[x] - y;
       if (d <= -0.5f || d >= H) continue;
-      float k = d < 0.5f ? d + 0.5f : 1 - d / H, u = (x - N * 0.5f) / 205.0f;
-      k *= 1 - u * u * u * u;
+      float k = d < 0.5f ? d + 0.5f : 1 - d * (1 / H), u = (x - N * 0.5f) * (1 / 205.0f);
+      u *= u; k *= 1 - u * u;
       if (k <= 0.02f) continue;
       poser(ligne, x, y, 170 + (int)(70 * k), 40 + (int)(50 * k), 190, (int)(256 * k * (2 - k)));
       a = true;
@@ -1003,8 +1081,8 @@ private:
         int n = icone[1] ? 2 : 1;
         for (int i = 0; i < n && !dans; i++) {
           float ox = n == 2 ? (i ? 0.31f : -0.31f) : 0;
-          float sx = n == 2 ? 0.56f : 1.0f;
-          dans = glyphe(icone[i], (X - ox) / sx, Y / sx);
+          float sx = n == 2 ? 1 / 0.56f : 1.0f;
+          dans = glyphe(icone[i], (X - ox) * sx, Y * sx);
         }
         return dans ? 2 : 0;
       }
@@ -1203,10 +1281,16 @@ private:
     static const uint8_t SEG[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
     uint8_t m = SEG[c - '0'];
     const float W = 0.3f, H = 0.62f;
-    const float S[7][4] = { {-W, -H, W, -H}, {W, -H, W, 0}, {W, 0, W, H}, {-W, H, W, H},
-                            {-W, 0, -W, H}, {-W, -H, -W, 0}, {-W, 0, W, 0} };
-    for (int i = 0; i < 7; i++)
-      if ((m >> i) & 1 && distSeg(x, y, S[i][0], S[i][1], S[i][2], S[i][3]) < E * 1.15f) return true;
+    if (x > 0.45f || x < -0.45f || y > 0.76f || y < -0.76f) return false;
+    // Milieu et demi-longueurs de chaque segment (tous droits : pas besoin de division)
+    static const float S[7][4] = { {0, -H, W, 0}, {W, -H / 2, 0, H / 2}, {W, H / 2, 0, H / 2}, {0, H, W, 0},
+                                   {-W, H / 2, 0, H / 2}, {-W, -H / 2, 0, H / 2}, {0, 0, W, 0} };
+    for (int i = 0; i < 7; i++) if ((m >> i) & 1) {
+      float ex = fabsf(x - S[i][0]) - S[i][2], ey = fabsf(y - S[i][1]) - S[i][3];
+      if (ex < 0) ex = 0;
+      if (ey < 0) ey = 0;
+      if (ex * ex + ey * ey < (E * 1.15f) * (E * 1.15f)) return true;
+    }
     return false;
   }
 
@@ -1269,7 +1353,22 @@ private:
       z[-1] = -32768; z[8] = 32767;
       for (int i = 1; i < 8; i++) if (z[i] < z[i - 1]) z[i] = z[i - 1];
     }
-    // L'iris selon la distance au centre (au carré, par pas de 16)
+    for (int k = 0; k < NB16; k++) {                                                // les mêmes, par blocs de 16 colonnes
+      const int a = k * 16, b = a + 16 < N ? a + 16 : N;
+      int16_t *bas = zoneBas[k], *haut = zoneHaut[k];                               // début au plus bas, fin au plus haut
+      for (int i = 0; i < 10; i++) bas[i] = haut[i] = zoneH[a][i];
+      for (int x = a + 1; x < b; x++) for (int i = 1; i < 9; i++) { const int v = zoneH[x][i]; if (v > bas[i]) bas[i] = v; if (v < haut[i]) haut[i] = v; }
+    }
+    for (int i = 0; i < NPEAU; i++) {                                               // la peau, de sombre à claire
+      float l = 0.46f + 0.58f * i / (NPEAU - 1);
+      const CoulVec k = coulVec(pr * l, pv * l, pb * l);
+      for (int j = 0; j < 16; j++) peau[j >> 2][i * 4 + (j & 3)] = tramer(k.r, k.v, k.b, trame(j & 3, j >> 2));
+    }
+    for (int i = 0; i < 70; i++) { float d = (i - 1) * 0.5f; ombreH[i] = (uint16_t)(256 * (0.55f + 0.45f * (d < 0 ? 0 : (d > 34 ? 34 : d)) / 34)); }
+  }
+  // L'iris selon la distance au centre (au carré, par pas de 16)
+  void irisHumain() {
+    auto b01 = [](float k) { return k < 0 ? 0.0f : (k > 1 ? 1.0f : k); };
     nbH = (int)((rH + 1.5f) * (rH + 1.5f) / 16) + 2;
     if (nbH > NT) nbH = NT;
     const float lP = rH - rPH;
@@ -1289,12 +1388,6 @@ private:
     }
     table[nbH - 1].k = 0;
     dentelle = (int)(0.09f * lP * 16);
-    for (int i = 0; i < NPEAU; i++) {                                               // la peau, de sombre à claire
-      float l = 0.46f + 0.58f * i / (NPEAU - 1);
-      const CoulVec k = coulVec(pr * l, pv * l, pb * l);
-      for (int j = 0; j < 16; j++) peau[j >> 2][i * 4 + (j & 3)] = tramer(k.r, k.v, k.b, trame(j & 3, j >> 2));
-    }
-    for (int i = 0; i < 70; i++) { float d = (i - 1) * 0.5f; ombreH[i] = (uint16_t)(256 * (0.55f + 0.45f * (d < 0 ? 0 : (d > 34 ? 34 : d)) / 34)); }
   }
 
   static inline int borneI(int k, int a) { return k < 0 ? 0 : (k > a ? a : k); }
@@ -1403,12 +1496,19 @@ private:
     const int32_t d0 = (int32_t)((dx * dx + dyI * dyI) * 4096), e0 = (int32_t)((2 * dx + 1) * 4096);
     const int xi = ia > 0 ? ia : 0;
     int z = 0;
-    for (int x = 0; x < N;) {
+    const int fin = change.x1 + 1;
+    for (int x = change.x0; x < fin;) {
       const int16_t* l = zoneH[x] + 1;
       while (y < l[z - 1]) z--;
       while (y >= l[z]) z++;
       int f = x + 1;                                                                // la même zone jusqu'à f
-      while (f < N && y >= zoneH[f][z] && y < zoneH[f][z + 1]) f++;
+      while (f < fin) {
+        const int k = f >> 4;
+        if (y >= zoneBas[k][z] && y < zoneHaut[k][z + 1]) f = (k + 1) << 4;          // tout le bloc de 16
+        else if (y >= zoneH[f][z] && y < zoneH[f][z + 1]) f++;
+        else break;
+      }
+      if (f > fin) f = fin;
       if (z == 6) {
         while (x < f) {
           if (x < ia || x > ib) { int g = x < ia && ia < f ? ia : f; blancLisse(ligne, x, g - 1, yh, y); x = g; continue; }
@@ -1463,7 +1563,10 @@ private:
     const uint8_t* tr = TRAME[y & 3];
     for (; x <= xb; x++) {
       const int dHaut = yh - haut16[x], dBas = bas16[x] - yh;
-      if (dHaut >= 544 && dBas >= 128) { ligne[x] = blanc[y & 3][x]; continue; }
+      if (dHaut >= 544 && dBas >= 128) {
+        const int f = loin(x, xb, yh, 544, 128);
+        memcpy(ligne + x, blanc[y & 3] + x, (size_t)(f - x + 1) * 2); x = f; continue;
+      }
       const ColHumaine& h = hum[x];
       int om = dHaut < 544 ? ombreH[(dHaut + 8) >> 3] : 256;
       if (dBas < 128) om = (om * (210 + (dBas * 92 >> 8))) >> 8;
@@ -1473,7 +1576,23 @@ private:
   // L'iris et son tour ; d, e : distance² (par différences) ; x0 : première colonne de la texture
   __attribute__((noinline)) void irisLigne(uint16_t* ligne, int x, int xb, int yh, int y, int32_t d, int32_t e, const int8_t* tl, int x0, int lumY) const {
     const uint8_t* tr = TRAME[y & 3];
+    int clair = x - 1;                                                              // jusque-là, on est loin des paupières
+    const bool texOk = tl && (unsigned)(x - x0) < (unsigned)TT && (unsigned)(xb - x0) < (unsigned)TT;
     for (; x <= xb; x++, d += e, e += 8192) {
+      if (texOk && x > clair && yh - haut16[x] >= 544 && bas16[x] - yh >= 128) clair = loin(x, xb, yh, 544, 128);
+      if (x <= clair) {
+        const int d2 = d >> 16;
+        if (d2 >= 0 && d2 < nbH && table[d2].k == 255) {
+          const Anneau& t = table[d2];
+          if (!t.arc) { ligne[x] = 0; continue; }                                   // la pupille
+          const int f = tl[x * 2 + 1];
+          const CoulVec* c = &t.c;
+          if (t.strie) { int j = d2 + ((dentelle * f * racineCase[d2 >> 4]) >> 12); c = &table[j < 0 ? 0 : (j >= nbH ? nbH - 1 : j)].c; }
+          const int l = ((((225 + ((f * 87) >> 7)) * t.arc) >> 8) * lumY) >> 8;
+          ligne[x] = tramer((c->r * l) >> 8, (c->v * l) >> 8, (c->b * l) >> 8, tr[x & 3]);
+          continue;
+        }
+      }
       int d2 = d >> 16, r = 0, v = 0, b = 0; if (d2 < 0) d2 = 0;
       const int dHaut = yh - haut16[x], dBas = bas16[x] - yh;
       if (d2 < nbH && table[d2].k == 255) {
@@ -1524,8 +1643,17 @@ private:
       if (p.type == P_PERSO) {
         int plein = p.eclat >= 0.97f ? 64 : (int)(64 * p.eclat);   // en transparence (faisceau, apparition)
         for (int x = xa; x <= xb; x++) {
-          uint8_t r, v, b;
-          int n = p.trace.point(x - p.x, dy, r, v, b);
+          uint8_t r, v, b; char l;
+          int n = p.trace.suite(x - p.x, dy, l);
+          if (n) {                                                   // une case unie : d'un coup
+            const int f = x + n - 1 < xb ? x + n - 1 : xb;
+            if (l != '.') {
+              TracePerso::couleur(l, r, v, b); allume = true;
+              if (plein == 64) { const CoulVec c = { r, v, b }; plage(ligne, x, f, y, c); } else voile(ligne, x, f, y, r, v, b, 4 * plein);
+            }
+            x = f; continue;
+          }
+          n = p.trace.point(x - p.x, dy, r, v, b);
           if (!n) continue;
           poser(ligne, x, y, r, v, b, n * plein); allume = true;
         }
@@ -1569,6 +1697,8 @@ private:
   float prm[3] = {0, 0, 0};
   float haut[ECRAN_TAILLE], bas[ECRAN_TAILLE];
   int16_t haut16[ECRAN_TAILLE], bas16[ECRAN_TAILLE];      // les mêmes, en 1/16 de pixel
+  static const int NB16 = (ECRAN_TAILLE + 15) / 16;
+  int16_t hautB[NB16], basB[NB16];                        // au plus bas, au plus haut, par blocs de 16 colonnes
   int16_t hautOuvert[ECRAN_TAILLE];                       // avant le clignement
   // style humain, ou couleur du pelage
   bool humain = false, noisette = false, charbon = false;
@@ -1577,7 +1707,7 @@ private:
   int cote = 0;
   float iR = 1, iE = 1;                                   // 1 / rI, 1 / echelle
   ColHumaine hum[ECRAN_TAILLE];
-  int16_t zoneH[ECRAN_TAILLE][10];
+  int16_t zoneH[ECRAN_TAILLE][10], zoneBas[NB16][10], zoneHaut[NB16][10];
   uint16_t blanc[4][ECRAN_TAILLE];                         // le blanc de l'œil en pleine lumière, déjà tramé
   static const int NPEAU = 200;
   uint16_t peau[4][NPEAU * 4];                             // la peau de sombre à claire, déjà tramée
@@ -1593,7 +1723,11 @@ private:
   PartDessin pd[MAX_P];
   int nbP = 0;
   CachePersos persos;
-  CoucheVec porte;                                        // lunettes, bandeau, cils...
+  CoucheVec porte, porteAvant;                            // lunettes, bandeau, cils...
+  Zone change = { 0, 0, N - 1, N - 1 }, irisAvant, effetsAvant;      // ce qui bouge d'une image à l'autre
+  bool toutNeuf = true, partiel = false, pleinAvant = false, humainAvant = false;
+  int styleAvant = -1, coteAvant = -1;
+  float suiviH = 0;                                       // regard suivi par les paupières humaines
   const CoucheVec* scene = nullptr;
   float buee = 0, essuieX = 0, essuieDX = 0;
   int essuieCote = 0;
