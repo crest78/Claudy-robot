@@ -36,6 +36,6 @@ Sur la page de la caméra (http://claudy-cam.local), deux nouveaux blocs :
 - **Sur Claudy (22 déc.)** : visage de matt, de face, vu sur 12 images sur 12 à 1 m, 7 sur 7 à 1,5 m, 7 sur 8 à 2 m ; environ 1 image par seconde. 900 images sans visage : aucune fausse alerte.
 - **Caméra et cerveau se mettent à jour ensemble** quand `ClaudyVisageMsg` change (taille vérifiée à la réception).
 - **Garde-fou** : si la carte plante pendant la 1re minute de détection, elle redémarre sans, pour rester joignable (`/etat` : `visages.bloque`).
-- `/reglages?visages=0|1` coupe ou rallume, `/reglages?fov=55` règle l'angle de vue de l'objectif. `/etat`, bloc `visages` : `n`, `angle`, `note`, `images`, `calcul_ms`.
+- `/reglages?visages=0|1` coupe ou rallume, `/reglages?fov=67` règle l'angle de vue de l'objectif (67 = mesuré le 24 déc. ; ne change que l'angle, pas la distance). Un visage déjà vu reste cru avec une note plus basse au même endroit (`src/visage_seuil.h`, essai `test/test_visage_seuil.cpp`). `/etat`, bloc `visages` : `n`, `angle`, `note`, `images`, `calcul_ms`.
 
 « La base se tourne vers toi » est maintenant **coupé** au départ (bouton 🛞).

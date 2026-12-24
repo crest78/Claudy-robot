@@ -305,7 +305,7 @@ struct EtatVisages {
   float angle = 0, haut = 0; int mm = 0; // le plus proche
   uint32_t ms = 0, dureeMs = 0, photoMs = 0;   // dernière image analysée, temps total, dont photo + décodage
   uint32_t images = 0; float note = 0;   // images analysées depuis le démarrage, meilleure note de la dernière
-  float fov = 55;                        // angle de vue horizontal de l'objectif, réglable (/reglages?fov=)
+  float fov = 67;                        // angle de vue horizontal de l'objectif, réglable (/reglages?fov=)
 } visages;
 #include "src/vision.h"     // réactions, tour d'horizon, gyroscope
 #include "src/visages.h"    // où sont les visages (détection dans la carte), pour aider le radar
