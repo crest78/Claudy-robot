@@ -32,7 +32,7 @@ struct { float v = 0; float pas(float p, float, float) { return p; } } gesteCou;
 uint32_t posGardeOk; const uint32_t POS_GARDE = 1; const uint32_t REPOS_MS = 30000;
 bool enfantJoue = false; bool jeuEnCours() { return enfantJoue; } bool partyEnCours() { return false; } bool personneLa() { return false; } void baseStop() {}
 int sauves = 0; void sauverConfig() { sauves++; }
-const uint32_t REPOS_SUIVI_MS = 120000; bool teteLente = false, couLent = false; auto& gesteTete = gesteCou; bool suiviLibre() { return false; }   // le suivi : test_suivi_auto.cpp
+const uint32_t REPOS_SUIVI_MS = 120000; bool teteLente = false, couLent = false; auto& gesteTete = gesteCou; auto& gesteCouLent = gesteCou; bool suiviLibre() { return false; }   // le suivi : test_suivi_auto.cpp
 #include "servos.h"
 #include "reglage.h"
 
