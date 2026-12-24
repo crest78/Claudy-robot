@@ -18,6 +18,11 @@
 #include <sys/select.h>
 #include <netinet/in.h>
 #include <netdb.h>
+// Piège (24 déc.) : ces fichiers redéfinissent INADDR_NONE, qui vaut 0.0.0.0 (« demande une adresse à la box ») dans
+// Arduino, en 255.255.255.255. Le cerveau entrait sur la box avec cette fausse adresse et devenait introuvable.
+#ifdef ARDUINO
+#undef INADDR_NONE
+#endif
 
 namespace relais {
 const int N_PAIRES = 3;                  // 16 sockets en tout sur l'ESP32 : 2 portes + 3 x 2, le reste pour l'appli

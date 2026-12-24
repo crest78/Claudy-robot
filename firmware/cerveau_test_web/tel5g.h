@@ -103,7 +103,7 @@ void chercher() {                        // un canal à la fois : « Claudy robo
       WiFi.scanDelete(); attendScan = false;
       journaliser("iPhone trouvé (canal " + String(c) + ", " + String(mieux) + " dBm) : j'y vais");
       WiFi.setAutoReconnect(false);
-      WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+      WiFi.config(SANS_IP, SANS_IP, SANS_IP);
       WiFi.begin(vuNom.c_str(), mdp.c_str(), c);
       etat = ESSAI; t = millis(); return;
     }
@@ -138,7 +138,7 @@ void boucle() {
     return;
   }
   // RELIE
-  if (veutDhcp) { fixe = false; WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE); veutDhcp = false; }
+  if (veutDhcp) { fixe = false; WiFi.config(SANS_IP, SANS_IP, SANS_IP); veutDhcp = false; }
   if (internet && !annonce) {
     annonce = true; msg = "✅ Internet par ton iPhone";
     journaliser("Internet par l'iPhone : http://" + WiFi.localIP().toString());

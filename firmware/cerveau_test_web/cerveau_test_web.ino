@@ -55,6 +55,7 @@ const int   AP_CANAL = 11;
 // Wi-Fi unique de Claudy, créé par la base roulante : le cerveau s'y met en premier, à une adresse fixe
 const char* ROBOT_NOM = "Claudy robot";
 const char* ROBOT_MDP = "claudy1234";
+const IPAddress SANS_IP(0, 0, 0, 0);        // = adresse donnée par la box (pas INADDR_NONE : voir src/relais.h)
 const IPAddress ROBOT_IP(192, 168, 100, 164), ROBOT_PASSERELLE(192, 168, 100, 1), ROBOT_MASQUE(255, 255, 255, 0);
 bool surRobot = false;          // même canal que la box / l'ESP-NOW de Claudy
 bool surBox = false;            // sur la box de la maison (prioritaire depuis le 20 déc.)
@@ -985,7 +986,7 @@ void initWifi() {
       journaliser(String("Wi-Fi « ") + ROBOT_NOM + " » OK : http://" + ipMaison);
     } else {
       WiFi.disconnect(true, false);
-      WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+      WiFi.config(SANS_IP, SANS_IP, SANS_IP);
       journaliser(String("pas de Wi-Fi « ") + ROBOT_NOM + " » (base éteinte ?)");
     }
   }
@@ -1116,7 +1117,7 @@ void quitterRobot(const char* raison) {
   if (espnowOk) esp_now_deinit();
   WiFi.setAutoReconnect(false);
   WiFi.disconnect(false, false);       // false : le Wi-Fi reste démarré (sinon le cœur 2.0.17 le désinitialise)
-  WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+  WiFi.config(SANS_IP, SANS_IP, SANS_IP);
   String ssid = prefs.getString("ssid", ""), mdp = prefs.getString("mdp", "");
   int canal = AP_CANAL;
   WiFi.mode(WIFI_STA);
