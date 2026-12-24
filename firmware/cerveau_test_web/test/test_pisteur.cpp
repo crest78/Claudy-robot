@@ -318,6 +318,28 @@ int main(int c, char** av) {
     Pisteur v; for (ms = 100; ms < 3000; ms += 100) { Point m{530, 900}; v.trame(&m, 1, ms); if (ms % 1000 == 0) v.visage(angCou(530, 900), 1100, ms); }
     verifier(v.suivie >= 0, "déjà là, immobile, visage vu : regardé");
   }
+  // 9 quater) mesuré le 24 déc. à 13 h 44 : la caméra voit matt à 1 m d'un côté, le radar suit autre chose tout près, de l'autre.
+  //    Le cou allait vers matt, puis revenait sur cette chose 3 s après, dès que le visage n'était plus vu
+  {
+    struct C { float x0, y0, x1, y1, deg, mm; };       // le point du radar avant et 3 s après le visage ; le visage (angle du corps, distance)
+    for (C e : {C{81, 558, 56, 505, -14.6f, 1032}, C{151, 254, 108, 375, -1.2f, 971}, C{129, 270, 39, 540, -2.5f, 970}}) {
+      Nouveau n; n.p.decalage = 8.2f; uint32_t ms = 100; float avant = 0, pire = 0;
+      auto pt = [&](float u) { return Point{e.x0 + u * (e.x1 - e.x0) + 3 * bruit(g), e.y0 + u * (e.y1 - e.y0) + 3 * bruit(g)}; };
+      for (; ms < 6000; ms += 100) { Point m = pt(0); n.p.trame(&m, 1, ms); n.cou(ms); n.m.avance(.1f); }
+      avant = n.m.cible;
+      uint32_t t0 = ms;
+      for (; ms < t0 + 20000; ms += 100) { Point m = pt(std::min(1.f, (ms - t0) / 3000.f)); n.p.trame(&m, 1, ms); if (ms == t0 || ms == t0 + 1600) n.p.visage(e.deg, e.mm, ms, 1300, true); n.cou(ms); n.m.avance(.1f); if (ms > t0 + 2500) pire = std::max(pire, fabsf(n.m.cible - e.deg)); }
+      printf("     radar à %.0f° et %.0f mm, visage à %.0f° et %.0f mm : cou au pire à %.0f° du visage pendant 20 s\n", avant, hypotf(e.x0, e.y0), e.deg, e.mm, pire);
+      verifier(pire < 5, "visage vu ailleurs que le radar : il reste tourné vers le visage");
+    }
+    // la même chose tout près, puis quelqu'un marche vraiment : le radar est de nouveau cru
+    Pisteur p; p.decalage = 8.2f; uint32_t ms = 100;
+    for (; ms < 5000; ms += 100) { Point m{81 + 3 * bruit(g), 558}; p.trame(&m, 1, ms); }
+    p.visage(-14.6f, 1032, ms); p.visage(-14.6f, 1032, ms += 1600); uint32_t t0 = ms;
+    for (; ms < t0 + 2000; ms += 100) { Point m{81 + 0.6f * (ms - t0), 558 + 0.3f * (ms - t0)}; p.trame(&m, 1, ms); }
+    for (; ms < t0 + 5000; ms += 100) { Point m{1281 + 5 * bruit(g), 1158}; p.trame(&m, 1, ms); }
+    verifier(p.suivie >= 0 && p.angle(p.suivie) > 40, "puis le radar suit quelqu'un qui marche : cru de nouveau");
+  }
   // 10) la caméra voit la personne, le radar voit autre chose (chaise de bureau) : l'écart radar/tête n'apprend rien de faux
   for (float chaise : {-20.f, -12.f}) {
     Pisteur p; p.decalage = 14;

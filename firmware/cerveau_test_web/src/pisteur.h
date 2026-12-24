@@ -41,6 +41,10 @@ const float AILLEURS = 700;            // mm : un point qui naît moins loin que
 const uint32_t PREUVE_MS = 2500;       // preuve : il a bougé (même de quelques mm) pendant ce temps en tout...
 const float PREUVE_PAS = 400;          // ... ou il s'est vraiment déplacé de tant (mm)
 
+const float ANGLE_AUTRE = 16;          // degrés : un visage plus loin que ça du point radar, c'est quelqu'un d'autre que ce point...
+const float DIST_AUTRE = 1.6f;         // ... ou un visage tant de fois plus loin (ou plus près) que lui
+const float AUTRE_PAS = 700;           // mm : ce point est de nouveau cru s'il s'est déplacé de tant
+
 struct Point { float x, y; };          // mm, x sur le côté, y devant (repère du radar)
 
 struct Piste {
@@ -53,6 +57,7 @@ struct Piste {
   float biais = 0;                     // degrés : écart caméra - radar, ajouté aux mesures du radar
   int vues = 0;
   bool doute = false; float neX = 0, neY = 0; uint32_t vieMs = 0;   // pas encore cru
+  bool autre = false; float auX = 0, auY = 0;     // la caméra voit la personne ailleurs : ce point est autre chose
   uint32_t vuMs = 0, radarMs = 0, bougeMs = 0, visageMs = 0;
   bool visage = false;
   // visage vu : la direction est fixée par la caméra, le radar ne sert plus qu'à voir un vrai départ
@@ -105,6 +110,7 @@ class Pisteur {
       float brut;
       float e = fabsf((avant(p[i], ms - ageMs, brut) ? brut + p[i].biais : angle(i)) - deg);
       if (p[i].ancre) e = fminf(e, fabsf(p[i].ancreDeg - deg));
+      if (ailleurs(i, e, dist, ms)) continue;
       if (e < be) { be = e; b = i; }
     }
     float r = b >= 0 ? distance(b) : dist;
@@ -129,6 +135,13 @@ class Pisteur {
       } else { q.x += 0.6f * (x - q.x); q.y += 0.6f * (y - q.y); }
     }
     Piste& q = p[b];
+    q.autre = false;
+    // mesuré le 24 déc. : visage à 1 m d'un côté, le radar suit autre chose à 50 cm de l'autre ; le cou y revenait après 3 s.
+    // Deux images d'accord : ce que le radar suivait près de là n'est pas la personne
+    if (q.vues + 1 >= CONFIRME && (!q.radarMs || ms - q.radarMs > 300)) for (int i = 0; i < NP; i++) {
+      float e = fabsf(angle(i) - deg);
+      if (i != b && p[i].prise && !p[i].visage && e < 40 && ailleurs(i, e, dist, ms)) { p[i].autre = true; p[i].auX = p[i].x; p[i].auY = p[i].y; }
+    }
     if (hypotf(q.vx, q.vy) < MARCHE || !q.radarMs || ms - q.radarMs > 300) {   // en marche, la photo a déjà 1 s : trop tard
       q.ancreDeg = q.ancre && fabsf(deg - q.ancreDeg) < 3 ? q.ancreDeg + 0.5f * (deg - q.ancreDeg) : deg;
       q.ancre = true; q.ancreX = q.x; q.ancreY = q.y; q.partMs = 0;
@@ -162,7 +175,7 @@ class Pisteur {
   }
 
   bool valable(int i, uint32_t ms) const {
-    return p[i].prise && p[i].sure && !p[i].doute && (ms - p[i].bougeMs < FIGE_MS || p[i].visage);
+    return p[i].prise && p[i].sure && !p[i].doute && !p[i].autre && (ms - p[i].bougeMs < FIGE_MS || p[i].visage);
   }
   float angle(int i) const { return p[i].ancre ? p[i].ancreDeg : atan2f(p[i].x, p[i].y + DEPORT) * 57.2958f; }   // vu de l'axe du cou
   float distance(int i) const { return hypotf(p[i].x, p[i].y + DEPORT); }
@@ -180,6 +193,11 @@ class Pisteur {
   uint8_t compteur = 0;
   float dernierX = 0, dernierY = 0; uint32_t dernierMs = 0;   // où était la personne suivie, et quand (0 = jamais)
 
+  bool ailleurs(int i, float ecart, float dist, uint32_t ms) const {     // ce point radar ne peut pas être ce visage
+    if (!p[i].radarMs || ms - p[i].radarMs > 300) return false;
+    float r = dist / distance(i);
+    return ecart > ANGLE_AUTRE || r > DIST_AUTRE || r < 1 / DIST_AUTRE;
+  }
   bool recevable(const Point& m) const {
     if (m.y < 60) return false;
     if (hypotf(m.x, m.y) > portee * (suivie >= 0 ? 1.15f : 1.0f)) return false;   // marge : ne clignote pas à la limite
@@ -221,6 +239,7 @@ class Pisteur {
       else q.partMs = 0;
     }
     if (src.x != q.srcX || src.y != q.srcY) q.bougeMs = ms;
+    if (q.autre && hypotf(m.x - q.auX, m.y - q.auY) > AUTRE_PAS) q.autre = false;
     if (q.doute) {
       if (ms - q.bougeMs < 500) q.vieMs += (uint32_t)(dt * 1000);
       if (q.vieMs >= PREUVE_MS || hypotf(m.x - q.neX, m.y - q.neY) > PREUVE_PAS) q.doute = false;
