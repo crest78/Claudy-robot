@@ -328,7 +328,7 @@ void loop() {
   else if (millis() - tSuivre > 15000) {
     tSuivre = millis();
     bool versBox = !surBox;
-    if (versBox ? claudyBoxForte(boxSsid) : claudyForceWifi(CLAUDY_MAJ_WIFI, CLAUDY_ROBOT_CANAL) >= CLAUDY_ROBOT_FORTE) rejoindre(versBox);
+    if (versBox ? claudyBoxForte(boxSsid) : claudyForceWifi(CLAUDY_MAJ_WIFI) >= CLAUDY_ROBOT_FORTE) rejoindre(versBox);
   }
   // Servos réveillés UN PAR UN (16 déc., revue électrique) : un servo relâché qui reçoit un ordre attend 400 ms
   // après le réveil du précédent → pas de gros appel de courant quand tout démarre en même temps.

@@ -101,3 +101,10 @@ Rien à mettre à jour dans les yeux ni dans la bouche. Nouvelle phrase = une li
 - 🎮 **Jeux à toucher** (`jeux_tactiles.h`, onglet Visage) : `/jeu?n=1` lutin, `2` suite de couleurs, `3` boules, `255` menu, `0` arrêter. Sans téléphone : un doigt posé sur chaque œil 1,2 s (2 s pour quitter). Cou, tête et bras bloqués pendant le jeu et 4 s après. Règles et dessins : `commun/jeux_regles.h`, `commun/jeux_dessin.h` ; essai et aperçu sur PC : `jeux_test/`.
 - Les gestes d'usine (démo, party, presets non modifiés) grandissent avec les butées, 2 fois au plus (`ample()`).
 - Essai sur PC : `test/test_reglage.cpp`.
+
+## Ma 5G : Internet par l'iPhone, loin de la box (24 déc. 2026)
+
+Appli → Réglages → « 📶 Ma 5G » (`tel5g.h`, `src/relais.h`). Seul le cerveau entre sur le partage de connexion ;
+« Claudy robot » reste allumé, et la caméra passe par le cerveau (port 8443) pour joindre Gemini.
+L'iPhone qui partage ouvre `http://172.20.10.13` ; un autre appareil reste sur « Claudy robot », `http://192.168.100.164`.
+Rien ne se passe sans le bouton ; pas avec la base allumée. Essai du relais sur PC : `test/test_relais.cpp`.
