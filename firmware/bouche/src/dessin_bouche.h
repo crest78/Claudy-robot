@@ -982,6 +982,9 @@ private:
       float s = sinf(temps * 0.0021f); if (s > 0.7f) { point(-0.45f, (ouverte ? haut(-0.45f) : ligne(-0.45f)) - eH * 0.5f, X, Y);
         float r = 11 * (s - 0.7f) / 0.3f; porte.capsule(X - r, Y, 0.6f, X + r, Y, 0.6f, { 255, 255, 255 }); porte.capsule(X, Y - r, 0.6f, X, Y + r, 0.6f, { 255, 255, 255 }); porte.disque(X, Y, 2.4f, { 255, 255, 255 }); }
       coucher(porte);
+    } else if (styleVisage(im.style).bouche == TB_BARATIN) {
+      if (ouverte && f.largeur > 60 && f.dents > 0.3f) dentEnOr(true, f.epaisseur * 0.5f);
+      guidon(ouverte, eH);
     } else if (f.fossettes > 0.03f) {
       for (int cote = -1; cote <= 1; cote += 2) {
         float ax, ay; point((float)cote * 1.04f, ligne((float)cote) - 2, ax, ay);
@@ -1012,6 +1015,33 @@ private:
       float X, Y; point(c * 1.2f, ligne((float)c), X, Y);
       place(2); porte.capsule(X - c * 5, Y - 30, 1.2f, X + c * 5, Y - 4, 2.4f, { 140, 92, 62 }, 0.7f);
       porte.capsule(X + c * 5, Y - 4, 2.4f, X + c * 1, Y + 22, 1.0f, { 140, 92, 62 }, 0.7f);
+    }
+    coucher(porte); porte.vider();
+  }
+
+  // Moustache en guidon, cirée : deux pointes qui remontent en boucle et frétillent quand il parle
+  void guidon(bool ouverte, float eH) {
+    porte.vider();
+    const float ouv = ouverte ? fminf(1, (f.ouvHaut + f.ouvBas) / 50) : 0;
+    const float y0 = (ouverte ? haut(0) : ligne(0)) - eH - 9;
+    for (int passe = 0; passe < 3; passe++) for (int c = -1; c <= 1; c += 2) {
+      const float fretille = ouv * 5 * sinf(temps * 0.019f + c);
+      float ax = 0, ay = 0, ar = 0;
+      for (int i = 0; i <= 18; i++) {
+        const float t = i < 6 ? i * 0.62f / 6 : 0.62f + (i - 6) * 0.38f / 12, b = t < 0.62f ? 0 : (t - 0.62f) / 0.38f;       // b : la pointe qui s'enroule
+        const float R = 13;
+        const float u = b > 0 ? 66 + R * cosf(1.5708f - b * 4.4f) : 4 + t / 0.62f * 62;
+        const float y = b > 0 ? y0 - 4 + R * sinf(1.5708f - b * 4.4f) : y0 + 9 * sinf(t / 0.62f * 1.5708f);
+        const float k = t * t * fretille, r = 9.5f * (1 - t) * (0.6f + 0.4f * sinf(t * 3.1416f)) + 2.2f;
+        const float X = ox + c * u * ca - (y - k) * sa, Y = oy + c * u * sa + (y - k) * ca;
+        if (i) {
+          place(1);
+          if (passe == 0) porte.capsule(ax, ay + 2.5f, ar + 1.5f, X, Y + 2.5f, r + 1.5f, { 70, 34, 24 }, 0.35f);       // l'ombre sur la peau
+          else if (passe == 1) porte.capsule(ax, ay, ar, X, Y, r, { 48, 26, 20 });
+          else if (i > 1 && i < 9) porte.capsule(ax, ay - ar * 0.4f, 1.1f, X, Y - r * 0.4f, 1.1f, { 150, 96, 64 }, 0.9f);
+        }
+        ax = X; ay = Y; ar = r;
+      }
     }
     coucher(porte); porte.vider();
   }

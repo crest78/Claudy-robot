@@ -60,4 +60,4 @@ Aperçus : `apercu_visages_humains.png`, `apercu_voyages.png`, `apercu_icones_te
 
 ## Le Baratineur (style 52)
 
-Un personnage inventé pour Claudy : grosses lunettes dorées à verres prune et ambre, sourcils épais, grande bouche de travers et barbe de trois jours. Le cerveau le montre **seulement pendant les répliques de film** (`party.h`, `baratineur()`), puis rend le visage d'avant. Il n'est ni dans la liste de l'appli, ni dans le 🎲, ni dans la party.
+Un personnage inventé pour Claudy : grosses lunettes dorées à verres prune et ambre, sourcils épais, moustache en guidon qui frétille quand il parle, dent en or, grande bouche de travers et barbe de trois jours. Le cerveau le montre **seulement pendant les répliques de film** (`party.h`, `baratineur()`), puis rend le visage d'avant. Il n'est ni dans la liste de l'appli, ni dans le 🎲, ni dans la party.
