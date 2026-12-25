@@ -16,14 +16,18 @@ def corps():
     return out
 def place_acc(m): return m.rotate([0, TILT, 0]).translate((PC + np.array([math.sin(math.radians(TILT)), 0, math.cos(math.radians(TILT))]) * HAUT).tolist())
 HAUT = 16.8                                                                # dessus du poing, mesuré depuis le centre du trou
-if __name__ == '__main__':
-    C = corps(); print({k: [round(x) for x in v.bounding_box()] for k, v in C.items()})
+def avec_casque(C):
+    import casque as K
+    c = K.coque(); C['casque'] = K.arceau() + c + c.rotate([0, 0, 180]).translate([0, 2 * K.YO, 0]); return C
+if __name__ == '__main__':                                                 # 2e argument : noms à vérifier, séparés par des virgules
+    C = avec_casque(corps()); print({k: [round(x) for x in v.bounding_box()] for k, v in C.items()})
     noms = sorted(f[5:-4] for f in os.listdir(D) if f.startswith('bras_')); B = {n: tm2m(charge(f'{D}/bras_{n}.stl')) for n in noms}
     acc = {n: sum((p for _, p in f()), Manifold()) for n, f in A.TOUS.items()}
     p = B['poulet']
     for n, a in acc.items():
         a = place_acc(a); B['poulet+' + n] = p + a; print('  acc', n, 'recouvrement poing', round((p ^ a).volume(), 2), 'mm3')
     for n, m in B.items():
+        if len(sys.argv) > 2 and n not in sys.argv[2].split(','): continue
         t = m2tm(m); seul = n
         mas = 1.24e-3 * (t.area * .84 + max(t.volume - t.area * .84, 0) * .10); cg = t.center_mass; r = math.hypot(cg[1], cg[2])
         L = m.translate([ARM0, 0, ZS]); hit = {}

@@ -77,14 +77,63 @@ def spatule():
     for x in (-7.5, -2.5, 2.5, 7.5): p -= Manifold.batch_hull([cyl(1.2, 1.2, -1, 5, x, 11, 32), cyl(1.2, 1.2, -1, 5, x, 25, 32)])
     p = p.rotate([90, 0, 0]).translate([0, k + 3.2, 27])
     return [('spatule', (m + p) ^ box(-40, 40, k, 40, -60, 90))]
+def plat(m, k=-3.2): return m ^ box(-60, 60, k, 60, -60, 120)                # accessoire imprimé à plat sur le dos y = k
+def col(): return lathe([(0, 0), (RT, 0), (RT + 1.5, 1.5), (RT + 1.5, 4), (RT - .3, 5.5), (0, 5.5)]) + tige()
+def disque(r0, r1, y0, y1, z, x=0, n=128): return Manifold.cylinder(y1 - y0, r0, r1, n).rotate([-90, 0, 0]).translate([x, y0, z])
+def vinyle():
+    """Disque de DJ, imprimé à plat."""
+    k = -3.2; z = 30; d = disque(24, 24, k, k + 3.2, z)
+    for r in (11.5, 13.5, 15.5, 17.5, 19.5, 21.5): d -= disque(r + .45, r + .45, k + 2.6, 5, z) - disque(r - .45, r - .45, k + 2, 6, z)
+    m = plat(col() + d + b18.hull(box(-4, 4, k, 1.8, 4, 5), box(-3, 3, k, 0, 9, 10)))
+    t = disque(9, 9, k + 2.4, k + 3.8, z) - disque(1.6, 1.6, -9, 9, z)
+    return [('disque', m), ('etiquette', t)]
+def maraca():
+    b = lathe([(0, 0), (RT, 0), (5.4, 3), (4.4, 12), (5.4, 16), (0, 16)])
+    def f(P): return ell(P, [0, 0, 32], [13, 13, 18])
+    s = Manifold.sphere(1, 128).scale([13, 13, 18]).translate([0, 0, 31]) ^ box(-20, 20, -20, 20, 14.5, 60)
+    s += lathe([(0, 14.5), (5.4, 14.5), (11.2, 21), (0, 21)])
+    r = (s.scale([1.03, 1.03, 1]) - s.scale([.93, .93, 1])) ^ (box(-20, 20, -20, 20, 25, 27.5) + box(-20, 20, -20, 20, 35, 37.5))
+    return [('corps', tige() + b + s), ('bandes', r)]
+def pizza():
+    """Part de pizza, imprimée à plat : la pointe en bas, la croûte en haut."""
+    k = -3.2
+    t = CS([[(-3, 3), (3, 3), (18.5, 45), (-18.5, 45)]]).extrude(4).rotate([90, 0, 0]).translate([0, k + 4, 0])
+    c = Manifold.batch_hull([Manifold.sphere(4.6, 48).translate([x, k + 2.6, 46 - x * x * .012]) for x in (-17, -9, 0, 9, 17)])
+    m = plat(col() + t + c, k)
+    g = Manifold()
+    for x, z, r in ((-4, 32, 4.6), (6.5, 37, 4.4), (2.5, 21, 4.2), (-9, 40, 3.6)): g += disque(r, r - .8, k + 3, k + 5.4, z, x, 48)
+    return [('pate', m), ('garniture', g)]
+def banane():
+    def f(P):
+        a = np.linspace(-62, 58, 13); pts = [(-24 + 24 * math.cos(math.radians(t)) + 4, 0, 27 + 27 * math.sin(math.radians(t))) for t in a]
+        r = np.interp(a, [-62, -50, -20, 20, 45, 58], [4.4, 6.6, 8.6, 8.6, 5.6, 2.6]); d = chain(P, pts, r)
+        return d + .5 * np.abs(np.sin(2.5 * np.arctan2(P[:, 1], P[:, 0] + 2)))
+    b = mesher(f, (-22, -12, -4), (18, 12, 62), .55, comble=False) ^ box(-40, 40, -40, 40, 1.5, 80)
+    q = b ^ box(-40, 40, -40, 40, 0, 90).rotate([2, 3, 0]).translate([0, 0, 49.0])
+    return [('peau', tige() + lathe([(0, 0), (RT, 0), (8.2, 3.5), (8.2, 5), (0, 9)]) + b), ('bout', q)]
+def sucette():
+    k = -3.2; z = 38; m = plat(col() + b18.hull(box(-3.4, 3.4, k, 1.8, 4, 5), box(-2.8, 2.8, k, 0, 22, 23)), k)
+    d = disque(18, 18, k, k + 5, z) + disque(18, 16.8, k + 5, k + 6.2, z)
+    a = np.linspace(0, 5 * math.pi, 120); s = Manifold(); P = [(2.2 + 14 * t / a[-1], t) for t in a]
+    for (r, t), (r2, t2) in zip(P, P[1:]): s += b18.hull(*[disque(1.5, 1.5, k + 4.6, k + 6.8, z + q * math.sin(u), q * math.cos(u), 16) for q, u in ((r, t), (r2, t2))])
+    return [('baton', m + d), ('spirale', s)]
+def ventouse():
+    """Débouche-WC, tenu à l'envers comme un micro."""
+    m = lathe([(0, 0), (RT, 0), (RT, 24), (0, 24)])
+    v = lathe([(0, 22), (5.6, 22), (7.4, 24), (7.4, 28), (15.5, 38), (17.5, 44), (17.5, 47), (15.3, 47), (13.5, 40), (6, 32), (0, 32)])
+    return [('manche', tige() + m), ('caoutchouc', v)]
 def net(f):
     """Couleurs qui ne se recouvrent pas : la 1re pièce laisse la place à la 2e."""
     def g():
         p = f(); return [(p[0][0], gros(p[0][1] - p[1][1], 5)), p[1]] if len(p) == 2 else p
     return g
-TOUS = {n: net(f) for n, f in dict(micro=micro, chope=chope, frites=frites, glace=glace, pilon=pilon, spatule=spatule).items()}
+TOUS = {n: net(f) for n, f in dict(micro=micro, chope=chope, frites=frites, glace=glace, pilon=pilon, spatule=spatule,
+                                   vinyle=vinyle, maraca=maraca, pizza=pizza, banane=banane, sucette=sucette, ventouse=ventouse).items()}
+A_PLAT = ('spatule', 'vinyle', 'pizza', 'sucette')                          # imprimés couchés, dos y = -3,2 sur le plateau
 COUL = {'micro.tige': '#3a3a3c', 'micro.tete': '#9a9ca0', 'chope.verre': '#e0a024', 'chope.mousse': '#f3ecdc', 'frites.cornet': '#8e2430', 'frites.frites': '#efc14a',
-        'glace.cornet': '#cf9650', 'glace.creme': '#f3ecdc', 'pilon.os': '#f3ecdc', 'pilon.viande': '#b5682e', 'spatule.spatule': '#8d9094'}
+        'glace.cornet': '#cf9650', 'glace.creme': '#f3ecdc', 'pilon.os': '#f3ecdc', 'pilon.viande': '#b5682e', 'spatule.spatule': '#8d9094',
+        'vinyle.disque': '#1f1f23', 'vinyle.etiquette': '#c23a33', 'maraca.corps': '#d9822b', 'maraca.bandes': '#2f8f83', 'pizza.pate': '#e0a24a', 'pizza.garniture': '#b3202c',
+        'banane.peau': '#f0cd3a', 'banane.bout': '#5a3d25', 'sucette.baton': '#f7f3ea', 'sucette.spirale': '#d6457a', 'ventouse.manche': '#cf9650', 'ventouse.caoutchouc': '#b3202c'}
 if __name__ == '__main__':
     for n in TOUS:
         tot = Manifold()

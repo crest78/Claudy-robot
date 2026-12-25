@@ -94,7 +94,61 @@ def aile_ange():
         return smin(g, d, 1.0)
     return f, (-2, -34, -66), (18, 92, 88)
 
-TOUS = dict(pince=(pince, '#c23a33'), tentacule=(tentacule, '#7d3b78'), gant=(gant, '#b3202c'), aile_diable=(aile_diable, '#8e2430'), aile_ange=(aile_ange, '#f3ecdc'))
+def trex():
+    """Tout petit bras de T-Rex : grosse épaule, avant-bras ridicule, 2 griffes."""
+    def f(P):
+        d = smin(dome(P, 31, 11), ell(P, [6, -3, -7], [14, 16, 17]), 6)
+        d = smin(d, chain(P, [(8, -10, -17), (9, -20, -24)], [9.5, 6.8], 2), 4); d = smin(d, chain(P, [(9, -20, -24), (10, -33, -17)], [6.6, 5.2]), 1.5)
+        d = smin(d, ell(P, [10, -37, -15], [6.5, 6.8, 6.5]), 2)
+        for a, b, c in (((11, -41, -12), (12, -49, -12), (12, -53, -17)), ((11, -39, -19), (12, -46, -22), (12, -48, -27))): d = smin(d, chain(P, [a, b, c], [3.9, 3.1, 1.2], 1), 1)
+        for y, z, r in ((8, 12, 4), (14, 1, 3.2), (2, 20, 3), (-6, 13, 3.4), (12, -11, 3.4), (18, 12, 2.6), (-12, 5, 2.6)):   # écailles
+            h = 11 - (y * y + z * z) / 95; d = smin(d, ell(P, [h + (2.6 if z < 6 and y < 8 else 0), y, z], [1.6, r, r]), .8)
+        return d
+    return f, (-2, -58, -40), (28, 34, 34)
+def cartoon():
+    """Bras maigre et énorme gant de dessin animé, 3 doigts et un pouce."""
+    pa = pol(39, 222); e = np.array([math.cos(math.radians(222)), math.sin(math.radians(222))]); n = np.array([-e[1], e[0]])
+    def q(a, b): return tuple(np.array(pa) + e * a + n * b)
+    def f(P):
+        d = smin(dome(P, 31, 9), chain(P, [(4, 0, -2), (6, *pol(22, 228))], [9, 5.6]), 6)
+        w = P[:, 1:] - np.array(pa); s = w @ e; r = np.hypot(w @ n, np.maximum(P[:, 0] - 6, 0) * .9)
+        d = smin(d, np.hypot(np.maximum(r - 7.5, 0), s + 14.5) - 4.6, .8)   # bourrelet du poignet
+        g = ell(P, [8, *q(0, 0)], [14, 16, 17.5])
+        for b0, b1, L, R in ((-10, -20, 22, 6.8), (0, 0, 24.5, 7.2), (10, 20, 22, 6.8)):
+            c = chain(P, [(8, *q(5, b0)), (9, *q(L, b1))], [R, R + .5]); g = smin(g, c, 1.2)
+        g = smin(g, chain(P, [(8, *q(-4, -12)), (10, *q(-3, -25))], [6.5, 7.0]), 1.8)
+        for b in (-6.5, 0, 6.5): g = smax(g, -(chain(P, [(22, *q(-7, b * .8)), (22, *q(3, b))], [1.7, 1.7])), .5)
+        return smin(d, g, .8)
+    return f, (-2, -82, -76), (32, 34, 34)
+BOUL = (11.0, *pol(51, 236)); RB = 14.5
+def spaghetti():
+    """Bras en spaghetti, une boulette au bout de la fourchettée."""
+    b = np.array(BOUL[1:]); e = b / np.hypot(*b); n = np.array([-e[1], e[0]]); C = []
+    for k in range(9):
+        ph = k * 2.4; t = np.linspace(0, 1, 26); w = (k - 4) * 2.5
+        o = w * (1.2 - .5 * t) + 3.4 * np.sin(2 * np.pi * t * (1.2 + .13 * (k % 3)) + ph) * np.sin(np.pi * np.clip(t, .06, .97)); u = 5.5 + 4.5 * np.sin(2 * np.pi * t * 1.1 + ph * 1.7) + (k % 3) * 1.6
+        c = e * (6 + 40 * t)[:, None] + n * o[:, None]; C.append((np.column_stack([np.maximum(u, 2.5), c]), 2.5))
+    for a0, r0, L in ((250, 40, 1), (215, 44, -1), (268, 30, 1)):          # nouilles qui pendent
+        t = np.linspace(0, 1, 18); y, z = pol(r0, a0); C.append((np.column_stack([4 + 2 * np.sin(5 * t), y + 5 * L * np.sin(4 * t), z - 19 * t]), 2.3))
+    def f(P):
+        d = dome(P, 31, 8); rho = np.hypot(P[:, 1], P[:, 2]); a = np.arctan2(P[:, 2], P[:, 1])
+        q = rho / 5.2 - a / (2 * np.pi); h = (q - np.round(q)) * 5.2; R = 64.0; top = 8 - (31 ** 2 - (31 ** 2 - rho ** 2)) / (2 * R)
+        d = np.minimum(d, np.maximum(np.hypot(h, P[:, 0] - top) - 2.5, rho - 30.5) * .8)                     # nid de nouilles sur l'épaule
+        for c, r in C: d = smin(d, chain(P, c, [r] * len(c)), .5)
+        g = ell(P, BOUL, [RB] * 3) - .7 * np.sin(P[:, 0] * .75) * np.sin(P[:, 1] * .8 + 1) * np.sin(P[:, 2] * .7)
+        return np.minimum(d, g * .9)
+    return f, (-2, -56, -68), (30, 34, 34)
+def couleurs(n, m):
+    """Découpe en 2 couleurs pour l'AMS (mêmes repères) : gant blanc, boulette brune."""
+    if n == 'cartoon':
+        a = math.radians(222); K = Manifold.cube([200, 200, 200], True).translate([0, 100 + 39 - 20.2, 0]).rotate([math.degrees(a), 0, 0])
+        R = (31.2 ** 2 + 9.3 ** 2) / 18.6                               # sans la calotte d'épaule, qui reste noire
+        K -= Manifold.sphere(R, 256).translate([9.3 - R, 0, 0]) ^ b18.cylx(31.2, -90, 90); return [('bras', gros(m - K, 1)), ('main', gros(m ^ K, 1))]
+    if n == 'spaghetti':
+        s = Manifold.sphere(RB + .9, 96).translate(list(BOUL)); return [('nouilles', gros(m - s, 1)), ('boulette', gros(m ^ s, 1))]
+    return [(n, m)]
+
+TOUS = dict(trex=(trex, '#5d9a4a'), cartoon=(cartoon, '#f7f3ea'), spaghetti=(spaghetti, '#eecb6a'), pince=(pince, '#c23a33'), tentacule=(tentacule, '#7d3b78'), gant=(gant, '#b3202c'), aile_diable=(aile_diable, '#8e2430'), aile_ange=(aile_ange, '#f3ecdc'))
 def bras(n):
     f, lo, hi = TOUS[n][0](); return gros(fixation(mesher(f, lo, hi, 0.55)))
 if __name__ == '__main__':

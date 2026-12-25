@@ -71,8 +71,15 @@ def tm2m(m):
     r = Manifold(Mesh(np.asarray(m.vertices, np.float32), np.asarray(m.faces, np.uint32)))
     assert r.status().name == 'NoError', r.status(); return r
 def m2tm(m):
-    q = m.to_mesh(); return trimesh.Trimesh(np.asarray(q.vert_properties)[:, :3], np.asarray(q.tri_verts))
-def gros(m, v=20): return Manifold.batch_boolean([c for c in m.decompose() if c.volume() > v], b18.OpT if hasattr(b18, 'OpT') else __import__('manifold3d').OpType.Add)
+    for e in (0, .003, .01, .02, .04):                                     # évite les micro-arêtes qui ouvrent le STL en simple précision
+        q = (m.simplify(e) if e else m).to_mesh(); t = trimesh.Trimesh(np.asarray(q.vert_properties)[:, :3], np.asarray(q.tri_verts))
+        if t.is_watertight: break
+    return t
+def gros(m, v=20):
+    """Garde les morceaux de plus de v mm3."""
+    c = [k for k in m.decompose() if k.volume() > v]; r = c[0]
+    for k in c[1:]: r += k
+    return r
 
 def fixation(m):
     """Coupe la face d'appui et creuse les rainures + logements d'aimants (identiques aux bras v1.18)."""

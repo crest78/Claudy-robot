@@ -9,6 +9,17 @@ Six paires de bras sur la fixation aimantée v1.18, sans rien changer à Claudy,
 - Gant de boxe, pince et tentacule : ne pas descendre le bras plus bas que +10 degrés (ils toucheraient le socle à +20).
 - Pas encore imprimé ni essayé en vrai.
 
+## Série DJ et bras absurdes (25 déc., 2e lot)
+
+- Trois paires de bras de plus : `bras_trex`, `bras_cartoon`, `bras_spaghetti`. Pour les deux dernières, les fichiers `2_couleurs_*` se glissent ensemble dans Bambu.
+- `casque` : 1 `casque_arceau` + 2 fois `casque_coque_x2`. Rien à ouvrir ni à coller sur Claudy, les oreilles collées restent en place.
+  1. Coller 2 aimants 6 x 3 dans l'arceau (dessus). 2. Poser une coque sur chaque oreille, glissière vers le haut. 3. Descendre l'arceau dans les deux glissières. Pour l'enlever, tirer l'arceau vers le haut.
+  L'arceau s'imprime couché sur le flanc, les coques face extérieure sur le plateau.
+- `chapeaux` : canard, boule disco, casquette à hélice, haut-de-forme, toque, œuf au plat. 2 aimants 6 x 3 collés dessous. Mêmes fichiers `nom_*` à glisser ensemble. L'hélice (`helice_pales`) s'imprime à part et se clipse sur l'axe.
+- `accessoires` : vinyle, maraca, pizza, banane, sucette, débouche-WC. Vinyle, pizza et sucette s'impriment à plat.
+- Le casque pèse environ 48 g (arceau 14 g, deux coques 17 g) et un chapeau 6 à 11 g : à surveiller avec le petit servo de la tête. Enlever le casque si la tête grogne ou descend.
+- Petites pièces (hélice, aimants) : pas pour les petits enfants.
+
 ## Refaire les pièces
 
 Dépendances : numpy, scipy, scikit-image, trimesh, libigl, manifold3d 3.2.1. Le STL d'origine du bras de poulet n'est pas dans le dépôt : donner son chemin dans `POULET_STL`.
@@ -25,5 +36,8 @@ Dépendances : numpy, scipy, scikit-image, trimesh, libigl, manifold3d 3.2.1. Le
 | Gant de boxe | 20 g | 17 |
 | Aile d'ange | 19 g | 9,6 |
 | Aile de diable | 15 g | 10 |
+| T-Rex | 12 g | 16 |
+| Main de cartoon | 17 g | 21 |
+| Spaghetti | 17 g | 21 |
 
 La coque de la base roulante n'est pas dans le calcul de collision.
