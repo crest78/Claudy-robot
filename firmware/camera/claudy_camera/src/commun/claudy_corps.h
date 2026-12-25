@@ -64,6 +64,23 @@ struct __attribute__((packed)) ClaudyMpuMsg {
   int16_t  v[7];                         // ax ay az temp gx gy gz (±4 g, ±500 °/s)
 };
 
+// Ce qui se passe autour, pour que les LED vivent avec (claudy_lumieres.h). 25 fois/s pendant un son,
+// sinon 5 fois/s, et tout de suite quand quelque chose change. Un corps plus ancien l'ignore.
+#define CLAUDY_AMBIANCE_MAGIC 0xD4     // cerveau -> corps
+enum ClaudyAmbianceDrap : uint8_t {
+  AMB_PARLE = 1, AMB_SON = 2,            // une phrase / n'importe quel son en cours
+  AMB_TRASH = 4, AMB_PARTY = 8, AMB_JEU = 16, AMB_PERSONNE = 32,
+};
+struct __attribute__((packed)) ClaudyAmbianceMsg {
+  uint8_t  magic;                        // CLAUDY_AMBIANCE_MAGIC
+  uint8_t  version;                      // CLAUDY_CORPS_VERSION
+  uint8_t  drap;                         // ClaudyAmbianceDrap
+  uint8_t  voix;                         // force du son en ce moment, 0..255
+  uint8_t  distDm;                       // distance de la personne, en décimètres
+  uint8_t  evt, evtSeq;                  // jeu tactile : dernier JeuSon joué, evtSeq + 1 à chaque nouveau
+  uint32_t horloge;                      // millis() du cerveau : la tête et le corps restent en rythme
+};
+
 // Visages vus par la caméra du nez (détection dans la carte, sans Internet). Seulement OÙ ils
 // sont, jamais QUI : aucune photo ne circule. Le cerveau s'en sert pour corriger le radar.
 #define CLAUDY_VISAGE_MAGIC 0xD3  // caméra -> cerveau, après chaque image analysée (2 à 3 fois/s)
