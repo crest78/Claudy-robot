@@ -90,19 +90,6 @@ inline void accessoiresOeil(CoucheVec& c, const ImageOeil& im, const StyleVisage
       }
       break;
     }
-    case ACC_BOULE: {
-      if (!o.classique || o.rI < 40) break;
-      float y = o.cy - o.rI;
-      c.anneau(o.cx, y - 42, 17, 6, { 206, 206, 220 });
-      c.boite(o.cx, y - 8, 36, 20, 6, 0, { 255, 226, 130 }); c.versLeBas({ 172, 116, 26 });
-      for (int i = 0; i < 5; i++) c.capsule(o.cx - 28 + i * 14, y - 22, 2, o.cx - 28 + i * 14, y + 6, 2, { 140, 90, 20 }, 0.6f);
-      for (int i = 0; i < 11; i++) {                                              // une guirlande peinte sur la boule
-        float u = -0.8f + 1.6f * i / 10, r = o.rI;
-        float scint = 0.6f + 0.4f * sinf(im.temps * 0.004f + i * 1.9f);
-        c.disque(o.cx + u * r, o.cy + r * (0.62f - 0.42f * u * u) + (i & 1 ? 9 : -7), i & 1 ? 6 : 9, { 255, 222, 120 }, scint);
-      }
-      break;
-    }
     case ACC_AVIATEUR: {
       // Les sourcils se voient au-dessus de la monture, et montent quand il s'étonne
       float s = (-im.forme.haut - 150) / 50; s = s < -0.6f ? -0.6f : (s > 1 ? 1 : s);

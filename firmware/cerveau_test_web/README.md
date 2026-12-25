@@ -124,7 +124,7 @@ Rien à mettre à jour dans les yeux ni dans la bouche. Nouvelle phrase = une li
 - `c=butee&i=&cote=-1|1` : butée = position actuelle moins 2° de marge. `c=droit&i=` : la position actuelle devient 0°, les butées restent au même endroit en vrai. `c=essai&i=` : une butée, l'autre, puis 0. `c=vitesse&v=&garde=1` : vitesse gardée.
 - `/etat` donne `course` (ce que le servo peut vraiment faire, ±20° au plus pour la tête) et `reglage` (moteur poussé, -1 = aucun).
 - 🎲 **Aléatoire** (`aleatoire.h`, onglet Visage) : `/alea?anims=1|0` et `/alea?styles=1|0`, indépendants. Tout passe une fois dans le désordre, sans bruit, jusqu'à l'arrêt, en suivant 😇/😈.
-- 🎮 **Jeux à toucher** (`jeux_tactiles.h`, onglet Visage) : `/jeu?n=1` lutin, `2` suite de couleurs, `3` boules, `255` menu, `0` arrêter. Sans téléphone : un doigt posé sur chaque œil 1,2 s (2 s pour quitter). Cou, tête et bras bloqués pendant le jeu et 4 s après. Règles et dessins : `commun/jeux_regles.h`, `commun/jeux_dessin.h` ; essai et aperçu sur PC : `jeux_test/`.
+- 🎮 **Jeux à toucher** (`jeux_tactiles.h`, onglet Visage) : `/jeu?n=1` souris, `2` suite de couleurs, `3` ballons, `255` menu, `0` arrêter. Sans téléphone : un doigt posé sur chaque œil 1,2 s (2 s pour quitter). Cou, tête et bras bloqués pendant le jeu et 4 s après. Règles et dessins : `commun/jeux_regles.h`, `commun/jeux_dessin.h` ; essai et aperçu sur PC : `jeux_test/`.
 - Les gestes d'usine (démo, party, presets non modifiés) grandissent avec les butées, 2 fois au plus (`ample()`).
 - Essai sur PC : `test/test_reglage.cpp`.
 

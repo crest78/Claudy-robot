@@ -25,12 +25,12 @@ static const uint16_t DUREES_ANIM[ANIM_NB] = {
 static const char* const NOMS_ANIMS[ANIM_NB] = {
   "aucune", "clin d'oeil", "louche", "roule les yeux", "pompette", "tournis",
   "amoureux", "ebloui", "larmes", "colere", "dodo", "regard qui suit", "sursaut",
-  "neige", "noel", "hoquet", "arc-en-ciel", "feu d'artifice", "reflechit", "ecoute",
+  "neige", "(libre)", "hoquet", "arc-en-ciel", "feu d'artifice", "reflechit", "ecoute",
   "halloween", "boude", "baille", "rire", "eternue", "glitch",
   "balle", "luciole", "comete", "bisou volant", "question", "exclamation", "heure", "musique",
   "chargement", "hypnose", "radar", "lave", "kaleidoscope", "galaxie", "cible", "damier", "fugue", "rebond",
   "jackpot", "decompte", "etoiles filantes", "pluie", "morse", "zoom", "eclipse", "trou noir", "yin yang", "aquarium",
-  "fantome", "papillon", "train", "fusee", "soucoupe", "poissons", "serpent", "abeille", "canards", "traineau", "pizza", "araignee",
+  "fantome", "papillon", "train", "fusee", "soucoupe", "poissons", "serpent", "abeille", "canards", "(libre)", "pizza", "araignee",
   "batterie", "flammes", "hyperespace", "vieille tele", "fleur",
   "dentier", "chewing-gum", "essuie-glace", "poussin", "boule a neige", "ping-pong", "des", "qui ?", "oracle"
 };
@@ -231,16 +231,6 @@ public:
         dx = hasard(-1.5f, 1.5f);
         neige(ta, D, 160);
         break;
-
-      case ANIM_NOEL: {            // grand sourire rouge et vert
-        c = formeBouche(EXPR_CONTENT);
-        bool rouge = ((int)(ta / 2000)) % 2 == 0;
-        if (rouge) { c.r = 255; c.v = 50; c.b = 50; } else { c.r = 40; c.v = 230; c.b = 90; }
-        neige(ta, D, 220);
-        if (ta > prochain && ta < D - 1000 && hasard(0, 1) < 0.25f)
-          lacher(PB_ETINCELLE, X + hasard(-150, 150), Y + hasard(-70, 70), 0, 0, hasard(5, 9), 600, 255, 215, 80);
-        break;
-      }
 
       case ANIM_HOQUET: {          // hic ! hic ! hic !
         c = formeBouche(EXPR_CONTENT);
@@ -682,14 +672,6 @@ public:
         c.r = 255; c.v = 160; c.b = 40;
         break;
       }
-
-      case ANIM_TRAINEAU:
-        if (ta < CADEAU_BOUCHE) { float k = lisse((ta - CADEAU_LACHE) / 700); c = formeBouche(EXPR_SURPRIS); c.largeur = 32 + 14 * k; c.ouvHaut = 20 + 20 * k; c.ouvBas = 26 + 20 * k; }
-        else if (ta < CADEAU_BOUCHE + 700) { c = formeBouche(EXPR_NEUTRE); c.largeur = 56; c.sourire = 4; dy = -5 * fabsf(sinf((ta - CADEAU_BOUCHE) * 0.012f)); }   // gloups
-        else { c = formeBouche(EXPR_CONTENT); c.r = 255; c.v = 70; c.b = 70;
-          if (etape == 0) { etape = 1; for (int i = 0; i < 14; i++) lacher(PB_ETINCELLE, X + hasard(-130, 130), Y + hasard(-65, 65), 0, 0, hasard(6, 12), 900, 255, 225, 110); } }
-        neige(ta, D, 200);
-        break;
 
       case ANIM_PIZZA: {
         float fin = PIZZA_BOUCHE + 4 * PIZZA_CROC;

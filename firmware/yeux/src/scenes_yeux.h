@@ -69,7 +69,7 @@ inline void sceneFleche(CoucheVec& c, float ta, float D, uint32_t graine) {
   c.disque(C, C, 22 * s, { 255, 236, 190 }); c.versLeBas({ 206, 150, 70 });
 }
 
-// ---- La boule à neige : un sapin dans un œil, un bonhomme dans l'autre ----
+// ---- La boule à neige : un sapin enneigé dans un œil, un bonhomme de neige dans l'autre ----
 inline void sceneBouleNeige(CoucheVec& c, float ta, float D, int cote, float dx, float dy) {
   const float C = 233;
   float y0 = 480 * (1 - sceneLisse(ta / 500)) + 480 * sceneLisse((ta - (D - 450)) / 450);
@@ -86,13 +86,6 @@ inline void sceneBouleNeige(CoucheVec& c, float ta, float D, int cote, float dx,
       c.capsule(C, E[i][2] - 4, 4, C, E[i][0] - 14, E[i][1] * 0.62f, { 30, 142, 82 });
       for (int q = -2; q <= 2; q++) c.disque(C + q * E[i][1] * 0.36f, E[i][0] + 6 - q * q, 9, { 240, 247, 255 });
     }
-    for (int i = 0; i < 9; i++) {                                               // les lumières clignotent
-      static const int16_t B[9][2] = { { -34, 288 }, { 10, 274 }, { 42, 292 }, { -22, 236 }, { 24, 240 }, { 2, 218 }, { -12, 186 }, { 16, 180 }, { 0, 156 } };
-      static const CoulVec K[3] = { { 255, 80, 80 }, { 255, 214, 80 }, { 110, 200, 255 } };
-      bool on = (((int)(ta / 260)) + i) % 3 != 0;
-      c.disque(C + B[i][0], B[i][1], on ? 7 : 5, K[i % 3], on ? 1 : 0.45f);
-    }
-    for (int i = 0; i < 5; i++) { float a = -1.5708f + i * 1.2566f; c.capsule(C, 108, 7, C + cosf(a) * 17, 108 + sinf(a) * 17, 1.5f, { 255, 224, 100 }); }
   } else {                                                                      // le bonhomme de neige
     c.disque(C, 296, 60, { 250, 252, 255 }); c.versLeBas({ 188, 206, 234 });
     c.disque(C, 204, 43, { 255, 255, 255 }); c.versLeBas({ 200, 216, 240 });
@@ -108,7 +101,7 @@ inline void sceneBouleNeige(CoucheVec& c, float ta, float D, int cote, float dx,
   c.anneau(C, 214, 199, 9, { 176, 214, 255 }, 0.55f);
   c.capsule(C - 146, 150, 9, C - 100, 88, 5, { 255, 255, 255 }, 0.55f);
   c.disque(C - 156, 178, 7, { 255, 255, 255 }, 0.5f);
-  c.boite(C, 436, 150, 40, 18, 0, { 196, 60, 58 }); c.versLeBas({ 116, 22, 34 });
+  c.boite(C, 436, 150, 40, 18, 0, { 60, 112, 190 }); c.versLeBas({ 24, 50, 112 });
   c.boite(C, 404, 134, 11, 8, 0, { 255, 214, 110 }); c.versLeBas({ 180, 124, 36 });
   c.decaler(0, 0);
 }

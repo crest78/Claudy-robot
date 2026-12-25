@@ -41,7 +41,7 @@ Ce flash remplace le programme d'usine du Stick. On peut le remettre quand on ve
 
 ## L'heure
 
-Le Stick a une horloge (RTC) qui continue de tourner quand il est éteint. Il envoie l'heure au panneau LED et aux yeux à l'allumage puis toutes les minutes : c'est ce qui permet au panneau d'afficher l'horloge, de dormir la nuit et de fêter Noël, Halloween ou l'anniversaire de Claudy.
+Le Stick a une horloge (RTC) qui continue de tourner quand il est éteint. Il envoie l'heure au panneau LED et aux yeux à l'allumage puis toutes les minutes : c'est ce qui permet au panneau d'afficher l'horloge, de dormir la nuit et de fêter Halloween ou l'anniversaire de Claudy.
 
 - Quand tu compiles et flashes avec PlatformIO, le Stick se met tout seul à l'heure de la compilation (à une minute près).
 - Pour la corriger : moniteur série (115200), tape `T2026-12-24 18:30` puis Entrée.

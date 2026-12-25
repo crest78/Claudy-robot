@@ -43,7 +43,7 @@ struct JeuArbitre {
     else { phase(PH_COMPTE, t); compte = 3; son(SJ_BIP); }
   }
 
-  // Écran entendu récemment : on ne met pas de lutin sur un écran éteint
+  // Écran entendu récemment : on ne met pas de souris sur un écran éteint
   void present(uint8_t ecran, uint32_t t) { if (ecran < ECR_NB) { vu[ecran] = t; dejaVu[ecran] = true; } }
 
   // Un doigt se pose. vuEvt : l'événement que cet écran affichait.
@@ -142,24 +142,24 @@ private:
     son(bat ? SJ_RECORD : SJ_FIN);
   }
 
-  // ---------------- Attrape le lutin ----------------
+  // ---------------- Attrape la souris ----------------
   void ticAttrape(uint32_t t) {
     uint32_t dp = t - phaseMs, de = t - evtMs;
     e.resteDs = dp >= DUREE_ATTRAPE ? 0 : (uint16_t)((DUREE_ATTRAPE - dp + 99) / 100);
     if (de < e.evtDuree) return;
-    if (e.evt == EV_LUTIN || e.evt == EV_CADEAU) {                    // trop tard : il ralentit
-      if (e.evt == EV_LUTIN) { uint32_t f = fenetre * 115u / 100; fenetre = f > FEN_MAX ? FEN_MAX : f; son(SJ_RATE); }
+    if (e.evt == EV_SOURIS || e.evt == EV_CADEAU) {                    // trop tard : il ralentit
+      if (e.evt == EV_SOURIS) { uint32_t f = fenetre * 115u / 100; fenetre = f > FEN_MAX ? FEN_MAX : f; son(SJ_RATE); }
       evt(EV_RATE, e.cible, 450, t);
       return;
     }
     if (dp >= DUREE_ATTRAPE) { finir(t); return; }
     if (e.evt != EV_RIEN) { evt(EV_RIEN, ECR_AUCUN, 200 + hasard(500), t); return; }
     uint8_t s = choisirEcran(t, 2);
-    evt(hasard(7) == 0 ? EV_CADEAU : EV_LUTIN, s, fenetre, t);
+    evt(hasard(7) == 0 ? EV_CADEAU : EV_SOURIS, s, fenetre, t);
     son(SJ_APPARAIT);
   }
   void toucherAttrape(uint8_t ecran, uint8_t vuEvt, uint32_t t) {
-    if ((e.evt != EV_LUTIN && e.evt != EV_CADEAU) || ecran != e.cible || vuEvt != e.evtSeq) return;
+    if ((e.evt != EV_SOURIS && e.evt != EV_CADEAU) || ecran != e.cible || vuEvt != e.evtSeq) return;
     bool cadeau = e.evt == EV_CADEAU;
     e.score += cadeau ? 3 : 1;
     uint32_t f = fenetre * 94u / 100; fenetre = f < FEN_MIN ? FEN_MIN : f;

@@ -22,9 +22,9 @@ enum JeuEcranId : uint8_t { ECR_OEIL_GAUCHE = 0, ECR_OEIL_DROIT = 1, ECR_BOUCHE 
 
 enum JeuId : uint8_t {
   JEU_AUCUN = 0,
-  JEU_ATTRAPE,        // un lutin sort d'un des trois écrans : vite, on le touche
+  JEU_ATTRAPE,        // une souris sort d'un des trois écrans : vite, on la touche
   JEU_COULEURS,       // chaque écran est une couleur et une note : refaire la même suite
-  JEU_BULLES,         // des boules de Noël montent, on les éclate du doigt (pas de perdant)
+  JEU_BULLES,         // des ballons montent, on les éclate du doigt (pas de perdant)
   JEU_NB,
   JEU_MENU = 0xFF,    // ordre : ouvrir le menu
 };
@@ -34,9 +34,9 @@ enum JeuPhase : uint8_t { PH_MENU = 0, PH_COMPTE, PH_JOUE, PH_FIN };
 // Ce qui se passe en ce moment (chaque nouvel événement augmente evtSeq)
 enum JeuEvt : uint8_t {
   EV_RIEN = 0,
-  EV_LUTIN, EV_CADEAU, EV_ATTRAPE, EV_RATE,          // JEU_ATTRAPE
+  EV_SOURIS, EV_CADEAU, EV_ATTRAPE, EV_RATE,          // JEU_ATTRAPE
   EV_MONTRE, EV_ECOUTE, EV_JUSTE, EV_FAUX, EV_BRAVO, // JEU_COULEURS
-  EV_PALIER,                                         // JEU_BULLES : 10 boules de plus
+  EV_PALIER,                                         // JEU_BULLES : 10 ballons de plus
 };
 
 enum JeuSon : uint8_t {
