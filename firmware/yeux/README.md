@@ -29,7 +29,7 @@ et que l'œil gauche guide l'œil droit.
   jusqu'à les avoir toutes montrées, puis recommencent. La démo s'arrête dès que le cerveau envoie une humeur
   ou une animation, ou si tu tapes `d` (ou n'importe quelle humeur ou animation) au clavier.
 - **25 animations** (voir le tableau plus bas) : pompette, hoquet, larmes, colère qui fume, dodo avec des Zzz,
-  cœurs, étoiles, neige, Noël, feu d'artifice... Toutes les 15 à 45 s, Claudy en joue une petite tout seul,
+  cœurs, étoiles, neige, feu d'artifice... Toutes les 15 à 45 s, Claudy en joue une petite tout seul,
   et environ une fois sur huit c'est une **surprise rare** (pompette, glitch, arc-en-ciel, tournis...).
   Son humeur compte : endormi, il bâille ou s'endort ; triste, il peut pleurer ; fâché, il peut fumer.
 - **Tapoter un des deux écrans** : une réaction au hasard (sursaut, rire, cœurs, clin d'œil, étoiles, hoquet).
@@ -47,7 +47,7 @@ et que l'œil gauche guide l'œil droit.
   au ciel (ou se réveille), sur le côté = il louche ou suit du regard, appui long (1,5 s) = yeux en cœur,
   tourner le doigt en rond = tournis.
 - **Il connaît l'heure** (horloge PCF85063 de la carte, remise à l'heure par le cerveau ou au clavier) :
-  saisons automatiques (neige et Noël en hiver, Halloween fin octobre), feu d'artifice à minuit au nouvel an,
+  saisons automatiques (neige en hiver, Halloween fin octobre), feu d'artifice à minuit au nouvel an,
   fête le 3 décembre pour son anniversaire, et la nuit (23 h à 7 h) lumière douce et bâillements.
   Attention : sans batterie, l'horloge perd l'heure quand on débranche la carte.
 - **Les deux yeux bougent ensemble** : l'œil gauche envoie son regard et ses clignements à l'œil droit, 10 fois par seconde, par ESP-NOW.
@@ -70,7 +70,7 @@ et que l'œil gauche guide l'œil droit.
 ## Révision 11 (24 déc.) : plus net, 10 visages, 9 animations et 4 jeux
 
 - **Dessin** : bords lissés, stries de l'iris, dégradés tramés (`src/dessin_oeil.h`). Lunettes, bandeau, cils, sourcils : `src/accessoires.h`.
-- **Visages 42 à 51** : pirate, premier de la classe, frimeur, bébé, diva, canard, lapin, bonhomme de neige, boules de Noël, papy ronchon (`../commun/styles_visage.h`).
+- **Visages 42 à 51** (50 : retiré) : pirate, premier de la classe, frimeur, bébé, diva, canard, lapin, bonhomme de neige, papy ronchon (`../commun/styles_visage.h`).
 - **Animations 71 à 79** : dentier, chewing-gum, essuie-glace, poussin, boule à neige, et les jeux ping-pong, dés, « Qui ? », oracle. Le résultat d'un jeu vient de la graine de l'animation : les yeux, la bouche, les lumières et le son tombent d'accord sans message de plus (`../commun/jeux.h`).
 - **Images par seconde** : chaque écran envoie sa mesure au cerveau toutes les 5 s (`../commun/claudy_fluide.h`), visible dans l'appli (Réglages → Qui est connecté ?) et dans `/qui`.
 - **Pas de trace** : `test/test_traces.cpp` rejoue sur PC le vrai code d'affichage de `src/main.cpp` et vérifie que rien ne reste à l'écran quand on change de visage. À relancer dès qu'on touche au dessin partiel (commande en tête du fichier).
@@ -94,7 +94,6 @@ et que l'œil gauche guide l'œil droit.
 | 11 | REGARD_SUIT | suit lentement quelque chose qui passe | souvent |
 | 12 | SURSAUT | sursaute, puis sourit | tapotement |
 | 13 | NEIGE | des flocons tombent, iris glacé | hiver |
-| 14 | NOEL | iris flocon, rouge puis vert, neige et étoiles | hiver |
 | 15 | HOQUET | hic ! hic ! hic ! | souvent, tapotement |
 | 16 | ARC_EN_CIEL | les couleurs de l'iris tournent | rare |
 | 17 | FEU_ARTIFICE | bouquets de couleurs | rare (nouvel an) |
@@ -109,7 +108,7 @@ et que l'œil gauche guide l'œil droit.
 
 Réglages dans [`include/config_oeil.h`](include/config_oeil.h) : fréquence des animations spontanées
 (`ANIM_SPONTANEE_MIN_S`/`MAX_S`), chance d'une surprise rare (`CHANCE_SURPRISE_RARE`), et saison
-(`ANIMS_SAISON` : 1 = hiver, réglé pour décembre ; 2 = Halloween ; 0 = aucune).
+(`ANIMS_SAISON` : 1 = hiver ; 2 = Halloween ; 0 = aucune).
 
 Pour en inventer une nouvelle : ajouter son nom dans `ClaudyAnimation` (`commun/claudy_messages.h`), une ligne
 dans `ANIMS[]` et un `case` dans `Animateur::appliquer()` (`src/animations.h`).
@@ -159,7 +158,7 @@ cd chemin\vers\Claudy-robot\firmware\yeux\binaires
   | Lettre | Effet |
   |---|---|
   | `n` `c` `t` `f` `s` `e` `q` | neutre, content, triste, fâché, surpris, endormi, curieux |
-  | `a` + numéro, puis Entrée | jouer une animation (ex. `a4` = pompette, `a14` = Noël) |
+  | `a` + numéro, puis Entrée | jouer une animation (ex. `a4` = pompette, `a13` = neige) |
   | `r` | une animation au hasard |
   | `x` | arrêter l'animation |
   | `b` | cligner |

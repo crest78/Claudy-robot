@@ -800,19 +800,20 @@ HUMEURS.forEach(([n, ic, nom]) => {
   b.onclick = () => { document.querySelectorAll("#humeurs .tuile").forEach(t => t.classList.toggle("choisi", t === b)); envoyer("/humeur?n=" + n); };
   $("humeurs").appendChild(b);
 });
+// "" : numéro retiré, pas de bouton (les numéros suivants ne bougent pas)
 const ANIMS = ["", "😉 Clin d'œil", "🤪 Louche", "🙄 Roule des yeux", "🥴 Pompette", "😵‍💫 Tournis", "😍 Amoureux", "🤩 Ébloui", "😭 Larmes",
-  "😡 Colère", "💤 Dodo", "👀 Suit du regard", "😲 Sursaut", "❄️ Neige", "🎄 Noël", "😖 Hoquet", "🌈 Arc-en-ciel", "🎆 Feu d'artifice",
+  "😡 Colère", "💤 Dodo", "👀 Suit du regard", "😲 Sursaut", "❄️ Neige", "", "😖 Hoquet", "🌈 Arc-en-ciel", "🎆 Feu d'artifice",
   "💭 Réfléchit", "👂 Écoute", "🎃 Halloween", "😤 Boude", "🥱 Bâille", "😂 Rire", "🤧 Atchoum", "👾 Glitch",
   "⚽ Balle", "✨ Luciole", "☄️ Comète", "💋 Bisou volant", "❓ Question", "❗ Exclamation", "🕰️ Heure", "🎵 Musique",
   "📶 Chargement", "🌀 Hypnose", "📡 Radar", "🌋 Lave", "🔷 Kaléidoscope", "🌌 Galaxie", "🎯 Cible", "🏁 Damier",
   "🏃 Fugue", "🏓 Rebond", "🎰 Jackpot", "⏳ 3, 2, 1", "🌠 Étoiles filantes", "🌧️ Pluie", "📟 Morse", "🔍 Zoom",
   "🌘 Éclipse", "🕳️ Trou noir", "☯️ Yin yang", "🐠 Aquarium", "👻 Fantôme", "🦋 Papillon", "🚂 Petit train", "🚀 Fusée",
-  "🛸 Soucoupe", "🐟 Poissons", "🐍 Serpent", "🐝 Abeille", "🦆 Canards", "🛷 Traîneau", "🍕 Pizza", "🕷️ Araignée",
+  "🛸 Soucoupe", "🐟 Poissons", "🐍 Serpent", "🐝 Abeille", "🦆 Canards", "", "🍕 Pizza", "🕷️ Araignée",
   "🔋 Batterie", "🔥 Flammes", "💫 Hyperespace", "📺 Vieille télé", "🌸 Fleur",
   "🦷 Dentier", "🫧 Chewing-gum", "🚗 Essuie-glace", "🐣 Poussin", "🔮 Boule à neige", "🏓 Ping-pong", "🎲 Dés", "🏹 Qui ?", "🧞 Oracle"];
 ANIMS.forEach((nom, n) => {
-  if (!n) return;
-  const b = document.createElement("button"); b.className = "puce"; b.textContent = nom;
+  if (!nom) return;
+  const b = document.createElement("button"); b.className = "puce"; b.textContent = nom; b.dataset.n = n;
   b.onclick = () => { aleaStop("A"); envoyer("/anim?n=" + n); };
   $("anims").appendChild(b);
 });
@@ -822,23 +823,24 @@ const STYLES = ["Claudy", "Néon", "Dessin animé", "Pixel 8 bits", "Matrice LED
   "Pastel", "Bonbon", "Glacier", "Chat de nuit", "Viseur", "Éclipse", "Arc-en-ciel", "Minuit", "Fantôme", "Mosaïque", "Alarme",
   "Grands yeux", "Lumignon", "Rétro TV", "Bulle",
   "🧑 Humain bleu", "🧑 Humain vert", "🧑 Humain marron", "🧑 Humain noisette", "🧑 Humain gris", "🧑 Humain humeur",
-  "🥸 Moustachu", "🎅 Papi Noël", "🧛 Vampire", "🐉 Dragon", "🧸 Doudou", "🧟 Zombie", "⭐ Star", "🧚 Fée", "💘 Amoureux", "🐐 Chèvre", "👽 Extraterrestre", "🥊 K.-O.",
-  "🏴‍☠️ Pirate", "🤓 Premier de la classe", "😎 Frimeur", "👶 Bébé", "💄 Diva", "🦆 Canard", "🐰 Lapin", "⛄ Bonhomme de neige", "🎄 Boules de Noël", "👴 Papy ronchon"];
-let style = +(localStorage.style || 0);
+  "🥸 Moustachu", "", "🧛 Vampire", "🐉 Dragon", "🧸 Doudou", "🧟 Zombie", "⭐ Star", "🧚 Fée", "💘 Amoureux", "🐐 Chèvre", "👽 Extraterrestre", "🥊 K.-O.",
+  "🏴‍☠️ Pirate", "🤓 Premier de la classe", "😎 Frimeur", "👶 Bébé", "💄 Diva", "🦆 Canard", "🐰 Lapin", "⛄ Bonhomme de neige", "", "👴 Papy ronchon"];
+let style = +(localStorage.style || 0); if (!STYLES[style]) style = 0;
 function montrerStyle(n) {
-  style = (n + STYLES.length) % STYLES.length; localStorage.style = style;
+  style = STYLES[n] ? n : 0; localStorage.style = style;
   $("stNom").textContent = STYLES[style];
-  document.querySelectorAll("#styles .puce").forEach((p, i) => p.classList.toggle("choisi", i === style));
+  document.querySelectorAll("#styles .puce").forEach(p => p.classList.toggle("choisi", +p.dataset.n === style));
 }
+function styleVoisin(sens) { let n = style; do n = (n + sens + STYLES.length) % STYLES.length; while (!STYLES[n]); choisirStyle(n); }
 function choisirStyle(n) { aleaStop("S"); montrerStyle(n); envoyer("/style?n=" + style); }
 STYLES.forEach((nom, n) => {
-  const b = document.createElement("button"); b.className = "puce"; b.textContent = nom; b.onclick = () => choisirStyle(n);
+  if (!nom) return;
+  const b = document.createElement("button"); b.className = "puce"; b.textContent = nom; b.dataset.n = n; b.onclick = () => choisirStyle(n);
   $("styles").appendChild(b);
 });
-$("stNom").textContent = STYLES[style];
-document.querySelectorAll("#styles .puce")[style].classList.add("choisi");
-$("stPrec").onclick = () => choisirStyle(style - 1);
-$("stSuiv").onclick = () => choisirStyle(style + 1);
+montrerStyle(style);
+$("stPrec").onclick = () => styleVoisin(-1);
+$("stSuiv").onclick = () => styleVoisin(1);
 // 🎲 Aléatoire : le cerveau fait défiler les animations ou les visages, sans bruit, même si l'appli est fermée
 const alea = {A: false, S: false}, ALEA_NOM = {A: "anims", S: "styles"};
 function aleaMaj(e) {
@@ -848,7 +850,7 @@ function aleaMaj(e) {
     const b = $("alea" + k); b.classList.toggle("plein", alea[k]); b.setAttribute("aria-pressed", alea[k]);
     b.textContent = alea[k] ? `⏹ Arrêter l'aléatoire (${e["fait" + k]}/${e["total" + k]})` : "🎲 Aléatoire";
   }
-  document.querySelectorAll("#anims .puce").forEach((p, i) => p.classList.toggle("choisi", alea.A && i + 1 === e.anim));
+  document.querySelectorAll("#anims .puce").forEach(p => p.classList.toggle("choisi", alea.A && +p.dataset.n === e.anim));
   if ((alea.S || suivait) && e.style >= 0 && e.style < STYLES.length) montrerStyle(e.style);
 }
 function aleaCmd(k, on) {
@@ -893,7 +895,7 @@ SCENES.forEach(([n, ic, nom]) => {
   b.onclick = () => { document.querySelectorAll("#scenes .tuile").forEach(t => t.classList.toggle("choisi", t === b)); envoyer("/scene?n=" + n); };
   $("scenes").appendChild(b);
 });
-const FETES = [[1, "🎄 Noël"], [2, "🍫 Saint-Nicolas"], [3, "🎆 Nouvel an"], [4, "💘 Saint-Valentin"], [5, "🦇 Halloween"], [6, "🎂 Anniversaire"]];
+const FETES = [[2, "🍫 Saint-Nicolas"], [3, "🎆 Nouvel an"], [4, "💘 Saint-Valentin"], [5, "🦇 Halloween"], [6, "🎂 Anniversaire"]];
 FETES.forEach(([n, nom]) => {
   const b = document.createElement("button"); b.className = "puce"; b.textContent = nom; b.onclick = () => envoyer(`/scene?n=5&p=${n}`);
   $("fetes").appendChild(b);
@@ -1322,7 +1324,7 @@ const ANIMS_BR = [[23, "😂", "Rire"], [24, "🤧", "Atchoum"], [15, "😖", "H
   [8, "😭", "Larmes"], [9, "😡", "Colère"], [20, "🎃", "Halloween"], [22, "🥱", "Bâille"], [12, "😲", "Sursaut"],
   [33, "🎵", "Chantonne"], [47, "🌧️", "Pluie"], [53, "🐠", "Aquarium"], [51, "🕳️", "Trou noir"],
   [54, "👻", "Fantôme"], [55, "🦋", "Papillon"], [56, "🚂", "Petit train"], [57, "🚀", "Fusée"], [58, "🛸", "Soucoupe"],
-  [59, "🐟", "Poissons"], [60, "🐍", "Serpent"], [61, "🐝", "Abeille"], [62, "🦆", "Canards"], [63, "🛷", "Traîneau"],
+  [59, "🐟", "Poissons"], [60, "🐍", "Serpent"], [61, "🐝", "Abeille"], [62, "🦆", "Canards"],
   [64, "🍕", "Pizza"], [65, "🕷️", "Araignée"], [66, "🔋", "Batterie"], [67, "🔥", "Flammes"], [68, "💫", "Hyperespace"],
   [69, "📺", "Vieille télé"], [70, "🌸", "Fleur"],
   [71, "🦷", "Dentier"], [72, "🫧", "Chewing-gum"], [73, "🚗", "Essuie-glace"], [74, "🐣", "Poussin"], [75, "🔮", "Boule à neige"],
@@ -1338,7 +1340,7 @@ const BOULOT = [["t_cafe", "☕", "Café"], ["t_lundi", "📅", "Lundi"], ["t_re
   ["t_retard", "⏰", "En retard"], ["t_pause", "🛋️", "Pause"], ["t_midi", "🍔", "Midi"], ["t_bug", "💻", "Ça bugue"],
   ["t_urgent", "🚨", "Urgent"], ["t_bosse", "🔨", "Bosse !"], ["t_collegue", "🧍", "Collègue"], ["t_weekend", "🎉", "Week-end"]];
 // Jeux tactiles : le cerveau passe l'ordre à l'œil gauche (route /jeu)
-const JEUX_TACT = [[1, "🧝", "Attrape le lutin"], [2, "🌈", "Refais la suite"], [3, "🎄", "Éclate les boules"]];
+const JEUX_TACT = [[1, "🐭", "Attrape la souris"], [2, "🌈", "Refais la suite"], [3, "🎈", "Éclate les ballons"]];
 let jtDemande = 0;
 function jtMaj(e) {
   const j = JEUX_TACT.find(x => x[0] === e.jeu);

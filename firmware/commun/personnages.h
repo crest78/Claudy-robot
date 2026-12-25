@@ -25,7 +25,6 @@ enum Personnage : uint8_t {
   PERSO_SERPENT, PERSO_POMME,
   PERSO_ABEILLE1, PERSO_ABEILLE2,
   PERSO_CANE, PERSO_CANETON1, PERSO_CANETON2,
-  PERSO_RENNE1, PERSO_RENNE2, PERSO_TRAINEAU, PERSO_CADEAU,
   PERSO_PIZZA1, PERSO_PIZZA2, PERSO_PIZZA3, PERSO_PIZZA4,
   PERSO_ARAIGNEE1, PERSO_ARAIGNEE2,
   PERSO_DENTIER_O, PERSO_DENTIER_F,
@@ -151,26 +150,6 @@ static const char* const PERSOS[PERSO_NB][16] = {
     ".......YYYKYOOO.", ".......YYYYYOO..", "......YYYYYY....", "Y...YYYYYYYYY...",
     "YYYYYyyyYYYYY...", "YYYYYYyyYYYYY...", ".YYYYYYYYYYY....", "...YYYYYYYY.....",
     "......OO........", ".....O..O.......", "....O....OO.....", "................" },
-  { // renne au galop
-    "..........m.m.m.", "..........mmm.m.", "............mmm.", "..........MMMM..",
-    ".........MMMKMM.", ".........MMMMMMR", "........MMMMMMRR", "M.......MMMM....",
-    "MMMMMMMMMMMM....", ".MMMMMMMMMMM....", ".MMMMMMMMMMM....", ".MMMMMMMMMM.....",
-    ".MM.MM..MM.MM...", "MM...MM..MM.MM..", "m.....m...m..m..", "................" },
-  { // renne, pattes rassemblées
-    "..........m.m.m.", "..........mmm.m.", "............mmm.", "..........MMMM..",
-    ".........MMMKMM.", ".........MMMMMMR", "........MMMMMMRR", "M.......MMMM....",
-    "MMMMMMMMMMMM....", ".MMMMMMMMMMM....", ".MMMMMMMMMMM....", ".MMMMMMMMMM.....",
-    "..MM.MM.MMMM....", "...MMM...MMM....", "....mm...mm.....", "................" },
-  { // traîneau et son sac de cadeaux
-    "................", "...YY..VV.......", "..RYYRVVVV......", "..RRRRRVVBB.....",
-    ".MMMMMMMMBBB....", ".MMMMMMMMMMM....", "RMMMMMMMMMMMM..R", "RRRRRRRRRRRRRRRR",
-    "YRRRRRRRRRRRRRR.", ".RRRYRRRYRRRYRR.", ".RRRRRRRRRRRRR..", "..rrrrrrrrrrr...",
-    "...Y...Y...Y...Y", "...Y...Y...Y..YY", "YYYYYYYYYYYYYYY.", "................" },
-  { // cadeau
-    "................", "....YY..YY......", "...Y..YY..Y.....", "....YYYYYY......",
-    ".PPPPPYYPPPPP...", ".PPPPPYYPPPPP...", ".pppppYYppppp...", "..PPPPYYPPPP....",
-    "..PPPPYYPPPP....", "..YYYYYYYYYY....", "..YYYYYYYYYY....", "..PPPPYYPPPP....",
-    "..PPPPYYPPPP....", "..ppppYYpppp....", "................", "................" },
   { // part de pizza entière
     "..MMMMMMMMMMMM..", ".MSSSSSSSSSSSSM.", ".MSSSSSSSSSSSSM.", "..YYYYYYYYYYYY..",
     "..YYRRYYYYYYYY..", "..YRRRRYYYRRYY..", "...RRRRYYRRRR...", "...YRRYYYRRRR...",

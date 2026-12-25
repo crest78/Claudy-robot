@@ -91,7 +91,7 @@ int main() {
   while (party::on) { avancer(100); brasLeve |= cible[2] < -100; assert(horloge - debut < 900000); }
   std::set<int> a(jouees.begin(), jouees.end());
   printf("party : %u s, %zu animations, %zu visages\n", (horloge - debut) / 1000, a.size(), stylesVus.size());
-  assert(a.size() == ANIM_NB - 2 && !a.count(ANIM_DODO) && (int)stylesVus.size() == NB_STYLES_CHOIX && brasLeve);
+  assert(a.size() == ANIM_NB - 4 && !a.count(ANIM_DODO) && (int)stylesVus.size() == NB_STYLES_CHOIX - NB_STYLES_LIBRES && brasLeve);
   assert(bruit::trash && radarSuivi && visageLum.expr == EXPR_CURIEUX && cible[0] == 0 && cible[2] == 0);
   perdus = 3; avancer(4000); assert(styleOeil == 7 && !prefs.isKey("partySty"));   // le style revient même si 3 messages se perdent
   // 3) STOP au milieu, puis coupure de courant au milieu
@@ -137,15 +137,15 @@ int main() {
   bruit::trash = false; avancer(3000); party::styleARendre = -1; jouees.clear(); stylesVus.clear(); styleOeil = bruit::syncRecu.style = 5;
   alea::mettre(alea::anims, true); assert(aleaMuet());
   while (alea::anims.n == 0 || alea::anims.i < alea::anims.n) avancer(100);
-  std::set<int> tous(jouees.begin(), jouees.end()); assert(tous.size() == jouees.size() && tous.size() == ANIM_NB - 1 - sizeof party::ANIMS_PAS_GENTILLES && stylesVus.empty() && styleOeil == 5);
+  std::set<int> tous(jouees.begin(), jouees.end()); assert(tous.size() == jouees.size() && tous.size() == ANIM_NB - 3 - sizeof party::ANIMS_PAS_GENTILLES && stylesVus.empty() && styleOeil == 5);
   for (uint8_t x : jouees) assert(!party::parmi(party::ANIMS_PAS_GENTILLES, x));
   avancer(60000); for (size_t i = 1; i < jouees.size(); i++) assert(jouees[i] != jouees[i - 1]);
   aleaArreter(); jouees.clear(); avancer(20000); assert(jouees.empty() && !aleaEnCours());
   alea::mettre(alea::styles, true); assert(!aleaMuet()); avancer(100); tetePassage(true);
   while (alea::styles.i < alea::styles.n) avancer(100);
-  assert(jouees.empty() && (int)stylesVus.size() == NB_STYLES_CHOIX - (int)sizeof party::STYLES_PAS_GENTILS);
+  assert(jouees.empty() && (int)stylesVus.size() == NB_STYLES_CHOIX - NB_STYLES_LIBRES - (int)sizeof party::STYLES_PAS_GENTILS);
   for (uint8_t x : party::STYLES_PAS_GENTILS) assert(!stylesVus.count(x));
-  changerMode(true); while (!alea::styles.n || alea::styles.i < alea::styles.n) avancer(100); assert((int)stylesVus.size() == NB_STYLES_CHOIX);
+  changerMode(true); while (!alea::styles.n || alea::styles.i < alea::styles.n) avancer(100); assert((int)stylesVus.size() == NB_STYLES_CHOIX - NB_STYLES_LIBRES);
   int reste = styleOeil; alea::mettre(alea::styles, false); avancer(30000); assert(styleOeil == reste);      // il garde le visage affiché
   alea::mettre(alea::anims, true); party::lancer(); assert(!aleaEnCours() && party::on); alea::mettre(alea::styles, true); assert(!party::on);
   partyStop(false); assert(!aleaEnCours());

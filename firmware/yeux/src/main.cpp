@@ -67,7 +67,7 @@ void chargerReglages() {
   invTactX = memoire.getBool("tactX", invTactX); invTactY = memoire.getBool("tactY", invTactY);
   rotationOeil = memoire.getUChar("rotation", rotationOeil) & 3;
   styleCourant = memoire.getUChar("style", 0);
-  if (styleCourant >= NB_STYLES_CHOIX) styleCourant = 0;
+  if (styleCourant >= NB_STYLES_CHOIX || styleLibre(styleCourant)) styleCourant = 0;
   if (memoire.getBytesLength("zero") == sizeof(zeroG)) {
     memoire.getBytes("zero", zeroG, sizeof(zeroG));
     zeroEnregistre = true;
@@ -239,6 +239,7 @@ void envoyerSynchro();
 // memoriser = false : le mode démo essaie les styles sans changer celui gardé en mémoire
 void changerStyle(int n, bool memoriser = true) {
   if (n < 0 || n > STYLE_BARATINEUR) n = (n + NB_STYLES_CHOIX) % NB_STYLES_CHOIX;
+  if (styleLibre(n)) n = 0;                              // visage retiré : Claudy
   if (n == STYLE_BARATINEUR) memoriser = false;          // de passage : jamais son visage de départ
   if (n == styleCourant) return;
   styleCourant = n;
@@ -248,7 +249,7 @@ void changerStyle(int n, bool memoriser = true) {
   if (MENEUR) envoyerSynchro();
 }
 // Suivant ou précédent, parmi ceux qu'on choisit
-void styleVoisin(int sens, bool memoriser = true) { changerStyle((styleCourant % NB_STYLES_CHOIX + sens + NB_STYLES_CHOIX) % NB_STYLES_CHOIX, memoriser); }
+void styleVoisin(int sens, bool memoriser = true) { changerStyle(styleApres(styleCourant, sens), memoriser); }
 // Un ordre de style (télécommande, cerveau) : numéro, ou suivant / précédent
 void ordreStyle(uint8_t v) {
   if (v == CLAUDY_STYLE_SUIVANT) styleVoisin(1);
@@ -267,7 +268,7 @@ void arreterDemo() {
 // Lance une animation. dureeDs : 0 = normale, 0xFFFF = en boucle.
 // seq : numéro de l'animation chez le meneur (sert de graine aux variations, la même partout)
 void jouerAnimation(uint8_t a, uint16_t dureeDs = 0, int seq = -1) {
-  if (a >= ANIM_NB || jeuAffiche) return;         // un enfant joue : on ne le dérange pas
+  if (a >= ANIM_NB || claudyAnimLibre(a) || jeuAffiche) return;         // un enfant joue : on ne le dérange pas
   uint32_t dureeMs = dureeDs == CLAUDY_ANIM_EN_BOUCLE ? 0xFFFFFFFFu : (uint32_t)dureeDs * 100;
   uint8_t graine = seq >= 0 ? (uint8_t)seq : (uint8_t)(animSeq + 1);
   animateur.lancer(a, millis(), dureeMs, graine);
@@ -298,7 +299,7 @@ const uint8_t ANIMS_RARES[] = { ANIM_POMPETTE, ANIM_POMPETTE, ANIM_TOURNIS, ANIM
                                 ANIM_ARC_EN_CIEL, ANIM_ETERNUE, ANIM_EBLOUI, ANIM_AMOUREUX,
                                 ANIM_FEU_ARTIFICE, ANIM_BOUDE, ANIM_COMETE, ANIM_BISOU_VOLANT,
                                 ANIM_HEURE, ANIM_EXCLAMATION };
-const uint8_t ANIMS_HIVER[] = { ANIM_NEIGE, ANIM_NOEL, ANIM_TRAINEAU, ANIM_TRAINEAU, ANIM_BOULE_NEIGE, ANIM_BOULE_NEIGE };
+const uint8_t ANIMS_HIVER[] = { ANIM_NEIGE, ANIM_BOULE_NEIGE };
 const uint8_t ANIMS_TAPOTEMENT[] = { ANIM_SURSAUT, ANIM_SURSAUT, ANIM_RIRE, ANIM_AMOUREUX,
                                      ANIM_CLIN_OEIL, ANIM_EBLOUI, ANIM_HOQUET, ANIM_RIRE,
                                      ANIM_EXCLAMATION, ANIM_QUESTION };
@@ -796,7 +797,7 @@ void bougerBille(float dt) {
 int saisonDuJour() {
   if (!maintenant.valide) return ANIMS_SAISON;
   int m = maintenant.mois, j = maintenant.jour;
-  if (m == 12 || (m == 1 && j <= 15)) return 1;          // hiver, Noël
+  if (m == 12 || (m == 1 && j <= 15)) return 1;          // hiver
   if (m == 2) return 3;                                   // neige seulement
   if ((m == 10 && j >= 20) || (m == 11 && j == 1)) return 2;   // Halloween
   return 0;
@@ -921,7 +922,7 @@ void vieAutonome(uint32_t t) {
     } else {
       jouerAnimation(animDemo);
       prochaineEtapeDemo = t + ANIMS[animDemo].dureeMs + 1200;
-      animDemo = animDemo + 1 >= ANIM_NB ? 1 : animDemo + 1;
+      do animDemo = animDemo + 1 >= ANIM_NB ? 1 : animDemo + 1; while (claudyAnimLibre(animDemo));
     }
     etapeDemo++;
   }

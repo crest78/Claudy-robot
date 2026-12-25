@@ -90,7 +90,7 @@ static const char* MESSAGES[] = {
   "Vive Claudy le robot !",
 };
 static const uint8_t NB_MESSAGES = sizeof(MESSAGES) / sizeof(MESSAGES[0]);
-static const char* NOMS_FETES_T[FETE_NB] = { "du calendrier", "Noel", "Saint-Nicolas", "Nouvel An", "Saint-Valentin", "Halloween", "Anniversaire" };
+static const char* NOMS_FETES_T[FETE_NB] = { "du calendrier", "-", "Saint-Nicolas", "Nouvel An", "Saint-Valentin", "Halloween", "Anniversaire" };
 static const uint8_t LUMINOSITES[] = { 15, 40, 80, 140 };
 
 static const char* NOMS_HUMEURS[EXPR_NB] = { "Neutre", "Content", "Triste", "Fache", "Surpris", "Endormi", "Curieux" };
@@ -111,7 +111,7 @@ static const InfoAnim INFOS_ANIMS[ANIM_NB] = {
   { "Suit du yeux",EXPR_CURIEUX, PUP_NORMALE },
   { "Sursaut",     EXPR_SURPRIS, PUP_NORMALE },
   { "Neige",       EXPR_NEUTRE,  PUP_FLOCON },
-  { "Noel",        EXPR_CONTENT, PUP_FLOCON },
+  { "-",           EXPR_NEUTRE,  PUP_NORMALE },
   { "Hoquet",      EXPR_SURPRIS, PUP_NORMALE },
   { "Arc-en-ciel", EXPR_CONTENT, PUP_ETOILE },
   { "Feu d'artif.",EXPR_SURPRIS, PUP_ETOILE },
@@ -160,7 +160,7 @@ static const InfoAnim INFOS_ANIMS[ANIM_NB] = {
   { "Serpent",     EXPR_CURIEUX, PUP_NORMALE },
   { "Abeille",     EXPR_SURPRIS, PUP_NORMALE },
   { "Canards",     EXPR_CONTENT, PUP_NORMALE },
-  { "Traineau",    EXPR_CONTENT, PUP_FLOCON },
+  { "-",           EXPR_NEUTRE,  PUP_NORMALE },
   { "Pizza",       EXPR_CONTENT, PUP_NORMALE },
   { "Araignee",    EXPR_SURPRIS, PUP_NORMALE },
   { "Batterie",    EXPR_ENDORMI, PUP_NORMALE },
@@ -501,7 +501,7 @@ static void boutonA_court() {
       sonHumeur(humeur);
       break;
     case MODE_ANIMS:
-      animation = animation + 1 >= ANIM_NB ? 1 : animation + 1;
+      do animation = animation + 1 >= ANIM_NB ? 1 : animation + 1; while (claudyAnimLibre(animation));
       envoyerAnimation(animation);
       imiterAnimation(animation, 4000);
       sonAnimation(animation);
@@ -518,7 +518,7 @@ static void boutonA_court() {
       afficherBandeau("Recentre");
       break;
     case MODE_VISAGES:
-      styleChoisi = (styleChoisi + 1) % NB_STYLES_CHOIX;
+      styleChoisi = styleApres(styleChoisi, 1);
       if (espnowOk) { claudyEnvoyerStyle(styleChoisi); messagesEnvoyes++; }
       reglages.putUChar("style", styleChoisi);
       sonTic();
@@ -554,7 +554,7 @@ static void boutonA_long() {
           afficherBandeau(MESSAGES[choixMessage], 2500);
           break;
         case SCENE_FETE:
-          choixFete = (choixFete + 1) % FETE_NB;
+          choixFete = (choixFete + 1) % FETE_NB; if (choixFete == FETE_LIBRE_1) choixFete++;
           envoyerSceneChoisie();
           break;
         case SCENE_PONG:
@@ -584,7 +584,7 @@ static void boutonA_long() {
       break;
     }
     case MODE_VISAGES:
-      styleChoisi = (styleChoisi + NB_STYLES_CHOIX - 1) % NB_STYLES_CHOIX;
+      styleChoisi = styleApres(styleChoisi, -1);
       if (espnowOk) { claudyEnvoyerStyle(styleChoisi); messagesEnvoyes++; }
       reglages.putUChar("style", styleChoisi);
       sonTic();

@@ -119,6 +119,7 @@ void changerHumeur(uint8_t h) {
 
 void changerStyle(int n, bool memoriser = true) {
   if (n < 0 || n > STYLE_BARATINEUR) n = (n + NB_STYLES_CHOIX) % NB_STYLES_CHOIX;
+  if (styleLibre(n)) n = 0;                              // visage retiré : Claudy
   if (n == STYLE_BARATINEUR) memoriser = false;          // de passage : jamais son visage de départ
   if (n == styleCourant) return;
   styleCourant = n;
@@ -127,10 +128,10 @@ void changerStyle(int n, bool memoriser = true) {
 }
 
 // Suivant ou précédent, parmi ceux qu'on choisit
-void styleVoisin(int sens) { changerStyle((styleCourant % NB_STYLES_CHOIX + sens + NB_STYLES_CHOIX) % NB_STYLES_CHOIX); }
+void styleVoisin(int sens) { changerStyle(styleApres(styleCourant, sens)); }
 
 void jouerAnimation(uint8_t a, uint32_t dureeMs = 0, uint32_t graine = 0) {
-  if (a >= ANIM_NB || jeuAffiche) return;
+  if (a >= ANIM_NB || claudyAnimLibre(a) || jeuAffiche) return;
   derniereAnimId = a; derniereAnimLancee = millis();
   animateur.lancer(a, millis(), dureeMs, graine);
   wled.animation(a);
@@ -652,7 +653,7 @@ void setup() {
   rotation = prefs.getUChar("rotation", ROTATION_ECRAN);
   if (rotation != 1 && rotation != 3) rotation = ROTATION_ECRAN;
   styleCourant = prefs.getUChar("style", 0);
-  if (styleCourant >= NB_STYLES_CHOIX) styleCourant = 0;
+  if (styleCourant >= NB_STYLES_CHOIX || styleLibre(styleCourant)) styleCourant = 0;
 
   image = (uint16_t*)heap_caps_malloc(BOUCHE_L * BOUCHE_H * 2, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
   if (!image) image = (uint16_t*)malloc(BOUCHE_L * BOUCHE_H * 2);

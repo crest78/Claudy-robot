@@ -31,7 +31,6 @@ La bouche est dessinée **dans le style des yeux** : un trait lumineux de la cou
 | dodo | petit « o » qui respire, Zzz |
 | sursaut | grand « O ! » puis sourire |
 | neige | claque des dents |
-| Noël | sourire rouge et vert, neige |
 | hoquet | hic ! hic ! hic ! |
 | arc-en-ciel | sourire aux couleurs qui tournent |
 | feu d'artifice | « ooooh ! » « aaaah ! » |

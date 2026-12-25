@@ -32,7 +32,7 @@ static const InfoAnim ANIMS[ANIM_NB] = {
   { "regard qui suit",4500 },
   { "sursaut",       3500 },
   { "neige",         12000 },
-  { "noel",          12000 },
+  { "(libre)",       0 },
   { "hoquet",        2800 },
   { "arc-en-ciel",   6000 },
   { "feu d'artifice",7000 },
@@ -81,7 +81,7 @@ static const InfoAnim ANIMS[ANIM_NB] = {
   { "serpent",       7800 },
   { "abeille",       8300 },
   { "canards",       9200 },
-  { "traineau",      6800 },
+  { "(libre)",       0 },
   { "pizza",         6800 },
   { "araignee",      8400 },
   { "batterie",      7500 },
@@ -312,20 +312,6 @@ public:
         gy = -25; regardChange = true;
         neige(ta, D, 90);
         break;
-
-      case ANIM_NOEL: {
-        mode = IRIS_FLOCON;
-        cible.r = 255; cible.v = 200; cible.b = 60; formeChange = true;
-        bool rouge = ((int)(ta / 2000)) % 2 == 0;
-        im.couleur2[0] = rouge ? 220 : 30; im.couleur2[1] = rouge ? 30 : 170; im.couleur2[2] = rouge ? 40 : 70;
-        im.rotation = ta * 0.0004f;
-        neige(ta, D, 160);
-        if (hasard(0, 1) < 0.06f) {
-          float a = hasard(0, 6.283f), r = hasard(175, 215);
-          lacher(P_ETINCELLE, C + cosf(a) * r, C + sinf(a) * r, 0, 0, hasard(8, 14), 600, 255, 210, 60);
-        }
-        break;
-      }
 
       case ANIM_HOQUET: {
         cible = formePour(EXPR_CONTENT, cote); formeChange = true;
@@ -829,7 +815,7 @@ public:
 
       // ---------------- révision 10 : les visiteurs (voyages.h, personnages.h) ----------------
       case ANIM_FANTOME: case ANIM_PAPILLON: case ANIM_TRAIN: case ANIM_FUSEE: case ANIM_SOUCOUPE: case ANIM_POISSONS:
-      case ANIM_SERPENT: case ANIM_ABEILLE: case ANIM_CANARDS: case ANIM_TRAINEAU: case ANIM_PIZZA: case ANIM_ARAIGNEE:
+      case ANIM_SERPENT: case ANIM_ABEILLE: case ANIM_CANARDS: case ANIM_PIZZA: case ANIM_ARAIGNEE:
       case ANIM_DENTIER: case ANIM_POUSSIN: case ANIM_PINGPONG: {
         dessinerVoyage(ta, cote);
         float vx, vy;
@@ -1026,7 +1012,7 @@ private:
   bool montreQuelqueChose() const {
     return estVoyage(anim) || estJeu(anim) || (anim >= ANIM_CHARGEMENT && anim <= ANIM_AQUARIUM && anim != ANIM_FUGUE) ||
            (anim >= ANIM_BATTERIE && anim < ANIM_NB) || anim == ANIM_AMOUREUX || anim == ANIM_EBLOUI || anim == ANIM_POMPETTE ||
-           anim == ANIM_TOURNIS || anim == ANIM_NOEL || anim == ANIM_HALLOWEEN || anim == ANIM_QUESTION || anim == ANIM_EXCLAMATION ||
+           anim == ANIM_TOURNIS || anim == ANIM_HALLOWEEN || anim == ANIM_QUESTION || anim == ANIM_EXCLAMATION ||
            anim == ANIM_HEURE || anim == ANIM_ARC_EN_CIEL || anim == ANIM_CLIN_OEIL;
   }
 
@@ -1102,12 +1088,6 @@ private:
         if (ta < 5900) { humeur(EXPR_SURPRIS); c.rayonPupille -= 14; return 0.9f * bosse(ta, ABEILLE_PIQUE, ABEILLE_PIQUE + 500); }   // aïe !
         humeur(EXPR_TRISTE); gx = 0; gy = 45; return 0;
       case ANIM_CANARDS: humeur(EXPR_CONTENT); return 0;
-      case ANIM_TRAINEAU:
-        humeur(ta < CADEAU_BOUCHE ? EXPR_SURPRIS : EXPR_CONTENT);
-        if (ta > prochainSpawn && ta < D - 2500) { prochainSpawn = ta + 170;           // il neige
-          lacher(P_ROND, hasard(0, ECRAN_TAILLE), -8, hasard(-12, 12), hasard(60, 110), hasard(3, 7), 9000, 240, 245, 255); }
-        if (ta > CADEAU_LACHE && ta < CADEAU_BOUCHE + 300) { gx = cote == 0 ? -45 : 45; gy = 45; }   // le cadeau !
-        return 0;
       case ANIM_PIZZA:
         if (ta < PIZZA_BOUCHE) { humeur(EXPR_SURPRIS); c.rayonPupille += 14; return 0; }  // miam...
         humeur(EXPR_CONTENT); gx = 0; gy = 25;

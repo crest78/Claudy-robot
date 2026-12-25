@@ -258,17 +258,17 @@ bool jouer(const String& demande, bool couper = true, bool visage = false, bool 
 // Le son de chaque animation (même ordre que ClaudyAnimation, claudy_messages.h)
 static const char* const PAR_ANIM[ANIM_NB] = {
   nullptr, "clin", "louche", "pfff", "pompette", "tournis", "amoureux", "ebloui", "larmes", "colere",
-  "dodo", "regard", "sursaut", "neige", "noel", "hoquet", "arcenciel", "feu", "reflechit", "ecoute",
+  "dodo", "regard", "sursaut", "neige", nullptr, "hoquet", "arcenciel", "feu", "reflechit", "ecoute",
   "halloween", "boude", "baille", "rire", "eternue", "glitch",
   "balle", "luciole", "comete", "bisou",
   "question", "exclamation", "heure", "musique",
   "chargement", "hypnose", "radar", "lave", "kaleido", "galaxie", "cible", "damier", "fugue", "rebond",
   "jackpot", "decompte", "filantes", "pluie", nullptr /* morse : bips calculés */, "zoom", "eclipse", "trounoir", "yinyang", "aquarium",
   // révision 10 : des bruitages déjà dans le paquet, en attendant les leurs
-  "halloween", "filantes", "sifflet", "feu", "radar", "aquarium", "miam", "louche", "pouet", "noel", "miam", "cri",
+  "halloween", "filantes", "sifflet", "feu", "radar", "aquarium", "miam", "louche", "pouet", nullptr, "miam", "cri",
   "chargement", "colere", "comete", "glitch", "amoureux",
   // révision 11 (chewing-gum, ping-pong, flèche : voir jouerAnim)
-  "hihi", nullptr, "zip", "sifflet", "noel", nullptr, "tambour", nullptr, "hypnose",
+  "hihi", nullptr, "zip", "sifflet", "neige", nullptr, "tambour", nullptr, "hypnose",
 };
 
 // Même tirage que les yeux (yeux/src/animations.h) pour la graine = animSeq du meneur

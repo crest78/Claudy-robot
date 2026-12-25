@@ -114,7 +114,7 @@ struct ImageBouche {
   uint8_t style;       // style du visage (styles_visage.h)
   const ParticuleB* objets;   // objets des voyages (balle, luciole...) dessinés par-dessus tout
   int nbObjets;
-  float temps;                // ms, pour ce qui bouge tout seul (tétine, guirlande, moustaches)
+  float temps;                // ms, pour ce qui bouge tout seul (tétine, moustaches)
   const CoucheVec* scene;     // formes de l'animation, par-dessus la bouche (nullptr = rien)
 };
 
@@ -197,12 +197,11 @@ public:
       finir(im, st.filtre);
       return;
     }
-    if (tb == TB_BEC || tb == TB_LAPIN || tb == TB_TETINE || tb == TB_CHARBON || tb == TB_GUIRLANDE) {
+    if (tb == TB_BEC || tb == TB_LAPIN || tb == TB_TETINE || tb == TB_CHARBON) {
       bool tenue = true;
       if (tb == TB_BEC) bec(im, ouverte, R, V, B);
       else if (tb == TB_LAPIN) museau(im, ouverte, R, V, B);
       else if (tb == TB_CHARBON) charbon(im, ouverte, R, V, B);
-      else if (tb == TB_GUIRLANDE) guirlande(im, ouverte, R, V, B);
       else tenue = tetine(coulR);
       if (tenue) { finir(im, st.filtre); return; }
     }
@@ -1311,31 +1310,6 @@ private:
     porte.capsule(150, -10, 25, 214 + bat, 31 + bat, 4.5f, { 206, 84, 10 });
     porte.capsule(149, -12, 23, 212 + bat, 28 + bat, 3.5f, { 255, 150, 44 }); porte.versLeBas({ 250, 112, 20 });
     for (int i = 0; i < 3; i++) porte.capsule(158 + i * 15, 6 + i * 8, 1.4f, 166 + i * 13, -1 + i * 8, 1.0f, { 200, 84, 12 });
-    coucher(porte);
-  }
-
-  // Boules de Noël : une guirlande électrique qui clignote et suit la voix
-  void guirlande(const ImageBouche& im, bool ouverte, float R, float V, float B) {
-    static const CoulVec K[5] = { { 255, 70, 70 }, { 255, 196, 50 }, { 80, 220, 110 }, { 80, 170, 255 }, { 240, 110, 230 } };
-    if (ouverte) interieur(im, R, V, B);
-    int n = trace(ouverte, 7.6f);
-    for (int i = 0; i + 1 < n; i++) porte.capsule(bx_[i], by_[i], 3.4f, bx_[i + 1], by_[i + 1], 3.4f, { 26, 92, 50 });
-    if (ouverte && n > 2) porte.capsule(bx_[n - 1], by_[n - 1], 3.4f, bx_[0], by_[0], 3.4f, { 26, 92, 50 });
-    coucher(porte); porte.vider();
-    if (im.langueSortie > 0.02f) langueTiree(im.langueSortie, ouverte);
-    n = trace(ouverte, 24);
-    int tour = (int)(temps / 330);
-    for (int i = 0; i < n; i++) {
-      CoulVec k = K[i % 5];
-      bool on = ouverte || (i + tour) % 3 != 0;
-      float x = bx_[i], y = by_[i] + 7;
-      if (on) { porte.disque(x, y + 3, 19, k, 0.16f); porte.disque(x, y + 3, 14, k, 0.22f); }
-      porte.boite(x, y - 7, 4, 4, 1, 0, { 44, 110, 64 });
-      CoulVec c = on ? k : melangeVec(k, { 0, 0, 0 }, 0.68f);
-      porte.capsule(x, y, 7.5f, x, y + 8, 3.5f, c);
-      if (on) porte.disque(x - 2, y - 1, 2.6f, { 255, 255, 255 }, 0.85f);
-      place(8);
-    }
     coucher(porte);
   }
 

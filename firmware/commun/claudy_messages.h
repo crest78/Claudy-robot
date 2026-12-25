@@ -88,7 +88,7 @@ enum ClaudyAnimation : uint8_t {
   ANIM_REGARD_SUIT,    // suit lentement quelque chose qui passe
   ANIM_SURSAUT,        // sursaute puis sourit
   ANIM_NEIGE,          // flocons qui tombent, iris glacé
-  ANIM_NOEL,           // iris flocon rouge et vert, neige et étoiles
+  ANIM_LIBRE_14,       // retirée ; la place reste, sinon tous les numéros suivants changeraient
   ANIM_HOQUET,         // hic ! hic ! hic !
   ANIM_ARC_EN_CIEL,    // iris aux couleurs qui tournent (fête)
   ANIM_FEU_ARTIFICE,   // nouvel an : bouquets de couleurs
@@ -141,7 +141,7 @@ enum ClaudyAnimation : uint8_t {
   ANIM_SERPENT,        // un serpent avale trois pommes et grandit
   ANIM_ABEILLE,        // une abeille tourne autour... et pique la bouche
   ANIM_CANARDS,        // maman canard et ses petits (le dernier est en retard)
-  ANIM_TRAINEAU,       // un renne et son traîneau, un cadeau tombe dans la bouche
+  ANIM_LIBRE_63,       // retirée, place gardée
   ANIM_PIZZA,          // une part de pizza, croquée bouchée par bouchée
   ANIM_ARAIGNEE,       // une araignée rigolote descend au bout de son fil
   // --- révision 10 : les yeux deviennent autre chose ---
@@ -163,6 +163,8 @@ enum ClaudyAnimation : uint8_t {
   ANIM_ORACLE,         // on lui pose une question, il répond OUI, NON, BOF...
   ANIM_NB
 };
+// Numéros sans animation : on ne les joue pas, on ne les tire pas au sort
+inline bool claudyAnimLibre(uint8_t a) { return a == ANIM_LIBRE_14 || a == ANIM_LIBRE_63; }
 
 #define CLAUDY_ANIM_MAGIC    0xC3
 #define CLAUDY_ANIM_VERSION  1
@@ -317,7 +319,7 @@ enum ClaudyScene : uint8_t {
 
 enum ClaudyFete : uint8_t {
   FETE_AUCUNE = 0,
-  FETE_NOEL,            // décembre : neige, bonnet ; 24-25 : guirlande
+  FETE_LIBRE_1,         // retirée, place gardée
   FETE_SAINT_NICOLAS,   // 5-6 décembre : chocolats et spéculoos qui tombent
   FETE_NOUVEL_AN,       // 31 décembre soir et 1er janvier : feux d'artifice
   FETE_SAINT_VALENTIN,  // 14 février : cœurs

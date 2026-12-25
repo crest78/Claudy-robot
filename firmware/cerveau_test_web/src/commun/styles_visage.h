@@ -71,7 +71,6 @@ enum TraitBouche : uint8_t {
   TB_BEC,           // bec de canard
   TB_LAPIN,         // museau, moustaches et deux grandes dents
   TB_CHARBON,       // petits morceaux de charbon, et le bout de la carotte
-  TB_GUIRLANDE,     // guirlande électrique qui clignote
   TB_BARATIN,       // grande gueule : lèvres, sourire en coin et barbe de trois jours
 };
 // Ce qu'il porte devant les yeux
@@ -82,7 +81,6 @@ enum Accessoire : uint8_t {
   ACC_SOLEIL,       // lunettes de soleil (il regarde par-dessus quand il est surpris)
   ACC_CILS,         // longs cils et fard à paupières
   ACC_SOURCILS,     // énormes sourcils en bataille
-  ACC_BOULE,        // boules de Noël : attache dorée et décor
   ACC_AVIATEUR,     // grosses lunettes dorées à verres fumés, et sourcils épais
 };
 // Teint de la peau autour des yeux et de la bouche (styles humains), ou couleur du
@@ -151,7 +149,7 @@ static const StyleVisage STYLES_VISAGE[] = {
   { "Humain humeur",   YEUX_ROND,    PUP_RONDE,  1.0f, SCH_HUMAIN,  PAL_HUMEUR,     FIL_AUCUN, 1, TB_LEVRES, PEAU_DORE },
   // Révision 10 : nouvelles pupilles, moustache, crocs, couture
   { "Moustachu",       YEUX_ROND,    PUP_RONDE,  1.0f, SCH_CARTOON, PAL_HUMEUR, FIL_AUCUN, 1, TB_MOUSTACHE },
-  { "Papi Noel",       YEUX_ROND,    PUP_RONDE,  0.8f, SCH_CARTOON, PAL_GLACE,  FIL_AUCUN, 1, TB_MOUSTACHE },
+  { "(libre)",         YEUX_ROND,    PUP_RONDE,  1.0f, SCH_NORMAL,  PAL_HUMEUR, FIL_AUCUN, 1, TB_TUBE },      // retiré, place gardée : voir styleLibre()
   { "Vampire",         YEUX_OVALE,   PUP_FENTE,  1.1f, SCH_NORMAL,  PAL_ROUGE,  FIL_AUCUN, 1, TB_CROCS },
   { "Dragon",          YEUX_LOSANGE, PUP_FENTE,  1.2f, SCH_NORMAL,  PAL_AMBRE,  FIL_AUCUN, 1, TB_CROCS },
   { "Doudou",          YEUX_ROND,    PUP_BOUTON, 1.3f, SCH_NORMAL,  PAL_PASTEL, FIL_AUCUN, 1, TB_COUTURE },
@@ -171,7 +169,7 @@ static const StyleVisage STYLES_VISAGE[] = {
   { "Canard",          YEUX_ROND,    PUP_RONDE,  1.1f, SCH_CARTOON, PAL_CYAN,   FIL_AUCUN, 1, TB_BEC,       PEAU_CANARD },
   { "Lapin",           YEUX_ROND,    PUP_RONDE,  1.35f,SCH_CARTOON, PAL_ROSE,   FIL_AUCUN, 1, TB_LAPIN,     PEAU_LAPIN },
   { "Bonhomme de neige", YEUX_ROND,  PUP_AUCUNE, 1.0f, SCH_PLEIN,   PAL_CHARBON, FIL_AUCUN, 1, TB_CHARBON,  PEAU_NEIGE },
-  { "Boules de Noel",  YEUX_ROND,    PUP_RONDE,  0.9f, SCH_NORMAL,  PAL_ROUGE,  FIL_AUCUN, 1, TB_GUIRLANDE, PEAU_AUCUNE, ACC_BOULE },
+  { "(libre)",         YEUX_ROND,    PUP_RONDE,  1.0f, SCH_NORMAL,  PAL_HUMEUR, FIL_AUCUN, 1, TB_TUBE },      // retiré, place gardée : voir styleLibre()
   { "Papy ronchon",    YEUX_ROND,    PUP_RONDE,  0.8f, SCH_CARTOON, PAL_GLACE,  FIL_AUCUN, 1, TB_MOUSTACHE, PEAU_AUCUNE, ACC_SOURCILS },
   // Hors choix : montré par le cerveau pendant les répliques de film seulement
   { "Baratineur",      YEUX_ROND,    PUP_RONDE,  0.8f, SCH_CARTOON, PAL_H_MARRON, FIL_AUCUN, 1, TB_BARATIN, PEAU_DORE,   ACC_AVIATEUR },
@@ -180,6 +178,14 @@ static const int NB_STYLES = sizeof(STYLES_VISAGE) / sizeof(STYLES_VISAGE[0]);
 static const int STYLE_BARATINEUR = 52;               // toujours le dernier
 static const int NB_STYLES_CHOIX = NB_STYLES - 1;     // ceux qu'on choisit (doigt, télécommande, 🎲, party)
 static_assert(STYLE_BARATINEUR == NB_STYLES_CHOIX, "le Baratineur doit rester le dernier style");
+// Numéros de visages retirés : la place reste (les numéros sont gardés dans chaque carte et dans l'appli), on les saute
+static const int NB_STYLES_LIBRES = 2;
+inline bool styleLibre(int i) { return i == 31 || i == 50; }
+// Le suivant (sens = 1) ou le précédent (-1), parmi ceux qu'on choisit
+inline int styleApres(int i, int sens) {
+  do i = (i % NB_STYLES_CHOIX + sens + NB_STYLES_CHOIX) % NB_STYLES_CHOIX; while (styleLibre(i));
+  return i;
+}
 
 inline const StyleVisage& styleVisage(uint8_t i) { return STYLES_VISAGE[i < NB_STYLES ? i : 0]; }
 

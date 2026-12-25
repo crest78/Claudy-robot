@@ -140,7 +140,6 @@ static const float SOUC_REND_1    = 4000, SOUC_REND_2  = 5000;   // ... et le re
 static const float POISSONS_BOUCHE = 5200;
 static const float SERPENT_VIT    = 0.047f; // mm par ms
 static const float ABEILLE_PIQUE  = 5000;
-static const float CADEAU_LACHE   = 2300, CADEAU_BOUCHE = 3500;
 static const float PIZZA_BOUCHE   = 2300, PIZZA_CROC = 700;      // une bouchée toutes les 700 ms (4 bouchées)
 static const float ARAIGNEE_2 = 3300, ARAIGNEE_3 = 6000;         // sur l'autre œil, puis sur la bouche
 
@@ -239,7 +238,6 @@ static inline bool posVisite(uint8_t anim, float ta, float& x, float& y, uint32_
       if (ta < 4700) { x += 1.8f * sinf(ta * 0.013f); y += 2.2f * sinf(ta * 0.021f); }
       return true;
     case ANIM_CANARDS:  x = -62 + ta * 0.021f; y = 4; return x < 62;
-    case ANIM_TRAINEAU: x = -64 + ta * 0.030f; y = -1 - 5 * sinf((x + 64) * 0.024f); return x < 70;
     case ANIM_PIZZA:    posPizza(ta, x, y); return ta < PIZZA_BOUCHE + 4 * PIZZA_CROC;
     case ANIM_ARAIGNEE: posAraignee(ta, x, y); return true;
     default: return false;
@@ -400,20 +398,6 @@ static inline int objetsVisite(uint8_t anim, float ta, ObjetVoyage* o, int n, ui
                         : unPerso(((int)(ta / (i == 4 ? 90 : 170)) + i) & 1 ? PERSO_CANETON1 : PERSO_CANETON2, X, 6 - saut, 4.6f);
       }
       break;
-    case ANIM_TRAINEAU: {
-      if (ta > CADEAU_LACHE && ta < CADEAU_BOUCHE) {
-        float u = (ta - CADEAU_LACHE) / (CADEAU_BOUCHE - CADEAU_LACHE);
-        o[k++] = unPerso(PERSO_CADEAU, -8 + 8 * u, 4 + (VOY_BOUCHE_Y - 4) * u * u, 4.5f, false, (uint8_t)(int)(u * 256));
-      }
-      for (int i = 0; i < 8; i++) {           // poudre d'étoiles derrière
-        float age = fmodf(ta + i * 110, 880) / 880, X = x - 18 - age * 16;
-        o[k++] = { X, -1 - 5 * sinf((X + 64) * 0.024f) + 5 * sinf(i * 2.4f) + 3 * age, 1.9f * (1 - age) + 0.4f, FV_ETINCELLE, 255, 235, 140, 1 - 0.6f * age };
-      }
-      float xt = x - 14.5f;
-      o[k++] = unPerso(PERSO_TRAINEAU, xt, 0.5f - 5 * sinf((xt + 64) * 0.024f), 7.5f);
-      o[k++] = unPerso(pas ? PERSO_RENNE1 : PERSO_RENNE2, x, y, 7.5f);
-      break;
-    }
     case ANIM_PIZZA: {
       if (!la) break;
       int b = ta < PIZZA_BOUCHE ? 0 : (int)((ta - PIZZA_BOUCHE) / PIZZA_CROC);

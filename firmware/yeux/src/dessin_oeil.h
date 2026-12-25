@@ -36,7 +36,6 @@ enum ModeIris : uint8_t {
   IRIS_COEUR,      // amoureux
   IRIS_ETOILE,     // ébloui
   IRIS_SPIRALE,    // pompette, tournis
-  IRIS_FLOCON,     // hiver, Noël
   IRIS_FENTE,      // pupille fendue (Halloween)
   IRIS_ICONE,      // un symbole dans l'œil : ? ! ou des chiffres (ImageOeil::icone)
   IRIS_MOTIF,      // un motif animé qui remplit l'iris (ImageOeil::motif, rév. 9)
@@ -274,7 +273,6 @@ public:
     // Couleurs (et leur version dans l'ombre de la paupière)
     float R = f.r, V = f.v, B = f.b;
     if (!im.arcEnCiel) couleurStyle(st.palette, R, V, B);
-    if (st.accessoire == ACC_BOULE && im.cote == 1 && classique) { R = 40; V = 190; B = 80; }   // une boule rouge, une verte
     CoulVec base = coulVec(R, V, B), noir = { 0, 0, 0 }, blanc = { 255, 255, 255 };
     CoulVec clair = melangeVec(base, blanc, 0.35f);
     coul[0] = melangeVec(noir, base, 0.42f);                                // anneau extérieur
@@ -1082,22 +1080,6 @@ private:
         v -= entierBas(v);
         if (r > 0.93f) return 0;
         return v < 0.5f ? 1 : 5;
-      }
-      case IRIS_FLOCON: {
-        float r = racine(rx * rx + ry * ry);
-        if (r > 0.94f) return 0;
-        float th = atan2Rapide(ry, rx);
-        const float S = 1.0471976f;                    // 60°
-        float t6 = th - S * entierBas(th * (1 / S) + 0.5f);     // angle relatif à la branche la plus proche
-        float a = r * cosT(t6), b = fabsf(r * sinT(t6));
-        bool blanc = (b < 0.065f && r < 0.84f) || r < 0.16f;
-        // petites branches en V sur chaque bras
-        for (int i = 0; i < 2 && !blanc; i++) {
-          float d0 = i ? 0.55f : 0.33f, lg = i ? 0.2f : 0.16f;
-          if (a > d0 && a < d0 + lg && fabsf((a - d0) * 0.8f - b) < 0.05f) blanc = true;
-        }
-        if (fabsf(r - 0.86f) < 0.045f && b < 0.06f) blanc = true;   // bouts ronds
-        return blanc ? 4 : 5;
       }
       case IRIS_ICONE: {
         float r2 = nx * nx + ny * ny;

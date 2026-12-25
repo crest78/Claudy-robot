@@ -6,7 +6,7 @@
 //  doigts sont sur le visage : cou, tête et bras tiennent leur position (rampe()), la party et la démo
 //  s'arrêtent, la caméra se tait. 4 s après la fin, le cou reprend son suivi s'il était allumé.
 //
-//    /jeu?n=1 lutin   n=2 couleurs   n=3 boules   n=255 menu   n=0 arrêter        /jeu  état
+//    /jeu?n=1 souris   n=2 couleurs   n=3 ballons   n=255 menu   n=0 arrêter        /jeu  état
 //  Sans téléphone : un doigt posé sur chaque œil pendant 1,2 s.
 // =====================================================================
 #pragma once

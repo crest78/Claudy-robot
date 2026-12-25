@@ -5,7 +5,7 @@
 //  une fois par image (preparer), puis la dessine bande par bande (bande : aucun changement
 //  d'état, les deux cœurs peuvent dessiner en même temps). Formes lisses de formes.h.
 //
-//  Les boules de JEU_BULLES vivent sur chaque écran : elles éclatent sous le doigt sans attendre
+//  Les ballons de JEU_BULLES vivent sur chaque écran : ils éclatent sous le doigt sans attendre
 //  la radio, seul le total part à l'arbitre.
 //
 //  Aucune dépendance Arduino (sert aussi aux aperçus sur PC, firmware/jeux_test/).
@@ -32,7 +32,7 @@ public:
     if (!n.ouvert) { e = n; return; }
     bool nouvelle = n.partie != e.partie || !e.ouvert || n.jeu != e.jeu;
     bool phase = nouvelle || n.phase != e.phase;
-    if (nouvelle) { points = 0; memset(boules, 0, sizeof boules); memset(eclats, 0, sizeof eclats); naissance = 0; doigt = false; }
+    if (nouvelle) { points = 0; memset(ballons, 0, sizeof ballons); memset(eclats, 0, sizeof eclats); naissance = 0; doigt = false; }
     if (phase) phaseMs = t;
     if (phase || n.evtSeq != e.evtSeq) {
       evtMs = t - n.evtMs;
@@ -69,7 +69,7 @@ public:
       default:
         if (e.jeu == JEU_ATTRAPE) attrape();
         else if (e.jeu == JEU_COULEURS) couleurs();
-        else jouerBoules(dt);
+        else jouerBallons(dt);
     }
     for (Eclat& p : eclats) {
       if (p.vie <= 0) continue;
@@ -120,10 +120,10 @@ private:
     for (; xa < xb; xa += 2) *(uint32_t*)(l + xa) = p[(xa >> 1) & 1];
     if (xa == xb) l[xa] = m[xa & 3];
   }
-  struct Boule { bool la; float x, y, r, v, balance, teinte; bool etoile; };
+  struct Ballon { bool la; float x, y, r, v, balance, teinte; bool etoile; };
   struct Eclat { float x, y, vx, vy, r, vie, vieMax; CoulVec c; };
-  static const int NB_BOULES = 5, NB_ECLATS = 30;
-  Boule boules[NB_BOULES] = {};
+  static const int NB_BALLONS = 5, NB_ECLATS = 30;
+  Ballon ballons[NB_BALLONS] = {};
   Eclat eclats[NB_ECLATS] = {};
   CoucheVec fond, dev;             // 72 formes chacune ; dev = par-dessus
   CoulVec haut = {0, 0, 0}, bas = {0, 0, 0};
@@ -191,12 +191,13 @@ private:
   static CoulVec couleurDe(uint8_t ecran) {
     return ecran == ECR_OEIL_DROIT ? CoulVec{255, 40, 70} : ecran == ECR_OEIL_GAUCHE ? CoulVec{30, 130, 255} : CoulVec{255, 186, 0};
   }
-  void boule(CoucheVec& c, float x, float y, float r, CoulVec k) {        // boule de Noël
-    c.anneau(x, y - r * 1.24f, r * 0.13f, r * 0.07f, OR);
-    c.boite(x, y - r * 1.03f, r * 0.20f, r * 0.13f, r * 0.05f, 0, OR); c.versLeBas({190, 130, 20});
-    c.disque(x, y, r, melangeVec(k, BLANC, 0.22f)); c.versLeBas(melangeVec(k, NUIT, 0.45f));
-    c.capsule(x - r * 0.80f, y + r * 0.12f, r * 0.07f, x + r * 0.80f, y + r * 0.12f, r * 0.07f, BLANC, 0.75f);
-    c.ovale(x - r * 0.38f, y - r * 0.45f, r * 0.25f, r * 0.15f, -0.7f, BLANC, 0.85f);
+  void ballon(CoucheVec& c, float x, float y, float r, CoulVec k) {       // ballon de baudruche et sa ficelle
+    float b = sinf(T * 0.003f + x * 0.05f) * r * 0.16f;
+    c.capsule(x, y + r * 1.15f, r * 0.035f, x + b, y + r * 1.62f, r * 0.035f, BLANC, 0.7f);
+    c.capsule(x + b, y + r * 1.62f, r * 0.035f, x - b * 0.6f, y + r * 2.05f, r * 0.035f, BLANC, 0.7f);
+    c.capsule(x, y + r * 0.98f, r * 0.05f, x, y + r * 1.16f, r * 0.14f, melangeVec(k, NUIT, 0.35f));
+    c.ovale(x, y, r * 0.90f, r * 1.05f, 0, melangeVec(k, BLANC, 0.22f)); c.versLeBas(melangeVec(k, NUIT, 0.35f));
+    c.ovale(x - r * 0.36f, y - r * 0.48f, r * 0.24f, r * 0.14f, -0.7f, BLANC, 0.85f);
   }
   void cadeau(CoucheVec& c, float x, float y, float s) {
     c.boite(x, y + 22 * s, 84 * s, 66 * s, 10 * s, 0, {150, 70, 230}); c.versLeBas({96, 34, 170});
@@ -209,20 +210,20 @@ private:
     }
     c.disque(x, y - 74 * s, 16 * s, {255, 224, 110});
   }
-  // humeur : 0 = malin, 1 = attrapé (rit), 2 = échappé (tire la langue)
-  void lutin(CoucheVec& c, float x, float y, float s, int humeur, float balance = 0) {
-    const CoulVec peau = {255, 212, 178}, peauBas = {240, 168, 130}, vert = {40, 190, 96}, vertBas = {14, 116, 60};
-    c.capsule(x, y + 92 * s, 40 * s, x, y + 190 * s, 74 * s, vert); c.versLeBas(vertBas);          // le corps
-    for (int q = -1; q <= 1; q += 2) {                                                              // les oreilles
-      c.capsule(x + q * 66 * s, y + 6 * s, 24 * s, x + q * 122 * s, y - 28 * s, 5 * s, peauBas);
-      c.capsule(x + q * 72 * s, y + 4 * s, 11 * s, x + q * 106 * s, y - 17 * s, 3 * s, {232, 128, 110});
+  // humeur : 0 = maligne, 1 = attrapée (rit), 2 = échappée (tire la langue)
+  void souris(CoucheVec& c, float x, float y, float s, int humeur, float balance = 0) {
+    const CoulVec gris = {186, 192, 214}, grisBas = {122, 128, 160}, rose = {255, 158, 176};
+    c.capsule(x, y + 92 * s, 40 * s, x, y + 190 * s, 74 * s, gris); c.versLeBas(grisBas);          // le corps
+    c.ovale(x, y + 170 * s, 44 * s, 62 * s, 0, {236, 238, 248});
+    for (int q = -1; q <= 1; q += 2) {                                                              // les grandes oreilles, qui frémissent
+      float ox = x + q * (74 + balance * 4) * s, oy = y - (74 + q * balance * 5) * s;
+      c.disque(ox, oy, 56 * s, gris); c.versLeBas(grisBas);
+      c.disque(ox, oy + 3 * s, 37 * s, rose);
     }
-    float px = x + (46 + balance * 26) * s, py = y - 176 * s;                                       // le bonnet
-    c.capsule(x, y - 68 * s, 62 * s, px, py, 15 * s, vert); c.versLeBas(vertBas);
-    c.capsule(px, py, 15 * s, px + 42 * s, py + 26 * s, 10 * s, vert);
-    c.disque(px + 52 * s, py + 36 * s, 21 * s, OR); c.versLeBas({230, 150, 20});
-    c.ovale(x, y + 6 * s, 82 * s, 72 * s, 0, peau); c.versLeBas(peauBas);
-    c.boite(x, y - 50 * s, 82 * s, 18 * s, 18 * s, 0, {255, 70, 84}); c.versLeBas({190, 20, 44});
+    c.ovale(x, y + 6 * s, 84 * s, 74 * s, 0, gris); c.versLeBas({150, 156, 186});
+    c.ovale(x, y + 38 * s, 46 * s, 34 * s, 0, {236, 238, 248});                                     // le museau
+    for (int q = -1; q <= 1; q += 2) for (int i = 0; i < 2; i++)                                     // les moustaches
+      c.capsule(x + q * 44 * s, y + (26 + i * 12) * s, 2.5f * s, x + q * 108 * s, y + (14 + i * 28 + balance * 5) * s, 1.5f * s, BLANC, 0.85f);
     for (int q = -1; q <= 1; q += 2) {
       c.disque(x + q * 50 * s, y + 32 * s, 15 * s, {255, 110, 120}, 0.55f);
       if (humeur == 1) {                                                                            // ^ ^
@@ -234,7 +235,7 @@ private:
         c.disque(x + (q * 29 + balance * 6 + 4) * s, y - 6 * s, 4 * s, BLANC);
       }
     }
-    c.disque(x, y + 20 * s, 11 * s, {250, 140, 120});
+    c.ovale(x, y + 19 * s, 14 * s, 10 * s, 0, {255, 110, 140});
     if (humeur == 1) { c.ovale(x, y + 50 * s, 24 * s, 17 * s, 0, {130, 20, 40}); c.ovale(x, y + 58 * s, 13 * s, 8 * s, 0, {255, 110, 130}); }
     else {
       arc(c, x, y + 28 * s, 27 * s, 0.55f, 2.59f, 4 * s, 6, {130, 20, 40});                         // le sourire
@@ -299,22 +300,19 @@ private:
     dev.boite(L - 14 - w, 30, w, 21, 21, 0, {0, 0, 0}, 0.45f);
     nombre(dev, e.score, L - 14 - w, 30, 25, k);
   }
-  void neige(CoucheVec& c, int n) {
-    for (int i = 0; i < n; i++) {
-      float v = 26 + (i * 37 % 30), y = fmodf(T * 0.001f * v * (S < 1 ? 0.7f : 1.6f) + i * 97, H + 20) - 10;
-      float x = fmodf(i * 131.7f, L) + sinf(T * 0.0011f + i * 2) * 14 * S;
-      c.disque(x, y, (4 + i % 4 * 1.8f) * (S < 1 ? 0.6f : 1), BLANC, 0.55f + 0.1f * (i % 4));
-    }
+  void etoiles(CoucheVec& c, int n) {                                      // des petites lumières qui scintillent dans le ciel
+    for (int i = 0; i < n; i++)
+      c.disque(L * fmodf(i * 0.618f + 0.12f, 1), H * (0.10f + 0.56f * fmodf(i * 0.755f + 0.05f, 1)), (3 + i % 3 * 1.6f) * (S < 1 ? 0.6f : 1), {255, 244, 200}, 0.55f + 0.35f * sinf(T * 0.003f + i * 1.9f));
   }
-  void congeres(CoucheVec& c) {                                            // la neige au sol, devant le lutin
-    c.ovale(L * 0.24f, H * 1.06f, L * 0.46f, H * 0.27f, 0, {236, 244, 255}); c.versLeBas({150, 180, 226});
-    c.ovale(L * 0.80f, H * 1.08f, L * 0.48f, H * 0.25f, 0, {250, 252, 255}); c.versLeBas({160, 190, 232});
+  void herbe(CoucheVec& c) {                                               // deux buttes d'herbe, devant la souris
+    c.ovale(L * 0.24f, H * 1.06f, L * 0.46f, H * 0.27f, 0, {98, 196, 92}); c.versLeBas({30, 110, 62});
+    c.ovale(L * 0.80f, H * 1.08f, L * 0.48f, H * 0.25f, 0, {124, 214, 100}); c.versLeBas({40, 128, 66});
   }
 
   // ---------------- les scènes ----------------
   void menu() {
     float b = sinf(T * 0.005f), g = ressort(tp / 0.45f), cx = L * 0.5f, cy = H * 0.5f;
-    if (moi == ECR_OEIL_DROIT) { neige(fond, 9); lutin(fond, cx - 8, cy + 46, 0.98f * g, 0, b); congeres(dev); }
+    if (moi == ECR_OEIL_DROIT) { etoiles(fond, 9); souris(fond, cx - 8, cy + 46, 0.98f * g, 0, b); herbe(dev); }
     else if (moi == ECR_OEIL_GAUCHE) {                                    // les trois couleurs, posées comme les trois écrans
       haut = {24, 10, 52}; bas = {64, 24, 104};
       int qui = (int)(T / 480) % 4;
@@ -328,7 +326,7 @@ private:
     } else {
       haut = {8, 44, 60}; bas = {10, 92, 104};
       const float H0[3] = {350, 48, 200};
-      for (int i = 0; i < 3; i++) boule(fond, cx + (i - 1) * 92, cy + 10 + sinf(T * 0.004f + i * 1.7f) * 9, 38 * g, deTeinte(H0[i]));
+      for (int i = 0; i < 3; i++) ballon(fond, cx + (i - 1) * 92, cy + 10 + sinf(T * 0.004f + i * 1.7f) * 9, 38 * g, deTeinte(H0[i]));
     }
     float o = fmodf(T * 0.001f, 1.5f) / 1.5f;                             // « touche-moi »
     dev.anneau(cx, cy, (moi == ECR_BOUCHE ? 40 : 150) + 80 * o * (S < 1 ? 0.6f : 1), 7 * (S < 1 ? 0.6f : 1), BLANC, 0.55f * (1 - o));
@@ -346,25 +344,25 @@ private:
   void attrape() {
     float cx = L * 0.5f, cy = H * (S < 1 ? 0.62f : 0.56f), s = S < 1 ? 0.50f : 1.15f, plonge = H * 1.05f;
     bool ici = e.cible == moi;
-    if (!(ici && e.evt == EV_CADEAU)) neige(fond, 9);                     // cadeau : après son halo
-    if (ici && (e.evt == EV_LUTIN || e.evt == EV_CADEAU)) {
+    if (!(ici && e.evt == EV_CADEAU)) etoiles(fond, 9);                     // cadeau : après son halo
+    if (ici && (e.evt == EV_SOURIS || e.evt == EV_CADEAU)) {
       float reste = e.evtDuree / 1000.0f - te;
       float y = cy + plonge * (1 - ressort(te / 0.26f)) + plonge * lisse((0.16f - reste) / 0.16f);   // surgit, puis replonge
-      if (e.evt == EV_LUTIN) lutin(fond, cx - 12 * s, y, s, 0, sinf(T * 0.012f));
+      if (e.evt == EV_SOURIS) souris(fond, cx - 12 * s, y, s, 0, sinf(T * 0.012f));
       else {
         halo(cx, y - 10 * s, (150 + 10 * sinf(T * 0.01f)) * s, OR, 0.28f);
-        neige(fond, 9);
+        etoiles(fond, 9);
         cadeau(fond, cx, y + 4 * sinf(T * 0.015f) * s, 1.1f * s);
       }
     } else if (ici && e.evt == EV_ATTRAPE) {
       haut = {60, 24, 90}; bas = {150, 60, 130};
       float g = 1 + 0.12f * sinf(te * 22) * (1 - lisse(te / 0.5f));
-      if (e.pas == 3) cadeau(fond, cx, cy, 1.1f * s * g); else lutin(fond, cx - 12 * s, cy, s * g, 1);
+      if (e.pas == 3) cadeau(fond, cx, cy, 1.1f * s * g); else souris(fond, cx - 12 * s, cy, s * g, 1);
       float m = ressort(te / 0.2f);
       dev.disque(L * 0.80f, H * 0.27f, 52 * m * (S < 1 ? 0.62f : 1.1f), OR);
       if (m > 0.05f) chiffre(dev, e.pas == 3 ? 3 : 1, L * 0.80f, H * 0.27f, 60 * m * (S < 1 ? 0.62f : 1.1f), NUIT);
-    } else if (ici && e.evt == EV_RATE) lutin(fond, cx - 12 * s, cy + plonge * lisse(te / 0.4f), s, 2);
-    congeres(ici && e.evt == EV_ATTRAPE ? fond : dev);
+    } else if (ici && e.evt == EV_RATE) souris(fond, cx - 12 * s, cy + plonge * lisse(te / 0.4f), s, 2);
+    herbe(ici && e.evt == EV_ATTRAPE ? fond : dev);
     if (moi != ECR_BOUCHE && e.resteDs) {                                 // le temps qui reste : des lumières autour de l'œil
       int n = (e.resteDs * 20 + 449) / 450;
       for (int i = 0; i < n && i < 20; i++) {
@@ -405,20 +403,20 @@ private:
   }
 
   void percer(float x, float y) {
-    for (Boule& b : boules) {
+    for (Ballon& b : ballons) {
       if (!b.la || hypotf(x - b.x, y - b.y) > b.r * 1.3f) continue;       // petits doigts : on vise large
       b.la = false; points += b.etoile ? 3 : 1;
       for (int i = 0; i < 9; i++) eclat(b.x, b.y, 340 * S, b.etoile ? 48 : b.teinte + hasard() * 40);
       return;
     }
   }
-  void jouerBoules(float dt) {
+  void jouerBallons(float dt) {
     haut = {6, 40, 58}; bas = {14, 104, 112};
-    neige(fond, 6);
+    etoiles(fond, 6);
     naissance -= dt;
-    int n = moi == ECR_BOUCHE ? 4 : NB_BOULES;
+    int n = moi == ECR_BOUCHE ? 4 : NB_BALLONS;
     for (int i = 0; i < n; i++) {
-      Boule& b = boules[i];
+      Ballon& b = ballons[i];
       if (!b.la) {
         if (naissance > 0) continue;
         naissance = 0.35f + 0.4f * hasard();
@@ -428,12 +426,12 @@ private:
         continue;
       }
       b.y -= b.v * dt; b.x += sinf(T * 0.0016f + b.balance) * 26 * S * dt;
-      if (b.y < -b.r * 1.5f) { b.la = false; continue; }
+      if (b.y < -b.r * 2.2f) { b.la = false; continue; }
       if (b.etoile) {
         fond.disque(b.x, b.y, b.r * 1.15f, OR, 0.25f);
         etoile(fond, b.x, b.y, b.r * 1.1f, sinf(T * 0.002f + b.balance) * 0.3f, OR);
         fond.disque(b.x - b.r * 0.2f, b.y - b.r * 0.16f, b.r * 0.12f, BLANC, 0.8f);
-      } else boule(fond, b.x, b.y, b.r, deTeinte(b.teinte));
+      } else ballon(fond, b.x, b.y, b.r, deTeinte(b.teinte));
     }
     scoreBouche(BLANC);
   }

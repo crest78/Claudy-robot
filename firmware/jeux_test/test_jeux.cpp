@@ -46,12 +46,12 @@ static void attrape(int reaction, int perte, const char* nom) {
   uint8_t seq = 0; uint32_t vuA = 0; int apparus = 0; uint32_t debut = v.t;
   while (v.a.e.phase != PH_FIN && v.t - debut < 90000) {
     v.pas();
-    for (int i = 0; i < 3; i++) if ((v.s[i].e.evt == EV_LUTIN || v.s[i].e.evt == EV_CADEAU) && v.s[i].e.cible == i) {
+    for (int i = 0; i < 3; i++) if ((v.s[i].e.evt == EV_SOURIS || v.s[i].e.evt == EV_CADEAU) && v.s[i].e.cible == i) {
       if (v.s[i].e.evtSeq != seq) { seq = v.s[i].e.evtSeq; vuA = v.t; apparus++; }
       if (v.t - vuA >= (uint32_t)reaction && v.t - vuA < (uint32_t)reaction + 10) v.toucher(i);
     }
   }
-  printf("  lutin, %s : %d points, %d apparitions, %.0f s\n", nom, v.a.e.score, apparus, (v.t - debut) / 1000.0);
+  printf("  souris, %s : %d points, %d apparitions, %.0f s\n", nom, v.a.e.score, apparus, (v.t - debut) / 1000.0);
   VERIFIER(v.a.e.phase == PH_FIN); VERIFIER(v.t - debut < 52000); VERIFIER(v.a.e.score > 5);
   if (v.a.e.score) VERIFIER(v.a.records[JEU_ATTRAPE] == v.a.e.score);
   v.attendre(500); v.toucher(0); VERIFIER(v.a.e.phase == PH_FIN);      // un appui de trop ne saute pas le score
@@ -88,7 +88,7 @@ static void bulles(int perte) {
   }
   v.attendre(1500);
   int total = v.s[0].points + v.s[1].points + v.s[2].points;
-  printf("  boules, %d %% de messages perdus : %d éclatées, l'arbitre en compte %d\n", perte, total, v.a.e.score);
+  printf("  ballons, %d %% de messages perdus : %d éclatés, l'arbitre en compte %d\n", perte, total, v.a.e.score);
   VERIFIER(total > 10 && total == v.a.e.score);
   v.attendre(26000); VERIFIER(v.a.e.phase == PH_FIN);
 }
@@ -103,9 +103,9 @@ static void gestes() {
   v.a.doigtsTenus(20, 25, v.t); VERIFIER(!v.a.ouvert());
   v.a.lancer(JEU_ATTRAPE, v.t); v.attendre(200); v.a.fermer(v.t); v.diffuser(true);
   VERIFIER(!v.s[1].ouvert(v.t));
-  // l'œil droit et la bouche éteints : le lutin ne sort que sur l'œil gauche
+  // l'œil droit et la bouche éteints : la souris ne sort que sur l'œil gauche
   JeuArbitre a; a.lancer(JEU_ATTRAPE, 0);
-  for (uint32_t t = 10; t < 40000; t += 10) { a.tic(t); if (a.e.evt == EV_LUTIN) VERIFIER(a.e.cible == ECR_OEIL_GAUCHE); }
+  for (uint32_t t = 10; t < 40000; t += 10) { a.tic(t); if (a.e.evt == EV_SOURIS) VERIFIER(a.e.cible == ECR_OEIL_GAUCHE); }
   // plus de nouvelles de l'arbitre : l'écran revient au visage
   JeuEcran s; s.demarrer(1, 466, 466, 1); s.recevoir(a.e, 5000); VERIFIER(s.ouvert(6000)); VERIFIER(!s.ouvert(7100));
   // compteur de millisecondes qui repasse par zéro (49 jours)
@@ -136,9 +136,9 @@ static void apercu(const std::string& d) {
     int f = 0; bool lut[3] = {}, cad = false;
     for (int k = 0; k < 2100 && f < 5; k++) {
       vivre(v, 20); auto& e = v.a.e;
-      if (e.evt == EV_LUTIN && e.evtMs > 500 && !lut[e.cible]) { lut[e.cible] = true; image(v, d + "/3_lutin_" + char('0' + e.cible) + ".ppm"); f++; v.toucher(e.cible); vivre(v, 240); if (f == 1) image(v, d + "/4_attrape.ppm"); }
+      if (e.evt == EV_SOURIS && e.evtMs > 500 && !lut[e.cible]) { lut[e.cible] = true; image(v, d + "/3_souris_" + char('0' + e.cible) + ".ppm"); f++; v.toucher(e.cible); vivre(v, 240); if (f == 1) image(v, d + "/4_attrape.ppm"); }
       else if (e.evt == EV_CADEAU && e.evtMs > 500 && !cad) { cad = true; image(v, d + "/5_cadeau.ppm"); }
-      else if (e.evt == EV_LUTIN && e.evtMs > 700) { v.toucher(e.cible); }
+      else if (e.evt == EV_SOURIS && e.evtMs > 700) { v.toucher(e.cible); }
     }
     while (v.a.e.phase != PH_FIN) vivre(v, 20);
     vivre(v, 1500); image(v, d + "/9_fin.ppm"); }
@@ -148,7 +148,7 @@ static void apercu(const std::string& d) {
       if (e.evt == EV_ECOUTE && e.evtMs == 200) image(v, d + "/7_a_toi.ppm"); } }
   { Visage v; v.a.lancer(JEU_BULLES, v.t); vivre(v, 6500);
     for (int i = 0; i < 24; i++) { float x = 130 + i * 9; v.s[1].poser(130, 330, v.t - 1000); v.s[1].glisser(x, 330 - i * 5); v.t += 8; }
-    prep(v); prep(v); image(v, d + "/8_boules.ppm"); }
+    prep(v); prep(v); image(v, d + "/8_ballons.ppm"); }
 }
 
 // Images qui se suivent (25 par seconde) : ./test_jeux film dossier
@@ -158,7 +158,7 @@ static void film(const std::string& d) {
     for (int m = 0; m < ms; m += 40) {
       v.pas(20); v.pas(20);
       const ClaudyJeuEtat& e = v.a.e;
-      if (doigt == 1 && (e.evt == EV_LUTIN || e.evt == EV_CADEAU) && e.evtMs > 550) { v.s[e.cible].poser(e.cible == 2 ? 160 : 233, e.cible == 2 ? 100 : 260, v.t); v.a.toucher(e.cible, e.evtSeq, v.t); v.diffuser(true); }
+      if (doigt == 1 && (e.evt == EV_SOURIS || e.evt == EV_CADEAU) && e.evtMs > 550) { v.s[e.cible].poser(e.cible == 2 ? 160 : 233, e.cible == 2 ? 100 : 260, v.t); v.a.toucher(e.cible, e.evtSeq, v.t); v.diffuser(true); }
       if (doigt == 3 && m % 480 == 0) { int i = m / 480 % 3; for (int q = 0; q < 40; q++) { int av = v.s[i].points; v.s[i].poser(rand() % (i == 2 ? 320 : 466), rand() % (i == 2 ? 170 : 466), v.t); if (v.s[i].points > av) break; } v.s[i].lever(); }
       for (auto& s : v.s) s.preparer(v.t, 0.04f);
       char f[16]; snprintf(f, sizeof f, "/%04d.ppm", k++); image(v, d + f);

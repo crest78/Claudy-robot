@@ -47,8 +47,8 @@ const uint8_t ANIMS_FILM[] = {ANIM_RIRE, ANIM_MUSIQUE, ANIM_FEU_ARTIFICE, ANIM_F
 const int FILM_ANIM_TOUTES = 3;
 const uint32_t FILM_SOUFFLE_MS = 700;        // le temps de rire avant la suivante
 template <int N> bool parmi(const uint8_t (&t)[N], uint8_t x) { for (uint8_t y : t) if (x == y) return true; return false; }
-bool animPermise(uint8_t a) { return a && a != ANIM_DODO && (bruit::trash || !parmi(ANIMS_PAS_GENTILLES, a)); }
-bool stylePermis(uint8_t s) { if (s >= NB_STYLES_CHOIX) return false; return bruit::trash || !parmi(STYLES_PAS_GENTILS, s); }
+bool animPermise(uint8_t a) { return a && a != ANIM_DODO && !claudyAnimLibre(a) && (bruit::trash || !parmi(ANIMS_PAS_GENTILLES, a)); }
+bool stylePermis(uint8_t s) { if (s >= NB_STYLES_CHOIX || styleLibre(s)) return false; return bruit::trash || !parmi(STYLES_PAS_GENTILS, s); }
 
 // Les jeux, le poussin, le chewing-gum... ont une chute : on les laisse finir
 uint32_t dureeAnim(uint8_t a) { uint32_t d = lumieres::DUREES[a] + 150; return a >= ANIM_DENTIER ? d : min(d, PAUSE_MAX_MS); }
@@ -78,7 +78,7 @@ int resteAnims = 0, resteStyles = 0, tete = -1;
 uint32_t passageMs = 0, attendreMs = 0, finTeteMs = 0;
 uint32_t baratMs = 0, baratEnvoi = 0;        // il joue un extrait de film avec la tête du Baratineur
 
-void rendreStyle(int s) { styleARendre = s; rendreMs = 0; rendreDepuis = millis(); }
+void rendreStyle(int s) { styleARendre = styleLibre(s) ? 0 : s; rendreMs = 0; rendreDepuis = millis(); }
 
 void programme() {                           // tout ce que le mode en cours permet, dans le désordre
   nAnims = nStyles = iAnim = iStyle = 0;

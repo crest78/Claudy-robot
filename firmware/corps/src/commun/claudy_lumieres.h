@@ -39,11 +39,11 @@ enum Zone : uint8_t { Z_AUREOLE = 0, Z_TORSE, Z_SOCLE_AVANT, Z_SOCLE_RESTE };
 // Durées normales des animations (ms), mêmes valeurs que firmware/yeux/src/animations.h
 static const uint16_t DUREES[ANIM_NB] = {
   0, 1300, 2600, 1900, 9000, 3200, 5500, 4500, 7000, 5500, 9000, 4500, 3500,
-  12000, 12000, 2800, 6000, 7000, 7000, 7000, 6000, 4500, 4200, 2600, 2600, 1600,
+  12000, 0, 2800, 6000, 7000, 7000, 7000, 6000, 4500, 4200, 2600, 2600, 1600,
   7000, 9000, 5500, 6000, 3500, 2500, 5000, 6000,
   6500, 8000, 7000, 8000, 8000, 9000, 4500, 7000, 7000, 10000,
   6500, 4500, 8000, 9000, 6500, 5000, 8000, 7000, 7000, 9000,
-  7800, 8300, 8600, 7300, 8400, 8300, 7800, 8300, 9200, 6800, 6800, 8400,
+  7800, 8300, 8600, 7300, 8400, 8300, 7800, 8300, 9200, 0, 6800, 8400,
   7500, 6000, 7000, 5500, 7500,
   7600, 8000, 6200, 9600, 9500, 9900, 6800, 7200, 7000
 };
@@ -315,7 +315,6 @@ static bool animation(CRGB* p, int n, uint8_t z, const Visage& v, uint32_t t, CR
       case ANIM_COLERE: q = melangeCoul(CRGB(110, 0, 0), CRGB(255, 45, 0), 1.3f * bruit01(i * 0.7f, ts * 5)); break;
       case ANIM_DODO: case ANIM_BAILLE: q = fois(CRGB(20, 50, 140), 0.1f + 0.1f * sinf(ts * 1.2f)); break;
       case ANIM_NEIGE: q = melangeCoul(CRGB(14, 30, 70), CRGB(255, 255, 255), scintille(i, ts, 0.4f, 1.6f)); break;
-      case ANIM_NOEL: q = ((i + (int)(ta / 400)) & 1) ? CRGB(220, 20, 20) : CRGB(20, 180, 40); q = melangeCoul(q, CRGB(255, 220, 120), scintille(i, ts, 0.2f, 2)); break;
       case ANIM_HOQUET: { float k = 0; for (float h : {300.f, 1150.f, 2000.f}) if (ta > h) k = fmaxf(k, expf(-(ta - h) / 150.0f)); q = fois(c, 0.15f + 0.85f * k); break; }
       case ANIM_ARC_EN_CIEL: q = CHSV((uint8_t)(i * 255 / (n ? n : 1) - ta * 0.12f), 255, 255); break;
       case ANIM_FEU_ARTIFICE: case ANIM_DECOMPTE: {                          // bouquets
@@ -460,7 +459,7 @@ static void coucheJeu(CRGB* p, int n, uint8_t z, const Monde& m, uint32_t t) {
     case SJ_FAUX: case SJ_RATE: c = CRGB(255, 30, 10); duree = 900; break;
     case SJ_MENU: case SJ_BRAVO: case SJ_PALIER: case SJ_FIN: duree = 2000; break;
     case SJ_RECORD: duree = 4000; break;
-    default: return;                                                         // lutin qui sort : surprise, on ne dit rien
+    default: return;                                                         // la souris sort : surprise, on ne dit rien
   }
   if (a >= duree) return;
   float k = 1 - a / duree;

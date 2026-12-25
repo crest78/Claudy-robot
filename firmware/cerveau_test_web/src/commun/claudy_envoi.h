@@ -107,7 +107,7 @@ inline bool claudyEnvoyerHeure(uint16_t annee, uint8_t mois, uint8_t jour,
 
 // ---------- Panneau LED : scènes, fêtes, mini-jeu, messages ----------
 //   claudyEnvoyerScene(SCENE_HORLOGE);
-//   claudyEnvoyerScene(SCENE_FETE, FETE_NOEL);
+//   claudyEnvoyerScene(SCENE_FETE, FETE_ANNIVERSAIRE);
 //   claudyEnvoyerTexte("Bon anniversaire Lucie !");
 //   claudyEnvoyerManette(-40);              // raquette de Claudy (Pong)
 inline bool claudyEnvoyerPanneau(const ClaudyPanneauMsg& m) {
