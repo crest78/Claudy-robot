@@ -174,6 +174,66 @@ inline void claudyMajDessiner(uint8_t etat, int pct) {
   if (claudyMajEcran) claudyMajEcran(etat, pct);
 }
 
+// Mémoire interne libre et plus gros morceau : les tampons du Wi-Fi viennent de là
+inline uint32_t claudyMajLibre_() { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+inline uint32_t claudyMajBloc_() { return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+
+// ---------------------------------------------------------------------
+//  Trace (#define CLAUDY_MAJ_TRACE avant l'include) : mémoire, signal et coupures du Wi-Fi pendant l'envoi.
+//  Pendant un envoi bloqué, la carte ne peut pas répondre : la trace est gardée dans la mémoire RTC, qui survit au
+//  redémarrage (pas à une coupure de courant), et se lit au réveil suivant dans GET /maj, champ « dernier ».
+//  Seulement la bouche pour l'instant : la caméra n'a pas la place.
+// ---------------------------------------------------------------------
+#ifdef CLAUDY_MAJ_TRACE
+#define CLAUDY_MAJ_TRACE_OK 0xC1A0D7A1
+struct ClaudyMajTrace {
+  uint32_t ok;                   // CLAUDY_MAJ_TRACE_OK, sinon la mémoire RTC ne contient rien de bon
+  uint32_t recu, dureeMs;        // octets reçus, temps depuis le début de l'envoi
+  uint32_t libreMin, blocMin;    // mémoire interne : le plus bas vu
+  int32_t  rssiMin;              // signal le plus faible (dBm)
+  uint32_t coupures, raison;     // nombre de coupures, dernière raison (wifi_err_reason_t : 200 = la box ne s'entend plus)
+  uint32_t coupeMs, retourMs;    // dernière coupure et dernier retour, depuis le début de l'envoi
+};
+RTC_NOINIT_ATTR static ClaudyMajTrace claudyMajTrace_;
+static uint32_t claudyMajTraceDebut_ = 0;
+static ClaudyMajTrace claudyMajAvantDernier_ = {};     // l'envoi d'avant, tel que trouvé au réveil
+inline void claudyMajTraceMesurer() {                  // toutes les secondes pendant l'envoi
+  ClaudyMajTrace& t = claudyMajTrace_;
+  if (!claudyMajTraceDebut_) return;
+  t.libreMin = min(t.libreMin, claudyMajLibre_()); t.blocMin = min(t.blocMin, claudyMajBloc_());
+  if (WiFi.status() == WL_CONNECTED) t.rssiMin = min<int32_t>(t.rssiMin, WiFi.RSSI());
+  t.recu = claudyMaj().recu; t.dureeMs = millis() - claudyMajTraceDebut_;
+  Serial.printf("[MAJ] %u octets en %u ms, memoire %u (bloc %u), signal %d dBm, %u coupure(s)\n", (unsigned)t.recu, (unsigned)t.dureeMs,
+                (unsigned)claudyMajLibre_(), (unsigned)claudyMajBloc_(), (int)WiFi.RSSI(), (unsigned)t.coupures);
+}
+inline void claudyMajTraceEnvoi() {                    // un envoi commence
+  claudyMajTrace_ = { CLAUDY_MAJ_TRACE_OK, 0, 0, 0xFFFFFFFFu, 0xFFFFFFFFu, 0, 0, 0, 0, 0 };
+  claudyMajTraceDebut_ = max<uint32_t>(1, millis());
+  claudyMajTraceMesurer();
+}
+inline void claudyMajTracePreparer() {                 // la carte passe en mise à jour
+  if (claudyMajTrace_.ok == CLAUDY_MAJ_TRACE_OK) claudyMajAvantDernier_ = claudyMajTrace_;
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t i) {
+    if (!claudyMajTraceDebut_) return;                 // avant l'envoi : ce n'est que la connexion
+    uint32_t t = millis() - claudyMajTraceDebut_;
+    claudyMajTrace_.coupures++; claudyMajTrace_.raison = i.wifi_sta_disconnected.reason; claudyMajTrace_.coupeMs = t;
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) {
+    if (claudyMajTraceDebut_) claudyMajTrace_.retourMs = millis() - claudyMajTraceDebut_;
+  }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
+}
+inline String claudyMajTraceJson() {
+  char b[320];
+  int n = snprintf(b, sizeof b, ",\"rssi\":%d", (int)WiFi.RSSI());
+  const ClaudyMajTrace& t = claudyMajAvantDernier_;
+  if (t.ok == CLAUDY_MAJ_TRACE_OK)
+    snprintf(b + n, sizeof b - n, ",\"dernier\":{\"recu\":%u,\"ms\":%u,\"memoire_min\":%u,\"bloc_min\":%u,\"rssi_min\":%d,\"coupures\":%u,\"raison\":%u,\"coupe_ms\":%u,\"retour_ms\":%u}",
+             (unsigned)t.recu, (unsigned)t.dureeMs, (unsigned)t.libreMin, (unsigned)t.blocMin, (int)t.rssiMin, (unsigned)t.coupures, (unsigned)t.raison,
+             (unsigned)t.coupeMs, (unsigned)t.retourMs);
+  return b;
+}
+#endif
+
 // Garde : le serveur web du cœur 2.0.17 attend l'octet suivant SANS LIMITE DE TEMPS (Parsing.cpp, _uploadReadByte).
 // Si le PC ou le Wi-Fi disparaît sans fermer la connexion, loop() reste bloqué là pour toujours : le 25 déc., la bouche
 // est restée figée sur « RECEPTION » jusqu'à ce que matt coupe le courant. Cette tâche, elle, continue de tourner.
@@ -182,6 +242,9 @@ inline void claudyMajGarde_(void*) {
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(1000));
     ClaudyMajEtat& e = claudyMaj();
+#ifdef CLAUDY_MAJ_TRACE
+    if (e.enCours) claudyMajTraceMesurer();
+#endif
     uint32_t dernier = e.dernierEnvoi;       // lu avant millis() : jamais « dans le futur »
     if (!e.enCours || millis() - dernier < CLAUDY_MAJ_COUPE_MS) continue;
     claudyMajDessiner(MAJ_ECRAN_ERREUR, 0);
@@ -209,7 +272,13 @@ inline String claudyMajInfo() {
   s += p ? p->label : "?";
   s += "\",\"libre\":";
   s += q ? (uint32_t)q->size : 0;
-  s += ",\"rev\":" CLAUDY_MAJ_TXT(CLAUDY_MESSAGES_REVISION) "}";
+  s += ",\"rev\":" CLAUDY_MAJ_TXT(CLAUDY_MESSAGES_REVISION);
+  s += ",\"memoire\":"; s += claudyMajLibre_();
+  s += ",\"bloc\":"; s += claudyMajBloc_();
+#ifdef CLAUDY_MAJ_TRACE
+  s += claudyMajTraceJson();
+#endif
+  s += "}";
   return s;
 }
 
@@ -221,6 +290,9 @@ inline void claudyMajMorceau(WebServer& s) {
     e = ClaudyMajEtat();
     e.dernierEnvoi = millis();                // avant enCours : la garde lit les deux
     e.enCours = true;
+#ifdef CLAUDY_MAJ_TRACE
+    claudyMajTraceEnvoi();
+#endif
     claudyMajGarder();
     e.attendu = s.hasArg("taille") ? (size_t)s.arg("taille").toInt() : 0;
     Serial.printf("[MAJ] fichier « %s » (%u octets annoncés)\n", u.filename.c_str(), (unsigned)e.attendu);
@@ -372,6 +444,9 @@ inline bool claudyMajBoucle() {
     st.active = true;
     st.debut = millis();
     if (claudyMajAvant) claudyMajAvant();
+#ifdef CLAUDY_MAJ_TRACE
+    claudyMajTracePreparer();
+#endif
     claudyMajDessiner(MAJ_ECRAN_CONNEXION, 0);
     uint8_t canal = WiFi.channel();
     WiFi.disconnect(false, false);

@@ -35,5 +35,9 @@ struct WiFiServer {
 };
 #define WL_CONNECTED 3
 #define WIFI_STA 1
-struct { int status() { return WL_CONNECTED; } int channel() { return 6; } void disconnect(bool, bool) {} void mode(int) {} void setSleep(bool) {} void setHostname(const char*) {}
+enum WiFiEvent_t { ARDUINO_EVENT_WIFI_STA_DISCONNECTED = 0, ARDUINO_EVENT_WIFI_STA_GOT_IP = 1 };
+struct WiFiEventInfo_t { struct { uint8_t reason; } wifi_sta_disconnected; };
+struct { std::function<void(WiFiEvent_t, WiFiEventInfo_t)> quand[2]; void onEvent(std::function<void(WiFiEvent_t, WiFiEventInfo_t)> f, WiFiEvent_t e) { quand[e] = f; }
+  void arrive(WiFiEvent_t e, uint8_t raison = 0) { WiFiEventInfo_t i; i.wifi_sta_disconnected.reason = raison; quand[e](e, i); } int RSSI() { return -61; }
+  int status() { return WL_CONNECTED; } int channel() { return 6; } void disconnect(bool, bool) {} void mode(int) {} void setSleep(bool) {} void setHostname(const char*) {}
   template <class... A> void config(A...) {} template <class... A> void begin(A...) {} IPAddress localIP() { return IPAddress(); } } inline WiFi;

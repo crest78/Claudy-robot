@@ -37,6 +37,7 @@
 #include "claudy_canal.h"       // suit le canal du cerveau (ou mène, si reliée à la box)
 #include "claudy_fluide.h"      // images par seconde
 #define CLAUDY_MAJ_CARTE MAJ_BOUCHE
+#define CLAUDY_MAJ_TRACE        // elle perd parfois le Wi-Fi pendant l'envoi (25 déc.) : garder de quoi comprendre
 #include "claudy_maj.h"         // mise à jour par Wi-Fi (réveillée par l'appli, via le cerveau ou la base)
 #include "ecran_maj.h"
 #include "animations_bouche.h"
@@ -482,6 +483,7 @@ void jeuTranches() {
   for (int y; (y = __atomic_fetch_add(&prochaineTranche, H, __ATOMIC_RELAXED)) < BOUCHE_H;) jeu.bande(image + y * BOUCHE_L, y, min(H, BOUCHE_H - y));
 }
 SemaphoreHandle_t semGo = nullptr, semFini = nullptr;
+TaskHandle_t tacheHaut = nullptr;
 int coupe = BOUCHE_H / 2;
 uint32_t dureeHaut = 0;
 void tacheDessin(void*) {
@@ -601,6 +603,18 @@ void ecranMaj(uint8_t etat, int pct, uint8_t carte) {
 }
 void dessinMaj(uint8_t etat, int pct) { ecranMaj(etat, pct, CLAUDY_MAJ_CARTE); }
 
+// Cette carte-ci va recevoir son programme : elle rend au Wi-Fi tout ce qui ne sert plus (image 109 Ko, tâches 22 Ko).
+// Sans retour : une mise à jour, réussie ou non, finit toujours par un redémarrage. L'écran, lui, est dessiné sans image.
+void avantMaj() {
+  uint32_t avant = claudyMajLibre_();
+  claudyCanal().muet = true;               // la recherche de canal gênerait la connexion
+  wled.arreter();
+  if (tacheHaut) { vTaskDelete(tacheHaut); tacheHaut = nullptr; }   // appelé depuis loop() : elle attend, elle ne dessine pas
+  free(image); image = nullptr;
+  delay(20);                               // la tâche de repos rend les piles
+  Serial.printf("[MAJ] memoire libre : %u -> %u\n", (unsigned)avant, (unsigned)claudyMajLibre_());
+}
+
 // Une autre carte se met à jour : la bouche s'arrête, et repart toute seule (10 s sans nouvelles, ou le cerveau dit « fini »)
 bool pauseBoucle() {
   static bool avant = false;
@@ -643,7 +657,7 @@ void setup() {
   image = (uint16_t*)heap_caps_malloc(BOUCHE_L * BOUCHE_H * 2, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
   if (!image) image = (uint16_t*)malloc(BOUCHE_L * BOUCHE_H * 2);
   semGo = xSemaphoreCreateBinary(); semFini = xSemaphoreCreateBinary();
-  xTaskCreatePinnedToCore(tacheDessin, "dessin", 16 * 1024, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(tacheDessin, "dessin", 16 * 1024, nullptr, 1, &tacheHaut, 0);
   if (!ecran->begin(VITESSE_SPI)) Serial.println("Ecran : echec d'initialisation");
   ecran->setRotation(rotation);
   ecran->fillScreen(0x0000);
@@ -666,7 +680,7 @@ void setup() {
   }
 
   claudyMajEcran = dessinMaj;
-  claudyMajAvant = [] { claudyCanal().muet = true; };     // la recherche de canal gênerait la connexion
+  claudyMajAvant = avantMaj;
   jeu.demarrer(ECR_BOUCHE, BOUCHE_L, BOUCHE_H, esp_random());
   fileRecus = xQueueCreate(16, sizeof(Recu));
   wled.demarrer(prefs);                    // Wi-Fi de la box (si réglé) avant ESP-NOW

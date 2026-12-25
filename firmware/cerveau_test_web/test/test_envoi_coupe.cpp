@@ -2,9 +2,10 @@
 // Le 25 déc., la bouche est restée figée sur « RECEPTION » : le serveur web attend l'octet suivant sans limite de temps.
 //   cd firmware/cerveau_test_web ; C=<cœur esp32 2.0.17> ; WS=$C/libraries/WebServer/src
 //   g++ -w -fpermissive -std=c++17 -pthread -Itest/faux_wifi -I../commun -I$WS -I<dossier de http_parser.h, dans $C/tools/sdk> test/test_envoi_coupe.cpp $WS/*.cpp $WS/detail/*.cpp -o /tmp/test_envoi
-//   for i in normal silence debut ferme refuse rien; do /tmp/test_envoi $i & done; wait       (30 s de silence ramenées à 3)
+//   for i in normal coupure silence debut ferme refuse rien; do /tmp/test_envoi $i & done; wait       (30 s de silence ramenées à 3)
 #define CLAUDY_MAJ_CARTE MAJ_BOUCHE
 #define CLAUDY_MAJ_COUPE_MS 3000UL
+#define CLAUDY_MAJ_TRACE
 #include "claudy_maj.h"
 #include <arpa/inet.h>
 
@@ -31,14 +32,24 @@ int main(int, char** v) {
   if (cas != "rien") dire(s, "POST /maj?taille=" + std::to_string(prog.size()) + " HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=XX\r\nContent-Length: " +
           std::to_string(avant.size() + prog.size() + apres.size()) + "\r\n\r\n" + avant);
   if (cas == "normal" || cas == "refuse") dire(s, prog + apres);
+  if (cas == "coupure") {                                          // le Wi-Fi tombe 1,2 s, revient, et l'envoi se finit : la trace le raconte
+    dire(s, prog.substr(0, 60000)); delay(300); memoireLibre = 9000;
+    WiFi.arrive(ARDUINO_EVENT_WIFI_STA_DISCONNECTED, 200); delay(1200); WiFi.arrive(ARDUINO_EVENT_WIFI_STA_GOT_IP);
+    memoireLibre = 150000; dire(s, prog.substr(60000) + apres);
+  }
   if (cas == "silence" || cas == "ferme") dire(s, prog.substr(0, 60000));    // puis plus rien : le PC ou le Wi-Fi a disparu
   if (cas == "ferme") { shutdown(s, SHUT_WR); close(s); }
   uint32_t fin = cas == "rien" ? 3000 : 9500;
   while (!relances && millis() - t0 < fin) delay(20);
   float apresS = (relanceMs - t0) / 1000.0f;
-  bool ok = cas == "normal" ? relances && Update.fini && dernierePhase == PAUSE_OK && ecranVu == MAJ_ECRAN_OK
+  bool ok = cas == "normal" || cas == "coupure" ? relances && Update.fini && dernierePhase == PAUSE_OK && ecranVu == MAJ_ECRAN_OK
           : cas == "rien"   ? !relances
           : relances && apresS > 2 && !Update.fini && dernierePhase == PAUSE_RATE && ecranVu == MAJ_ECRAN_ERREUR && annonces > 0;
+  claudyMajAvantDernier_ = claudyMajTrace_;                        // ce que la carte lit à son réveil suivant
+  const ClaudyMajTrace& tr = claudyMajAvantDernier_;
+  if (cas == "coupure") ok = ok && tr.coupures == 1 && tr.raison == 200 && tr.libreMin == 9000 && tr.rssiMin == -61 && tr.retourMs - tr.coupeMs >= 1190;
+  if (cas == "silence") ok = ok && tr.coupures == 0 && tr.recu > 50000 && tr.dureeMs > 2000;
+  if (cas == "coupure" || cas == "silence") printf("%s\n", claudyMajInfo().c_str());
   printf("%s %-8s : %s", ok ? "OK  " : "RATÉ", cas.c_str(), relances ? "redémarre" : "ne redémarre pas");
   if (relances) printf(" après %.1f s", apresS);
   printf(", nouveau programme %s, dernière annonce %d\n", Update.fini ? "installé" : "PAS installé (l'ancien reste)", (int)dernierePhase);

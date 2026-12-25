@@ -44,6 +44,12 @@ inline uint32_t millis() { static auto t0 = std::chrono::steady_clock::now(); re
 inline void delay(uint32_t ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 inline void yield() {}
 inline uint32_t esp_random() { return rand(); }
+#define RTC_NOINIT_ATTR
+#define MALLOC_CAP_INTERNAL 1
+#define MALLOC_CAP_8BIT 2
+inline std::atomic<uint32_t> memoireLibre{150000};
+inline uint32_t heap_caps_get_free_size(int) { return memoireLibre; }
+inline uint32_t heap_caps_get_largest_free_block(int) { return memoireLibre / 2; }
 struct String {
   std::string s;
   String() {} String(const char* c) : s(c ? c : "") {} String(const std::string& c) : s(c) {} String(char c) : s(1, c) {}
