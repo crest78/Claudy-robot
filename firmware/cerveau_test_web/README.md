@@ -137,3 +137,13 @@ Tout seul (`/tel?seul=1|0`, oui d'origine) ou par le bouton. Ordre : la base, la
 Il ne bouge pas si quelqu'un joue ou se sert de l'appli. La base allumée ou la box revenue le fait rentrer. « Revenir » = pause jusqu'au prochain allumage.
 Limite de l'iPhone : partage activé ne veut pas dire visible. Il s'annonce sur l'écran Partage de connexion, ou environ 90 s après l'avoir rallumé.
 Essais sur PC : `test/test_relais.cpp`, `test/test_5g_auto.cpp`.
+
+## Mode mise à jour (25 déc. 2026)
+
+`mode_maj.h`, `commun/claudy_pause.h`. Pendant qu'une carte se met à jour, Claudy ne suit plus personne, ne bouge plus, ne parle plus, et les écrans disent « MISE À JOUR ».
+- Il démarre seul avec `/maj/reveil?carte=…`, ou quand une carte à jour annonce qu'elle reçoit. Pour une série : `/maj/mode?on=1&s=300` avant (600 s au plus), `/maj/mode?on=0` après. `/maj/mode` seul = l'état.
+- En pause, les adresses qui feraient bouger ou parler Claudy répondent 409 ; `/cmd` n'accepte que `stop` et `relacher`. `/etat` dit `party:true`, donc la caméra se tait sans avoir été modifiée.
+- Il finit toujours seul : 15 s après la fin ou un échec, 40 s après la dernière nouvelle d'une carte, 2 min après un réveil sans envoi. Un écran qui n'entend plus le cerveau reprend au bout de 10 s. Bouton « Réveiller Claudy » dans l'appli.
+- **Envoi coupé** : le serveur web du cœur ESP32 2.0.17 attend l'octet suivant sans limite. `claudy_maj.h` a donc une tâche à part : 30 s sans rien recevoir = « RATÉ », puis redémarrage sur l'ancien programme. Une carte réveillée sans envoi repart après 3 min (10 avant).
+- Une carte n'a cette sécurité qu'après avoir reçu ce programme. La base roulante (autre dépôt) ne l'a pas encore.
+- Essais sur PC : `test/test_pause.cpp`, `test/test_envoi_coupe.cpp` (le vrai code du serveur web, avec un PC qui disparaît).

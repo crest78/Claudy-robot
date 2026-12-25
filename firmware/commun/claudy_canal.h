@@ -49,6 +49,7 @@
 struct ClaudyCanalEtat {
   uint8_t role = BALISE_AUTRE;
   bool chercheur = true;                    // false : ne change jamais de canal tout seul
+  volatile bool muet = false;               // mise à jour par Wi-Fi : ni balise ni changement de canal
   bool bavard = true;                       // messages au moniteur série
   volatile uint32_t dernierAncre = 0;       // millis() de la dernière balise d'ancre entendue
   volatile uint32_t dernierTeleco = 0;      // ... de la télécommande
@@ -112,6 +113,7 @@ inline uint32_t claudyCanalAttente_(uint8_t echecs) {
 
 inline void claudyCanalTic_() {
   ClaudyCanalEtat& e = claudyCanal();
+  if (e.muet) return;
   uint32_t t = millis();
   bool connecte = WiFi.status() == WL_CONNECTED;
   e.impose = connecte || (WiFi.getMode() & WIFI_AP);
