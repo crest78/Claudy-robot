@@ -103,6 +103,7 @@ const int MAX_PHRASES = 96;
 Phrase phrases[MAX_PHRASES];
 int nbPhrases = 0;
 uint32_t joueeA[MAX_PHRASES] = {};             // numéro d'ordre de la dernière fois (0 = jamais)
+uint32_t diteMs[MAX_PHRASES] = {};             // et l'heure
 bool lireVoix(int v, uint32_t pos, void* dst, size_t n) { return partVoix && v < nbPhrases && esp_partition_read(partVoix, phrases[v].debut + pos, dst, n) == ESP_OK; }
 bool infoVoix(int v, uint32_t& taux, uint32_t& n) { if (v < 0 || v >= nbPhrases) return false; taux = phrases[v].taux; n = phrases[v].nb; return true; }
 void chargerVoix() {
@@ -148,7 +149,9 @@ String selonMode(const String& n) {
 // Une phrase peut avoir des variantes numérotées (t_coucou, t_coucou2...). Et quand la CAMÉRA voit passer
 // quelqu'un (coucou, te revoilà, je t'ai vu, ou le sursaut quand on s'approche vite), elle pioche dans tout ce qui
 // va avec un passage, « Au boulot » compris : il anime la pièce (matt passe 20 à 30 fois en 5 minutes).
-// On tire au hasard dans la moitié jouée il y a le plus longtemps : jamais deux fois la même à la suite.
+// On tire au hasard dans le tiers joué il y a le plus longtemps : sur 18 phrases, 12 autres passent avant de réentendre la même.
+// 25 déc. (matt : « il répète souvent ») : les phrases précises de la caméra (sursaut, sourire, hein, au revoir...) n'ont
+// qu'une à trois variantes. Si elles viennent toutes d'être dites, il dit autre chose. Et des extraits de film s'y glissent.
 uint32_t compteurJoue = 0;
 bool memeFamille(const char* n, const String& base) {
   size_t L = base.length();
@@ -157,8 +160,9 @@ bool memeFamille(const char* n, const String& base) {
 int tirer(const uint8_t* choix, int k) {
   if (!k) return -1;
   uint8_t t[MAX_PHRASES]; memcpy(t, choix, k);
+  for (int i = k - 1; i > 0; i--) { int j = esp_random() % (i + 1); uint8_t x = t[i]; t[i] = t[j]; t[j] = x; }   // sinon il commence toujours par les mêmes après un redémarrage
   for (int i = 1; i < k; i++) for (int j = i; j > 0 && joueeA[t[j]] < joueeA[t[j - 1]]; j--) { uint8_t x = t[j]; t[j] = t[j - 1]; t[j - 1] = x; }
-  return t[esp_random() % ((k + 1) / 2)];
+  return t[esp_random() % ((k + 2) / 3)];
 }
 static const char* const ARRIVEE[] = {"coucou", "revoila", "vu", "peur"};
 // à glisser aussi quand quelqu'un passe ; un nom qui n'existe pas dans le mode en cours (v_cafe...) est sauté
@@ -168,13 +172,27 @@ bool estPassage(const String& base) {
   if (base.length() > 2) for (const char* a : ARRIVEE) if (base.substring(2) == a) return true;
   return false;
 }
-int choisirPhrase(const String& base, bool camera) {
+// en 😇 (enfants), seulement ces extraits-là, choisis d'après leur transcription ; en 😈, tous sauf ceux que le paquet interdit au hasard
+static const char* const FILM_SAGE[] = {"bonjour_sabine", "messieurs_dame_bonjour", "he_ket", "je_suis_claudy", "classe_verte", "king_de_la_route",
+                                        "dur_comme_boulot", "mignon_cochon", "original", "rolland_garros", "rime_rame_tartine", "noir_et_blanc",
+                                        "il_est_tout_a_fait_fou", "plait_pas_tout_le_monde", "materiellement_pas_le_temps", "excessivement_enervant",
+                                        "arrete_un_bus", "quest_ce_qui_a"};
+bool filmSage(const char* nom) { for (const char* a : FILM_SAGE) if (!strcmp(nom, a)) return true; return false; }
+const uint32_t OUBLI_MS = 600000;                             // 10 minutes
+// la caméra redemande une phrase précise, et toutes ses variantes viennent d'être dites (la douce « triste » reste toujours elle-même)
+bool rabache(const String& base) {
+  if (base.length() < 3 || base.substring(2) == "triste") return false;
+  int k = 0;
+  for (int v = 0; v < nbPhrases; v++) if (memeFamille(phrases[v].nom, base)) { k++; if (!joueeA[v] || millis() - diteMs[v] > OUBLI_MS) return false; }
+  return k > 0;
+}
+enum { PRECIS, AMBIANT, PASSAGE };           // cette phrase et ses variantes ; autre chose à la place ; quelqu'un passe
+int choisirPhrase(const String& base, int quoi) {
   uint8_t choix[MAX_PHRASES]; int k = 0;
-  const bool large = camera && estPassage(base);
   for (int v = 0; v < nbPhrases; v++) {
-    bool bon = memeFamille(phrases[v].nom, base);
-    if (large) {
-      for (const char* a : ARRIVEE) bon = bon || memeFamille(phrases[v].nom, base.substring(0, 2) + a);
+    bool bon = quoi != AMBIANT && memeFamille(phrases[v].nom, base);
+    if (quoi != PRECIS && !base.endsWith("aurevoir")) for (const char* a : ARRIVEE) bon = bon || memeFamille(phrases[v].nom, base.substring(0, 2) + a);
+    if (quoi != PRECIS) {
       for (const char* a : AMBIANCE) bon = bon || memeFamille(phrases[v].nom, base.substring(0, 2) + a);
     }
     if (bon) choix[k++] = v;
@@ -183,7 +201,7 @@ int choisirPhrase(const String& base, bool camera) {
 }
 void direPhrase(int v, bool visage) {
   if (!trash && !strncmp(phrases[v].nom, "t_", 2)) return;       // dernier verrou : en 😇 (enfants), jamais une réplique 😈
-  joueeA[v] = ++compteurJoue;
+  joueeA[v] = ++compteurJoue; diteMs[v] = millis();
   son::fichier(son::FIC_VOIX + v); dernier = phrases[v].nom; son::dernier = dernier;
   if (visage) mimique::lancer(dernier, (uint64_t)phrases[v].nb * 1000 / phrases[v].taux);
 }
@@ -212,15 +230,22 @@ bool jouerAuHasard() {                          // party : n'importe quelle rép
 }
 
 // visage : la phrase est lancée sans humeur ni animation à côté (appli) -> le cerveau s'en charge
-bool jouer(const String& demande, bool couper = true, bool visage = false) {
+// camera : Claudy réagit à quelqu'un -> il évite de se répéter ; sinon (bouton de l'appli) on joue ce qui est demandé
+bool jouer(const String& demande, bool couper = true, bool visage = false, bool camera = false) {
   // 😈 et le PC de matt est en train de parler (POST /bruit/pcm) : on ne lui coupe pas la parole avec une réplique
   if (trash && (demande.startsWith("v_") || demande.startsWith("t_")) && son::joue && dernier == "pcm") return true;
   const String base = selonMode(demande);
-  int v = base.startsWith("v_") || base.startsWith("t_") ? choisirPhrase(base, !visage) : -1;   // sans compression d'abord
+  const bool phrase = base.startsWith("v_") || base.startsWith("t_");
+  const int quoi = !camera || !phrase ? PRECIS : !visage && estPassage(base) ? PASSAGE : rabache(base) ? AMBIANT : PRECIS;
+  if (quoi != PRECIS && rep::nb && esp_random() % (trash ? 2 : 3) == 0) {      // un extrait de film court, une fois sur deux en 😈, sur trois en 😇
+    if (direReplique(rep::auHasard(trash, 5000, trash ? nullptr : filmSage))) return true;
+  }
+  int v = phrase ? choisirPhrase(base, quoi) : -1;                             // sans compression d'abord
+  if (v < 0 && quoi == AMBIANT) v = choisirPhrase(base, PRECIS);
   if (v >= 0) {
     if (couper) son::stop();
     direPhrase(v, visage);
-    if (!visage && estPassage(base)) tetePassage(base.endsWith("peur"));   // et une autre tête à chaque fois
+    if (quoi == PASSAGE) tetePassage(base.endsWith("peur"));   // et une autre tête à chaque fois
     return true;
   }
   int f = chercher(base);
@@ -514,7 +539,7 @@ void routes() {
     if (serveur.hasArg("mode")) { changerMode(arg("mode", 0) == 1); }     // party.h : visage, animations, répliques, bruitages
     if (serveur.arg("c") == "stop") { partyStop(true); son::stop(); }
     if (partyOccupe()) { repondre(); return; }          // 🎉 la caméra attend la fin de la party
-    if (serveur.hasArg("n")) jouer(serveur.arg("n"), true, !serveur.header("User-Agent").startsWith("ESP32"));   // la caméra (ESP32HTTPClient) envoie déjà l'humeur et l'animation
+    if (serveur.hasArg("n")) jouer(serveur.arg("n"), true, !serveur.header("User-Agent").startsWith("ESP32"), depuisCamera());   // la caméra (ESP32HTTPClient) envoie déjà l'humeur et l'animation
     if (serveur.hasArg("anim")) demanderAnim((uint8_t)arg("anim", 0));
     repondre(serveur.hasArg("liste") || serveur.args() == 0);
   });

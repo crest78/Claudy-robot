@@ -58,19 +58,28 @@ void charger() {
 
 int chercher(const String& n) { for (int i = 0; i < nb; i++) if (n == liste[i].nom) return i; return -1; }
 
-// Au hasard, sans redire la même tant que toutes n'y sont pas passées. maxMs : 0 = toutes les longueurs
+// Au hasard, sans redire la même tant que toutes n'y sont pas passées. maxMs : 0 = toutes les longueurs ;
+// bonne : seulement celles qui lui plaisent (bruitages.h, quand quelqu'un passe)
 static uint8_t dite[MAX_REP] = {};
-int auHasard(bool trash, uint32_t maxMs = 0) {
+int auHasard(bool trash, uint32_t maxMs = 0, bool (*bonne)(const char* nom) = nullptr) {
   for (int tour = 0; tour < 2; tour++) {
     int k = 0, choix = -1;
     for (int i = 0; i < nb; i++) {
-      if (liste[i].grossier > (trash ? 1u : 0u) || (maxMs && liste[i].dureeMs > maxMs) || dite[i]) continue;
-      if (esp_random() % ++k == 0) choix = i;
+      if (liste[i].grossier > (trash ? 1u : 0u) || (maxMs && liste[i].dureeMs > maxMs) || (bonne && !bonne(liste[i].nom))) continue;
+      if (tour) dite[i] = 0;                 // toutes dites : on oublie celles-là seulement
+      if (!dite[i] && esp_random() % ++k == 0) choix = i;
     }
     if (choix >= 0) { dite[choix] = 1; return choix; }
-    memset(dite, 0, sizeof dite);
   }
   return -1;
+}
+
+void oublier() { memset(dite, 0, sizeof dite); }
+// Party du film (party.h) : combien le mode en cours en permet, et combien n'ont pas encore été dites
+int combien(bool trash, bool pasDites) {
+  int k = 0;
+  for (int i = 0; i < nb; i++) k += liste[i].grossier <= (trash ? 1u : 0u) && !(pasDites && dite[i]);
+  return k;
 }
 
 // Dans la tâche du son (pieces.h) : décode et joue, la bouche suit comme pour une phrase
