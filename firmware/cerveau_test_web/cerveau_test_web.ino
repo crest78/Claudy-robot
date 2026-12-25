@@ -1005,6 +1005,7 @@ void oublierWifi() {
 #include "party.h"      // 🎉 tout ce qu'il sait faire, dans le désordre
 #include "jeux_tactiles.h"  // 🎮 jeux tactiles : sons, moteurs bloqués, route /jeu
 void quitterRobot(const char* raison = "« Claudy robot » de la base perdu : le cerveau reprend la main");
+bool auCalme(uint32_t silence = 60000);   // personne ne se sert de Claudy, ni de l'appli depuis « silence » ms
 #include "tel5g.h"      // Internet par le partage de connexion de l'iPhone
 #include "aleatoire.h"  // 🎲 animations ou visages au hasard, sans bruit
 
@@ -1067,6 +1068,7 @@ void initWifi() {
   { static const char* entetes[] = {"User-Agent"}; serveur.collectHeaders(entetes, 1); }
   serveur.on("/cmd", pageCommande);
   tel::charger();
+  tel::guetterTelephones();
   serveur.on("/tel", tel::route);
   routesVisage();
   piecesRoutes();
@@ -1187,7 +1189,8 @@ void quitterRobot(const char* raison) {
       ipMaison = WiFi.localIP().toString(); canal = WiFi.channel(); surBox = true;
       WiFi.setAutoReconnect(true);
       journaliser("Wi-Fi maison OK : http://" + ipMaison + "  ou  http://claudy.local");
-    } else WiFi.disconnect(false, false);
+      tel::boxRefus = 0;
+    } else { WiFi.disconnect(false, false); tel::boxRefus = millis() | 1; }
   }
   if (!surBox) {                       // sur la box : pas de Wi-Fi de secours (même réseau 192.168.100.x, les deux se gêneraient)
     WiFi.mode(WIFI_AP_STA);            // comme au démarrage (STA pour guetter la base)
@@ -1209,7 +1212,7 @@ void surveillerRobot() {               // sur la base : 10 s sans connexion = el
 // (la tête et les bras restent tenus), le cerveau crée « Claudy robot », et rejoint celui de la base s'il existe.
 void surveillerBox() {
   if (essaiSansBox) {
-    if ((int32_t)(millis() - essaiSansBox) >= 0) { essaiSansBox = 0; if (!surBox) quitterRobot("fin de l'essai sans la box"); }
+    if ((int32_t)(millis() - essaiSansBox) >= 0) { essaiSansBox = 0; if (tel::occupe()) tel::finir("fin de l'essai sans la box"); else if (!surBox) quitterRobot("fin de l'essai sans la box"); }
     else if (surBox) quitterRobot("essai sans la box : le cerveau prend le relais");
     return;
   }
@@ -1219,8 +1222,8 @@ void surveillerBox() {
 // tous les canaux coupait les ordres aux servos et l'appli un instant, toutes les 30 s.)
 // La box, elle, peut être partout : on la cherche rarement, et seulement quand personne ne se sert de Claudy.
 // (Quelqu'un devant lui ne suffit pas à le retenir : matt veut qu'il y aille au bout d'une minute.)
-bool auCalme() {
-  if (partyEnCours() || jeuEnCours() || son::joue || demoPas >= 0 || presetJoue >= 0 || millis() - derniereDemande < 60000) return false;
+bool auCalme(uint32_t silence) {
+  if (partyEnCours() || jeuEnCours() || son::joue || demoPas >= 0 || presetJoue >= 0 || millis() - derniereDemande < silence) return false;
   // le cou et la tête qui suivent quelqu'un ne comptent pas : ils repoussaient le retour sur la box de 2 min en 2 min (24 déc., 304 s).
   // Pendant la coupure, l'ESP du corps garde leur position.
   for (int i = 0; i < 4; i++) {
@@ -1235,6 +1238,7 @@ void chercherRobot() {
   static int canalBox = 0;
   static String box = prefs.getString("ssid", "");   // changer de box redémarre la carte
   if (surRobot || surBox || tel::occupe()) { tBox = millis(); return; }   // iPhone : la recherche couperait son Wi-Fi
+  if (!pourBox && tel::veille()) { t = max<uint32_t>(t, millis() - 9000); return; }   // l'iPhone est-il là ? Puis la base, 1 s après
   int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return;
   if (pourBox) {                     // la box est-elle là ? Un canal à la fois : en une seule fois, avec notre Wi-Fi allumé,

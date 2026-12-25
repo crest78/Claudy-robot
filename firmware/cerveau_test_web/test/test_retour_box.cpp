@@ -1,6 +1,6 @@
 // Essai sur PC du retour sur la box pendant que le cou suit quelqu'un, avec le vrai code du cerveau et un faux Wi-Fi (24 déc.).
 //   cd firmware/cerveau_test_web
-//   sed -n '/^bool auCalme() {/,/^void loop() {/p' cerveau_test_web.ino | sed '$d' > /tmp/box.h
+//   sed -n '/^bool auCalme(uint32_t silence) {/,/^void loop() {/p' cerveau_test_web.ino | sed '$d' > /tmp/box.h
 //   g++ -w -std=c++17 -I/tmp test/test_retour_box.cpp -o /tmp/test_box && /tmp/test_box && /tmp/test_box 1
 #include <algorithm>
 #include <cmath>
@@ -26,7 +26,7 @@ struct {                                               // un canal à la fois, 1
   void scanDelete() { etat = -2; }
   String SSID(int) { return "box"; } int RSSI(int) { return -50; } String BSSIDstr(int) { return "x"; } String softAPmacAddress() { return "moi"; }
 } WiFi;
-namespace son { bool joue = false; } namespace tel { bool occupe() { return false; } }
+namespace son { bool joue = false; } namespace tel { bool occupe() { return false; } bool veille() { return false; } }
 bool party = false, surRobot = false, surBox = false; int demoPas = -1, presetJoue = -1;
 bool partyEnCours() { return party; } bool jeuEnCours() { return false; }
 uint32_t derniereDemande = 0, essaiSansBox = 0, pauseRobot = 0;
@@ -34,6 +34,7 @@ bool radarSuivi = true, teteLente = false, actif[4] = {true, true, false, false}
 bool suiviLibre() { return radarSuivi && presetJoue < 0 && demoPas < 0 && !party; }
 bool arrive() { for (int i = 0; i < 4; i++) if (actif[i] && fabsf(pos[i] - cible[i]) > 0.5f) return false; return true; }
 void passerSurRobot() {} void quitterRobot(const char*) { surBox = true; }
+bool auCalme(uint32_t silence = 60000);
 #include "box.h"
 
 int rates = 0;

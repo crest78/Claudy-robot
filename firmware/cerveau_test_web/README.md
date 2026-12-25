@@ -133,4 +133,7 @@ Rien à mettre à jour dans les yeux ni dans la bouche. Nouvelle phrase = une li
 Appli → Réglages → « 📶 Ma 5G » (`tel5g.h`, `src/relais.h`). Seul le cerveau entre sur le partage de connexion ;
 « Claudy robot » reste allumé, et la caméra passe par le cerveau (port 8443) pour joindre Gemini.
 L'iPhone qui partage ouvre `http://172.20.10.13` ; un autre appareil reste sur « Claudy robot », `http://192.168.100.164`.
-Rien ne se passe sans le bouton ; pas avec la base allumée. Essai du relais sur PC : `test/test_relais.cpp`.
+Tout seul (`/tel?seul=1|0`, oui d'origine) ou par le bouton. Ordre : la base, la box, l'iPhone enregistré, sinon « Claudy robot ».
+Il ne bouge pas si quelqu'un joue ou se sert de l'appli. La base allumée ou la box revenue le fait rentrer. « Revenir » = pause jusqu'au prochain allumage.
+Limite de l'iPhone : partage activé ne veut pas dire visible. Il s'annonce sur l'écran Partage de connexion, ou environ 90 s après l'avoir rallumé.
+Essais sur PC : `test/test_relais.cpp`, `test/test_5g_auto.cpp`.
