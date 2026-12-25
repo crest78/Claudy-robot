@@ -19,7 +19,7 @@
 //    /pieces                         état de tout en JSON
 //    /son?c=bip|gamme|coucou|balayage|alarme|court|stop   /son?c=note&f=440&ms=500   /son?c=vol&v=0..100
 //    /micro?on=1                     écoute les micros (niveaux dans /pieces)
-//    /led?z=0..3&e=0..5&c=ff8800     effet + couleur d'une zone (z=-1 : toutes)
+//    /led?z=0..3&e=0..12&c=ff8800     effet + couleur d'une zone (z=-1 : toutes)
 //    /led?lum=0..255   /led?n=17,50,14,14   /led?compte=k (-1 = fin)   /led?sauver=1
 //    /mpu?c=zero  /mpu?c=reagir&on=1
 // =====================================================================
@@ -53,9 +53,20 @@ static const int8_t IDX_IMA[16] = {-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2
 
 static int16_t buf[256 * 2];
 static int nbuf = 0;
+// Force de tout ce qui sort du haut-parleur (0..255), pour les LED : rapportée au plus fort entendu, donc
+// pareille quel que soit le volume choisi. La voix a sa propre mesure, plus fine (niveau, plus bas).
+volatile uint8_t force = 0;
+static int32_t crete = 0;
+static float creteMax = 1;
+static void mesurerForce() {
+  creteMax = max((float)crete, max(creteMax * 0.997f, 60.0f));
+  force = (uint8_t)(255 * min(1.0f, crete / creteMax));
+  crete = 0;
+}
 static void pousser(int16_t s) {                       // même son sur les 2 voies (amplis en mono)
   buf[2 * nbuf] = buf[2 * nbuf + 1] = s;
-  if (++nbuf == 256) { size_t e; i2s_write(I2S_NUM_0, buf, sizeof buf, &e, portMAX_DELAY); nbuf = 0; }
+  int32_t a = s < 0 ? -(int32_t)s : s; if (a > crete) crete = a;
+  if (++nbuf == 256) { size_t e; mesurerForce(); i2s_write(I2S_NUM_0, buf, sizeof buf, &e, portMAX_DELAY); nbuf = 0; }
 }
 // Volume de la voix en ce moment (0..255) : la bouche s'ouvre avec (mimiques.h). Mesuré sur le son d'origine,
 // par rapport au plus fort de la phrase : la bouche bouge pareil quel que soit le volume choisi.
@@ -145,6 +156,8 @@ static void jouerPcm() {
 bool (*lireVoix)(int v, uint32_t pos, void* dst, size_t n) = nullptr;
 bool (*infoVoix)(int v, uint32_t& taux, uint32_t& nb) = nullptr;
 const int FIC_VOIX = 1000;               // fic = FIC_VOIX + n° de la phrase
+const int FIC_REPLIQUE = 2000;           // fic = FIC_REPLIQUE + n° de l'extrait de film (repliques.h, MP3)
+void (*jouerReplique)(int r) = nullptr;
 static void jouerVoix(int v) {
   uint32_t taux, nb;
   if (!infoVoix || !infoVoix(v, taux, nb)) return;
@@ -171,7 +184,8 @@ void tache(void*) {
     Note n;
     if (xQueueReceive(file, &n, portMAX_DELAY) != pdTRUE) continue;
     joue = true;
-    if (n.fic >= FIC_VOIX) jouerVoix(n.fic - FIC_VOIX);
+    if (n.fic >= FIC_REPLIQUE) { if (jouerReplique) jouerReplique(n.fic - FIC_REPLIQUE); }
+    else if (n.fic >= FIC_VOIX) jouerVoix(n.fic - FIC_VOIX);
     else if (n.fic >= 0) jouerFichier(n.fic);
     else if (n.fic == -2) jouerPcm();
     else {
@@ -185,9 +199,12 @@ void tache(void*) {
         phase += 2 * PI * n.f / TAUX; if (phase > 2 * PI) phase -= 2 * PI;
       }
     }
+    // Fin du son : i2s_write rend la main alors que les 96 dernières ms (6 x 256 points) attendent encore d'être jouées.
+    // On pousse du silence derrière, sinon l'effacement ci-dessous les avale (un « pop » de 60 ms ne s'entendait pas).
+    for (int k = 0; k < 6 * 256 && !couper && !uxQueueMessagesWaiting(file); k++) pousser(0);
     vider();
     if (couper) { xQueueReset(file); couper = false; }
-    if (!uxQueueMessagesWaiting(file)) { i2s_zero_dma_buffer(I2S_NUM_0); joue = false; }
+    if (!uxQueueMessagesWaiting(file)) { i2s_zero_dma_buffer(I2S_NUM_0); joue = false; force = 0; }
   }
 }
 
@@ -207,7 +224,7 @@ bool demarrer() {
   if (!ok) return false;
   i2s_zero_dma_buffer(I2S_NUM_0);
   file = xQueueCreate(64, sizeof(Note));
-  xTaskCreatePinnedToCore(tache, "son", 4096, nullptr, 2, nullptr, 0);
+  xTaskCreatePinnedToCore(tache, "son", 7168, nullptr, 2, nullptr, 0);
   return true;
 }
 void note(uint16_t f, uint16_t ms) { if (ok) { Note n = {f, ms, -1}; xQueueSend(file, &n, 0); } }
@@ -319,7 +336,7 @@ const int NZ = 4;
 const char* NOMS[NZ] = {"Auréole", "Torse", "Socle avant", "Socle (reste)"};
 // 16 déc. : l'auréole (zone 0) reste ici sur le GPIO 18 ; torse et socle (zones 1..3) sont sur
 // l'ESP du corps (GPIO 23) : le cerveau lui envoie leurs réglages (envoyerCorps()).
-enum { ETEINT, FIXE, RESPIRE, ARC, CHENILLARD, SCINTILLE, VIVANT, NB_EFFETS };   // VIVANT : suit le visage (claudy_lumieres.h)
+enum { ETEINT, FIXE, RESPIRE, ARC, CHENILLARD, SCINTILLE, VIVANT, FLAMMES, OCEAN, AURORE, COMETES, ETOILES, COEUR, NB_EFFETS };   // VIVANT et la suite : claudy_lumieres.h
 struct Zone { uint8_t n, effet; uint32_t couleur; };
 struct Reglages { uint32_t version; Zone z[NZ]; uint8_t lum; };
 const uint32_t VERSION = 0xC1A0E001;
@@ -329,6 +346,10 @@ CRGB leds[MAX];
 int compte = -1;                          // test : seule la LED n° compte s'allume
 bool change = true;
 bool pendantSon = false;                  // false : l'auréole se fige pendant qu'il parle (grésillement à 25 ms, 22 déc.)
+
+lumieres::Monde monde;                    // la voix, les gens, les jeux : pour l'auréole, et envoyé au corps
+uint8_t evt = 0, evtSeq = 0;              // dernier bruit d'un jeu tactile (jeux_tactiles.h)
+void evenement(uint8_t s) { evt = s; evtSeq++; }
 
 int total() { int t = 0; for (auto& z : r.z) t += z.n; return min(t, MAX); }
 void charger() {
@@ -363,13 +384,37 @@ void envoyerCorps() {                     // zones 1..3 -> ESP du corps (au chan
   esp_now_send(DIFFUSION, (const uint8_t*)&m, sizeof m);
   avant = m; t = millis();
 }
+// Ce qui se passe, pour les LED (ClaudyAmbianceMsg) : 25 fois/s pendant un son, sinon 5 fois/s et à chaque changement
+void envoyerAmbiance() {
+  static ClaudyAmbianceMsg avant = {};
+  static uint32_t te = 0;
+  uint32_t t = millis();
+  if (t - te < 20) return;
+  ClaudyAmbianceMsg m = {};
+  m.magic = CLAUDY_AMBIANCE_MAGIC; m.version = CLAUDY_CORPS_VERSION;
+  m.drap = (son::parle ? AMB_PARLE : 0) | (son::joue ? AMB_SON : 0) | (bruit::trash ? AMB_TRASH : 0) | (partyEnCours() ? AMB_PARTY : 0) |
+           (jeuEnCours() ? AMB_JEU : 0) | (personneLa() ? AMB_PERSONNE : 0);
+  m.voix = son::parle ? son::niveau : (son::joue ? son::force : 0);
+  m.distDm = personneLa() ? (uint8_t)constrain(personneDist() / 100, 0.0f, 255.0f) : 255;
+  m.evt = evt; m.evtSeq = evtSeq; m.horloge = t;
+  bool change = m.drap != avant.drap || m.evtSeq != avant.evtSeq;
+  if (!change && t - te < (son::joue ? 40 : 200)) return;
+  te = t; avant = m;
+  lumieres::recuAmbiance(monde, m, t);
+  if (espnowOk) esp_now_send(DIFFUSION, (const uint8_t*)&m, sizeof m);
+}
 void boucle() {
   static uint32_t t = 0;
+  static bool fige = false;
   envoyerCorps();
+  envoyerAmbiance();
   if (millis() - t < 25) return;
-  if (son::joue && !pendantSon && !(partyEnCours() && !son::parle)) return;   // 🎉 elle bouge avec les bruitages, pas pendant ses répliques
+  bool figer = son::joue && !pendantSon && !(partyEnCours() && !son::parle) && compte < 0;   // 🎉 elle bouge avec les bruitages, pas pendant ses répliques
+  if (figer && fige) return;                // une seule image au début du son, puis plus rien sur le fil
+  fige = figer;
   t = millis();
-  bool anime = false;
+  lumieres::avancer(monde, visageLum, t);
+  bool anime = false, vivant = r.z[0].effet == VIVANT;
   fill_solid(leds, MAX, CRGB::Black);
   if (compte >= 0) {
     for (int i = 0; i < total(); i += 10) leds[i] = CRGB(40, 0, 0);    // repères rouges toutes les 10 LED
@@ -380,7 +425,14 @@ void boucle() {
       Zone& z = r.z[k];
       CRGB c = CRGB(z.couleur);
       if (z.effet == VIVANT) {                // l'auréole suit le visage (seule la zone 0 est sur ce ruban)
-        if (k == 0) lumieres::dessiner(leds + d, min<int>(z.n, MAX - d), lumieres::Z_AUREOLE, visageLum, millis());
+        if (k == 0) {
+          if (figer) lumieres::figee(leds, min<int>(z.n, MAX), monde);
+          else lumieres::dessiner(leds, min<int>(z.n, MAX), lumieres::Z_AUREOLE, visageLum, monde, t);
+        }
+        anime = true; d += z.n; continue;
+      }
+      if (z.effet > VIVANT) {
+        if (k == 0) lumieres::effetChoisi(leds, min<int>(z.n, MAX), lumieres::Z_AUREOLE, z.effet, c, monde, t);
         anime = true; d += z.n; continue;
       }
       for (int i = 0; i < z.n && d + i < MAX; i++) {
@@ -397,7 +449,10 @@ void boucle() {
       d += z.n;
     }
   }
-  if (anime || change) { FastLED.setBrightness(min<uint8_t>(r.lum, 153)); FastLED.show(); change = false; }
+  if (anime || change) {
+    float lum = r.lum * (vivant && compte < 0 && !figer ? lumieres::elan(monde, t) : 1);
+    FastLED.setBrightness((uint8_t)min<float>(lum, 153)); FastLED.show(); change = false;
+  }
 }
 void eteindre() { for (auto& z : r.z) z.effet = ETEINT; compte = -1; change = true; }
 }  // namespace led

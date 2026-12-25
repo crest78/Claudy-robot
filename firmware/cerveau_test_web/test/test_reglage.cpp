@@ -30,8 +30,9 @@ float pos[4], cible[4], posGarde[4]; bool actif[4], enRepos[4]; uint32_t bougeMs
 bool radarSuivi = false, reposAuto = true; int presetJoue = -1; extern int reglageI; void reglageFin();
 struct { float v = 0; float pas(float p, float, float) { return p; } } gesteCou;
 uint32_t posGardeOk; const uint32_t POS_GARDE = 1; const uint32_t REPOS_MS = 30000;
-bool partyEnCours() { return false; } bool personneLa() { return false; } void baseStop() {}
+bool enfantJoue = false; bool jeuEnCours() { return enfantJoue; } bool partyEnCours() { return false; } bool personneLa() { return false; } void baseStop() {}
 int sauves = 0; void sauverConfig() { sauves++; }
+const uint32_t REPOS_SUIVI_MS = 120000; bool teteLente = false, couLent = false; auto& gesteTete = gesteCou; auto& gesteCouLent = gesteCou; bool suiviLibre() { return false; }   // le suivi : test_suivi_auto.cpp
 #include "servos.h"
 #include "reglage.h"
 
@@ -78,6 +79,11 @@ int main() {
   cfg.maxi[0] = 60; cfg.mini[0] = -85; assert(ample(0, 40) == 60 && ample(0, -40) == -80 && ample(0, 20) == 30);
   // 8) relâché ou figé pendant un réglage : il ne repart pas tout seul
   pousser(2, -5); relacherTout(); avancer(20000); assert(!actif[2] && !sortieUs[2]);
+  // 9) un enfant joue sur le visage : rien ne bouge, même en plein geste, et rien ne repart tout seul après
+  cfg = M; for (int i = 0; i < 4; i++) aller(i, 0); avancer(8000);
+  aller(0, 30); aller(2, -90); avancer(400); enfantJoue = true; float p0 = pos[0], p2 = pos[2]; assert(p0 > 2 && p0 < 28);
+  aller(0, -30); aller(1, 8); avancer(5000); assert(pos[0] == p0 && pos[2] == p2 && fabsf(pos[1]) < 0.1f);
+  enfantJoue = false; avancer(3000); assert(pos[0] == p0 && pos[2] == p2);
   printf("plus grand saut : %.0f µs en 20 ms\n", sautMax); assert(sautMax <= 14);
   puts("TOUT EST BON");
 }

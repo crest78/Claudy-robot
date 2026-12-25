@@ -10,6 +10,8 @@
 //    humeur, clignement, regard imposé, luminosité, démo, animation.
 //  - L'œil gauche mène : il envoie regard, clignements et animations à l'œil
 //    droit, pour que les deux yeux fassent la même chose en même temps.
+//  - Jeux tactiles (jeux_regles.h, jeux_dessin.h) : un doigt posé sans bouger sur CHAQUE œil
+//    pendant 1,2 s ouvre le menu (2 s pour quitter) ; l'appli aussi. L'œil gauche arbitre.
 //  - Tapoter l'écran : une réaction au hasard. 3 tapotements rapides : le
 //    tournis. 6 : il se fâche.
 //
@@ -36,6 +38,8 @@
 #include "dessin_oeil.h"
 #include "animations.h"
 #include "capteurs.h"
+#include "jeux_regles.h"
+#include "jeux_dessin.h"
 #include <Preferences.h>
 
 // Sens des capteurs : réglables au clavier sans recompiler, gardés en mémoire
@@ -62,7 +66,7 @@ void chargerReglages() {
   invTactX = memoire.getBool("tactX", invTactX); invTactY = memoire.getBool("tactY", invTactY);
   rotationOeil = memoire.getUChar("rotation", rotationOeil) & 3;
   styleCourant = memoire.getUChar("style", 0);
-  if (styleCourant >= NB_STYLES) styleCourant = 0;
+  if (styleCourant >= NB_STYLES_CHOIX) styleCourant = 0;
   if (memoire.getBytesLength("zero") == sizeof(zeroG)) {
     memoire.getBytes("zero", zeroG, sizeof(zeroG));
     zeroEnregistre = true;
@@ -179,6 +183,15 @@ uint8_t gesteSeq = 0, dernierGeste = GESTE_AUCUN;
 
 bool nuit = false;
 
+// Jeux tactiles
+JeuArbitre arbitre;                         // les règles (l'œil gauche seulement)
+JeuEcran jeu;                               // ce que cet œil affiche
+bool jeuAffiche = false;                    // le jeu prend tout l'écran à la place de l'œil
+uint8_t jeuTouches = 0, jeuTouchesEvt = 0;  // doigts posés, et l'événement affiché à ce moment-là
+uint8_t tenuDs = 0;                         // doigt immobile depuis (dixièmes de seconde)
+uint8_t tenuDroitDs = 0; uint32_t tenuDroitVu = 0;
+int jeuOrdreVu = -1;                        // dernier ordre de l'appli (chacun arrive plusieurs fois)
+
 // ---------------------------------------------------------------------
 //  Petits outils
 // ---------------------------------------------------------------------
@@ -224,7 +237,8 @@ void envoyerSynchro();
 // Style du visage : n (0..NB_STYLES-1), gardé en mémoire ; le meneur le transmet
 // memoriser = false : le mode démo essaie les styles sans changer celui gardé en mémoire
 void changerStyle(int n, bool memoriser = true) {
-  n %= NB_STYLES; if (n < 0) n += NB_STYLES;
+  if (n < 0 || n > STYLE_BARATINEUR) n = (n + NB_STYLES_CHOIX) % NB_STYLES_CHOIX;
+  if (n == STYLE_BARATINEUR) memoriser = false;          // de passage : jamais son visage de départ
   if (n == styleCourant) return;
   styleCourant = n;
   if (memoriser) memoire.putUChar("style", styleCourant);
@@ -232,10 +246,12 @@ void changerStyle(int n, bool memoriser = true) {
   Serial.printf("Style %d : %s\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
   if (MENEUR) envoyerSynchro();
 }
+// Suivant ou précédent, parmi ceux qu'on choisit
+void styleVoisin(int sens, bool memoriser = true) { changerStyle((styleCourant % NB_STYLES_CHOIX + sens + NB_STYLES_CHOIX) % NB_STYLES_CHOIX, memoriser); }
 // Un ordre de style (télécommande, cerveau) : numéro, ou suivant / précédent
 void ordreStyle(uint8_t v) {
-  if (v == CLAUDY_STYLE_SUIVANT) changerStyle(styleCourant + 1);
-  else if (v == CLAUDY_STYLE_PRECEDENT) changerStyle(styleCourant - 1);
+  if (v == CLAUDY_STYLE_SUIVANT) styleVoisin(1);
+  else if (v == CLAUDY_STYLE_PRECEDENT) styleVoisin(-1);
   else if (v < NB_STYLES) changerStyle(v);
 }
 
@@ -243,14 +259,14 @@ void ordreStyle(uint8_t v) {
 void arreterDemo() {
   if (!demo) return;
   demo = false;
-  if (spectacle && !suitLeMeneur()) changerStyle(memoire.getUChar("style", 0) % NB_STYLES, false);
+  if (spectacle && !suitLeMeneur()) changerStyle(memoire.getUChar("style", 0) % NB_STYLES_CHOIX, false);
   spectacle = false;
 }
 
 // Lance une animation. dureeDs : 0 = normale, 0xFFFF = en boucle.
 // seq : numéro de l'animation chez le meneur (sert de graine aux variations, la même partout)
 void jouerAnimation(uint8_t a, uint16_t dureeDs = 0, int seq = -1) {
-  if (a >= ANIM_NB) return;
+  if (a >= ANIM_NB || jeuAffiche) return;         // un enfant joue : on ne le dérange pas
   uint32_t dureeMs = dureeDs == CLAUDY_ANIM_EN_BOUCLE ? 0xFFFFFFFFu : (uint32_t)dureeDs * 100;
   uint8_t graine = seq >= 0 ? (uint8_t)seq : (uint8_t)(animSeq + 1);
   animateur.lancer(a, millis(), dureeMs, graine);
@@ -354,8 +370,8 @@ void geste(uint8_t g) {
     case GESTE_GLISSE_DROITE: jouerAnimation(hasardEntier(2) ? ANIM_REGARD_SUIT : ANIM_LOUCHE); break;
     case GESTE_APPUI_LONG:    jouerAnimation(hasardEntier(2) ? ANIM_AMOUREUX : ANIM_BISOU_VOLANT); break;
     case GESTE_CERCLE:        jouerAnimation(ANIM_TOURNIS); break;
-    case GESTE_STYLE_SUIVANT:   changerStyle(styleCourant + 1); jouerAnimation(ANIM_SURSAUT); break;
-    case GESTE_STYLE_PRECEDENT: changerStyle(styleCourant - 1); jouerAnimation(ANIM_SURSAUT); break;
+    case GESTE_STYLE_SUIVANT:   styleVoisin(1); jouerAnimation(ANIM_SURSAUT); break;
+    case GESTE_STYLE_PRECEDENT: styleVoisin(-1); jouerAnimation(ANIM_SURSAUT); break;
   }
   prochaineAnimSpontanee = millis() + 15000;
 }
@@ -363,7 +379,8 @@ void geste(uint8_t g) {
 // ---------------------------------------------------------------------
 //  ESP-NOW : réception (tâche Wi-Fi -> file -> boucle principale)
 // ---------------------------------------------------------------------
-struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyHeureMsg heure; ClaudyStyleMsg style; }; };
+struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyHeureMsg heure; ClaudyStyleMsg style;
+                                     ClaudyJeuEtat jeu; ClaudyJeuTouche touche; ClaudyJeuOrdre ordre; }; };
 QueueHandle_t fileRecus;
 
 void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
@@ -380,6 +397,11 @@ void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
     r.type = 4; memcpy(&r.heure, donnees, sizeof(ClaudyHeureMsg));
   } else if (taille == sizeof(ClaudyStyleMsg) && donnees[0] == CLAUDY_STYLE_MAGIC) {
     r.type = 5; memcpy(&r.style, donnees, sizeof(ClaudyStyleMsg));
+  } else if (taille >= 3 && donnees[0] == CLAUDY_JEU_MAGIC && donnees[1] == CLAUDY_JEU_VERSION) {
+    if (donnees[2] == JEU_MSG_ETAT && taille == sizeof(ClaudyJeuEtat) && OEIL_DROIT) { r.type = 6; memcpy(&r.jeu, donnees, taille); }
+    else if (donnees[2] == JEU_MSG_TOUCHE && taille == sizeof(ClaudyJeuTouche) && MENEUR) { r.type = 7; memcpy(&r.touche, donnees, taille); }
+    else if (donnees[2] == JEU_MSG_ORDRE && taille == sizeof(ClaudyJeuOrdre) && MENEUR) { r.type = 8; memcpy(&r.ordre, donnees, taille); }
+    else return;
   } else return;
   xQueueSend(fileRecus, &r, 0);
 }
@@ -539,18 +561,104 @@ void vecteurVersImage(float& x, float& y) {
   }
 }
 
+// ---------------------------------------------------------------------
+//  Jeux tactiles
+// ---------------------------------------------------------------------
+void jeuEnvoyer() { esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&arbitre.e, sizeof arbitre.e); }
+void jeuEnvoyerTouche() {                     // œil droit -> œil gauche
+  ClaudyJeuTouche m = { CLAUDY_JEU_MAGIC, CLAUDY_JEU_VERSION, JEU_MSG_TOUCHE, ECR_OEIL_DROIT, jeu.e.partie, jeuTouchesEvt, jeuTouches, tenuDs, jeu.points };
+  esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof m);
+}
+
+void jeuToucheRecue(const ClaudyJeuTouche& m, uint32_t t) {
+  if (m.source != ECR_OEIL_DROIT && m.source != ECR_BOUCHE) return;
+  static uint8_t dernier[ECR_NB]; static uint32_t vu[ECR_NB];
+  bool suivi = vu[m.source] && t - vu[m.source] < 3000;       // une carte qui vient d'arriver : son compteur n'est pas un appui
+  vu[m.source] = t | 1;
+  arbitre.present(m.source, t);
+  if (suivi && m.touches != dernier[m.source]) arbitre.toucher(m.source, m.evtSeq, t);
+  dernier[m.source] = m.touches;
+  arbitre.totalBulles(m.source, m.partie, m.points, t);
+  if (m.source == ECR_OEIL_DROIT) { tenuDroitDs = m.tenuDs; tenuDroitVu = t; }
+}
+
+void jeuOrdreRecu(const ClaudyJeuOrdre& m, uint32_t t) {
+  if (m.numero == jeuOrdreVu) return;
+  jeuOrdreVu = m.numero;
+  if (m.jeu == JEU_AUCUN) arbitre.fermer(t);
+  else if (m.jeu == JEU_MENU) arbitre.ouvrirMenu(t);
+  else arbitre.lancer(m.jeu, t);
+}
+
+// Doigt pendant un jeu : il compte dès qu'il se pose (pas quand il se lève), c'est plus vif
+void jeuDoigt(bool pose, bool avant, float x, float y, uint32_t t) {
+  if (pose && !avant) {
+    jeu.poser(x, y, t);
+    jeuTouches++; jeuTouchesEvt = jeu.e.evtSeq;
+    if (MENEUR) arbitre.toucher(ECR_OEIL_GAUCHE, jeu.e.evtSeq, t);
+    else { jeuEnvoyerTouche(); jeuEnvoyerTouche(); }
+  } else if (pose) jeu.glisser(x, y);
+  else if (avant) jeu.lever();
+}
+
+void jeuBoucle(uint32_t t) {
+  static uint32_t envoi = 0; static uint8_t adieux = 0;
+  if (MENEUR) {
+    if (jeuAffiche) arbitre.totalBulles(ECR_OEIL_GAUCHE, jeu.e.partie, jeu.points, t);
+    if (!doigtLocal && !tactile.pose) tenuDs = 0;
+    arbitre.doigtsTenus(tenuDs, t - tenuDroitVu < 400 ? tenuDroitDs : 0, t);
+    arbitre.tic(t);
+    if (arbitre.ouvert()) adieux = 12;                         // en fermant : l'état « fermé » part 12 fois
+    if (adieux && (arbitre.envoyer || t - envoi >= 50)) {
+      arbitre.envoyer = false; envoi = t;
+      if (!arbitre.ouvert()) adieux--;
+      jeuEnvoyer();
+    }
+    jeu.recevoir(arbitre.e, t);
+    if (arbitre.recordChange) {
+      arbitre.recordChange = false;
+      for (int k = 1; k < JEU_NB; k++) { char cle[8]; snprintf(cle, sizeof cle, "jeu%d", k); if (memoire.getUShort(cle, 0) != arbitre.records[k]) memoire.putUShort(cle, arbitre.records[k]); }
+    }
+  } else if (OEIL_DROIT && (jeuAffiche || tenuDs) && t - envoi >= 100) { envoi = t; jeuEnvoyerTouche(); }
+
+  bool ouvert = jeu.ouvert(t);
+  if (ouvert == jeuAffiche) return;
+  if (ouvert) {
+    arreterDemo();
+    animateur.arreter(t);
+    if (MENEUR) { animDemandee = ANIM_AUCUNE; animSeq++; animDureeDs = 0; envoyerSynchro(); }
+    doigtLocal = false;
+  }
+  jeuAffiche = ouvert;
+  toutRedessiner = true;
+  prochaineAnimSpontanee = t + 8000; prochaineEtapeDemo = t + 3000;
+  Serial.printf("Jeu %s\n", ouvert ? "ouvert" : "ferme");
+}
+
 void gererTactile(uint32_t t) {
   static bool avant = false;
   static uint32_t debut = 0;
   static float x0 = 0, y0 = 0, xp = 0, yp = 0, chemin = 0, tour = 0, anglePrec = 0;
   static bool appuiLongFait = false, cercleFait = false;
   static uint32_t dernierEnvoi = 0;
-  if (!tactile.lire()) return;
+  if (!tactile.lire()) { tenuDs = 0; return; }
   float x = tactile.x, y = tactile.y;
   if (invTactX) x = ECRAN_TAILLE - 1 - x;
   if (invTactY) y = ECRAN_TAILLE - 1 - y;
   ecranVersImage(x, y);
   const float C = ECRAN_TAILLE / 2.0f;
+
+  // Doigt immobile : posé sur les deux yeux à la fois, il ouvre les jeux
+  static float tenuX = 0, tenuY = 0; static uint32_t tenuMs = 0;
+  if (tactile.pose && (!avant || hypotf(x - tenuX, y - tenuY) > 45)) { tenuX = x; tenuY = y; tenuMs = t; }
+  tenuDs = tactile.pose ? (uint8_t)min((t - tenuMs) / 100 + 1, (uint32_t)250) : 0;
+  static bool pendantJeu = false;             // ce doigt s'est posé pendant un jeu : pas de geste ni de tapotement après
+  if (jeuAffiche || pendantJeu) {
+    if (jeuAffiche) jeuDoigt(tactile.pose, avant && pendantJeu, x, y, t);
+    pendantJeu = tactile.pose;
+    avant = tactile.pose;
+    return;
+  }
 
   if (tactile.pose && !avant) {               // le doigt arrive
     debut = t; x0 = xp = x; y0 = yp = y; chemin = 0; tour = 0;
@@ -749,8 +857,8 @@ void lireClavier() {
       case 'S': echImu = !echImu; refInit = false; sauverReglages(); break;
       case 'O': rotationOeil = (rotationOeil + 1) & 3; toutRedessiner = true;
                 ecran->fillScreen(0x0000); sauverReglages(); break;
-      case 'w': if (suitLeMeneur()) signalerGeste(GESTE_STYLE_SUIVANT); else changerStyle(styleCourant + 1); break;
-      case 'W': if (suitLeMeneur()) signalerGeste(GESTE_STYLE_PRECEDENT); else changerStyle(styleCourant - 1); break;
+      case 'w': if (suitLeMeneur()) signalerGeste(GESTE_STYLE_SUIVANT); else styleVoisin(1); break;
+      case 'W': if (suitLeMeneur()) signalerGeste(GESTE_STYLE_PRECEDENT); else styleVoisin(-1); break;
       case 'v': { int n = Serial.parseInt(); if (!suitLeMeneur()) changerStyle(n); break; }
       case 'U': invTactX = !invTactX; sauverReglages(); break;
       case 'V': invTactY = !invTactY; sauverReglages(); break;
@@ -801,7 +909,7 @@ void vieAutonome(uint32_t t) {
   // Démo, le « grand spectacle » : une humeur, puis une animation, et ainsi de suite ;
   // toutes les animations y passent, et le visage change de style toutes les 2 animations
   if (demo && !suiveur && (int32_t)(t - prochaineEtapeDemo) >= 0) {
-    if (spectacle && etapeDemo % 4 == 0 && etapeDemo > 0) changerStyle(styleCourant + 1, false);
+    if (spectacle && etapeDemo % 4 == 0 && etapeDemo > 0) styleVoisin(1, false);
     if (etapeDemo % 2 == 0) {
       changerHumeur(CYCLE_DEMO[humeurDemo]);
       humeurDemo = (humeurDemo + 1) % (int)sizeof(CYCLE_DEMO);
@@ -879,14 +987,21 @@ float fermetureClignement(uint32_t t) {
 // Sans trame (20 déc. soir) : l'écran n'a pas de signal de synchro, donc s'il
 // se rafraîchit pendant qu'on lui envoie l'image, on voit une « trame » qui
 // glisse. On réduit au maximum ce moment :
-//  1) les 2 cœurs dessinent TOUTE l'image d'abord (bandes paires / impaires)
+//  1) les 2 cœurs dessinent TOUTE l'image d'abord
 //     dans une image complète en PSRAM, sans rien envoyer ;
 //  2) puis on l'envoie d'un coup, ligne d'écran par ligne d'écran (dans le
 //     sens où l'écran se rafraîchit), seulement le rectangle allumé (+ celui
 //     de l'image d'avant pour l'effacer). Le cœur 0 prépare la bande d'écran
 //     suivante pendant que le cœur 1 envoie celle-ci.
+// Les lignes de l'image font 480 points au lieu de 466, et l'image commence au bon endroit pour que
+// chaque colonne d'une bande (16 points) tombe pile dans une ligne de cache de la PSRAM (32 octets) :
+// moitié moins d'allers-retours avec cette mémoire, qui est lente.
+static const int PAS_IMAGE = 480;
+static const size_t TAILLE_IMAGE = (size_t)PAS_IMAGE * (ECRAN_TAILLE + 1) * 2;
+uint16_t* memoireImage = nullptr;
 uint16_t* image = nullptr;                   // image complète, déjà tournée comme l'écran (octets de l'écran)
 uint16_t* tamponDessin[2] = {nullptr, nullptr};
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);
 struct Fenetre { int16_t x, y, w, h; };
 Fenetre fenetres[2];
 SemaphoreHandle_t semGo, semFini, semPret, semLibre;
@@ -898,8 +1013,11 @@ Boite boiteCoeur[2];
 Boite ancienneBoite = {0, 0, -1, -1};
 Boite envoiEcran;                            // rectangle à envoyer, repère de l'écran
 int nbBandesEnvoi = 0;
+int16_t bandeX0[NB_BANDES], bandeX1[NB_BANDES];   // partie allumée de chaque bande dans l'image (X1 < X0 : noire)
+int prochaineBande = 0;                      // les 2 cœurs se servent à tour de rôle
 
 static inline uint16_t versEcran(uint16_t k) { return (uint16_t)((k << 8) | (k >> 8)); }
+static inline uint32_t versEcran2(uint32_t k) { return ((k & 0x00FF00FF) << 8) | ((k >> 8) & 0x00FF00FF); }     // 2 points d'un coup
 static inline void agrandir(Boite& b, const Boite& o) {
   if (o.x1 < 0) return;
   if (b.x1 < 0) { b = o; return; }
@@ -907,51 +1025,136 @@ static inline void agrandir(Boite& b, const Boite& o) {
   if (o.x1 > b.x1) b.x1 = o.x1; if (o.y1 > b.y1) b.y1 = o.y1;
 }
 
-// Dessine les bandes de rang c, c+2, c+4... dans l'image complète
-void dessinerMoitie(int c) {
+// Range les colonnes a..b d'une bande dans l'image complète
+static void ranger(const uint16_t* t, int y0, int h, int a, int b) {
+  const int N = ECRAN_TAILLE, P = PAS_IMAGE;
+  // Déjà tournée comme l'écran : chaque colonne de la bande donne h pixels contigus
+  if (rotationDessin == 1) {          // dessin (ligne y, colonne x) -> écran (X = N-1-y, Y = x)
+    int X0 = N - y0 - h;
+    for (int x = a; x <= b; x++) {
+      uint16_t* d = image + (size_t)x * P + X0;
+      const uint16_t* s = t + (h - 1) * N + x;
+      if (h & 1) for (int l = 0; l < h; l++, s -= N) d[l] = versEcran(*s);
+      else for (uint32_t *e = (uint32_t*)d, *f = (uint32_t*)(d + h); e < f; s -= 2 * N) *e++ = versEcran2(s[0] | ((uint32_t)s[-N] << 16));
+    }
+  } else if (rotationDessin == 3) {   // dessin (y, x) -> écran (X = y, Y = N-1-x)
+    for (int x = a; x <= b; x++) {
+      uint16_t* d = image + (size_t)(N - 1 - x) * P + y0;
+      const uint16_t* s = t + x;
+      if (h & 1) for (int l = 0; l < h; l++, s += N) d[l] = versEcran(*s);
+      else for (uint32_t *e = (uint32_t*)d, *f = (uint32_t*)(d + h); e < f; s += 2 * N) *e++ = versEcran2(s[0] | ((uint32_t)s[N] << 16));
+    }
+  } else {
+    const int a2 = a & ~1, n = (b - a2 + 2) >> 1;
+    for (int l = 0; l < h; l++) {
+      const uint32_t* s = (const uint32_t*)(t + l * N + a2); uint32_t* d = (uint32_t*)(image + (size_t)(y0 + l) * P + a2);
+      for (int k = 0; k < n; k++) d[k] = versEcran2(s[k]);
+    }
+  }
+}
+
+// Jeux tactiles : l'écran est tout allumé, mais peu de choses bougent d'une image à l'autre. On compare
+// donc par carreaux de 16 x 16, et on ne range et n'envoie que ceux qui ont changé.
+static_assert(LIGNES_BANDE == 16 && NB_BANDES <= 32, "un bit par carreau");
+uint32_t empreinte[NB_BANDES][NB_BANDES], change[NB_BANDES];     // [bande][colonne], repère du dessin
+static bool carreauVisible(int i, int k) {                       // les coins sont hors de l'écran rond
+  const int C = ECRAN_TAILLE / 2;
+  auto ecart = [&](int a) { int d = a * 16 > C ? a * 16 - C : C - (a * 16 + 15); return d < 0 ? 0 : d; };
+  return ecart(i) * ecart(i) + ecart(k) * ecart(k) <= (C + 2) * (C + 2);
+}
+static void bandeJeu(uint16_t* t, int i, int y0, int h) {
+  jeu.bande(t, y0, h);
+  uint32_t m = 0;
+  for (int k = 0; k < NB_BANDES; k++) {
+    if (!toutRedessiner && !carreauVisible(i, k)) continue;
+    const int mots = min(16, ECRAN_TAILLE - k * 16) / 2;
+    uint32_t e = 2166136261u;
+    for (int l = 0; l < h; l++) {
+      const uint32_t* s = (const uint32_t*)(t + l * ECRAN_TAILLE + k * 16);
+      for (int q = 0; q < mots; q++) e = (((e << 5) | (e >> 27)) ^ s[q]) * 16777619u;
+    }
+    if (e != empreinte[i][k] || toutRedessiner) { empreinte[i][k] = e; m |= 1u << k; }
+  }
+  change[i] = m;
+  bandeX0[i] = 0; bandeX1[i] = ECRAN_TAILLE - 1;                 // à effacer au retour du visage
+  for (int k = 0; k < NB_BANDES; k++) if (m >> k & 1) {
+    int f = k; while (f + 1 < NB_BANDES && (m >> (f + 1) & 1)) f++;
+    ranger(t, y0, h, k * 16, min(f * 16 + 15, ECRAN_TAILLE - 1));
+    k = f;
+  }
+}
+
+// Chaque cœur prend la prochaine bande à dessiner, et la range dans l'image complète
+void dessinerBandes(int c) {
   const int N = ECRAN_TAILLE;
   uint16_t* t = tamponDessin[c];
   Boite bo = {N, N, -1, -1};
-  for (int i = c; i < NB_BANDES; i += 2) {
-    int y0 = i * LIGNES_BANDE, h = min(LIGNES_BANDE, N - y0);
-    bool allume = dessin.bande(t, y0, h);
-    // Bornes allumées de la bande
-    if (allume) for (int l = 0; l < h; l++) {
+  const bool partie = !jeuAffiche && dessin.partielle();       // peau, pelage : seulement ce qui a bougé
+  const auto z = dessin.zone();
+  for (;;) {
+    const int i = __atomic_fetch_add(&prochaineBande, 1, __ATOMIC_RELAXED);
+    if (i >= NB_BANDES) break;
+    const int y0 = i * LIGNES_BANDE, h = min(LIGNES_BANDE, N - y0);
+    if (jeuAffiche) { bandeJeu(t, i, y0, h); continue; }
+    if (partie) {
+      if (z.x1 < z.x0 || y0 > z.y1 || y0 + h <= z.y0) continue;
+      dessin.bande(t, y0, h);
+      ranger(t, y0, h, z.x0, z.x1);
+      agrandir(bo, {(int16_t)z.x0, (int16_t)y0, (int16_t)z.x1, (int16_t)(y0 + h - 1)});
+      continue;
+    }
+    int xa = N, xb = -1;                     // partie allumée de la bande
+    if (dessin.bande(t, y0, h)) for (int l = 0; l < h; l++) {
       const uint16_t* src = t + l * N;
       int a = 0; while (a < N && !src[a]) a++;
       if (a == N) continue;
       int z = N - 1; while (!src[z]) z--;
-      if (a < bo.x0) bo.x0 = a; if (z > bo.x1) bo.x1 = z;
-      if (y0 + l < bo.y0) bo.y0 = y0 + l; bo.y1 = y0 + l;
+      if (a < xa) xa = a; if (z > xb) xb = z;
+      if (y0 + l < bo.y0) bo.y0 = y0 + l;
+      if (y0 + l > bo.y1) bo.y1 = y0 + l;
     }
-    // Copie dans l'image complète, déjà tournée comme l'écran : chaque colonne
-    // de la bande donne h pixels contigus (une ligne de cache de la PSRAM)
-    if (rotationDessin == 1) {          // dessin (ligne y, colonne x) -> écran (X = N-1-y, Y = x)
-      int X0 = N - y0 - h;
-      for (int x = 0; x < N; x++) {
-        uint16_t* d = image + (size_t)x * N + X0;
-        for (int l = 0; l < h; l++) d[h - 1 - l] = versEcran(t[l * N + x]);
-      }
-    } else if (rotationDessin == 3) {   // dessin (y, x) -> écran (X = y, Y = N-1-x)
-      for (int x = 0; x < N; x++) {
-        uint16_t* d = image + (size_t)(N - 1 - x) * N + y0;
-        for (int l = 0; l < h; l++) d[l] = versEcran(t[l * N + x]);
-      }
-    } else {
-      uint16_t* d = image + (size_t)y0 * N;
-      for (int k = 0; k < N * h; k++) d[k] = versEcran(t[k]);
-    }
+    if (xa < bo.x0) bo.x0 = xa; if (xb > bo.x1) bo.x1 = xb;
+    // On ne range que ce qui est allumé, ou l'était dans l'image d'avant
+    const int a = min(xa, (int)bandeX0[i]), b = max(xb, (int)bandeX1[i]);
+    bandeX0[i] = xa; bandeX1[i] = xb;
+    if (a > b) continue;
+    ranger(t, y0, h, a, b);
   }
   boiteCoeur[c] = bo;
 }
 
+// Jeux tactiles : les carreaux changés, en fenêtres d'écran, de haut en bas
+Fenetre morceaux[NB_BANDES * 8];
+void decouperJeu() {
+  const int N = ECRAN_TAILLE;
+  const bool tourne = rotationDessin == 1 || rotationDessin == 3;
+  nbBandesEnvoi = 0;
+  for (int r = 0; r < NB_BANDES; r++) {
+    const int q = rotationDessin == 3 ? NB_BANDES - 1 - r : r;                    // rangée d'écran = colonne du dessin s'il est tourné
+    uint32_t m = 0;
+    if (tourne) { for (int i = 0; i < NB_BANDES; i++) if (change[i] >> q & 1) m |= 1u << i; } else m = change[q];
+    const int e = min(16, N - q * 16), Y = rotationDessin == 3 ? N - q * 16 - e : q * 16;
+    for (int k = 0; k < NB_BANDES; k++) if (m >> k & 1) {
+      int f = k; for (int g = k + 1; g < NB_BANDES && g <= f + 4; g++) if (m >> g & 1) f = g;      // petit trou : une seule fenêtre
+      const int a = k * 16, b = min(f * 16 + 15, N - 1), X = rotationDessin == 1 ? N - 1 - b : a;
+      morceaux[nbBandesEnvoi++] = {(int16_t)X, (int16_t)Y, (int16_t)(b - a + 1), (int16_t)e};
+      k = f;
+    }
+  }
+}
+
 // Prépare la bande d'écran n (LIGNES_BANDE lignes de l'écran) dans tamponDessin[b]
 void preparerEnvoi(int n, int b) {
+  if (jeuAffiche) {
+    const Fenetre f = fenetres[b] = morceaux[n];
+    for (int r = 0; r < f.h; r++) memcpy(tamponDessin[b] + r * f.w, image + (size_t)(f.y + r) * PAS_IMAGE + f.x, (size_t)f.w * 2);
+    return;
+  }
   const int N = ECRAN_TAILLE;
   const Boite& e = envoiEcran;
   int Y0 = e.y0 + n * LIGNES_BANDE, hs = min(LIGNES_BANDE, e.y1 + 1 - Y0), w = e.x1 - e.x0 + 1;
   uint16_t* d = tamponDessin[b];
-  for (int r = 0; r < hs; r++) memcpy(d + r * w, image + (size_t)(Y0 + r) * N + e.x0, (size_t)w * 2);
+  for (int r = 0; r < hs; r++) memcpy(d + r * w, image + (size_t)(Y0 + r) * PAS_IMAGE + e.x0, (size_t)w * 2);
   fenetres[b] = {(int16_t)e.x0, (int16_t)Y0, (int16_t)w, (int16_t)hs};
 }
 
@@ -959,7 +1162,7 @@ void preparerEnvoi(int n, int b) {
 void tacheDessin(void*) {
   for (;;) {
     xSemaphoreTake(semGo, portMAX_DELAY);
-    if (phase == 0) dessinerMoitie(1);
+    if (phase == 0) dessinerBandes(1);
     else for (int n = 0; n < nbBandesEnvoi; n++) {
       xSemaphoreTake(semLibre, portMAX_DELAY);
       preparerEnvoi(n, n & 1);
@@ -971,22 +1174,14 @@ void tacheDessin(void*) {
 
 ClaudyFluide fluide;                         // images par seconde, dites au cerveau (route /qui)
 
-void afficher(const ImageOeil& im) {
+// Rectangle à envoyer : ce qui est allumé, ou l'était dans l'image d'avant
+void preparerRectangle() {
   const int N = ECRAN_TAILLE;
-  dessin.preparer(im);
-  rotationDessin = rotationOeil;
-  uint32_t us0 = micros();
-  // 1) Dessin de toute l'image sur les 2 cœurs
-  phase = 0;
-  xSemaphoreGive(semGo);
-  dessinerMoitie(0);
-  xSemaphoreTake(semFini, portMAX_DELAY);
-  uint32_t us1 = micros();
-  fluide.dessin(us1 - us0);
+  nbBandesEnvoi = 0;
   Boite bo = boiteCoeur[0];
   agrandir(bo, boiteCoeur[1]);
-  Boite tout = bo;                                 // à envoyer : allumé maintenant + avant
-  agrandir(tout, ancienneBoite);
+  Boite tout = bo;
+  if (dessin.partielle()) bo = ancienneBoite; else agrandir(tout, ancienneBoite);
   if (toutRedessiner) { tout = {0, 0, (int16_t)(N - 1), (int16_t)(N - 1)}; toutRedessiner = false; }
   ancienneBoite = bo;
   if (tout.x1 < 0) return;                         // tout noir, et déjà noir
@@ -1001,6 +1196,30 @@ void afficher(const ImageOeil& im) {
   if (e.y1 > N - 1) e.y1 = N - 1;
   envoiEcran = e;
   nbBandesEnvoi = (e.y1 - e.y0 + LIGNES_BANDE) / LIGNES_BANDE;
+}
+
+void afficher(const ImageOeil& im) {
+  const int N = ECRAN_TAILLE;
+  bool imageNeuve = false;
+  if (rotationDessin != rotationOeil || !image) {    // l'image change de sens : on repart d'une image noire
+    rotationDessin = rotationOeil;
+    image = memoireImage + (rotationDessin == 1 ? 14 : 0);
+    memset(memoireImage, 0, TAILLE_IMAGE); toutRedessiner = true; imageNeuve = true;
+    for (int i = 0; i < NB_BANDES; i++) { bandeX0[i] = N; bandeX1[i] = -1; }
+  }
+  if (jeuAffiche || imageNeuve) dessin.toutRefaire();            // l'image d'avant n'est pas un visage
+  if (!jeuAffiche) dessin.preparer(im);
+  uint32_t us0 = micros();
+  // 1) Dessin de toute l'image sur les 2 cœurs
+  phase = 0; prochaineBande = 0;
+  xSemaphoreGive(semGo);
+  dessinerBandes(0);
+  xSemaphoreTake(semFini, portMAX_DELAY);
+  uint32_t us1 = micros();
+  fluide.dessin(us1 - us0);
+  if (jeuAffiche) { decouperJeu(); toutRedessiner = false; ancienneBoite = {0, 0, (int16_t)(N - 1), (int16_t)(N - 1)}; }
+  else preparerRectangle();
+  if (!nbBandesEnvoi) return;                      // rien de neuf
   // 2) Envoi d'un coup, de haut en bas de l'écran
   phase = 1;
   xSemaphoreGive(semGo);
@@ -1045,22 +1264,25 @@ void setup() {
   delay(300);
   Serial.printf("\nClaudy : oeil %s (messages rev %d)\n", OEIL_DROIT ? "DROIT" : "GAUCHE", CLAUDY_MESSAGES_REVISION);
 
-  image = (uint16_t*)heap_caps_malloc((size_t)ECRAN_TAILLE * ECRAN_TAILLE * 2, MALLOC_CAP_SPIRAM);
+  memoireImage = (uint16_t*)heap_caps_aligned_alloc(32, TAILLE_IMAGE, MALLOC_CAP_SPIRAM);
   for (int b = 0; b < 2; b++) tamponDessin[b] = (uint16_t*)heap_caps_aligned_alloc(16, ECRAN_TAILLE * LIGNES_BANDE * 2, MALLOC_CAP_DMA);
   dessin.texture((uint8_t*)heap_caps_malloc(DessinOeil::TAILLE_TEXTURE, MALLOC_CAP_SPIRAM));   // les stries de l'iris
   animSeq = (uint8_t)esp_random();                   // sinon les jeux donneraient les mêmes tirages à chaque allumage
-  if (!image || !tamponDessin[0] || !tamponDessin[1]) Serial.println("Memoire : echec d'allocation des images");
+  if (!memoireImage || !tamponDessin[0] || !tamponDessin[1]) Serial.println("Memoire : echec d'allocation des images");
   semGo = xSemaphoreCreateBinary();
   semFini = xSemaphoreCreateBinary();
   semPret = xSemaphoreCreateCounting(2, 0);  // envoi : bandes prêtes
   semLibre = xSemaphoreCreateCounting(2, 2);
-  xTaskCreatePinnedToCore(tacheDessin, "dessin", 9216, nullptr, 2, nullptr, 0);
+  xTaskCreatePinnedToCore(tacheDessin, "dessin", 12 * 1024, nullptr, 2, nullptr, 0);
   if (!ecran->begin(VITESSE_QSPI)) Serial.println("Ecran : echec d'initialisation");
   ecran->fillScreen(0x0000);
   ecran->setBrightness(luminosite);
 
   chargerReglages();
   capteursDemarrer();
+  jeu.demarrer(COTE, ECRAN_TAILLE, ECRAN_TAILLE, esp_random());
+  arbitre.alea = esp_random() | 1; arbitre.e.partie = (uint8_t)esp_random(); arbitre.e.evtSeq = (uint8_t)esp_random();
+  for (int k = 1; k < JEU_NB; k++) { char cle[8]; snprintf(cle, sizeof cle, "jeu%d", k); arbitre.records[k] = memoire.getUShort(cle, 0); }
 
   claudyMajEcran = dessinMaj;
   fileRecus = xQueueCreate(16, sizeof(Recu));
@@ -1095,6 +1317,9 @@ void loop() {
     else if (r.type == 2) appliquerSynchro(r.sync);
     else if (r.type == 3) appliquerAnimationRecue(r.anim);
     else if (r.type == 5) { if (r.style.version == CLAUDY_STYLE_VERSION && !suitLeMeneur()) ordreStyle(r.style.style); }
+    else if (r.type == 6) jeu.recevoir(r.jeu, t);
+    else if (r.type == 7) jeuToucheRecue(r.touche, t);
+    else if (r.type == 8) jeuOrdreRecu(r.ordre, t);
     else if (r.type == 4 && r.heure.version == CLAUDY_HEURE_VERSION) {
       horloge.regler(r.heure.annee, r.heure.mois, r.heure.jour, r.heure.heure, r.heure.minute, r.heure.seconde);
       Serial.printf("Mis a l'heure par le cerveau : %02d/%02d/%04d %02d:%02d\n", r.heure.jour, r.heure.mois,
@@ -1111,8 +1336,9 @@ void loop() {
     derniereLecture = t;
     prochaineLecture = t + 20;
     gererTactile(t);
-    if (dtc > 0 && dtc < 0.2f) gererImu(t, dtc);
+    if (dtc > 0 && dtc < 0.2f && !jeuAffiche) gererImu(t, dtc);
   }
+  jeuBoucle(t);
   gererHorloge(t);
 
   // Un doigt posé (sur cet œil, ou sur l'œil droit) : le regard le suit
@@ -1123,7 +1349,7 @@ void loop() {
     prochainRegard = t + 1500;
   }
 
-  vieAutonome(t);
+  if (!jeuAffiche) vieAutonome(t);
 
   // L'œil meneur prévient l'autre (20 fois par seconde, et à chaque clignement)
   static uint8_t dernierCompteurEnvoye = 0;
@@ -1157,6 +1383,7 @@ void loop() {
   im.retourne = (rotationOeil == 2);
   im.style = styleCourant;
   animateur.appliquer(t, dt, im, COTE);
+  if (jeuAffiche) jeu.preparer(t, dt);
   afficher(im);
 
   if (fluide.image(t, OEIL_DROIT ? 1 : 0)) Serial.printf("%.1f images/s\n", fluide.ips());

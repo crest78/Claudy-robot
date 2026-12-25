@@ -150,9 +150,10 @@ class DessinBouche {
 public:
   static const int L = BOUCHE_L, H = BOUCHE_H;
 
-  // Dessine toute l'image dans img (L x H pixels RGB565)
-  void dessiner(uint16_t* img, const ImageBouche& im) {
-    fb = img;
+  // Dessine l'image dans img (L x H pixels RGB565), lignes haut_ à bas_ comprises :
+  // deux DessinBouche, un par cœur, se partagent l'image (voir main.cpp)
+  void dessiner(uint16_t* img, const ImageBouche& im, int haut_ = 0, int bas_ = H - 1) {
+    fb = img; Y0 = haut_; Y1 = bas_;
     f = im.forme;
     temps = im.temps;
     if (f.largeur < 4) f.largeur = 4;
@@ -171,7 +172,7 @@ public:
     eclat = im.eclat < 0 ? 0 : (im.eclat > 1 ? 1 : im.eclat);
     const StyleVisage& st = styleVisage(im.style);
     for (int i = 0; i <= NG; i++) tabG[i] = powf((float)i / NG, f.rondeur);
-    if (st.peau != PEAU_AUCUNE && st.bouche != TB_LEVRES) fondColore(st.peau); else memset(fb, 0, (size_t)L * H * 2);
+    if (st.peau != PEAU_AUCUNE && st.bouche != TB_LEVRES && st.bouche != TB_BARATIN) fondColore(st.peau); else memset(fb + Y0 * L, 0, (size_t)L * (Y1 - Y0 + 1) * 2);
     porte.vider();
     bool arc = im.arcEnCiel || st.palette == PAL_ARC;
     if (!im.arcEnCiel) couleurStyle(st.palette, f.r, f.v, f.b);
@@ -205,7 +206,8 @@ public:
       else tenue = tetine(coulR);
       if (tenue) { finir(im, st.filtre); return; }
     }
-    if (tb == TB_LEVRES || tb == TB_ROUGE) {   // style humain : peau, vraies lèvres ; diva : rouge à lèvres
+    if (tb == TB_BARATIN) baratin(ouverte);
+    if (tb == TB_LEVRES || tb == TB_ROUGE || tb == TB_BARATIN) {   // style humain : peau, vraies lèvres ; diva : rouge à lèvres
       levres(im, ouverte, R, V, B, st.peau, tb == TB_ROUGE);
       finir(im, FIL_AUCUN);
       return;
@@ -236,10 +238,10 @@ public:
     if (tb == TB_POINTILLE) {
       perles(px, py, n, e, coulTube, sombre, clair, arc, im.phase);
     } else {
-      trait(px, py, n, e * 0.5f + (tb == TB_FIN ? 2.5f : 4.5f), sombre, arc, im.phase, 0.42f);
-      trait(px, py, n, e * 0.5f, coulTube, arc, im.phase, 1.0f);
-      if (tb == TB_CREUX) { float noir[3] = { 0, 0, 0 }; trait(px, py, n, e * 0.24f, noir, false, 0, 1.0f); }
-      else trait(px, py, n, e * 0.17f, coulCoeur, false, 0, 1.0f);
+      const float noir[3] = { 0, 0, 0 };
+      const Tube t[3] = { { e * 0.5f + (tb == TB_FIN ? 2.5f : 4.5f), sombre, arc, 0.42f }, { e * 0.5f, coulTube, arc, 1 },
+                          { tb == TB_CREUX ? e * 0.24f : e * 0.17f, tb == TB_CREUX ? noir : coulCoeur, false, 1 } };
+      trait(px, py, n, t, 3, im.phase);
     }
 
     // Lèvre du bas qui avance (boude)
@@ -250,8 +252,8 @@ public:
         float t = u / 0.42f;
         point(u, (ouverte ? bas(u) : ligne(u)) + im.boude * (5 + 14 * (1 - t * t)), qx[m], qy[m]); m++;
       }
-      trait(qx, qy, m, e * 0.5f + 4, sombre, false, 0, 1);
-      trait(qx, qy, m, e * 0.45f, coulTube, false, 0, 1);
+      const Tube t[2] = { { e * 0.5f + 4, sombre, false, 1 }, { e * 0.45f, coulTube, false, 1 } };
+      trait(qx, qy, m, t, 2);
     }
 
     if (tb == TB_COUTURE) coudre(n, e);
@@ -284,6 +286,7 @@ public:
 
 private:
   uint16_t* fb = nullptr;
+  int Y0 = 0, Y1 = H - 1;             // les lignes dont on s'occupe
   FormeBouche f;
   float ox = 0, oy = 0, ca = 1, sa = 0, vague = 0, phaseV = 0, freqV = 1.5f, eclat = 1;
   float px[80], py[80];
@@ -301,24 +304,29 @@ private:
     if (im.glitch > 0.01f) glitcher(im.glitch, im.graine);
     filtrer(filtre);
   }
+  struct Poseur {
+    uint16_t* l; int y, ec;
+    void operator()(int x, int r, int v, int b, int k) const {
+      if (k > 0) melange(l[x], (r * ec) >> 8, (v * ec) >> 8, (b * ec) >> 8, k, x, y);
+    }
+    void plage(int xa, int xb, int r, int v, int b) const { unie(l, xa, xb, (r * ec) >> 8, (v * ec) >> 8, (b * ec) >> 8, y); }
+  };
   void coucher(const CoucheVec& c) {
     const int ec = (int)(eclat * 256);
-    for (int y = 0; y < H; y++) if (c.touche(y)) c.ligne(y, L, [&](int x, int r, int v, int b, int k) {
-      if (k <= 0) return;
-      r = (r * ec) >> 8; v = (v * ec) >> 8; b = (b * ec) >> 8;
-      uint16_t& p = fb[y * L + x];
-      if (k < 256) {
-        int R = (p >> 11) & 31, V = (p >> 5) & 63, B = p & 31;
-        R = (R << 3) | (R >> 2); V = (V << 2) | (V >> 4); B = (B << 3) | (B >> 2);
-        r = R + (((r - R) * k) >> 8); v = V + (((v - V) * k) >> 8); b = B + (((b - B) * k) >> 8);
-      }
-      p = tramer(r, v, b, x, y);
-    });
+    for (int y = Y0; y <= Y1; y++) if (c.touche(y)) c.ligne(y, L, Poseur{ fb + y * L, y, ec });
+  }
+  // Remplit xa..xb d'une couleur unie
+  static inline void unie(uint16_t* l, int xa, int xb, int r, int v, int b, int y) {
+    uint16_t m[4]; for (int i = 0; i < 4; i++) m[i] = tramer(r, v, b, i, y);
+    for (; xa <= xb && (xa & 3); xa++) l[xa] = m[xa & 3];
+    const uint32_t m0 = m[0] | ((uint32_t)m[1] << 16), m1 = m[2] | ((uint32_t)m[3] << 16);
+    for (; xa + 3 <= xb; xa += 4) { uint32_t* d = (uint32_t*)(l + xa); d[0] = m0; d[1] = m1; }
+    for (; xa <= xb; xa++) l[xa] = m[xa & 3];
   }
   // Encore n formes à ajouter à porte : on la dessine si elle est pleine
   void place(int n) { if (porte.nombre() + n > CoucheVec::MAX) { coucher(porte); porte.vider(); } }
   // Trame : de quoi donner l'illusion des teintes que l'écran n'a pas (65 000 couleurs)
-  static inline uint16_t tramer(int r, int v, int b, int x, int y) {
+  static inline __attribute__((always_inline)) uint16_t tramer(int r, int v, int b, int x, int y) {
     static const uint8_t T[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
     int t = T[y & 3][x & 3];
     r += t >> 1; v += t >> 2; b += t >> 1;
@@ -329,7 +337,7 @@ private:
   }
   void fondColore(uint8_t peau) {
     float r, v, b; couleurPeau(peau, r, v, b);
-    for (int y = 0; y < H; y++) {
+    for (int y = Y0; y <= Y1; y++) {
       float q = (y - H * 0.5f) / (H * 0.5f), l = eclat * (1.0f - 0.08f * q * q - 0.07f * q);
       uint16_t m[4];
       for (int x = 0; x < 4; x++) m[x] = tramer((int)(r * l), (int)(v * l), (int)(b * l), x, y);
@@ -367,45 +375,178 @@ private:
   }
   // mélange (couverture k) d'une couleur dans le pixel
   inline void poser(int x, int y, const float* c, float k) {
-    if ((unsigned)x >= (unsigned)L || (unsigned)y >= (unsigned)H) return;
+    if ((unsigned)x >= (unsigned)L || y < Y0 || y > Y1) return;
     uint16_t& p = fb[y * L + x];
-    if (k >= 0.999f) { p = tramer((int)c[0], (int)c[1], (int)c[2], x, y); return; }
-    float r = ((p >> 11) & 31) * (255 / 31.0f), v = ((p >> 5) & 63) * (255 / 63.0f), b = (p & 31) * (255 / 31.0f);
-    p = tramer((int)(r + (c[0] - r) * k), (int)(v + (c[1] - v) * k), (int)(b + (c[2] - b) * k), x, y);
+    melange(p, (int)c[0], (int)c[1], (int)c[2], (int)(k * 256), x, y);
+  }
+  static inline __attribute__((always_inline)) void melange(uint16_t& p, int r, int v, int b, int k, int x, int y) {   // k : 0..256
+    if (k < 256) {
+      int R = (p >> 11) & 31, V = (p >> 5) & 63, B = p & 31;
+      R = (R << 3) | (R >> 2); V = (V << 2) | (V >> 4); B = (B << 3) | (B >> 2);
+      r = R + (((r - R) * k) >> 8); v = V + (((v - V) * k) >> 8); b = B + (((b - B) * k) >> 8);
+    }
+    p = tramer(r, v, b, x, y);
   }
 
   // Bout de trait arrondi, bords adoucis
   void capsule(float ax, float ay, float bx, float by, float rayon, const float* c) {
     int x0 = (int)floorf(fminf(ax, bx) - rayon - 1), x1 = (int)ceilf(fmaxf(ax, bx) + rayon + 1);
     int y0 = (int)floorf(fminf(ay, by) - rayon - 1), y1 = (int)ceilf(fmaxf(ay, by) + rayon + 1);
-    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > L - 1) x1 = L - 1; if (y1 > H - 1) y1 = H - 1;
+    if (x0 < 0) x0 = 0; if (y0 < Y0) y0 = Y0; if (x1 > L - 1) x1 = L - 1; if (y1 > Y1) y1 = Y1;
     float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
     float inv = l2 > 1e-6f ? 1 / l2 : 0;
-    float rr = (rayon + 0.5f) * (rayon + 0.5f), rp = (rayon - 0.5f) * (rayon - 0.5f);
+    if (y0 > y1 || x0 > x1) return;
+    const PorteeCapsule t0(dx, dy);
     const int cr = (int)c[0], cv = (int)c[1], cb = (int)c[2];
     for (int y = y0; y <= y1; y++) {
-      float wy = y - ay;
-      for (int x = x0; x <= x1; x++) {
-        float wx = x - ax;
-        float t = (wx * dx + wy * dy) * inv;
+      float wy = y - ay, a, b;
+      if (!t0.ligne(wy, rayon + 0.5f, a, b)) continue;
+      int xa = entierHaut(ax + a), xb = entierBas(ax + b), p0 = 1, p1 = 0;       // p0..p1 : plein
+      if (xa < x0) xa = x0; if (xb > x1) xb = x1;
+      if (xa > xb) continue;
+      if (t0.ligne(wy, rayon - 0.5f, a, b)) {
+        p0 = entierHaut(ax + a); p1 = entierBas(ax + b);
+        if (p0 < xa) p0 = xa; if (p1 > xb) p1 = xb;
+      }
+      uint16_t* l = fb + y * L;
+      for (int x = xa; x <= xb; x++) {
+        if (x == p0 && p0 <= p1) {
+          unie(l, p0, p1, cr, cv, cb, y); x = p1 + 1;
+          if (x > xb) break;
+        }
+        float wx = x - ax, t = (wx * dx + wy * dy) * inv;
         t = t < 0 ? 0 : (t > 1 ? 1 : t);
         float ex = wx - dx * t, ey = wy - dy * t;
-        float d2 = ex * ex + ey * ey;
-        if (d2 >= rr) continue;
-        if (rayon > 0.5f && d2 <= rp) { fb[y * L + x] = tramer(cr, cv, cb, x, y); continue; }
-        float k = rayon + 0.5f - sqrtf(d2);
-        poser(x, y, c, k > 1 ? 1 : k);
+        int k = (int)((rayon + 0.5f - racine(ex * ex + ey * ey)) * 256);
+        if (k > 0) melange(l[x], cr, cv, cb, k > 256 ? 256 : k, x, y);
       }
     }
   }
 
-  void trait(const float* X, const float* Y, int n, float rayon, const float* c, bool arc, float phase, float force) {
-    for (int i = 0; i + 1 < n; i++) {
-      if (arc) {
-        float r, v, b; teinteB(phase + (float)i / (n - 1), r, v, b);
-        float k[3] = { (60 + r * 195) * eclat * force, (60 + v * 195) * eclat * force, (60 + b * 195) * eclat * force };
-        capsule(X[i], Y[i], X[i + 1], Y[i + 1], rayon, k);
-      } else capsule(X[i], Y[i], X[i + 1], Y[i + 1], rayon, c);
+  // Un tube lumineux le long d'un tracé : jusqu'à 3 couches l'une sur l'autre (halo, couleur, cœur).
+  // Ligne par ligne, on note la distance de chaque point au tracé, puis on colorie une seule fois.
+  // Chaque morceau du tracé ne regarde que les points en face de lui (une bande) : dans une bande,
+  // la distance avance d'un pas fixe d'un point à l'autre, sans racine carrée.
+  static const int NLUT = 400;           // tubes de 25 pixels de rayon au plus
+  struct Tube { float rayon; const float* c; bool arc; float force; };
+  void trait(const float* X, const float* Y, int n, const Tube* t, int nt, float phase = 0) {
+    static const int MAX = 80;
+    struct Bande { float x, y, ux, uy, ix, iy, t0, t1, ya, yb; uint8_t r, v, b; } s[MAX];
+    struct Rond { float x, y; uint8_t i; } ronds[MAX + 1];
+    int ns = 0, nr = 0;
+    bool arc = false; float gros = 0, yMin = 1e9f, yMax = -1e9f;
+    for (int j = 0; j < nt; j++) { arc |= t[j].arc; if (t[j].rayon > gros) gros = t[j].rayon; }
+    const float m = gros + 0.5f;
+    for (int i = 0; i + 1 < n && ns < MAX; i++) {
+      float dx = X[i + 1] - X[i], dy = Y[i + 1] - Y[i], lg = racine(dx * dx + dy * dy);
+      if (lg < 0.01f) continue;
+      Bande& k = s[ns];
+      float inv = 1 / lg;
+      k.x = X[i]; k.y = Y[i]; k.ux = dx * inv; k.uy = dy * inv; k.t0 = 0; k.t1 = lg;
+      k.ix = fabsf(k.ux) > 1e-3f ? 1 / k.ux : 0; k.iy = fabsf(k.uy) > 1e-3f ? 1 / k.uy : 0;
+      bool rond = ns == 0;
+      if (ns) {                                  // au coude, les deux bandes se prolongent pour se rejoindre
+        Bande& o = s[ns - 1];
+        float c = o.ux * k.ux + o.uy * k.uy, q = c > 0.6f ? fabsf(o.ux * k.uy - o.uy * k.ux) / (1 + c) * m : 0;
+        if (c > 0.6f) { o.t1 += q; k.t0 -= q; } else rond = true;      // angle trop vif : un rond
+      }
+      if (rond) { ronds[nr].x = k.x; ronds[nr].y = k.y; ronds[nr++].i = ns; }
+      if (arc) { float r, v, b; teinteB(phase + (float)i / (n - 1), r, v, b);
+        k.r = (uint8_t)((60 + r * 195) * eclat); k.v = (uint8_t)((60 + v * 195) * eclat); k.b = (uint8_t)((60 + b * 195) * eclat); }
+      ns++;
+    }
+    if (!ns) return;
+    ronds[nr].x = X[n - 1]; ronds[nr].y = Y[n - 1]; ronds[nr++].i = ns - 1;
+    for (int i = 0; i < ns; i++) {
+      Bande& k = s[i];
+      float a = k.y + k.uy * k.t0, b = k.y + k.uy * k.t1, e = fabsf(k.ux) * m;
+      k.ya = (a < b ? a : b) - e; k.yb = (a > b ? a : b) + e;
+      if (k.ya < yMin) yMin = k.ya; if (k.yb > yMax) yMax = k.yb;
+    }
+    for (int i = 0; i < nr; i++) { if (ronds[i].y - m < yMin) yMin = ronds[i].y - m; if (ronds[i].y + m > yMax) yMax = ronds[i].y + m; }
+    int coul[3][3], force[3], lim[3];            // lim : la couche s'arrête à cette distance (1/256 de pixel)
+    for (int j = 0; j < nt; j++) { for (int i = 0; i < 3; i++) coul[j][i] = (int)t[j].c[i]; force[j] = (int)(t[j].force * 256); lim[j] = (int)((t[j].rayon + 0.5f) * 256); }
+    int y0 = entierHaut(yMin), y1 = entierBas(yMax);
+    if (y0 < Y0) y0 = Y0; if (y1 > Y1) y1 = Y1;
+    const int loin = (int)(m * 256);
+    // La couleur selon la distance (par 1/16 de pixel), couches déjà superposées ; a : opacité 0..256
+    struct Teinte { uint8_t r, v, b; uint16_t a; } lut[NLUT];
+    const int nlut = (loin >> 4) + 1 < NLUT ? (loin >> 4) + 1 : NLUT;
+    if (!arc) for (int i = 0; i < nlut; i++) {
+      int d = i * 16 + 8, r = 0, v = 0, b = 0, a = 0;
+      for (int j = 0; j < nt; j++) {
+        int k = lim[j] - d; if (k <= 0) continue; if (k > 256) k = 256;
+        r += ((coul[j][0] - r) * k) >> 8; v += ((coul[j][1] - v) * k) >> 8; b += ((coul[j][2] - b) * k) >> 8;
+        a += ((256 - a) * k) >> 8;                                    // r, v, b : déjà multipliés par l'opacité
+      }
+      lut[i] = { (uint8_t)r, (uint8_t)v, (uint8_t)b, (uint16_t)a };
+    }
+    uint16_t dist[L]; uint8_t qui[L];
+    for (int y = y0; y <= y1; y++) {
+      int xm = L, xM = -1;
+      memset(dist, 255, sizeof dist);
+      for (int i = 0; i < ns; i++) {
+        const Bande& k = s[i];
+        if (y < k.ya || y > k.yb) continue;
+        const float wy = y - k.y;
+        float a = -1e4f, b = 1e4f;
+        if (k.iy != 0) { float u = (wy * k.ux - m) * k.iy, v = (wy * k.ux + m) * k.iy; if (u > v) { a = v; b = u; } else { a = u; b = v; } }
+        if (k.ix != 0) { float u = (k.t0 - wy * k.uy) * k.ix, v = (k.t1 - wy * k.uy) * k.ix; if (u > v) { float w = u; u = v; v = w; } if (u > a) a = u; if (v < b) b = v; }
+        else if (wy * k.uy < k.t0 || wy * k.uy > k.t1) continue;
+        a += k.x; b += k.x;
+        int xa = a < 0 ? 0 : entierHaut(a), xb = b > L - 1 ? L - 1 : entierBas(b);
+        if (xa > xb) continue;
+        if (xa < xm) xm = xa; if (xb > xM) xM = xb;
+        int32_t d = (int32_t)(((xa - k.x) * k.uy - wy * k.ux) * 65536), pas = (int32_t)(k.uy * 65536);
+        if (arc) for (int x = xa; x <= xb; x++, d += pas) { int q = (d < 0 ? -d : d) >> 8; if (q < dist[x]) { dist[x] = q; qui[x] = i; } }
+        else for (int x = xa; x <= xb; x++, d += pas) { int q = (d < 0 ? -d : d) >> 8; if (q < dist[x]) dist[x] = q; }
+      }
+      for (int i = 0; i < nr; i++) {
+        const float wy = y - ronds[i].y, h = m * m - wy * wy;
+        if (h <= 0) continue;
+        const float l = racine(h), x0 = ronds[i].x;
+        int xa = x0 - l < 0 ? 0 : entierHaut(x0 - l), xb = x0 + l > L - 1 ? L - 1 : entierBas(x0 + l);
+        if (xa > xb) continue;
+        if (xa < xm) xm = xa; if (xb > xM) xM = xb;
+        for (int x = xa; x <= xb; x++) { int q = (int)(racine((x - x0) * (x - x0) + wy * wy) * 256); if (q < dist[x]) { dist[x] = q; if (arc) qui[x] = ronds[i].i; } }
+      }
+      uint16_t* l = fb + y * L;
+      if (!arc) {
+        for (int x = xm; x <= xM; x++) {
+          const unsigned i = dist[x] >> 4;
+          if (i >= (unsigned)nlut) continue;
+          const Teinte& q = lut[i];
+          int r = q.r, v = q.v, b = q.b;
+          if (q.a < 256) {
+            const uint16_t px = l[x]; const int k = 256 - q.a;
+            r += ((((px >> 11) & 31) * k * 33) >> 10); v += ((((px >> 5) & 63) * k * 65) >> 12); b += (((px & 31) * k * 33) >> 10);
+          }
+          l[x] = tramer(r, v, b, x, y);
+        }
+        continue;
+      }
+      uint16_t mt[3][4];
+      for (int j = 0; j < nt; j++) for (int i = 0; i < 4; i++) mt[j][i] = tramer(coul[j][0], coul[j][1], coul[j][2], i, y);
+      for (int x = xm; x <= xM; x++) {
+        const int d = dist[x];
+        if (d >= loin) continue;
+        int h = nt - 1;                          // la plus haute couche qui touche ce point
+        while (h > 0 && d >= lim[h]) h--;
+        int j = h;                               // et la première opaque en dessous
+        while (j > 0 && lim[j] - d < 256) j--;
+        if (j == h && lim[j] - d >= 256 && !t[j].arc) { l[x] = mt[j][x & 3]; continue; }
+        uint16_t px = l[x];
+        int r = (px >> 11) & 31, v = (px >> 5) & 63, b = px & 31;
+        r = (r << 3) | (r >> 2); v = (v << 2) | (v >> 4); b = (b << 3) | (b >> 2);
+        for (; j <= h; j++) {
+          int k = lim[j] - d, cr = coul[j][0], cv = coul[j][1], cb = coul[j][2];
+          if (k <= 0) continue;
+          if (k > 256) k = 256;
+          if (t[j].arc) { const Bande& q = s[qui[x]]; cr = (q.r * force[j]) >> 8; cv = (q.v * force[j]) >> 8; cb = (q.b * force[j]) >> 8; }
+          r += ((cr - r) * k) >> 8; v += ((cv - v) * k) >> 8; b += ((cb - b) * k) >> 8;
+        }
+        l[x] = tramer(r, v, b, x, y);
+      }
     }
   }
 
@@ -433,10 +574,10 @@ private:
               const float* clair, bool arc, float phase) {
     float pas = fmaxf(9, e * 1.5f), r = e * 0.55f, reste = 0;
     float total = 0;
-    for (int i = 0; i + 1 < n; i++) total += sqrtf((X[i+1]-X[i])*(X[i+1]-X[i]) + (Y[i+1]-Y[i])*(Y[i+1]-Y[i]));
+    for (int i = 0; i + 1 < n; i++) total += racine((X[i+1]-X[i])*(X[i+1]-X[i]) + (Y[i+1]-Y[i])*(Y[i+1]-Y[i]));
     int j = 0;
     for (int i = 0; i + 1 < n; i++) {
-      float dx = X[i+1] - X[i], dy = Y[i+1] - Y[i], l = sqrtf(dx * dx + dy * dy);
+      float dx = X[i+1] - X[i], dy = Y[i+1] - Y[i], l = racine(dx * dx + dy * dy);
       float t = reste;
       while (t <= l) {
         float x = X[i] + dx * (l > 0 ? t / l : 0), y = Y[i] + dy * (l > 0 ? t / l : 0);
@@ -454,7 +595,7 @@ private:
 
   void filtrer(uint8_t filtre) {
     if (filtre == FIL_CRT) {
-      for (int y = 0; y < H; y++) {
+      for (int y = Y0; y <= Y1; y++) {
         uint16_t* l = fb + y * L;
         if (y % 3 == 2) memset(l, 0, L * 2);
         continue;
@@ -464,10 +605,10 @@ private:
     if (filtre != FIL_PIXEL && filtre != FIL_LED) return;
     const int B = filtre == FIL_PIXEL ? 10 : 8;
     float rr = (B / 2 - 1.0f) * (B / 2 - 1.0f);
-    for (int by = 0; by < H; by += B) for (int bx = 0; bx < L; bx += B) {
-      int cy = by + B / 2 < H ? by + B / 2 : H - 1, cx = bx + B / 2 < L ? bx + B / 2 : L - 1;
+    for (int by = Y0; by <= Y1; by += B) for (int bx = 0; bx < L; bx += B) {
+      int cy = by + B / 2 <= Y1 ? by + B / 2 : Y1, cx = bx + B / 2 < L ? bx + B / 2 : L - 1;
       uint16_t k = fb[cy * L + cx];
-      for (int y = by; y < by + B && y < H; y++) for (int x = bx; x < bx + B && x < L; x++) {
+      for (int y = by; y < by + B && y <= Y1; y++) for (int x = bx; x < bx + B && x < L; x++) {
         uint16_t v = k;
         if (filtre == FIL_PIXEL) { if (x - bx < 1 || y - by < 1) v = 0; }
         else { float dx = x - bx - B / 2 + 0.5f, dy = y - by - B / 2 + 0.5f; if (dx * dx + dy * dy > rr) v = 0; }
@@ -481,7 +622,7 @@ private:
     float fil[3] = { 245 * eclat, 240 * eclat, 225 * eclat }, noir[3] = { 10 * eclat, 8 * eclat, 14 * eclat };
     float reste = 12;
     for (int i = 0; i + 1 < n; i++) {
-      float dx = px[i + 1] - px[i], dy = py[i + 1] - py[i], l = sqrtf(dx * dx + dy * dy);
+      float dx = px[i + 1] - px[i], dy = py[i + 1] - py[i], l = racine(dx * dx + dy * dy);
       for (; reste <= l; reste += 22) {
         float x = px[i] + dx * reste / l, y = py[i] + dy * reste / l, nx = -dy / l, ny = dx / l, d = e * 0.5f + 7;
         capsule(x - nx * d, y - ny * d, x + nx * d, y + ny * d, 4.0f, noir);
@@ -513,7 +654,7 @@ private:
         float t = i / 16.0f, u = t * 88;                                   // vers l'extérieur
         float y = y0 + 20 * sinf(t * 2.7f) - 24 * t * t * t * t;              // tombe, puis le bout remonte
         float X = ox + c * u * ca - y * sa, Y = oy + c * u * sa + y * ca;
-        float r = 15 * sqrtf(fmaxf(0, 1 - t)) * (0.55f + 0.45f * sinf(t * 3.1416f)) + 1.5f;
+        float r = 15 * racine(fmaxf(0, 1 - t)) * (0.55f + 0.45f * sinf(t * 3.1416f)) + 1.5f;
         if (i) {
           if (passe == 0) capsule(ax, ay, X, Y, r + 3.5f, noir);
           else if (passe == 1) capsule(ax, ay, X, Y, r, poil);
@@ -541,8 +682,8 @@ private:
       float a = a0 - ouv + 2 * ouv * i / 11;
       qx[i] = cx + cosf(a) * R; qy[i] = cy + sinf(a) * R;
     }
-    trait(qx, qy, 12, e * 0.28f + 3.5f, sombre, false, 0, 1);
-    trait(qx, qy, 12, e * 0.28f, c, false, 0, 1);
+    const Tube t[2] = { { e * 0.28f + 3.5f, sombre, false, 1 }, { e * 0.28f, c, false, 1 } };
+    trait(qx, qy, 12, t, 2);
   }
 
   void interieur(const ImageBouche& im, float R, float V, float B) {
@@ -554,7 +695,7 @@ private:
       point(u, bas(u), X, Y);  bx0 = fminf(bx0, X); bx1 = fmaxf(bx1, X); by0 = fminf(by0, Y); by1 = fmaxf(by1, Y);
     }
     int x0 = (int)bx0 - 1, x1 = (int)bx1 + 1, y0 = (int)by0 - 1, y1 = (int)by1 + 1;
-    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > L - 1) x1 = L - 1; if (y1 > H - 1) y1 = H - 1;
+    if (x0 < 0) x0 = 0; if (y0 < Y0) y0 = Y0; if (x1 > L - 1) x1 = L - 1; if (y1 > Y1) y1 = Y1;
 
     float fond[3] = { R * 0.10f + 22 * eclat, V * 0.05f + 3 * eclat, B * 0.08f + 10 * eclat };
     float dent[3] = { 245 * eclat, 245 * eclat, 238 * eclat };
@@ -569,67 +710,171 @@ private:
 
     // Ce qu'il y a au point (x, y) : -1 dehors, sinon un indice de couleur
     const float* const pal[5] = { fond, dent, dentOmbre, lang, langSombre };
-    const float bas0 = bas(0);
-    auto quoi = [&](float x, float y) -> int {
-      float wx = x - ox, wy = y - oy;
-      float lx = wx * ca + wy * sa, ly = -wx * sa + wy * ca;   // repère bouche
-      float u = lx / f.largeur;
-      if (u <= -1 || u >= 1) return -1;
-      float h = haut(u), b = bas(u);
-      if (ly <= h || ly >= b) return -1;
-      float bord = f.epaisseur * 0.5f + 3;   // caché sous le tube des lèvres
-      float dh = ly - h - bord, db = b - ly - bord;
+    // La bouche est découpée en colonnes d'un demi-pixel (dans son repère à elle). Dans chacune,
+    // de haut en bas, les couleurs et leurs limites (en 1/16 de pixel) : un point se lit, sans calcul.
+    const float bas0 = bas(0), bord = f.epaisseur * 0.5f + 3;    // bord : caché sous le tube des lèvres
+    const float iL = 1 / f.largeur;
+    nbCol = (int)(f.largeur * 4); if (nbCol > MAX_COL) nbCol = MAX_COL;
+    const float lx0 = -f.largeur;
+    for (int i = 0; i < nbCol; i++) {
+      Colonne& c = u_.col[i];
+      const float lx = lx0 + (i + 0.5f) * 0.5f, u = lx * iL, gu = g(u), li = ligne(u);
+      const float h = li - f.ouvHaut * gu, b = li + f.ouvBas * gu;
+      c.lim[0] = c.lim[1] = NIV(h); c.coul[0] = -1; c.n = 1;
+      if (b <= h) continue;
+      c.lim[1] = NIV(b); c.coul[1] = 0; c.n = 2;
+      if (f.langue > 0.05f && ryL > 0) {
+        float tx = lx / rxL, d = 1 - tx * tx;
+        if (d > 0) {
+          float m = bas0 - ryL * 0.35f, q = ryL * racine(d);
+          peindre(c, m - q, m + q, 3);
+          if (fabsf(lx) < 1.6f) peindre(c, m - q, m + ryL * 0.2f, 4);
+        }
+      }
       switch (im.modeDents) {
         case DENTS_RANGEE: {
-          float m = fabsf(fmodf(lx + f.largeur * 4, largDent) - largDent * 0.5f) / largDent;   // une dent : arrondie en bas
-          float hd = hDents * (0.55f + 0.45f * sqrtf(fmaxf(0, 1 - u * u))) * (1 - 1.1f * m * m * m);
-          if (dh < hd) return m > 0.46f || dh > hd * 0.8f ? 2 : 1;
+          float m = fabsf(modulo(lx + f.largeur * 4, largDent) - largDent * 0.5f) / largDent;   // une dent : arrondie en bas
+          float hd = hDents * (0.55f + 0.45f * racine(1 - u * u)) * (1 - 1.1f * m * m * m);
+          if (hd > -bord) { peindre(c, h, h + bord + hd, 2); if (m <= 0.46f) peindre(c, h, h + bord + hd * 0.8f, 1); }
           break;
         }
         case DENTS_SEPAREES:
         case DENTS_CLAQUENT: {
-          float m = fmodf(lx + f.largeur * 4 + largDent * 0.5f, largDent);
-          bool fente = m < 2.2f;
-          if (fabsf(dh - db) < 1.2f && f.dents > 0.5f) return 0;   // ligne entre les deux rangées
-          if ((dh < hDents || db < hDents) && !fente) return m < 4 || m > largDent - 1.8f ? 2 : 1;
+          float m = modulo(lx + f.largeur * 4 + largDent * 0.5f, largDent);
+          if (m >= 2.2f) {
+            int k = m < 4 || m > largDent - 1.8f ? 2 : 1;
+            peindre(c, h, h + bord + hDents, k); peindre(c, b - bord - hDents, b, k);
+          }
+          if (f.dents > 0.5f) peindre(c, (h + b) * 0.5f - 0.6f, (h + b) * 0.5f + 0.6f, 0);     // ligne entre les deux rangées
           break;
         }
         case DENTS_CITROUILLE: {
-          float m = fmodf(lx + f.largeur * 4, 26) / 26;     // dents en triangle
-          if (dh < hDents * 1.3f * (1 - fabsf(m * 2 - 1))) return 1;
-          float m2 = fmodf(lx + f.largeur * 4 + 13, 26) / 26;
-          if (db < hDents * 1.1f * (1 - fabsf(m2 * 2 - 1)) && fabsf(u) < 0.7f) return 1;
+          float m = modulo(lx + f.largeur * 4, 26) / 26, m2 = modulo(lx + f.largeur * 4 + 13, 26) / 26;     // dents en triangle
+          peindre(c, h, h + bord + hDents * 1.3f * (1 - fabsf(m * 2 - 1)), 1);
+          if (fabsf(u) < 0.7f) peindre(c, b - bord - hDents * 1.1f * (1 - fabsf(m2 * 2 - 1)), b, 1);
           break;
         }
       }
-      if (f.langue > 0.05f) {
-        float tx = lx / rxL, ty = (ly - bas0 + ryL * 0.35f) / ryL;
-        if (tx * tx + ty * ty < 1) return (fabsf(lx) < 1.6f && ty < 0.2f) ? 4 : 3;
-      }
-      return 0;
-    };
-    // Les pixels dont les 4 coins diffèrent sont sur un bord : moyenne de 4 points
-    int8_t dessus[BOUCHE_L + 1], dessous[BOUCHE_L + 1];
-    for (int x = x0; x <= x1 + 1; x++) dessus[x] = quoi(x - 0.5f, y0 - 0.5f);
+    }
+    // Colonne lisse : ses voisines ont les mêmes zones, à peu près à la même hauteur
+    for (int i = 0; i < nbCol; i++) {
+      Colonne& c = u_.col[i];
+      c.avant = -32768; c.lim[c.n] = 32700; c.coul[c.n] = -1;       // dehors, au-dessus et au-dessous
+      c.lisse = i > 0 && i < nbCol - 1 && semblables(c, u_.col[i - 1]) && semblables(c, u_.col[i + 1]);
+    }
+    if (y0 > y1 || x0 > x1) return;
+    // Un point : colonne (position en 1/65536 de demi-pixel) et hauteur (1/65536 de pixel)
+    const int32_t cx = (int32_t)(ca * 65536), sx = (int32_t)(sa * 65536), qx = cx / 4, qs = sx / 4;     // un quart de pixel
+    int pi[6][3];
+    for (int i = 0; i < 5; i++) for (int j = 0; j < 3; j++) pi[i][j] = (int)pal[i][j];
     for (int y = y0; y <= y1; y++) {
-      for (int x = x0; x <= x1 + 1; x++) dessous[x] = quoi(x - 0.5f, y + 0.5f);
-      for (int x = x0; x <= x1; x++) {
-        int z = dessus[x];
-        if (z == dessus[x + 1] && z == dessous[x] && z == dessous[x + 1]) {
-          if (z >= 0) poser(x, y, pal[z], 1);
+      uint16_t* l = fb + y * L, m[5][4];
+      for (int i = 0; i < 5; i++) for (int j = 0; j < 4; j++) m[i][j] = tramer(pi[i][0], pi[i][1], pi[i][2], j, y);
+      const float wx = x0 - ox, wy = y - oy;
+      int32_t lx = (int32_t)((wx * ca + wy * sa - lx0) * 65536), ly = (int32_t)((-wx * sa + wy * ca) * 65536);
+      int z = 0;                                  // la zone du point d'avant : souvent la même
+      for (int x = x0; x <= x1; x++, lx += cx, ly -= sx) {
+        if (lx >= 0) { avancer(l, x, x1, lx, ly, cx, sx, z, m); if (x > x1) break; }
+        const uint32_t i = (uint32_t)(lx >> 15);
+        if (i < (uint32_t)nbCol && u_.col[i].lisse) {
+          const Colonne& c = u_.col[i];
+          const int Y = ly >> 12, n = c.n;
+          const int d0 = z > 0 ? Y - c.lim[z - 1] : 99, d1 = c.lim[z] - Y;
+          const int k = c.coul[z];
+          // sur un bord : mélange des deux zones selon la distance
+          const int o = d0 < d1 ? c.coul[z - 1] : (z < n ? c.coul[z + 1] : -1), q = 128 + (d0 < d1 ? d0 : d1) * 16;
+          if (k < 0) { if (o >= 0) melange(l[x], pi[o][0], pi[o][1], pi[o][2], 256 - q, x, y); }
+          else if (o < 0) melange(l[x], pi[k][0], pi[k][1], pi[k][2], q, x, y);
+          else l[x] = tramer(pi[o][0] + (((pi[k][0] - pi[o][0]) * q) >> 8), pi[o][1] + (((pi[k][1] - pi[o][1]) * q) >> 8),
+                             pi[o][2] + (((pi[k][2] - pi[o][2]) * q) >> 8), x, y);
           continue;
         }
-        float c[3] = { 0, 0, 0 }; int n = 0;
-        for (int i = 0; i < 4; i++) {
-          int q = quoi(x + (i & 1 ? 0.25f : -0.25f), y + (i & 2 ? 0.25f : -0.25f));
-          if (q >= 0) { for (int j = 0; j < 3; j++) c[j] += pal[q][j]; n++; }
+        if (i - 1 < (uint32_t)(nbCol - 2)) {                          // loin de tout bord ?
+          const int Y = ly >> 12;
+          int k = u_.col[i].ici(Y);
+          if (k != BORD && k == u_.col[i - 1].ici(Y) && k == u_.col[i + 1].ici(Y)) { if (k >= 0) l[x] = m[k][x & 3]; continue; }
+        } else if (i + 2 > (uint32_t)nbCol + 3) continue;             // loin dehors
+        {                                                             // loin d'une limite : 2 points suffisent
+          const uint32_t a = (uint32_t)((lx - qx) >> 15), b = (uint32_t)((lx + qx) >> 15);
+          if (a < (uint32_t)nbCol && b < (uint32_t)nbCol) {
+            const int Y = ly >> 12, k = u_.col[a].ici(Y), o = u_.col[b].ici(Y);
+            if (k >= 0 && o >= 0) { l[x] = tramer((pi[k][0] + pi[o][0]) >> 1, (pi[k][1] + pi[o][1]) >> 1, (pi[k][2] + pi[o][2]) >> 1, x, y); continue; }
+          }
         }
-        if (!n) continue;
-        for (int j = 0; j < 3; j++) c[j] /= n;
-        poser(x, y, c, n * 0.25f);
+        int r = 0, v = 0, b = 0, n = 0;                               // bord vertical : moyenne de 4 points
+        for (int j = 0; j < 4; j++) {
+          const int32_t a = j & 1 ? 1 : -1, e = j & 2 ? 1 : -1;
+          const int q = zone(lx + a * qx + e * qs, ly - a * qs + e * qx);
+          if (q >= 0) { r += pi[q][0]; v += pi[q][1]; b += pi[q][2]; n++; }
+        }
+        if (n) melange(l[x], r / n, v / n, b / n, n * 64, x, y);
       }
-      memcpy(dessus + x0, dessous + x0, x1 - x0 + 2);
     }
+  }
+  // Avance le long de la ligne tant qu'on est loin de tout bord ; s'arrête (z à jour) au premier point délicat
+  __attribute__((noinline)) void avancer(uint16_t* l, int& x_, int x1, int32_t& lx_, int32_t& ly_, int32_t cx, int32_t sx, int& z_, const uint16_t m[5][4]) const {
+    int x = x_, z = z_; int32_t lx = lx_, ly = ly_;
+    const int32_t fin = nbCol << 15;
+    for (; x <= x1 && lx < fin; x++, lx += cx, ly -= sx) {
+      const Colonne* c = u_.col + (lx >> 15);
+      if (!c->lisse) break;
+      const int Y = ly >> 12;
+      const int16_t* b = c->lim + z;
+      if (z > c->n) { z = c->n; b = c->lim + z; }
+      while (Y < b[-1]) { b--; z--; }
+      while (Y >= b[0]) { b++; z++; }
+      if (Y - b[-1] < 8 || b[0] - Y < 8) break;
+      const int k = c->coul[z];
+      if (k >= 0) l[x] = m[k][x & 3];
+    }
+    x_ = x; z_ = z; lx_ = lx; ly_ = ly;
+  }
+  int zone(int32_t lx, int32_t ly) const {
+    const uint32_t i = (uint32_t)(lx >> 15);
+    if (i >= (uint32_t)nbCol) return -1;
+    const Colonne& c = u_.col[i];
+    const int y = ly >> 12; int z = 0;
+    while (z < c.n && y >= c.lim[z]) z++;
+    return z == c.n ? -1 : c.coul[z];
+  }
+
+  // Colonnes préparées : l'intérieur de la bouche, puis les lèvres humaines
+  static const int BORD = -2;
+  struct Colonne {                                                     // (32 octets)
+    int16_t avant, lim[9]; int8_t coul[10]; uint8_t n, lisse;
+    // Couleur à la hauteur y, ou BORD à moins d'un demi-pixel d'une limite
+    inline int ici(int y) const {
+      int z = 0;
+      while (y >= lim[z] + 8) z++;
+      return y > lim[z] - 8 ? BORD : coul[z];
+    }
+  };
+  // coul[i] : juste au-dessus de lim[i]
+  struct Levre { int16_t hautExt, hautInt, basInt, basExt, milieu; uint16_t iH, iB; uint8_t reflet, ombre; };
+  static const int MAX_COL = 640;
+  union { Colonne col[MAX_COL]; Levre lev[MAX_COL]; } u_;
+  int nbCol = 0;
+  static inline int NIV(float y) { y *= 16; return y < -32000 ? -32000 : (y > 32000 ? 32000 : entierBas(y)); }
+  static inline float modulo(float a, float m) { return a - m * (int)(a / m); }     // a positif
+  static bool semblables(const Colonne& a, const Colonne& b) {
+    if (a.n != b.n) return false;
+    for (int i = 0; i < a.n; i++) { int d = a.lim[i] - b.lim[i]; if (a.coul[i] != b.coul[i] || d > 14 || d < -14) return false; }
+    return true;
+  }
+  // Recouvre [a, b] de la couleur k dans une colonne, sans sortir de la bouche
+  static void peindre(Colonne& c, float a, float b, int k) {
+    int A = NIV(a), B = NIV(b), fin = c.lim[c.n - 1];
+    if (A < c.lim[0]) A = c.lim[0];
+    if (B > fin) B = fin;
+    if (A >= B || c.n > 6) return;
+    Colonne o = c; int n = 1; bool mis = false;
+    for (int i = 1; i < o.n; i++) {
+      int d = o.lim[i - 1], e = o.lim[i];
+      if (d < A) { c.lim[n] = e < A ? e : A; c.coul[n++] = o.coul[i]; }
+      if (!mis && e > A) { c.lim[n] = B; c.coul[n++] = k; mis = true; }
+      if (e > B) { c.lim[n] = e; c.coul[n++] = o.coul[i]; }
+    }
+    c.n = n;
   }
 
   // ------------------------------------------------------------------
@@ -639,14 +884,23 @@ private:
   void levres(const ImageBouche& im, bool ouverte, float R, float V, float B, uint8_t typePeau, bool diva) {
     float pr, pv, pb; couleurPeau(typePeau ? typePeau : PEAU_CLAIRE, pr, pv, pb);
     // 1. la peau, un peu plus claire au milieu
-    if (!diva) for (int y = 0; y < H; y++) {
-      float dy = (y - H * 0.5f) / (H * 0.5f);
-      for (int x = 0; x < L; x++) {
-        float dx = (x - L * 0.5f) / (L * 0.5f);
-        float l = eclat * (1.03f - 0.1f * (dx * dx + dy * dy));
-        fb[y * L + x] = tramer((int)(pr * l), (int)(pv * l), (int)(pb * l), x, y);
+    if (!diva) {
+      static const int NL = 64;                               // la peau, de sombre à claire
+      uint32_t rb[NL]; uint8_t ve[NL];
+      for (int i = 0; i < NL; i++) { float l = eclat * (0.83f + 0.2f * i / (NL - 1)); rb[i] = ((uint32_t)(pr * l) << 16) | (uint32_t)(pb * l); ve[i] = (uint8_t)(pv * l); }
+      uint16_t dx2[L];
+      for (int x = 0; x < L; x++) { int d = x - L / 2; dx2[x] = (uint16_t)(d * d * 65280 / (2 * (L / 2) * (L / 2))); }
+      for (int y = Y0; y <= Y1; y++) {
+        int d = y - H / 2, h = 65280 - d * d * 32640 / ((H / 2) * (H / 2));
+        uint16_t* l = fb + y * L; int av = -1; uint16_t m[4] = { 0, 0, 0, 0 };
+        for (int x = 0; x < L; x++) {
+          int i = (h - dx2[x]) >> 10; if (i < 0) i = 0;
+          if (i != av) { av = i; for (int j = 0; j < 4; j++) m[j] = tramer(rb[i] >> 16, ve[i], rb[i] & 255, j, y); }
+          l[x] = m[x & 3];
+        }
       }
     }
+    if (styleVisage(im.style).bouche == TB_BARATIN) joues();
     // 2. l'intérieur (dents, langue) si la bouche est ouverte
     if (ouverte) interieur(im, R * 0.6f, V * 0.3f, B * 0.3f);
     if (im.langueSortie > 0.02f) langueTiree(im.langueSortie, ouverte);
@@ -665,46 +919,61 @@ private:
       point(u, (ouverte ? bas(u) : ligne(u)) + eB, X, Y);  bx0 = fminf(bx0, X); bx1 = fmaxf(bx1, X); by0 = fminf(by0, Y); by1 = fmaxf(by1, Y);
     }
     int x0 = (int)bx0 - 2, x1 = (int)bx1 + 2, y0 = (int)by0 - 2, y1 = (int)by1 + 2;
-    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > L - 1) x1 = L - 1; if (y1 > H - 1) y1 = H - 1;
+    if (x0 < 0) x0 = 0; if (y0 < Y0) y0 = Y0; if (x1 > L - 1) x1 = L - 1; if (y1 > Y1) y1 = Y1;
+    // Colonnes d'un demi-pixel : les 4 bords des lèvres (1/16 de pixel), et de quoi placer les ombres
+    const float lx0 = -1.04f * f.largeur, iL = 1 / f.largeur;
+    nbCol = (int)(1.04f * f.largeur * 4); if (nbCol > MAX_COL) nbCol = MAX_COL;
+    for (int i = 0; i < nbCol; i++) {
+      Levre& c = u_.lev[i];
+      float u = (lx0 + (i + 0.5f) * 0.5f) * iL, uc = u < -1 ? -1 : (u > 1 ? 1 : u), au = fabsf(uc);
+      float g2 = racine(1 - uc * uc), a = uc / 0.09f, b = (au - 0.2f) / 0.1f;
+      // arc de Cupidon : petit creux au milieu de la lèvre du haut, deux bosses à côté
+      float cupidon = 1;
+      if (au < 0.55f) cupidon += -0.28f * expf(-a * a) + 0.1f * expf(-b * b);
+      float li = ligne(uc), gu = ouverte ? g(uc) : 0, hi = li - f.ouvHaut * gu, bi = li + f.ouvBas * gu;
+      float he = hi - eH * g2 * cupidon, be = bi + eB * g2;
+      c.hautExt = NIV(he); c.hautInt = NIV(hi); c.basInt = NIV(bi); c.basExt = NIV(be); c.milieu = fabsf(u) < 1.02f ? NIV(li) : 32000;
+      c.iH = (uint16_t)(4096 / fmaxf(1, hi - he)); c.iB = (uint16_t)(4096 / fmaxf(1, be - bi));
+      a = uc / 0.35f; c.reflet = (uint8_t)(255 * expf(-a * a));
+      c.ombre = au < 0.6f && !diva ? (uint8_t)(0.22f * 256 * (1 - au / 0.6f)) : 0;
+    }
+    // Couleurs selon la hauteur dans la lèvre (0..64)
+    struct { uint8_t r, v, b, k; } cH[65], cB[65];
+    auto o8 = [](float a) { return (uint8_t)(a < 0 ? 0 : (a > 255 ? 255 : a)); };
+    for (int i = 0; i <= 64; i++) {
+      float t = i / 64.0f, l = eclat * (0.78f - 0.18f * t), q = (t - 0.38f) / 0.12f;
+      cH[i] = { o8(lr * l), o8(lv * l), o8(lb * l), 0 };                              // lèvre du haut, plus sombre, ombrée en bas
+      l = eclat * (0.92f + 0.12f * (1 - fabsf(t - 0.4f) * 2.5f));
+      cB[i] = { o8(lr * l), o8(lv * l), o8(lb * l), (uint8_t)((diva ? 0.85f : 0.35f) * 255 * expf(-q * q)) };   // lèvre du bas, charnue, avec un reflet
+    }
+    const int blanc = (int)(255 * eclat);
+    const int32_t cx = (int32_t)(ca * 65536), sx = (int32_t)(sa * 65536);
+    const int tr = (int)(lr * 0.35f * eclat), tv = (int)(lv * 0.25f * eclat), tb = (int)(lb * 0.28f * eclat);
     for (int y = y0; y <= y1; y++) {
-      for (int x = x0; x <= x1; x++) {
-        float wx = x - ox, wy = y - oy;
-        float lx = wx * ca + wy * sa, ly = -wx * sa + wy * ca;
-        float u = lx / f.largeur;
-        if (u <= -1.04f || u >= 1.04f) continue;
-        float uc = u < -1 ? -1 : (u > 1 ? 1 : u);
-        float g2 = sqrtf(fmaxf(0, 1 - uc * uc));
-        // arc de Cupidon : petit creux au milieu de la lèvre du haut, deux bosses à côté
-        float cupidon = 1 - 0.28f * expf(-(uc / 0.09f) * (uc / 0.09f)) + 0.1f * expf(-((fabsf(uc) - 0.2f) / 0.1f) * ((fabsf(uc) - 0.2f) / 0.1f));
-        float hautInt = ouverte ? haut(uc) : ligne(uc), basInt = ouverte ? bas(uc) : ligne(uc);
-        float hautExt = hautInt - eH * g2 * cupidon, basExt = basInt + eB * g2;
-        const float c3[3] = { 0, 0, 0 };
-        (void)c3;
-        float k[3];
-        if (ly > hautExt && ly < hautInt + 1.0f) {            // lèvre du haut, plus sombre, ombrée en bas
-          float t = (ly - hautExt) / fmaxf(1, hautInt - hautExt);
-          float l = eclat * (0.78f - 0.18f * t);
-          k[0] = lr * l; k[1] = lv * l; k[2] = lb * l;
-          float bord = fminf(ly - hautExt, 1.2f);               // bord adouci
-          poser(x, y, k, bord < 1 ? fmaxf(0.2f, bord) : 1);
-        } else if (ly > basInt - 1.0f && ly < basExt) {       // lèvre du bas, charnue, avec un reflet
-          float t = (ly - basInt) / fmaxf(1, basExt - basInt);
-          float l = eclat * (0.92f + 0.12f * (1 - fabsf(t - 0.4f) * 2.5f));
-          k[0] = lr * l; k[1] = lv * l; k[2] = lb * l;
-          float refl = expf(-((t - 0.38f) / 0.12f) * ((t - 0.38f) / 0.12f)) * expf(-(uc / 0.35f) * (uc / 0.35f));
-          for (int j = 0; j < 3; j++) k[j] += (255 * eclat - k[j]) * (diva ? 0.85f : 0.35f) * refl;
-          float bord = fminf(basExt - ly, 1.2f);
-          poser(x, y, k, bord < 1 ? fmaxf(0.2f, bord) : 1);
-        } else if (ly >= basExt && ly < basExt + 7 && fabsf(uc) < 0.6f && !diva) {   // ombre sous la lèvre
-          float a = (1 - (ly - basExt) / 7) * 0.22f * (1 - fabsf(uc) / 0.6f);
-          float o[3] = { 0, 0, 0 };
-          poser(x, y, o, a);
+      const float wx = x0 - ox, wy = y - oy;
+      int32_t lx = (int32_t)((wx * ca + wy * sa - lx0) * 65536), ly = (int32_t)((-wx * sa + wy * ca) * 65536);
+      uint16_t* p = fb + y * L;
+      for (int x = x0; x <= x1; x++, lx += cx, ly -= sx) {
+        uint32_t i = (uint32_t)(lx >> 15);
+        if (i >= (uint32_t)nbCol) continue;
+        const Levre& c = u_.lev[i];
+        const int Y = ly >> 12;
+        if (Y <= c.hautExt || Y >= c.basExt + 112) continue;
+        if (Y < c.hautInt + 16) {
+          int d = Y - c.hautExt, t = (d * c.iH) >> 10; if (t > 64) t = 64;
+          int k = d >= 16 ? 256 : (d < 3 ? 51 : d * 16);                             // bord adouci
+          melange(p[x], cH[t].r, cH[t].v, cH[t].b, k, x, y);
+        } else if (Y > c.basInt - 16 && Y < c.basExt) {
+          int d = Y - c.basInt, t = d > 0 ? (d * c.iB) >> 10 : 0; if (t > 64) t = 64;
+          int r = cB[t].r, v = cB[t].v, b = cB[t].b, q = (cB[t].k * c.reflet) >> 8;
+          if (q) { r += ((blanc - r) * q) >> 8; v += ((blanc - v) * q) >> 8; b += ((blanc - b) * q) >> 8; }
+          d = c.basExt - Y;
+          melange(p[x], r, v, b, d >= 16 ? 256 : (d < 3 ? 51 : d * 16), x, y);
+        } else if (Y >= c.basExt && c.ombre) {                                       // ombre sous la lèvre
+          melange(p[x], 0, 0, 0, ((112 - (Y - c.basExt)) * c.ombre) / 112, x, y);
         }
         // trait entre les lèvres quand la bouche est fermée, et coins plus sombres
-        if (!ouverte && fabsf(ly - ligne(uc)) < 1.6f && fabsf(u) < 1.02f) {
-          float o[3] = { lr * 0.35f * eclat, lv * 0.25f * eclat, lb * 0.28f * eclat };
-          poser(x, y, o, 1);
-        }
+        if (!ouverte && Y > c.milieu - 26 && Y < c.milieu + 26) melange(p[x], tr, tv, tb, 256, x, y);
       }
     }
     // fossettes discrètes aux coins
@@ -722,6 +991,31 @@ private:
     }
   }
 
+  // Le Baratineur parle grand et de travers : un coin de la bouche monte plus que l'autre
+  void baratin(bool ouverte) {
+    if (f.largeur > 45) f.largeur *= 1.16f;
+    f.ouvHaut *= 1.1f; f.ouvBas = fminf(f.ouvBas * 1.15f, 62); f.penche += 9;
+    if (f.sourire > 24) f.sourire = 24;                             // les lèvres restent dans l'écran
+    if (ouverte && f.largeur > 60) f.dents = fmaxf(f.dents, 0.7f);
+  }
+  // Barbe de trois jours (des points semés toujours au même endroit), et le pli de chaque joue
+  void joues() {
+    porte.vider();
+    uint32_t a = 0x51F15EED;
+    for (int i = 0; i < 110; i++) {
+      a ^= a << 13; a ^= a >> 17; a ^= a << 5;
+      const float x = 6 + (a & 1023) * (L - 12) / 1023.0f, y = 4 + ((a >> 10) & 255) * (H - 8) / 255.0f;
+      const float lg = 1.5f + ((a >> 18) & 3), k = 0.28f + ((a >> 20) & 7) * 0.04f;
+      place(1); porte.capsule(x, y, 0.9f, x + ((a >> 24) & 3) - 1.5f, y + lg, 0.7f, { 92, 58, 40 }, k);
+    }
+    for (int c = -1; c <= 1; c += 2) {
+      float X, Y; point(c * 1.2f, ligne((float)c), X, Y);
+      place(2); porte.capsule(X - c * 5, Y - 30, 1.2f, X + c * 5, Y - 4, 2.4f, { 140, 92, 62 }, 0.7f);
+      porte.capsule(X + c * 5, Y - 4, 2.4f, X + c * 1, Y + 22, 1.0f, { 140, 92, 62 }, 0.7f);
+    }
+    coucher(porte); porte.vider();
+  }
+
   void langueTiree(float k, bool ouverte) {
     float lang[3] = { 245 * eclat, 85 * eclat, 115 * eclat };
     float sombre[3] = { 185 * eclat, 45 * eclat, 75 * eclat };
@@ -730,7 +1024,7 @@ private:
     // bout arrondi : une suite de disques qui s'arrondissent vers le bout
     for (int i = 0; i <= 10; i++) {
       float t = i / 10.0f;
-      float r = rx * (0.75f + 0.25f * sqrtf(fmaxf(0, 1 - (t - 0.5f) * (t - 0.5f) * 4)));
+      float r = rx * (0.75f + 0.25f * racine(fmaxf(0, 1 - (t - 0.5f) * (t - 0.5f) * 4)));
       float X, Y; point(0, y0 - 4 + lg * t, X, Y);
       capsule(X, Y, X, Y, r * (i == 10 ? 0.95f : 1), lang);
     }
@@ -746,7 +1040,7 @@ private:
       TracePerso trace(persos.prendre(p.r), t, p.v, p.b);
       float m = t * PERSO_MARGE * (p.b ? 1.42f : 1);
       int x0 = (int)(p.x - m) - 1, x1 = (int)(p.x + m) + 1, y0 = (int)(p.y - m) - 1, y1 = (int)(p.y + m) + 1;
-      if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > L - 1) x1 = L - 1; if (y1 > H - 1) y1 = H - 1;
+      if (x0 < 0) x0 = 0; if (y0 < Y0) y0 = Y0; if (x1 > L - 1) x1 = L - 1; if (y1 > Y1) y1 = Y1;
       for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
         uint8_t r, v, b;
         int n = trace.point(x - p.x, y - p.y, r, v, b);
@@ -761,14 +1055,14 @@ private:
     float m = (p.type == PB_Z || p.type == PB_GOUTTE || p.type == PB_NOTE) ? 2.1f : 1.1f;
     int x0 = (int)(p.x - t * 1.3f) - 1, x1 = (int)(p.x + t * 1.3f) + 1;
     int y0 = (int)(p.y - t * m) - 1, y1 = (int)(p.y + t * m) + 1;
-    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > L - 1) x1 = L - 1; if (y1 > H - 1) y1 = H - 1;
+    if (x0 < 0) x0 = 0; if (y0 < Y0) y0 = Y0; if (x1 > L - 1) x1 = L - 1; if (y1 > Y1) y1 = Y1;
     const float ep = t * 0.18f + 1.5f;
     for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
       float dx = x - p.x, dy = y - p.y, k;
       if (p.type == PB_ROND || p.type == PB_ANNEAU) {
         float d2 = dx * dx + dy * dy;
         if (d2 >= (t + 0.5f) * (t + 0.5f)) continue;
-        float d = sqrtf(d2);
+        float d = racine(d2);
         k = t + 0.5f - d;
         if (p.type == PB_ANNEAU) k = fminf(k, d - (t - ep) + 0.5f);
         if (k > 1) k = 1;
@@ -782,7 +1076,7 @@ private:
     switch (type) {
       case PB_COEUR: { float X = dx / t * 1.2f, Y = -dy / t * 1.2f + 0.25f;
                        float a = X * X + Y * Y - 1; return a * a * a - X * X * Y * Y * Y < 0; }
-      case PB_ETINCELLE: return sqrtf(fabsf(dx) / t) + sqrtf(fabsf(dy) / t) < 1;
+      case PB_ETINCELLE: return racine(fabsf(dx) / t) + racine(fabsf(dy) / t) < 1;
       case PB_GOUTTE: if (dy >= 0) return dx * dx + dy * dy < t * t;
                       return dy > -2 * t && fabsf(dx) < t * (1 + dy / (2 * t));
       case PB_Z: { float ep = t * 0.24f;
@@ -952,11 +1246,11 @@ private:
       for (int i = NS - 1; i >= 0; i--) { float u = -1 + 2.0f * i / NS; point(u, bas(u), tx[m], ty[m]); m++; }
     } else for (int i = 0; i <= NS; i++) { float u = -1 + 2.0f * i / NS; point(u, ligne(u), tx[m], ty[m]); m++; }
     float total = 0;
-    for (int i = 0; i + 1 < m; i++) total += sqrtf((tx[i+1]-tx[i])*(tx[i+1]-tx[i]) + (ty[i+1]-ty[i])*(ty[i+1]-ty[i]));
+    for (int i = 0; i + 1 < m; i++) total += racine((tx[i+1]-tx[i])*(tx[i+1]-tx[i]) + (ty[i+1]-ty[i])*(ty[i+1]-ty[i]));
     int n = (int)(total / pas + 0.5f); if (n < 3) n = 3; if (n > 24) n = 24;
     float reste = 0, p = total / n; int k = 0;
     for (int i = 0; i + 1 < m && k <= n; i++) {
-      float dx = tx[i+1] - tx[i], dy = ty[i+1] - ty[i], l = sqrtf(dx * dx + dy * dy);
+      float dx = tx[i+1] - tx[i], dy = ty[i+1] - ty[i], l = racine(dx * dx + dy * dy);
       while (reste <= l + 0.01f && k <= n) { float t = l > 0 ? reste / l : 0; bx_[k] = tx[i] + dx * t; by_[k] = ty[i] + dy * t; k++; reste += p; }
       reste -= l;
     }
@@ -1016,8 +1310,8 @@ private:
   }
 
   void glitcher(float force, uint32_t graine) {
-    static uint16_t tmp[BOUCHE_L];
-    for (int y = 0; y < H; y++) {
+    uint16_t tmp[BOUCHE_L];
+    for (int y = Y0; y <= Y1; y++) {
       uint32_t h = (uint32_t)(y / 7) * 2654435761u ^ graine;
       h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
       if ((h & 255) >= (uint32_t)(force * 110)) continue;

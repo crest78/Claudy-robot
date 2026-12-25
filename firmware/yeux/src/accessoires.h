@@ -103,6 +103,51 @@ inline void accessoiresOeil(CoucheVec& c, const ImageOeil& im, const StyleVisage
       }
       break;
     }
+    case ACC_AVIATEUR: {
+      // Les sourcils se voient au-dessus de la monture, et montent quand il s'étonne
+      float s = (-im.forme.haut - 150) / 50; s = s < -0.6f ? -0.6f : (s > 1 ? 1 : s);
+      const float ys = 66 - 20 * s, penche = im.forme.pente * 0.35f;
+      const CoulVec poil = { 74, 44, 26 }, poilClair = { 116, 74, 44 };
+      for (int passe = 0; passe < 2; passe++) for (int i = 0; i < 10; i++) {
+        auto Y = [&](float u) { return ys + 26 * u * u + penche * nez * u; };
+        const float u = -1 + i / 5.0f, w = u + 0.2f, vers = -nez * u, ep = 15 - 4 * (vers + 1);     // épais côté nez, fin côté oreille
+        if (!passe) c.capsule(C + u * 118, Y(u), ep, C + w * 118, Y(w), 15 - 4 * (-nez * w + 1), poil);
+        else c.capsule(C + u * 112 + 8, Y(u) + 5, 2, C + u * 112 + 8 - nez * 16, Y(u) - 8, 1, poilClair, 0.8f);      // quelques poils
+      }
+      c.decaler(0, 14 - 6 * s - 500 * leve);
+      const float a = -nez * 0.13f;                                               // le bas des verres file vers l'oreille
+      const CoulVec or0 = { 255, 224, 138 }, or1 = { 158, 100, 26 };
+      c.boite(C, C, 192, 158, 118, a, { 84, 28, 92 }, 0.46f); c.versLeBas({ 255, 140, 60 });      // verre dégradé, prune en haut, ambre en bas
+      // la monture : le tour du verre, quatre côtés et quatre coins
+      const float hw = 192, hh = 158, r = 118, ca = cosf(a), sa = sinf(a);
+      auto bout = [&](float x0, float y0, float x1, float y1, int n) {             // de l'or clair en haut à l'or sombre en bas
+        for (int i = 0; i < n; i++) {
+          const float ya = y0 + (y1 - y0) * i / n, yb = y0 + (y1 - y0) * (i + 1) / n;
+          c.capsule(x0 + (x1 - x0) * i / n, ya, 9, x0 + (x1 - x0) * (i + 1) / n, yb, 9, melangeVec(or1, or0, 0.5f - ((ya + yb) * 0.5f - C) / 340));
+        }
+      };
+      float px = 0, py = 0;
+      for (int coin = 0, n = 0; coin < 4; coin++) for (int i = 0; i <= 7; i++, n++) {
+        const float t = (coin + i / 7.0f) * 1.5707963f;
+        const float lx = (coin == 0 || coin == 3 ? hw - r : r - hw) + r * cosf(t), ly = (coin < 2 ? hh - r : r - hh) + r * sinf(t);
+        const float x = C + lx * ca - ly * sa, y = C + lx * sa + ly * ca;
+        if (n) bout(px, py, x, y, i ? 1 : 3);
+        px = x; py = y;
+      }
+      { const float lx = hw, ly = hh - r; bout(px, py, C + lx * ca - ly * sa, C + lx * sa + ly * ca, 3); }
+      c.capsule(C + nez * 176, C - 74, 8, C + nez * 260, C - 92, 8, or0);              // le double pont
+      c.capsule(C + nez * 188, C - 6, 7, C + nez * 260, C - 20, 7, { 206, 146, 56 });
+      c.capsule(C - 132, C - 62, 9, C - 58, C - 122, 6, { 255, 255, 255 }, 0.42f);      // reflets
+      c.capsule(C - 126, C - 30, 4, C - 26, C - 116, 3, { 255, 255, 255 }, 0.26f);
+      float g = fmodf(im.temps, 3600) / 600;                                         // l'éclat qui passe sur l'or
+      if (g < 1) {
+        const float x = C - nez * 120, y = C - 150, e = 30 * sinf(g * 3.1416f);
+        c.capsule(x - e, y, 1, x + e, y, 1, { 255, 255, 255 }); c.capsule(x, y - e, 1, x, y + e, 1, { 255, 255, 255 });
+        c.disque(x, y, e * 0.28f, { 255, 255, 255 });
+      }
+      c.decaler(0, 0);
+      break;
+    }
     default: break;
   }
 

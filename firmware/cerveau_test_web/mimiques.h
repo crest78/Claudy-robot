@@ -74,6 +74,11 @@ static const Mimique TABLE[] = {
   {"t_party",      EXPR_CONTENT, ANIM_FEU_ARTIFICE, ANIM_RIRE},       // 🎉 C'est la teuf, bande de barjots ! (et t_party2 à 6)
   {"t_collegue",   EXPR_CURIEUX, ANIM_QUESTION,    ANIM_ROULE_YEUX},  // C'est qui, lui ?
   {"t_weekend",    EXPR_CONTENT, ANIM_FEU_ARTIFICE, ANIM_AUCUNE},
+  // extraits de film (repliques.h) : une de ces têtes au hasard, sur le Baratineur (party.h). Rien qui cache ses lunettes ou sa bouche.
+  {"r_content",    EXPR_CONTENT, ANIM_CLIN_OEIL,   ANIM_AUCUNE},
+  {"r_curieux",    EXPR_CURIEUX, ANIM_ROULE_YEUX,  ANIM_AUCUNE},
+  {"r_surpris",    EXPR_SURPRIS, ANIM_AUCUNE,      ANIM_AUCUNE},
+  {"r_fache",      EXPR_FACHE,   ANIM_ROULE_YEUX,  ANIM_AUCUNE},
 };
 
 const Mimique* chercher(const String& nom) {

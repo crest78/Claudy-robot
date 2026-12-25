@@ -18,6 +18,7 @@
 //  Adresses (toutes avec Access-Control-Allow-Origin, pour l'appli) :
 //    /bruit                        état + liste des sons (JSON)
 //    /bruit?n=prout                joue un son (variantes prout, prout2... tirées au hasard)
+//    /bruit/replique?n=... |?hasard=1   joue un extrait de film ; /bruit/repliques : la liste (repliques.h)
 //    /bruit?anim=24                joue le son de l'animation 24 (atchoum)
 //    /bruit?auto=0|1|2             avec les animations : 0 muet, 1 de temps en temps, 2 toujours
 //    /bruit?mode=0|1               0 = 😇 normal, 1 = 😈 trash (jamais enregistré : toujours 😇 au démarrage)
@@ -29,7 +30,9 @@
 #include <esp_partition.h>
 #include <esp_flash.h>
 #include "mimiques.h"
+#include "repliques.h"    // extraits de film, en MP3 dans l'ancienne partition « spiffs »
 
+void baratineur();                           // party.h : la tête des extraits de film
 namespace bruit {
 // Paquet « CPK1 » : en-tête 8 octets (CPK1, nb u16, réserve u16), puis nb entrées de 28 octets
 // (nom 20 caractères, début u32, taille u32 ; début compté depuis le début du paquet), puis les fichiers CLA2.
@@ -184,8 +187,22 @@ void direPhrase(int v, bool visage) {
   son::fichier(son::FIC_VOIX + v); dernier = phrases[v].nom; son::dernier = dernier;
   if (visage) mimique::lancer(dernier, (uint64_t)phrases[v].nb * 1000 / phrases[v].taux);
 }
+// Extrait de film. Même verrou qu'au-dessus : en 😇, jamais un extrait grossier, même demandé par son nom.
+bool direReplique(int r) {
+  if (r < 0 || r >= rep::nb || (rep::liste[r].grossier && !trash)) return false;
+  static const char* const TETES[] = {"r_content", "r_curieux", "r_surpris", "r_fache"};
+  son::stop(); son::fichier(son::FIC_REPLIQUE + r);
+  dernier = String(rep::liste[r].grossier ? "t_" : "v_") + rep::liste[r].nom; son::dernier = dernier;   // « t_ » : coupé si on repasse en 😇
+  mimique::lancer(TETES[esp_random() % (trash ? 4 : 3)], rep::liste[r].dureeMs);
+  baratineur();                                  // ses lunettes, le temps de l'extrait
+  return true;
+}
 bool jouerAuHasard() {                          // party : n'importe quelle réplique du mode en cours (sauf la douce)
   if (son::joue && dernier == "pcm") return false;
+  if (rep::nb && esp_random() % 3 == 0) {       // une fois sur trois, un extrait de film (court : la party attend 8 s au plus)
+    int r = rep::auHasard(trash, 5000);
+    if (r >= 0) { direReplique(r); return true; }
+  }
   uint8_t choix[MAX_PHRASES]; int k = 0;
   for (int v = 0; v < nbPhrases; v++) if (!strncmp(phrases[v].nom, trash ? "t_" : "v_", 2) && strcmp(phrases[v].nom + 2, "triste")) choix[k++] = v;
   int v = tirer(choix, k);
@@ -470,6 +487,7 @@ String json(bool liste) {
   s += ",\"nb\":" + String(nb) + ",\"ko\":" + String(taillePaquet / 1024) + ",\"place\":" + String(part ? part->size / 1024 : 0);
   s += ",\"pcm\":"; s += part && part == partBruits ? "true" : "false";
   s += ",\"phrases\":" + String(nbPhrases) + ",\"flash_mo\":" + String(flashReelle >> 20);
+  s += ",\"repliques\":" + String(rep::nb);
   s += ",\"mode\":" + String(trash ? 1 : 0) + ",\"trash\":" + String(nbTrash());
   s += ",\"party\":" + partyJson();
   s += ",\"auto\":" + String(bavard) + ",\"vol\":" + String(son::volume);
@@ -500,6 +518,15 @@ void routes() {
     if (serveur.hasArg("anim")) demanderAnim((uint8_t)arg("anim", 0));
     repondre(serveur.hasArg("liste") || serveur.args() == 0);
   });
+  rep::routes();
+  // un extrait par son nom, ou au hasard ; un grossier en 😇, ou pendant que le PC parle : rien
+  serveur.on("/bruit/replique", HTTP_GET, [] {
+    if (!partyOccupe() && !(son::joue && dernier == "pcm")) {
+      if (serveur.hasArg("hasard")) direReplique(rep::auHasard(trash));
+      else direReplique(rep::chercher(serveur.arg("n")));
+    }
+    repondre();
+  });
   serveur.on("/bruit/voix/somme", HTTP_GET, sommeVoix);
   serveur.on("/bruit/paquet/somme", HTTP_GET, sommeBruits);
   serveur.on("/bruit/voix", HTTP_POST, [] {
@@ -528,7 +555,7 @@ void demarrer() {
   bavard = constrain((int)prefs.getUChar("bavard", 2), 0, 2);
   son::lireVoix = lireVoix; son::infoVoix = infoVoix; chargerVoix();
   son::lireFichier = lire; son::tailleFichier = taille;
-  charger();
+  charger(); rep::demarrer();
   if (nb && bavard) jouer("coucou");        // bonjour au démarrage
 }
 }  // namespace bruit

@@ -518,7 +518,7 @@ static void boutonA_court() {
       afficherBandeau("Recentre");
       break;
     case MODE_VISAGES:
-      styleChoisi = (styleChoisi + 1) % NB_STYLES;
+      styleChoisi = (styleChoisi + 1) % NB_STYLES_CHOIX;
       if (espnowOk) { claudyEnvoyerStyle(styleChoisi); messagesEnvoyes++; }
       reglages.putUChar("style", styleChoisi);
       sonTic();
@@ -584,7 +584,7 @@ static void boutonA_long() {
       break;
     }
     case MODE_VISAGES:
-      styleChoisi = (styleChoisi + NB_STYLES - 1) % NB_STYLES;
+      styleChoisi = (styleChoisi + NB_STYLES_CHOIX - 1) % NB_STYLES_CHOIX;
       if (espnowOk) { claudyEnvoyerStyle(styleChoisi); messagesEnvoyes++; }
       reglages.putUChar("style", styleChoisi);
       sonTic();
@@ -735,7 +735,7 @@ static void dessiner() {
       break;
     case MODE_VISAGES:
       titre = STYLES_VISAGE[styleChoisi].nom;
-      snprintf(tmp, sizeof(tmp), "A : suivant (%d/%d)", styleChoisi + 1, NB_STYLES);
+      snprintf(tmp, sizeof(tmp), "A : suivant (%d/%d)", styleChoisi + 1, NB_STYLES_CHOIX);
       aide1 = tmp;
       aide2 = "A long : precedent";
       break;
@@ -815,7 +815,7 @@ void setup() {
 
   reglages.begin("teleco", false);
   mode = (Mode)min<uint8_t>(reglages.getUChar("mode", MODE_HUMEURS), MODE_NB - 1);
-  styleChoisi = reglages.getUChar("style", 0) % NB_STYLES;
+  styleChoisi = reglages.getUChar("style", 0) % NB_STYLES_CHOIX;
   sonMuet = reglages.getBool("muet", false);
   sensRegard = reglages.getUChar("sens", 0) & 3;
   marqueTele = min<uint8_t>(reglages.getUChar("marque", 0), NB_MARQUES - 1);

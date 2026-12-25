@@ -43,13 +43,15 @@
 #include "imu_bouche.h"
 #include "pont_wled.h"
 #include "texte_bouche.h"     // messages qui défilent dans la bouche
+#include "jeux_dessin.h"      // jeux tactiles (l'œil gauche arbitre)
 
 Arduino_DataBus* bus = new Arduino_ESP32SPI(PIN_LCD_DC, PIN_LCD_CS, PIN_LCD_SCK, PIN_LCD_MOSI, GFX_NOT_DEFINED);
 Arduino_ST7789* ecran = new Arduino_ST7789(bus, PIN_LCD_RST, ROTATION_ECRAN, true /* ips */,
                                            170, 320, 35, 0, 35, 0);
 
 uint16_t* image = nullptr;          // 320 x 170, toute l'image
-DessinBouche dessin;
+DessinBouche dessin, dessinHaut;      // un par cœur (voir dessinerA2)
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);  // le dessin prépare ses tables sur la pile
 AnimateurBouche animateur;
 Parole parole;
 Preferences prefs;
@@ -77,6 +79,11 @@ uint32_t derniereAnimLancee = 0; uint8_t derniereAnimId = 0;
 uint32_t dernierImage = 0;
 bool toutEnvoyer = true;             // l'écran a été effacé ou tourné : on renvoie tout
 float fondu = 0;                    // allumage en douceur
+
+// jeux tactiles
+JeuEcran jeu;
+bool jeuAffiche = false;             // le jeu prend tout l'écran à la place de la bouche
+uint8_t jeuTouches = 0, jeuTouchesEvt = 0;
 
 // tactile
 bool tactileOk = false;
@@ -109,15 +116,19 @@ void changerHumeur(uint8_t h) {
 }
 
 void changerStyle(int n, bool memoriser = true) {
-  n %= NB_STYLES; if (n < 0) n += NB_STYLES;
+  if (n < 0 || n > STYLE_BARATINEUR) n = (n + NB_STYLES_CHOIX) % NB_STYLES_CHOIX;
+  if (n == STYLE_BARATINEUR) memoriser = false;          // de passage : jamais son visage de départ
   if (n == styleCourant) return;
   styleCourant = n;
   if (memoriser) prefs.putUChar("style", styleCourant);
   Serial.printf("Style %d : %s\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
 }
 
+// Suivant ou précédent, parmi ceux qu'on choisit
+void styleVoisin(int sens) { changerStyle((styleCourant % NB_STYLES_CHOIX + sens + NB_STYLES_CHOIX) % NB_STYLES_CHOIX); }
+
 void jouerAnimation(uint8_t a, uint32_t dureeMs = 0, uint32_t graine = 0) {
-  if (a >= ANIM_NB) return;
+  if (a >= ANIM_NB || jeuAffiche) return;
   derniereAnimId = a; derniereAnimLancee = millis();
   animateur.lancer(a, millis(), dureeMs, graine);
   wled.animation(a);
@@ -129,7 +140,7 @@ void jouerAnimation(uint8_t a, uint32_t dureeMs = 0, uint32_t graine = 0) {
 // ---------------------------------------------------------------------
 struct Recu {
   uint8_t type;
-  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; ClaudyStyleMsg style; ClaudyPanneauMsg panneau; ClaudyHeureMsg heure; };
+  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; ClaudyStyleMsg style; ClaudyPanneauMsg panneau; ClaudyHeureMsg heure; ClaudyJeuEtat jeu; };
   uint8_t taille;
 };
 QueueHandle_t fileRecus;
@@ -144,6 +155,7 @@ void surReception(const uint8_t* mac, const uint8_t* d, int n) {
   else if (n == sizeof(ClaudyParoleMsg) && d[0] == CLAUDY_PAROLE_MAGIC) { r.type = 4; memcpy(&r.parole, d, n); }
   else if (n == sizeof(ClaudyStyleMsg) && d[0] == CLAUDY_STYLE_MAGIC) { r.type = 5; memcpy(&r.style, d, n); }
   else if (n == sizeof(ClaudyHeureMsg) && d[0] == CLAUDY_HEURE_MAGIC) { r.type = 7; memcpy(&r.heure, d, n); }
+  else if (n == sizeof(ClaudyJeuEtat) && d[0] == CLAUDY_JEU_MAGIC && d[1] == CLAUDY_JEU_VERSION && d[2] == JEU_MSG_ETAT) { r.type = 8; memcpy(&r.jeu, d, n); }
   else if (d[0] == CLAUDY_PANNEAU_MAGIC && n >= (int)offsetof(ClaudyPanneauMsg, texte) && n <= (int)sizeof(ClaudyPanneauMsg)) {
     r.type = 6; memset(&r.panneau, 0, sizeof(r.panneau)); memcpy(&r.panneau, d, n);   // pour les dalles WLED
   }
@@ -208,8 +220,8 @@ void traiterRecus() {
       case 5: // sans les yeux, la bouche change de style toute seule (sinon l'œil gauche nous le passe)
               if (r.style.version == CLAUDY_STYLE_VERSION && !yeuxPresents()) {
                 uint8_t v = r.style.style;
-                if (v == CLAUDY_STYLE_SUIVANT) changerStyle(styleCourant + 1);
-                else if (v == CLAUDY_STYLE_PRECEDENT) changerStyle(styleCourant - 1);
+                if (v == CLAUDY_STYLE_SUIVANT) styleVoisin(1);
+                else if (v == CLAUDY_STYLE_PRECEDENT) styleVoisin(-1);
                 else if (v < NB_STYLES) changerStyle(v);
               }
               break;
@@ -222,6 +234,7 @@ void traiterRecus() {
           Serial.printf("Message : %s\n", r.panneau.texte);
         }
         break;
+      case 8: jeu.recevoir(r.jeu, millis()); break;
       case 7:
         if (r.heure.version == CLAUDY_HEURE_VERSION) {
           heureConnue = true; heureH = r.heure.heure; heureM = r.heure.minute;
@@ -267,6 +280,31 @@ void reactionLocale(bool long_) {
   }
 }
 
+// ---------------------------------------------------------------------
+//  Jeux tactiles : la bouche dessine sa part et renvoie les appuis à l'œil gauche
+// ---------------------------------------------------------------------
+void jeuEnvoyerTouche() {
+  ClaudyJeuTouche m = { CLAUDY_JEU_MAGIC, CLAUDY_JEU_VERSION, JEU_MSG_TOUCHE, ECR_BOUCHE, jeu.e.partie, jeuTouchesEvt, jeuTouches, 0, jeu.points };
+  esp_now_send(CLAUDY_DIFFUSION, (const uint8_t*)&m, sizeof m);
+}
+void jeuDoigt(bool p, bool avant, int x, int y) {
+  // dalle (debout, 170 x 320) -> image (couchée, 320 x 170)
+  float X = rotation == 1 ? y : 319 - y, Y = rotation == 1 ? 169 - x : x;
+  if (p && !avant) { jeu.poser(X, Y, millis()); jeuTouches++; jeuTouchesEvt = jeu.e.evtSeq; jeuEnvoyerTouche(); jeuEnvoyerTouche(); }
+  else if (p) jeu.glisser(X, Y);
+  else if (avant) jeu.lever();
+}
+void jeuBoucle() {
+  static uint32_t envoi = 0;
+  uint32_t m = millis();
+  if (jeuAffiche && m - envoi >= 100) { envoi = m; jeuEnvoyerTouche(); }
+  bool ouvert = jeu.ouvert(m);
+  if (ouvert == jeuAffiche) return;
+  if (ouvert) { animateur.arreter(m); texte.arreter(); }
+  jeuAffiche = ouvert; toutEnvoyer = true;
+  Serial.printf("Jeu %s\n", ouvert ? "ouvert" : "ferme");
+}
+
 void gererTactile() {
   if (!tactileOk) return;
   static uint32_t dernierLu = 0, debutAppui = 0;
@@ -276,6 +314,12 @@ void gererTactile() {
   dernierLu = millis();
   int x, y;
   bool p = lireDoigt(x, y);
+  static bool pendantJeu = false;          // ce doigt s'est posé pendant un jeu : pas de chatouille après
+  if (jeuAffiche || pendantJeu) {
+    if (jeuAffiche) jeuDoigt(p, pose && pendantJeu, x, y);
+    pendantJeu = p; pose = p; longFait = true;
+    return;
+  }
   if (p && !pose) { debutAppui = millis(); longFait = false; x0 = x1 = x; y0 = y1 = y; }
   if (p) { x1 = x; y1 = y; }
   // Glissé le long de la bouche (le grand côté de l'écran) : style suivant / précédent
@@ -284,7 +328,7 @@ void gererTactile() {
     bool suivant = (dl > 0) == (rotation == 1);
     geste = suivant ? GESTE_STYLE_SUIVANT : GESTE_STYLE_PRECEDENT; gesteSeq++;
     envoyerTactile();
-    if (!yeuxPresents()) { changerStyle(styleCourant + (suivant ? 1 : -1)); jouerAnimation(ANIM_SURSAUT); }
+    if (!yeuxPresents()) { styleVoisin(suivant ? 1 : -1); jouerAnimation(ANIM_SURSAUT); }
     pose = p;
     return;
   }
@@ -309,6 +353,7 @@ void gererTactile() {
 // ---------------------------------------------------------------------
 void gererDemo() {
   uint32_t m = millis();
+  if (jeuAffiche) { prochainBlabla = m + 6000; return; }
   if (BLABLA_DEMO && demo && (int32_t)(m - prochainBlabla) >= 0) {
     prochainBlabla = m + (uint32_t)(hasard(BLABLA_MIN_S, BLABLA_MAX_S) * 1000);
     if (!animateur.active() && humeur != EXPR_ENDORMI) parole.blabla(m, (uint32_t)hasard(1500, 4000));
@@ -361,9 +406,9 @@ void lireClavier() {
       case '+': luminosite = min(255, luminosite + 25); appliquerLuminosite(luminosite); break;
       case '-': luminosite = max(10, luminosite - 25); appliquerLuminosite(luminosite); break;
       case 'w': if (yeuxPresents()) { geste = GESTE_STYLE_SUIVANT; gesteSeq++; envoyerTactile(); }
-                else changerStyle(styleCourant + 1); break;
+                else styleVoisin(1); break;
       case 'W': if (yeuxPresents()) { geste = GESTE_STYLE_PRECEDENT; gesteSeq++; envoyerTactile(); }
-                else changerStyle(styleCourant - 1); break;
+                else styleVoisin(-1); break;
       case 'v': { int n = Serial.parseInt(); if (!yeuxPresents()) changerStyle(n); break; }
       case 'r':
         rotation = rotation == 1 ? 3 : 1;
@@ -389,26 +434,72 @@ ClaudyFluide fluide;                 // images par seconde, dites au cerveau (ro
 void envoyerImage() {
   const int CL = 16, CH = 10, NX = BOUCHE_L / CL, NY = BOUCHE_H / CH;
   static uint32_t avant[NY][NX];
-  int x0 = NX, y0 = NY, x1 = -1, y1 = -1;
-  for (int j = 0; j < NY; j++) for (int i = 0; i < NX; i++) {
-    uint32_t h = 2166136261u;
-    for (int l = 0; l < CH; l++) {
-      const uint32_t* p = (const uint32_t*)(image + (j * CH + l) * BOUCHE_L + i * CL);
-      for (int k = 0; k < CL / 2; k++) { h = (h ^ p[k]) * 16777619u; h ^= h >> 15; }
+  int px0 = 0, px1 = -1, py0 = 0, py1 = 0;     // rectangle en attente, en carrés (px1 < px0 : aucun)
+  auto envoyer = [&]() {
+    if (px1 < px0) return;
+    int X = px0 * CL, Y = py0 * CH, W = (px1 - px0 + 1) * CL, Hh = (py1 - py0 + 1) * CH;
+    if (W == BOUCHE_L) { ecran->draw16bitRGBBitmap(0, Y, image + Y * BOUCHE_L, BOUCHE_L, Hh); return; }
+    ecran->startWrite();
+    ecran->writeAddrWindow(X, Y, W, Hh);
+    for (int l = 0; l < Hh; l++) ecran->writePixels(image + (Y + l) * BOUCHE_L + X, W);
+    ecran->endWrite();
+  };
+  for (int j = 0; j < NY; j++) {
+    int a = NX, b = -1;                        // ce qui a changé dans cette rangée de carrés
+    for (int i = 0; i < NX; i++) {
+      uint32_t h = 2166136261u;
+      for (int l = 0; l < CH; l++) {
+        const uint32_t* p = (const uint32_t*)(image + (j * CH + l) * BOUCHE_L + i * CL);
+        for (int k = 0; k < CL / 2; k++) { h = (h ^ p[k]) * 16777619u; h ^= h >> 15; }
+      }
+      if (h == avant[j][i] && !toutEnvoyer) continue;
+      avant[j][i] = h;
+      if (i < a) a = i;
+      b = i;
     }
-    if (h == avant[j][i] && !toutEnvoyer) continue;
-    avant[j][i] = h;
-    if (i < x0) x0 = i; if (i > x1) x1 = i;
-    if (j < y0) y0 = j; if (j > y1) y1 = j;
+    if (b < 0) { envoyer(); px0 = 0; px1 = -1; continue; }
+    // Avec le rectangle du dessus si ça ne fait pas envoyer beaucoup de points pour rien
+    int u0 = min(a, px0), u1 = max(b, px1), n = j - py0;
+    if (px1 >= px0 && (u1 - u0 + 1) * (n + 1) <= (px1 - px0 + 1) * n + (b - a + 1) + 2) { px0 = u0; px1 = u1; py1 = j; }
+    else { envoyer(); px0 = a; px1 = b; py0 = py1 = j; }
   }
+  envoyer();
   toutEnvoyer = false;
-  if (x1 < 0) return;                        // rien n'a bougé
-  int X = x0 * CL, Y = y0 * CH, W = (x1 - x0 + 1) * CL, Hh = (y1 - y0 + 1) * CH;
-  if (W == BOUCHE_L) { ecran->draw16bitRGBBitmap(0, Y, image + Y * BOUCHE_L, BOUCHE_L, Hh); return; }
-  ecran->startWrite();
-  ecran->writeAddrWindow(X, Y, W, Hh);
-  for (int l = 0; l < Hh; l++) ecran->writePixels(image + (Y + l) * BOUCHE_L + X, W);
-  ecran->endWrite();
+}
+
+// Les deux cœurs dessinent en même temps : l'un le haut de l'image, l'autre le bas.
+// La limite se déplace un peu à chaque image pour qu'ils finissent ensemble.
+const ImageBouche* imCommune = nullptr;     // nullptr = un jeu tactile
+// Jeu tactile : chaque cœur prend la tranche suivante
+int prochaineTranche = 0;
+void jeuTranches() {
+  const int H = 10;
+  for (int y; (y = __atomic_fetch_add(&prochaineTranche, H, __ATOMIC_RELAXED)) < BOUCHE_H;) jeu.bande(image + y * BOUCHE_L, y, min(H, BOUCHE_H - y));
+}
+SemaphoreHandle_t semGo = nullptr, semFini = nullptr;
+int coupe = BOUCHE_H / 2;
+uint32_t dureeHaut = 0;
+void tacheDessin(void*) {
+  for (;;) {
+    xSemaphoreTake(semGo, portMAX_DELAY);
+    uint32_t t = micros();
+    if (imCommune) dessinHaut.dessiner(image, *imCommune, 0, coupe - 1);
+    else jeuTranches();
+    dureeHaut = micros() - t;
+    xSemaphoreGive(semFini);
+  }
+}
+void dessinerA2(const ImageBouche& im) {
+  const uint8_t filtre = styleVisage(im.style).filtre;
+  if (filtre == FIL_PIXEL || filtre == FIL_LED) coupe = 80;      // multiple de la taille des gros pixels
+  imCommune = &im;
+  xSemaphoreGive(semGo);
+  uint32_t t = micros();
+  dessin.dessiner(image, im, coupe, BOUCHE_H - 1);
+  uint32_t bas = micros() - t;
+  xSemaphoreTake(semFini, portMAX_DELAY);
+  if (dureeHaut > bas + 300) coupe -= 2; else if (bas > dureeHaut + 300) coupe += 2;
+  coupe = constrain(coupe, 30, BOUCHE_H - 30);
 }
 
 void dessinerImage() {
@@ -416,6 +507,19 @@ void dessinerImage() {
   float dt = (m - dernierImage) / 1000.0f;
   if (dt > 0.1f) dt = 0.1f;
   dernierImage = m;
+  if (jeuAffiche) {
+    uint32_t us0 = micros();
+    jeu.preparer(m, dt);
+    imCommune = nullptr; prochaineTranche = 0;
+    xSemaphoreGive(semGo);
+    jeuTranches();
+    xSemaphoreTake(semFini, portMAX_DELAY);
+    uint32_t us1 = micros();
+    fluide.dessin(us1 - us0);
+    envoyerImage();
+    fluide.envoi(micros() - us1);
+    return;
+  }
 
   float k = 1 - expf(-dt / 0.09f);
   melangerForme(forme, formeBouche(humeur), k);
@@ -442,7 +546,7 @@ void dessinerImage() {
   animateur.appliquer(m, dt, im);
   agrandirBouche(im, ECHELLE_BOUCHE);
   uint32_t us0 = micros();
-  dessin.dessiner(image, im);
+  dessinerA2(im);
 
   // Texte immobile à la place de la bouche : l'heure (si on la connaît), ou un jeu
   char voulu[8] = "";
@@ -506,10 +610,12 @@ void setup() {
   rotation = prefs.getUChar("rotation", ROTATION_ECRAN);
   if (rotation != 1 && rotation != 3) rotation = ROTATION_ECRAN;
   styleCourant = prefs.getUChar("style", 0);
-  if (styleCourant >= NB_STYLES) styleCourant = 0;
+  if (styleCourant >= NB_STYLES_CHOIX) styleCourant = 0;
 
   image = (uint16_t*)heap_caps_malloc(BOUCHE_L * BOUCHE_H * 2, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
   if (!image) image = (uint16_t*)malloc(BOUCHE_L * BOUCHE_H * 2);
+  semGo = xSemaphoreCreateBinary(); semFini = xSemaphoreCreateBinary();
+  xTaskCreatePinnedToCore(tacheDessin, "dessin", 16 * 1024, nullptr, 1, nullptr, 0);
   if (!ecran->begin(VITESSE_SPI)) Serial.println("Ecran : echec d'initialisation");
   ecran->setRotation(rotation);
   ecran->fillScreen(0x0000);
@@ -523,6 +629,7 @@ void setup() {
     Wire.beginTransmission(0x15);
     tactileOk = Wire.endTransmission() == 0;
     Serial.printf("Tactile : %s\n", tactileOk ? "OK" : "absent (il dort peut-etre : on reessaiera)");
+    if (tactileOk) { Wire.beginTransmission(0x15); Wire.write(0xFE); Wire.write(0x01); Wire.endTransmission(); }   // qu'il ne s'endorme plus : un appui bref compte
     tactileOk = true;   // le CST816S dort souvent au démarrage : il répond quand on le touche
   }
   if (IMU_ACTIF) {
@@ -531,6 +638,7 @@ void setup() {
   }
 
   claudyMajEcran = dessinMaj;
+  jeu.demarrer(ECR_BOUCHE, BOUCHE_L, BOUCHE_H, esp_random());
   fileRecus = xQueueCreate(16, sizeof(Recu));
   wled.demarrer(prefs);                    // Wi-Fi de la box (si réglé) avant ESP-NOW
   if (claudyEnvoiDemarrer()) {
@@ -559,6 +667,7 @@ void loop() {
   animAvant = animMaintenant;
   lireClavier();
   gererTactile();
+  jeuBoucle();
   gererDemo();
   dessinerImage();
   if (fluide.image(millis(), 2)) Serial.printf("%.1f images/s\n", fluide.ips());

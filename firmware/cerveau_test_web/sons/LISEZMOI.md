@@ -105,3 +105,15 @@ Certains cris de Gemini sonnaient comme une voix de femme (coucou, youpi, wouhou
 `abaisser_cris.py` (besoin de `pip install pyworld`) baisse la note des cris dont la médiane dépasse
 200 Hz (vers 170 Hz, 10 demi-tons au plus), sans changer le timbre ni la durée. Les originaux restent
 dans `voix_cris/originaux/`. À relancer après chaque nouvelle série de cris, avant `fabriquer_sons.py`.
+
+## Répliques de film (25 déc.)
+
+Des extraits en MP3 mono (24 kHz, ~29 kbit/s) dans la partition « spiffs » (1 441 792 octets), qui ne contenait plus que
+l'ancien paquet de bruitages de secours. Les phrases (4 à 10 Mo) et les bruitages (10 à 16 Mo) ne bougent pas.
+
+- **Le paquet n'est pas dans ce dépôt** : les extraits appartiennent au film. Il est dans les fichiers du projet, pour l'usage privé de matt.
+- `assembler_film.py <dossier> <sortie.crp> [--adresse claudy.local]` : le fabrique, l'envoie (`POST /bruit/repliques`) et relit la carte.
+- `liste.json` donne à chaque extrait un texte (le bouton de l'appli) et un niveau : 0 sage, 1 seulement en 😈, 2 seulement
+  en 😈 et jamais tiré au hasard. En 😇 le cerveau refuse les niveaux 1 et 2, même demandés par leur nom.
+- La party en glisse une (5 s au plus) à la place d'une réplique sur trois.
+- Décodeur : `src/minimp3.h` (CC0). Essai sur PC : `test/test_repliques.cpp`.

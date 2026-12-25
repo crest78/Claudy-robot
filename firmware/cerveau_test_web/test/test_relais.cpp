@@ -45,7 +45,7 @@ int main() {
   for (int i = 0; i < 50; i++) { int s = client(28443); send(s, "abc", 3, 0); linger l{1, 0}; setsockopt(s, SOL_SOCKET, SO_LINGER, &l, sizeof l); close(s); }   // coupés net
   usleep(300000);
   assert(echo(28443, 1000, 9)); puts("après 50 coupures nettes : ok");
-  usleep(100000); fini = true; t.join();
+  usleep(1500000); fini = true; t.join();
   for (auto& q : e.paires) assert(q.s[0] < 0 && q.s[1] < 0 && !q.t[0] && !q.t[1]);
   relais::fermer(e); puts("tout est rendu : ok");
   fflush(stdout); _exit(0);

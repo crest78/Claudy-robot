@@ -114,6 +114,10 @@ bool change = true;
 lumieres::Visage visage;                 // ce que fait le visage (synchro de l'œil gauche)
 volatile bool syncNouvelle = false;
 ClaudyYeuxSync sync;
+lumieres::Monde monde;                   // la voix, les gens, les jeux : dit par le cerveau (ClaudyAmbianceMsg)
+volatile bool ambNouvelle = false;
+ClaudyAmbianceMsg amb;
+uint32_t dessinUs = 0;                   // temps de calcul d'une image, en moyenne (/etat)
 void demarrer() {
   FastLED.addLeds<WS2812B, PIN, GRB>(leds, MAX);
   FastLED.setMaxPowerInVoltsAndMilliamps(5, 1000);   // 1 A maxi pour ce ruban (fusible 5 A pour tout Claudy)
@@ -122,10 +126,14 @@ void demarrer() {
 void boucle() {
   if (nouveau) { nouveau = false; if (memcmp(&r, &recu, sizeof r)) { r = recu; change = true; } }
   if (syncNouvelle) { ClaudyYeuxSync s = sync; syncNouvelle = false; lumieres::recuSync(visage, s, millis()); }
+  if (ambNouvelle) { ClaudyAmbianceMsg a = amb; ambNouvelle = false; lumieres::recuAmbiance(monde, a, millis()); }
   static uint32_t t = 0;
-  if (millis() - t < 25) return;
+  // 60 images/s ; 40 pendant un son, comme avant, pour ne rien changer à ce que l'ampli entend
+  if (millis() - t < (monde.est(AMB_SON) ? 25 : 16)) return;
   t = millis();
-  bool anime = false;
+  uint32_t t0 = micros();
+  lumieres::avancer(monde, visage, t);
+  bool anime = false, vivant = true;       // vivant : toutes les zones allumées suivent Claudy
   fill_solid(leds, MAX, CRGB::Black);
   int total = min(MAX, r.n[0] + r.n[1] + r.n[2]);
   if (r.compte >= 0) {
@@ -141,7 +149,12 @@ void boucle() {
       int n = r.n[k];
       CRGB c(r.rgb[k][0], r.rgb[k][1], r.rgb[k][2]);
       if (r.effet[k] == LED_VIVANT) {           // zones : torse = 1, socle avant = 2, socle reste = 3
-        lumieres::dessiner(leds + d, min(n, MAX - d), (uint8_t)(k + 1), visage, millis());
+        lumieres::dessiner(leds + d, min(n, MAX - d), (uint8_t)(k + 1), visage, monde, t);
+        anime = true; d += n; continue;
+      }
+      if (n && r.effet[k]) vivant = false;
+      if (r.effet[k] > LED_VIVANT) {            // 7 à 12 : une ambiance fixe
+        lumieres::effetChoisi(leds + d, min(n, MAX - d), (uint8_t)(k + 1), r.effet[k], c, monde, t);
         anime = true; d += n; continue;
       }
       for (int i = 0; i < n && d + i < MAX; i++) {
@@ -158,7 +171,11 @@ void boucle() {
       d += n;
     }
   }
-  if (anime || change) { FastLED.setBrightness(min<uint8_t>(r.lum, LUM_MAX)); FastLED.show(); change = false; }
+  dessinUs += ((int32_t)(micros() - t0) - (int32_t)dessinUs) / 16;
+  if (anime || change) {
+    float lum = r.lum * (vivant && r.compte < 0 ? lumieres::elan(monde, t) : 1);        // la voix et les surprises poussent la lumière
+    FastLED.setBrightness((uint8_t)min<float>(lum, LUM_MAX)); FastLED.show(); change = false;
+  }
 }
 }  // namespace led
 
@@ -200,6 +217,8 @@ void recu(const uint8_t* mac, const uint8_t* d, int n) {
     nouveau = true; dernierOrdre = millis(); ordresCompte++;
   } else if (n == (int)sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC && d[1] == CLAUDY_SYNC_VERSION && !led::syncNouvelle) {
     memcpy(&led::sync, d, sizeof led::sync); led::syncNouvelle = true;
+  } else if (n == (int)sizeof(ClaudyAmbianceMsg) && d[0] == CLAUDY_AMBIANCE_MAGIC && d[1] == CLAUDY_CORPS_VERSION && !led::ambNouvelle) {
+    memcpy(&led::amb, d, sizeof led::amb); led::ambNouvelle = true;
   } else if (n == (int)sizeof(ClaudyLedsMsg) && d[0] == CLAUDY_LEDS_MAGIC && d[1] == CLAUDY_CORPS_VERSION && !led::nouveau) {
     memcpy(&led::recu, d, sizeof led::recu); led::nouveau = true;
   }
@@ -262,7 +281,7 @@ String jsonEtat() {
   s += ",\"rx\":" + String(MODES[mode].rx) + ",\"tx\":" + String(MODES[mode].tx) + ",\"baud\":" + String(MODES[mode].baud);
   s += ",\"trames_s\":" + String(tramesS) + "},\"mpu\":{\"ok\":"; s += mpu::ok ? "true" : "false";
   s += ",\"az\":" + String(mpu::v[2] / 8192.0f, 2) + "},\"led\":{\"lum\":" + String(led::r.lum);
-  s += ",\"n\":[" + String(led::r.n[0]) + "," + String(led::r.n[1]) + "," + String(led::r.n[2]) + "]},\"secondes\":" + String(millis() / 1000) + "}";
+  s += ",\"n\":[" + String(led::r.n[0]) + "," + String(led::r.n[1]) + "," + String(led::r.n[2]) + "],\"dessin_us\":" + String(led::dessinUs) + ",\"ambiance\":" + (led::monde.la ? "true" : "false") + "},\"secondes\":" + String(millis() / 1000) + "}";
   return s;
 }
 

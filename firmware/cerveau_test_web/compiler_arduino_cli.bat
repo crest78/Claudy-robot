@@ -14,6 +14,7 @@ copy /Y ..\commun\claudy_messages.h src\commun\ >nul
 copy /Y ..\commun\claudy_maj.h src\commun\ >nul
 copy /Y ..\commun\claudy_box.h src\commun\ >nul
 copy /Y ..\commun\claudy_corps.h src\commun\ >nul
+copy /Y ..\commun\claudy_jeu.h src\commun\ >nul
 copy /Y ..\commun\styles_visage.h src\commun\ >nul
 copy /Y ..\commun\claudy_lumieres.h src\commun\ >nul
 copy /Y ..\commun\jeux.h src\commun\ >nul

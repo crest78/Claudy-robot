@@ -40,7 +40,7 @@ const uint8_t INSOLENTES[] = {ANIM_ROULE_YEUX, ANIM_POMPETTE, ANIM_COLERE, ANIM_
                               ANIM_DENTIER, ANIM_CHEWING};
 template <int N> bool parmi(const uint8_t (&t)[N], uint8_t x) { for (uint8_t y : t) if (x == y) return true; return false; }
 bool animPermise(uint8_t a) { return a && a != ANIM_DODO && (bruit::trash || !parmi(ANIMS_PAS_GENTILLES, a)); }
-bool stylePermis(uint8_t s) { return bruit::trash || !parmi(STYLES_PAS_GENTILS, s); }
+bool stylePermis(uint8_t s) { if (s >= NB_STYLES_CHOIX) return false; return bruit::trash || !parmi(STYLES_PAS_GENTILS, s); }
 
 // Les jeux, le poussin, le chewing-gum... ont une chute : on les laisse finir
 uint32_t dureeAnim(uint8_t a) { uint32_t d = lumieres::DUREES[a] + 150; return a >= ANIM_DENTIER ? d : min(d, PAUSE_MAX_MS); }
@@ -65,6 +65,7 @@ template <typename T> void melanger(T* t, int n) {
 uint8_t sacAnims[ANIM_NB + sizeof INSOLENTES], sacStyles[NB_STYLES];
 int resteAnims = 0, resteStyles = 0, tete = -1;
 uint32_t passageMs = 0, attendreMs = 0, finTeteMs = 0;
+uint32_t baratMs = 0, baratEnvoi = 0;        // il joue un extrait de film avec la tête du Baratineur
 
 void rendreStyle(int s) { styleARendre = s; rendreMs = 0; rendreDepuis = millis(); }
 
@@ -76,7 +77,7 @@ void programme() {                           // tout ce que le mode en cours per
 }
 
 void lancer(bool sansFin = false) {
-  if (!espnowOk) return;
+  if (!espnowOk || jeuEnCours()) return;
   aleaArreter();
   if (on) { enBoucle = sansFin; return; }
   programme();
@@ -85,8 +86,8 @@ void lancer(bool sansFin = false) {
   suiviAvant = radarSuivi;
   exprAvant = visageLum.vuMs ? visageLum.expr : (uint8_t)EXPR_CONTENT;
   // le style d'avant est noté dans la carte : même après une coupure de courant en pleine party, il revient
-  passageMs = finTeteMs = 0;
-  if (styleARendre < 0 && !prefs.isKey("partySty") && bruit::syncVu && bruit::syncRecu.style < NB_STYLES) prefs.putUChar("partySty", bruit::syncRecu.style);
+  passageMs = finTeteMs = baratMs = 0;
+  if (styleARendre < 0 && !prefs.isKey("partySty") && bruit::syncVu && bruit::syncRecu.style < NB_STYLES_CHOIX) prefs.putUChar("partySty", bruit::syncRecu.style);
   styleARendre = -1;
   radarSuivi = false; demoPas = -1; presetJoue = -1; reglageFin(); baseStop();
   on = danse = true;
@@ -146,7 +147,7 @@ void nouvelleTete() {
     melanger(sacStyles, resteStyles);
   }
   // le visage de matt est noté une seule fois, même si des gens passent à la chaîne
-  if (bruit::syncVu && bruit::syncRecu.style < NB_STYLES) {
+  if (bruit::syncVu && (bruit::syncRecu.style < NB_STYLES_CHOIX || prefs.isKey("partySty"))) {
     if (!prefs.isKey("partySty")) prefs.putUChar("partySty", bruit::syncRecu.style);
     styleARendre = -1;
     tete = sacStyles[--resteStyles];
@@ -162,10 +163,28 @@ void finTete() {
   else rendreStyle(avant);
 }
 
+// Un extrait de film commence : le Baratineur et ses grosses lunettes, puis le visage d'avant revient.
+void baratineur() {
+  if (!espnowOk || jeuEnCours() || !bruit::syncVu) return;
+  if (on) { claudyEnvoyerStyle(STYLE_BARATINEUR); return; }        // en pleine party, elle change de visage toute seule après
+  if (!prefs.isKey("partySty")) {
+    if (bruit::syncRecu.style >= NB_STYLES_CHOIX) return;
+    prefs.putUChar("partySty", bruit::syncRecu.style);
+  }
+  styleARendre = -1; finTeteMs = 0; tete = STYLE_BARATINEUR;
+  baratMs = baratEnvoi = millis() | 1;
+  claudyEnvoyerStyle(STYLE_BARATINEUR);
+}
+void finBaratineur(uint32_t t) {
+  if (t - baratMs < 1200 && t - baratEnvoi > 300 && bruit::syncRecu.style != STYLE_BARATINEUR) { baratEnvoi = t; claudyEnvoyerStyle(STYLE_BARATINEUR); }   // message perdu
+  if (t - baratMs > 800 && !son::joue && !mimique::enPhrase()) { baratMs = 0; finTete(); }
+}
+
 void boucle() {
   uint32_t t = millis();
   if (!on) {
-    if (passageMs && t - passageMs >= attendreMs) { passageMs = 0; finTeteMs = t ? t : 1; nouvelleTete(); }
+    if (baratMs) finBaratineur(t);
+    if (!baratMs && passageMs && t - passageMs >= attendreMs) { passageMs = 0; finTeteMs = t ? t : 1; nouvelleTete(); }
     if (finTeteMs && t - finTeteMs > 9000 && !mimique::enPhrase()) { finTeteMs = 0; finTete(); }
     if (styleARendre < 0 || !espnowOk) return;
     if (t - rendreMs < 400) return;
@@ -215,13 +234,13 @@ void changerMode(bool m) {
   journaliser(m ? "mode trash" : "mode normal");
   if (on) programme();
   int nouveau = -1;
-  if (m && bruit::syncVu && bruit::syncRecu.style < NB_STYLES) {
+  if (m && bruit::syncVu && (bruit::syncRecu.style < NB_STYLES_CHOIX || prefs.isKey("partySty"))) {
     prefs.putUChar("gentilSty", prefs.isKey("partySty") ? prefs.getUChar("partySty", 0) : bruit::syncRecu.style);
     nouveau = STYLE_TRASH;
   } else if (!m && prefs.isKey("gentilSty")) { nouveau = prefs.getUChar("gentilSty", 0); prefs.remove("gentilSty"); }
   if (nouveau < 0) return;
   prefs.putUChar("partySty", nouveau);                             // sa tête de repos dans ce mode
-  if (!on) { finTeteMs = 0; rendreStyle(nouveau); }                // pendant le spectacle : à la fin
+  if (!on) { finTeteMs = baratMs = 0; rendreStyle(nouveau); }                // pendant le spectacle : à la fin
 }
 
 String json() {
@@ -244,8 +263,9 @@ String partyJson() { return party::json(); }
 bool partyEnCours() { return party::on; }
 void partySpectacle(bool on) { if (on) party::lancer(true); else { bool avant = party::on; party::arreter(true); if (avant) son::stop(); } }
 void changerMode(bool trash) { party::changerMode(trash); }
-bool partyOccupe() { return party::on && depuisCamera(); }   // la caméra attend la fin
+void baratineur() { party::baratineur(); }
+bool partyOccupe() { return (party::on || jeuEnCours()) && depuisCamera(); }   // la caméra attend la fin
 void partyStop(bool ranger) { aleaArreter(); party::arreter(ranger); }
 // la caméra envoie sa propre animation juste après la phrase (tout de suite pour un sursaut, 1,2 s sinon) : la nôtre passe après
-void tetePassage(bool vite) { if (!party::on && !aleaEnCours() && espnowOk) { party::passageMs = millis() | 1; party::attendreMs = vite ? 700 : 1900; } }
+void tetePassage(bool vite) { if (!party::on && !aleaEnCours() && !jeuEnCours() && espnowOk) { party::passageMs = millis() | 1; party::attendreMs = vite ? 700 : 1900; } }
 void partyDanse(bool suivi) { party::danse = false; party::suiviAvant = suivi; }
