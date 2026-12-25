@@ -117,7 +117,7 @@ inline void accessoiresOeil(CoucheVec& c, const ImageOeil& im, const StyleVisage
       c.decaler(0, 14 - 6 * s - 500 * leve);
       const float a = -nez * 0.13f;                                               // le bas des verres file vers l'oreille
       const CoulVec or0 = { 255, 224, 138 }, or1 = { 158, 100, 26 };
-      c.boite(C, C, 192, 158, 118, a, { 84, 28, 92 }, 0.46f); c.versLeBas({ 255, 140, 60 });      // verre dégradé, prune en haut, ambre en bas
+      c.boite(C, C, 192, 158, 118, a, { 58, 14, 78 }, 0.60f); c.versLeBas({ 240, 112, 52 });      // verre dégradé, prune en haut, ambre en bas
       // la monture : le tour du verre, quatre côtés et quatre coins
       const float hw = 192, hh = 158, r = 118, ca = cosf(a), sa = sinf(a);
       auto bout = [&](float x0, float y0, float x1, float y1, int n) {             // de l'or clair en haut à l'or sombre en bas

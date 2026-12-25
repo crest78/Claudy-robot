@@ -361,6 +361,8 @@ public:
     // Ce qu'il porte, puis la scène de l'animation
     porte.vider();
     fard = st.accessoire == ACC_CILS && classique;
+    opaque = st.accessoire == ACC_SOLEIL && !humain && im.glitch <= 0.01f;
+    porteFixe = st.accessoire != ACC_AUCUN && st.accessoire != ACC_CILS && !filtre;
     if (st.accessoire || fondColore) accessoiresOeil(porte, im, st, { cx, cy, rI, haut, classique });
     scene = im.scene && im.scene->nombre() ? im.scene : nullptr;
     buee = im.buee; essuieX = im.essuieX; essuieDX = im.essuieDX; essuieCote = im.essuieCote;
@@ -419,7 +421,8 @@ public:
       if (B && yc == ycAvant) { a = aAvant; memcpy(ligne, brute, sizeof brute); }   // déjà calculée
       else {
         a = fondColore && ligneFond(ligne, y);
-        if (humain ? ligneHumaine(ligne, y) : (ronde ? ligneRonde(ligne, y) : ligneIris(ligne, y, coins))) a = true;
+        if (opaque && porte.cache(y, change0.x0, change0.x1)) a = true;             // l'œil est derrière les verres : rien à dessiner
+        else if (humain ? ligneHumaine(ligne, y) : (ronde ? ligneRonde(ligne, y) : ligneIris(ligne, y, coins))) a = true;
         if (fard && ligneFard(ligne, y)) a = true;
         if (porte.touche(y)) { ligneFormes(porte, ligne, y); a = true; }
         if (buee > 0.01f && ligneBuee(ligne, y)) a = true;
@@ -452,7 +455,8 @@ public:
 private:
   void chercherChangements(const ImageOeil& im, bool paupieresPareilles) {
     const Zone rien = { N, N, -1, -1 };
-    const bool plein = (humain || fondColore) && !retourne && glitch <= 0 && buee <= 0.01f;
+    // Sur fond noir aussi, quand il porte quelque chose (sauf les cils : le fard suit les paupières)
+    const bool plein = (humain || fondColore || porteFixe) && !retourne && glitch <= 0 && buee <= 0.01f;
     Zone iris = rien, effets = rien;
     if (plein) {
       const float r = (humain ? rH + 6 : fmaxf(yExt, rI)) + 4;
@@ -461,6 +465,13 @@ private:
       for (int i = 0; i < nbP; i++) effets.ajouter({ pd[i].x0, pd[i].y0, pd[i].x1, pd[i].y1 });
     }
     partiel = plein && pleinAvant && !toutNeuf && im.style == styleAvant && im.cote == coteAvant && (!humain || paupieresPareilles) && humain == humainAvant;
+    change0 = iris;
+    if (opaque) {                                          // un œil tout entier derrière les verres ne compte pas
+      if (iris.x1 < iris.x0) { const float r = fmaxf(yExt, rI) + 4; change0 = { (int)(cx - r) - 1, (int)(cy - r) - 1, (int)(cx + r) + 1, (int)(cy + r) + 1 }; }
+      bool tout = true;
+      for (int y = change0.y0; y <= change0.y1 && tout; y++) if (y >= 0 && y < N) tout = porte.cache(y, change0.x0, change0.x1);
+      if (tout && plein) iris = rien;
+    }
     if (partiel) {
       change = iris; change.ajouter(irisAvant); change.ajouter(effets); change.ajouter(effetsAvant);
       porte.differences(porteAvant, change.x0, change.y0, change.x1, change.y1);
@@ -1699,7 +1710,7 @@ private:
 
   float cx = 0, cy = 0, rI = 0, rPup = 0, yExt = 0;
   uint8_t formeY = YEUX_ROND, pupille = PUP_RONDE, schema = SCH_NORMAL, filtre = FIL_AUCUN;
-  bool avecReflets = true, ronde = true, fondColore = false, fard = false;
+  bool avecReflets = true, ronde = true, fondColore = false, fard = false, opaque = false, porteFixe = false;
   float r1x = 0, r1y = 0, r1 = 0, r2x = 0, r2y = 0, r2 = 0;
   CoulVec coul[6];
   CoulVec arc[64], fondu[16];
@@ -1740,7 +1751,7 @@ private:
   int nbP = 0;
   CachePersos persos;
   CoucheVec porte, porteAvant;                            // lunettes, bandeau, cils...
-  Zone change = { 0, 0, N - 1, N - 1 }, irisAvant, effetsAvant;      // ce qui bouge d'une image à l'autre
+  Zone change = { 0, 0, N - 1, N - 1 }, irisAvant, effetsAvant, change0;      // ce qui bouge d'une image à l'autre
   bool toutNeuf = true, partiel = false, pleinAvant = false, humainAvant = false;
   int styleAvant = -1, coteAvant = -1;
   float suiviH = 0;                                       // regard suivi par les paupières humaines
