@@ -116,4 +116,6 @@ l'ancien paquet de bruitages de secours. Les phrases (4 à 10 Mo) et les bruitag
 - `liste.json` donne à chaque extrait un texte (le bouton de l'appli) et un niveau : 0 sage, 1 seulement en 😈, 2 seulement
   en 😈 et jamais tiré au hasard. En 😇 le cerveau refuse les niveaux 1 et 2, même demandés par leur nom.
 - La party en glisse une (5 s au plus) à la place d'une réplique sur trois.
+- **Party du film** (bouton « 🎉 Party » au-dessus des répliques, `/party?on=1&film=1`) : tous les extraits permis par le mode, une fois chacun, dans le désordre
+  (44 en 😇, environ 4 minutes ; 118 en 😈, environ 9 minutes), avec la tête du Baratineur, les LED, les bras, le cou et la tête.
 - Décodeur : `src/minimp3.h` (CC0). Essai sur PC : `test/test_repliques.cpp`.

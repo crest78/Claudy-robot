@@ -93,7 +93,7 @@ void lancer(bool sansFin = false, bool duFilm = false) {
   aleaArreter();
   if (on && film == duFilm) { enBoucle = sansFin; return; }
   const bool enchaine = on; const uint8_t humeurAvant = exprAvant;      // d'une party à l'autre : on garde ce qu'il y avait avant la première
-  if (on) { arreter(false); son::stop(); }
+  if (on) { arreter(false); radarSuivi = suiviAvant; son::stop(); }
   film = duFilm; resteFilm = 0; styleFilmMs = 0;
   if (film) rep::oublier();
   programme();
