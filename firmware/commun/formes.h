@@ -146,6 +146,18 @@ public:
       if (i < avant.n) avant.f_[i].dans(x0, y0, x1, y1);
     }
   }
+  // Une boîte opaque et droite cache-t-elle tout le morceau [a, b] de la ligne y ?
+  bool cache(int y, float a, float b) const {
+    for (int i = 0; i < n; i++) {
+      const Forme& f = f_[i];
+      if (f.type != BOITE || !f.droit || f.alpha < 256 || y < f.y0 || y > f.y1) continue;
+      const float qy = fabsf(y - f.ay) - f.by, r = f.ra - 0.5f;
+      if (qy > r) continue;
+      const float l = f.bx + (qy <= 0 ? r : racine(r * r - qy * qy));
+      if (a >= f.ax - l && b <= f.ax + l) return true;
+    }
+    return false;
+  }
   bool touche(int y) const { for (int i = 0; i < n; i++) if (y >= f_[i].y0 && y <= f_[i].y1) return true; return false; }
 
 private:

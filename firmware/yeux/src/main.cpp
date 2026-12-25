@@ -1184,7 +1184,7 @@ void preparerRectangle() {
   Boite bo = boiteCoeur[0];
   agrandir(bo, boiteCoeur[1]);
   Boite tout = bo;
-  if (dessin.partielle()) bo = ancienneBoite; else agrandir(tout, ancienneBoite);
+  if (dessin.partielle()) agrandir(bo, ancienneBoite); else agrandir(tout, ancienneBoite);
   if (toutRedessiner) { tout = {0, 0, (int16_t)(N - 1), (int16_t)(N - 1)}; toutRedessiner = false; }
   ancienneBoite = bo;
   if (tout.x1 < 0) return;                         // tout noir, et déjà noir
