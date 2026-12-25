@@ -377,8 +377,9 @@ void envoyerCorps() {                     // zones 1..3 -> ESP du corps (au chan
   m.compte = compte >= r.z[0].n ? compte - r.z[0].n : -1;
   for (int k = 0; k < CLAUDY_LEDS_NZ; k++) {
     const Zone& z = r.z[k + 1];
-    m.n[k] = z.n; m.effet[k] = z.effet;
-    m.rgb[k][0] = z.couleur >> 16; m.rgb[k][1] = z.couleur >> 8; m.rgb[k][2] = z.couleur;
+    const uint32_t c = majEnPause() ? 0x0028A0 : z.couleur;                  // mise à jour en cours : bleu, sans bouger
+    m.n[k] = z.n; m.effet[k] = majEnPause() && z.effet != ETEINT ? (uint8_t)FIXE : z.effet;
+    m.rgb[k][0] = c >> 16; m.rgb[k][1] = c >> 8; m.rgb[k][2] = c;
   }
   if (!memcmp(&m, &avant, sizeof m) && millis() - t < 1000) return;
   esp_now_send(DIFFUSION, (const uint8_t*)&m, sizeof m);

@@ -60,6 +60,12 @@ class PontWled {
     xTaskCreatePinnedToCore(tache, "pont_wled", 6144, this, 1, nullptr, 0);
   }
 
+  // Mise à jour de la bouche : plus d'envoi aux dalles, et la mémoire de la tâche est rendue. Sans retour.
+  void arreter() {
+    arret = true;
+    for (int i = 0; i < 60 && !arretee; i++) delay(50);      // un envoi en cours se finit (3 s au plus)
+  }
+
   // ---- ce que fait le visage ----
   // appelée à chaque synchro des yeux (~20 fois/s) : n'envoie que les changements
   void humeur(uint8_t h) {
@@ -149,6 +155,7 @@ class PontWled {
   SemaphoreHandle_t verrou = nullptr;
   // dernier ordre en attente (on n'envoie que le plus récent)
   volatile bool attente = false;
+  volatile bool arret = false, arretee = false;
   int presetAttente = 0;
   char texteAttente[WLED_TEXTE_MAX] = {0};
   int dernierPreset = 0;
@@ -253,6 +260,7 @@ class PontWled {
     PontWled* p = (PontWled*)arg;
     for (;;) {
       vTaskDelay(pdMS_TO_TICKS(80));
+      if (p->arret) { p->arretee = true; vTaskDelete(nullptr); }
       if (!p->attente || WiFi.status() != WL_CONNECTED) continue;
       xSemaphoreTake(p->verrou, portMAX_DELAY);
       int preset = p->presetAttente;

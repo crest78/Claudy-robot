@@ -37,7 +37,9 @@
 #include "claudy_canal.h"       // suit le canal du cerveau (ou mène, si reliée à la box)
 #include "claudy_fluide.h"      // images par seconde
 #define CLAUDY_MAJ_CARTE MAJ_BOUCHE
+#define CLAUDY_MAJ_TRACE        // elle perd parfois le Wi-Fi pendant l'envoi (25 déc.) : garder de quoi comprendre
 #include "claudy_maj.h"         // mise à jour par Wi-Fi (réveillée par l'appli, via le cerveau ou la base)
+#include "ecran_maj.h"
 #include "animations_bouche.h"
 #include "parole.h"
 #include "imu_bouche.h"
@@ -140,16 +142,18 @@ void jouerAnimation(uint8_t a, uint32_t dureeMs = 0, uint32_t graine = 0) {
 // ---------------------------------------------------------------------
 struct Recu {
   uint8_t type;
-  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; ClaudyStyleMsg style; ClaudyPanneauMsg panneau; ClaudyHeureMsg heure; ClaudyJeuEtat jeu; };
+  union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyParoleMsg parole; ClaudyStyleMsg style; ClaudyPanneauMsg panneau; ClaudyHeureMsg heure; ClaudyJeuEtat jeu; ClaudyPauseMsg pause; };
   uint8_t taille;
 };
 QueueHandle_t fileRecus;
+ClaudyPauseEcran pauseMaj;           // une carte de Claudy se met à jour : tout le monde s'arrête (claudy_pause.h)
 
 void surReception(const uint8_t* mac, const uint8_t* d, int n) {
   if (claudyCanalRecu(d, n)) return;   // balise du canal ESP-NOW
   if (claudyMajRecu(d, n)) return;     // ordre « mise à jour par Wi-Fi »
   Recu r;
-  if (n == sizeof(ClaudyMessage) && d[0] == CLAUDY_MSG_MAGIC) { r.type = 1; memcpy(&r.msg, d, n); }
+  if (claudyPauseValide(d, n)) { r.type = 9; memcpy(&r.pause, d, n); }
+  else if (n == sizeof(ClaudyMessage) && d[0] == CLAUDY_MSG_MAGIC) { r.type = 1; memcpy(&r.msg, d, n); }
   else if (n == sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC) { r.type = 2; memcpy(&r.sync, d, n); }
   else if (n == sizeof(ClaudyAnimationMsg) && d[0] == CLAUDY_ANIM_MAGIC) { r.type = 3; memcpy(&r.anim, d, n); }
   else if (n == sizeof(ClaudyParoleMsg) && d[0] == CLAUDY_PAROLE_MAGIC) { r.type = 4; memcpy(&r.parole, d, n); }
@@ -210,6 +214,8 @@ void appliquerAnimationRecue(const ClaudyAnimationMsg& m) {
 void traiterRecus() {
   Recu r;
   while (xQueueReceive(fileRecus, &r, 0) == pdTRUE) {
+    if (r.type == 9) { pauseMaj.recevoir(r.pause, millis()); continue; }
+    if (pauseMaj.actif) continue;                    // en pause : plus rien d'autre ne compte
     switch (r.type) {
       case 1: appliquerMessage(r.msg); break;
       case 2: appliquerSynchro(r.sync); break;
@@ -477,6 +483,7 @@ void jeuTranches() {
   for (int y; (y = __atomic_fetch_add(&prochaineTranche, H, __ATOMIC_RELAXED)) < BOUCHE_H;) jeu.bande(image + y * BOUCHE_L, y, min(H, BOUCHE_H - y));
 }
 SemaphoreHandle_t semGo = nullptr, semFini = nullptr;
+TaskHandle_t tacheHaut = nullptr;
 int coupe = BOUCHE_H / 2;
 uint32_t dureeHaut = 0;
 void tacheDessin(void*) {
@@ -574,24 +581,59 @@ void dessinerImage() {
 // ---------------------------------------------------------------------
 //  Mise à jour par Wi-Fi : texte + barre de progression
 // ---------------------------------------------------------------------
-void dessinMaj(uint8_t etat, int pct) {
-  const uint16_t BLEU = 0x2B7F, VERT = 0x27E8, ROUGE = 0xF8A2, GRIS = 0x4208;
+// Le même écran sert quand c'est une AUTRE carte qui reçoit : tout Claudy est en pause (claudy_pause.h).
+int ecritMaj = -1, carteMaj = -1, barreMaj = 0;
+void ecranMaj(uint8_t etat, int pct, uint8_t carte) {
+  const uint16_t BLEU = 0x2B7F, VERT = 0x27E8, ROUGE = 0xF8A2, GRIS = 0x4208, BLANC = 0xE73C;
   const int L = ecran->width(), H = ecran->height();
-  appliquerLuminosite(200);
-  static uint8_t etatAvant = 255;
-  if (etat != etatAvant || etat != MAJ_ECRAN_RECOIT) {
-    etatAvant = etat;
+  const int genre = etat == MAJ_ECRAN_CONNEXION || etat == MAJ_ECRAN_PRETE ? 0 : etat == MAJ_ECRAN_RECOIT ? 1 : etat == MAJ_ECRAN_OK ? 2 : 3;
+  if (genre != ecritMaj || carte != carteMaj || (genre == 1 && pct < barreMaj)) {
+    ecritMaj = genre; carteMaj = carte; barreMaj = 0;
+    appliquerLuminosite(200);
     ecran->fillScreen(0x0000);
-    ecran->setTextSize(3);
-    ecran->setTextColor(etat == MAJ_ECRAN_ERREUR ? ROUGE : etat == MAJ_ECRAN_OK ? VERT : BLEU);
-    const char* t = etat == MAJ_ECRAN_CONNEXION ? "WI-FI..." : etat == MAJ_ECRAN_PRETE ? "MISE A JOUR"
-                  : etat == MAJ_ECRAN_RECOIT ? "RECEPTION" : etat == MAJ_ECRAN_OK ? "OK !" : "RATE";
-    ecran->setCursor((L - (int)strlen(t) * 18) / 2, H / 2 - 40);
-    ecran->print(t);
-    ecran->drawRect(20, H / 2 + 10, L - 40, 24, GRIS);
+    uint16_t encre = genre == 2 ? VERT : genre == 3 ? ROUGE : BLANC;
+    auto rect = [&](int x, int y, int l, int h) { ecran->fillRect(x, y, l, h, encre); };
+    ecranmaj::texte(rect, L / 2, 40, 4, genre == 2 ? "OK !" : genre == 3 ? "RATE" : "MISE ` JOUR");
+    if (genre < 2) encre = BLEU;
+    ecranmaj::texte(rect, L / 2, 134, 2, ecranmaj::nomCarte(carte));
+    ecran->drawRect(20, 90, L - 40, 24, genre == 0 ? BLEU : GRIS);
   }
-  if (etat == MAJ_ECRAN_RECOIT && pct > 0) ecran->fillRect(22, H / 2 + 12, (L - 44) * pct / 100, 20, VERT);
-  if (etat == MAJ_ECRAN_OK) ecran->fillRect(22, H / 2 + 12, L - 44, 20, VERT);
+  int l = genre == 2 ? L - 44 : genre == 1 ? (L - 44) * constrain(pct, 0, 100) / 100 : 0, d = (L - 44) * barreMaj / 100;
+  if (l > d) { ecran->fillRect(22 + d, 92, l - d, 20, VERT); barreMaj = genre == 2 ? 100 : pct; }
+}
+void dessinMaj(uint8_t etat, int pct) { ecranMaj(etat, pct, CLAUDY_MAJ_CARTE); }
+
+// Cette carte-ci va recevoir son programme : elle rend au Wi-Fi tout ce qui ne sert plus (image 109 Ko, tâches 22 Ko).
+// Sans retour : une mise à jour, réussie ou non, finit toujours par un redémarrage. L'écran, lui, est dessiné sans image.
+void avantMaj() {
+  uint32_t avant = claudyMajLibre_();
+  claudyCanal().muet = true;               // la recherche de canal gênerait la connexion
+  wled.arreter();
+  if (tacheHaut) { vTaskDelete(tacheHaut); tacheHaut = nullptr; }   // appelé depuis loop() : elle attend, elle ne dessine pas
+  free(image); image = nullptr;
+  delay(20);                               // la tâche de repos rend les piles
+  Serial.printf("[MAJ] memoire libre : %u -> %u\n", (unsigned)avant, (unsigned)claudyMajLibre_());
+}
+
+// Une autre carte se met à jour : la bouche s'arrête, et repart toute seule (10 s sans nouvelles, ou le cerveau dit « fini »)
+bool pauseBoucle() {
+  static bool avant = false;
+  bool on = pauseMaj.tic(millis());
+  if (on) {
+    avant = true;
+    bool recoit = pauseMaj.phase != PAUSE_ATTENTE;
+    ecranMaj(recoit ? MAJ_ECRAN_RECOIT : MAJ_ECRAN_PRETE, recoit ? max<int>(0, pauseMaj.pct) : 0, pauseMaj.carte);
+    if (millis() - dernierEnvoiTactile > 2000) envoyerTactile();      // « je suis là », pour /qui
+    delay(10);
+  } else if (avant) {
+    avant = false; ecritMaj = -1;
+    ecran->fillScreen(0x0000);
+    appliquerLuminosite(luminosite);
+    toutEnvoyer = true;
+    prochainBlabla = millis() + 6000;
+    Serial.println("Mise a jour finie : je reprends");
+  }
+  return on;
 }
 
 // ---------------------------------------------------------------------
@@ -615,7 +657,7 @@ void setup() {
   image = (uint16_t*)heap_caps_malloc(BOUCHE_L * BOUCHE_H * 2, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
   if (!image) image = (uint16_t*)malloc(BOUCHE_L * BOUCHE_H * 2);
   semGo = xSemaphoreCreateBinary(); semFini = xSemaphoreCreateBinary();
-  xTaskCreatePinnedToCore(tacheDessin, "dessin", 16 * 1024, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(tacheDessin, "dessin", 16 * 1024, nullptr, 1, &tacheHaut, 0);
   if (!ecran->begin(VITESSE_SPI)) Serial.println("Ecran : echec d'initialisation");
   ecran->setRotation(rotation);
   ecran->fillScreen(0x0000);
@@ -638,6 +680,7 @@ void setup() {
   }
 
   claudyMajEcran = dessinMaj;
+  claudyMajAvant = avantMaj;
   jeu.demarrer(ECR_BOUCHE, BOUCHE_L, BOUCHE_H, esp_random());
   fileRecus = xQueueCreate(16, sizeof(Recu));
   wled.demarrer(prefs);                    // Wi-Fi de la box (si réglé) avant ESP-NOW
@@ -660,6 +703,7 @@ void setup() {
 void loop() {
   if (claudyMajBoucle()) { toutEnvoyer = true; return; }   // mode « mise à jour par Wi-Fi »
   traiterRecus();
+  if (pauseBoucle()) return;               // tout Claudy se met à jour
   static bool animAvant = false;           // fin d'animation : les dalles reviennent à l'humeur
   bool animMaintenant = animateur.active();
   if (animAvant && !animMaintenant) wled.finAnimation();

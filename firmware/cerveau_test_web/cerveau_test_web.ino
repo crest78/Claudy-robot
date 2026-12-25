@@ -153,6 +153,7 @@ void baseStop() { if (baseFinMs) { roues(0); baseFinMs = 0; } }
 bool partyEnCours(); bool partyOccupe(); void partyStop(bool ranger); void partyDanse(bool suivi); void tetePassage(bool vite); void partySpectacle(bool on); void changerMode(bool trash); String partyJson();
 void jeuSansSuivi();
 bool jeuEnCours();                   // un enfant touche le visage : aucun moteur ne bouge (jeux_tactiles.h)
+bool majEnPause(); String majModeJson(); void majModeRecu(const uint8_t* d);   // une carte se met à jour : Claudy ne fait plus rien (mode_maj.h)
 bool aleaMuet(); bool aleaEnCours(); void aleaArreter();   // 🎲 aléatoire (aleatoire.h)
 namespace bruit { extern bool trash; }   // 😇/😈 (bruitages.h)
 int presetJoue = -1;                 // preset en cours (-1 = aucun)
@@ -462,6 +463,7 @@ void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
     else if (r == BALISE_BASE) vuBase = millis();
     return;
   }
+  if (claudyPauseValide(d, n)) { majModeRecu(d); return; }
   if (n == (int)sizeof(ClaudyTelecoMsg) && d[0] == CLAUDY_TELECO_MAGIC) vuTeleco = millis();
   if (n == (int)sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC) {
     uint8_t src = ((const ClaudyYeuxSync*)d)->source;
@@ -801,7 +803,8 @@ String jsonEtat() {
   s += ",\"vitesse\":" + String(cfg.vitesse, 0);
   s += ",\"reglage\":" + String(reglageI);
   s += ",\"demo\":"; s += demoPas >= 0 ? "true" : "false";
-  s += ",\"party\":"; s += partyEnCours() || jeuEnCours() ? "true" : "false";      // la caméra se tait pendant la party et les jeux
+  s += ",\"party\":"; s += partyEnCours() || jeuEnCours() || majEnPause() ? "true" : "false";      // la caméra se tait pendant la party, les jeux et les mises à jour
+  if (majEnPause()) s += ",\"maj\":" + majModeJson();
   s += ",\"trash\":"; s += bruit::trash ? "true" : "false";        // et ses textes suivent 😇/😈 tout de suite
   s += ",\"ip\":\"" + ipMaison + "\"";
   s += ",\"reseau\":\""; s += surBox ? "box" : (surRobot ? "claudy" : "secours"); s += "\"";
@@ -868,6 +871,7 @@ void pageCommande() {
   serveur.sendHeader("Access-Control-Allow-Origin", "*");   // l'appli iPhone (servie par la base) appelle le cerveau
   String c = serveur.arg("c");
   int i = servoArg();
+  if (majEnPause() && c != "stop" && c != "relacher") { serveur.send(200, "application/json", jsonEtat()); return; }   // mise à jour en cours
   if (depuisCamera() && c == "angle" && i >= 2) {
     if (partyEnCours() || moteursPris()) {        // 🎉 pas pendant la party, ni un preset, une démo ou un réglage
       if (arg("a") == 0) brasARendre[i - 2] = true;
@@ -1007,6 +1011,7 @@ void oublierWifi() {
 void quitterRobot(const char* raison = "« Claudy robot » de la base perdu : le cerveau reprend la main");
 bool auCalme(uint32_t silence = 60000);   // personne ne se sert de Claudy, ni de l'appli depuis « silence » ms
 #include "tel5g.h"      // Internet par le partage de connexion de l'iPhone
+#include "mode_maj.h"   // mise à jour en cours : plus rien ne bouge
 #include "aleatoire.h"  // 🎲 animations ou visages au hasard, sans bruit
 
 // Wi-Fi de secours : le cerveau y a la même adresse que partout ailleurs (192.168.100.164)
@@ -1055,6 +1060,7 @@ void initWifi() {
     journaliser(String("Wi-Fi de secours « ") + AP_NOM + " » (mot de passe " + AP_MDP + ") -> http://192.168.100.164");
   }
   if (MDNS.begin("claudy")) MDNS.addService("http", "tcp", 80);
+  majmode::routes();                 // en premier : il arrête ce qui ferait bouger Claudy pendant une mise à jour
   serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", APPLI); });     // appli iPhone
   // icône du raccourci iPhone (Safari -> Sur l'écran d'accueil) et onglet du navigateur
   for (const char* u : {"/icone.png", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/favicon.ico"})
@@ -1123,6 +1129,17 @@ void serie() {
   else if (c == 'v') { cfg.vitesse = constrain(l.substring(1).toFloat(), 5, 240); journaliser("vitesse " + String(cfg.vitesse, 0) + " °/s"); }
   else if (c >= '0' && c <= '3') { int i = c - '0'; aller(i, l.substring(1).toFloat()); journaliser(String(NOM[i]) + " -> " + String(cible[i], 0) + "°"); }
   else Serial.println("? commandes : m, d, x, i, v 40, 0 45");
+}
+
+void boutonBoot() {
+  if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
+    delay(30);
+    if (digitalRead(PIN_BOOT) == LOW) {
+      jeuSansSuivi(); partyStop(false); demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop(); relacherTout(); journaliser("bouton BOOT : TOUT relâché");
+      uint32_t t = millis();
+      while (digitalRead(PIN_BOOT) == LOW) { delay(10); if (millis() - t > 5000) oublierWifi(); }
+    }
+  }
 }
 
 void setup() {
@@ -1218,6 +1235,7 @@ void surveillerBox() {
   }
   if (claudyBoxPerdue(surBox)) quitterRobot("box coupée ou trop faible : le cerveau prend le relais");
 }
+
 // La base est toujours sur le canal 11, celui de notre Wi-Fi de secours : on n'écoute que celui-là. (Chercher sur
 // tous les canaux coupait les ordres aux servos et l'appli un instant, toutes les 30 s.)
 // La box, elle, peut être partout : on la cherche rarement, et seulement quand personne ne se sert de Claudy.
@@ -1277,6 +1295,15 @@ void chercherRobot() {
 
 void loop() {
   serveur.handleClient();
+  if (majmode::boucle()) {           // une carte se met à jour : on garde la liaison et les moteurs en place, rien de plus
+    surveillerRobot();
+    surveillerBox();
+    corpsSurveiller();
+    corpsEnvoi();
+    boutonBoot();
+    delay(2);
+    return;
+  }
   chercherRobot();
   surveillerRobot();
   surveillerBox();
@@ -1298,12 +1325,5 @@ void loop() {
   party::boucle();
   alea::boucle();
   serie();
-  if (digitalRead(PIN_BOOT) == LOW) {               // BOOT court = STOP, BOOT 5 s = oublier le Wi-Fi maison
-    delay(30);
-    if (digitalRead(PIN_BOOT) == LOW) {
-      jeuSansSuivi(); partyStop(false); demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop(); relacherTout(); journaliser("bouton BOOT : TOUT relâché");
-      uint32_t t = millis();
-      while (digitalRead(PIN_BOOT) == LOW) { delay(10); if (millis() - t > 5000) oublierWifi(); }
-    }
-  }
+  boutonBoot();
 }
