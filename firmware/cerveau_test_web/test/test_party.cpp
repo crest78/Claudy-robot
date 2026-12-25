@@ -46,10 +46,11 @@ bool claudyEnvoyerAnimation(uint8_t a, uint16_t = 0) { if (a) jouees.push_back(a
 bool claudyEnvoyerHumeur(ClaudyExpression e, uint8_t = 0) { visageLum.expr = e; return true; }
 bool aleaMuet(); namespace lumieres { uint16_t DUREES[ANIM_NB]; }
 uint32_t finSon = 0;
-namespace son { void note(int, int) {} bool joue = false; const int FIC_VOIX = 1000; String dernier; void stop() { joue = false; } void fichier(int) { joue = true; finSon = horloge + 2500; } }
+namespace son { void note(int, int) {} bool joue = false; const int FIC_VOIX = 1000, FIC_REPLIQUE = 2000; String dernier; void stop() { joue = false; } void fichier(int) { joue = true; finSon = horloge + 2500; } }
 namespace mimique { void* enCours = nullptr; uint8_t exprMise = 0xFF; bool enPhrase() { return false; } void lancer(const String&, uint32_t) {} }
 namespace led { void evenement(uint8_t) {} }                             // les LED réagissent aux jeux (pieces.h)
 std::vector<std::string> dites;
+namespace rep { struct { char nom[32]; uint32_t dureeMs, grossier; } liste[1]; int nb = 0; int auHasard(bool, uint32_t) { return -1; } }   // sans extraits de film
 namespace bruit {
 struct Phrase { char nom[20]; uint32_t debut, taux, nb; }; const int MAX_PHRASES = 96; Phrase phrases[MAX_PHRASES]; int nbPhrases = 0;
 uint32_t joueeA[MAX_PHRASES] = {}; bool trash = false, syncVu = true; String dernier; struct { uint8_t style = 7; } syncRecu;

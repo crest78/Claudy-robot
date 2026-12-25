@@ -7,3 +7,6 @@ cad/notice/glb/
 cad/notice/png/
 cle_gemini.txt
 firmware/cerveau_test_web/sons/voix_fenrir/
+
+# extraits de film : jamais dans le dépôt
+*.crp

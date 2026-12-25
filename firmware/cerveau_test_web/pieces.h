@@ -156,6 +156,8 @@ static void jouerPcm() {
 bool (*lireVoix)(int v, uint32_t pos, void* dst, size_t n) = nullptr;
 bool (*infoVoix)(int v, uint32_t& taux, uint32_t& nb) = nullptr;
 const int FIC_VOIX = 1000;               // fic = FIC_VOIX + n° de la phrase
+const int FIC_REPLIQUE = 2000;           // fic = FIC_REPLIQUE + n° de l'extrait de film (repliques.h, MP3)
+void (*jouerReplique)(int r) = nullptr;
 static void jouerVoix(int v) {
   uint32_t taux, nb;
   if (!infoVoix || !infoVoix(v, taux, nb)) return;
@@ -182,7 +184,8 @@ void tache(void*) {
     Note n;
     if (xQueueReceive(file, &n, portMAX_DELAY) != pdTRUE) continue;
     joue = true;
-    if (n.fic >= FIC_VOIX) jouerVoix(n.fic - FIC_VOIX);
+    if (n.fic >= FIC_REPLIQUE) { if (jouerReplique) jouerReplique(n.fic - FIC_REPLIQUE); }
+    else if (n.fic >= FIC_VOIX) jouerVoix(n.fic - FIC_VOIX);
     else if (n.fic >= 0) jouerFichier(n.fic);
     else if (n.fic == -2) jouerPcm();
     else {
@@ -221,7 +224,7 @@ bool demarrer() {
   if (!ok) return false;
   i2s_zero_dma_buffer(I2S_NUM_0);
   file = xQueueCreate(64, sizeof(Note));
-  xTaskCreatePinnedToCore(tache, "son", 4096, nullptr, 2, nullptr, 0);
+  xTaskCreatePinnedToCore(tache, "son", 7168, nullptr, 2, nullptr, 0);
   return true;
 }
 void note(uint16_t f, uint16_t ms) { if (ok) { Note n = {f, ms, -1}; xQueueSend(file, &n, 0); } }

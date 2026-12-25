@@ -544,6 +544,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <h2>😈 Au boulot</h2>
       <div class="grille petite" id="brBoulot"></div>
     </div>
+    <div id="brFilmBloc" hidden>
+      <h2 id="brFilmTitre">🎬 Répliques</h2>
+      <button class="bouton plein" id="brFilmHasard" style="width:100%">🎲 Une réplique au hasard</button>
+      <p class="note" id="brFilmInfo"></p>
+      <div class="puces" id="brFilm"></div>
+    </div>
     <h2>Bêtises</h2>
     <div class="grille petite" id="brBetises"></div>
     <h2>Animation + bruitage</h2>
@@ -1345,6 +1351,7 @@ function brMaj(e) {
   if (document.activeElement !== $("brVol")) { $("brVol").value = e.vol; cBrVol.maj(); }
   document.querySelectorAll("#brAuto .puce").forEach(x => x.classList.toggle("choisi", +x.dataset.a === e.auto));
   $("brBoulotBloc").hidden = !(e.mode && e.trash > PHRASES.length);
+  filmMaj(e);
   if (e.mode !== undefined) {
     document.querySelectorAll("#brMode .puce").forEach(x => x.classList.toggle("choisi", +x.dataset.m === e.mode));
     $("brModeInfo").textContent = e.mode && !e.trash ? "Ses répliques 😈 ne sont pas encore dans sa mémoire : il garde ses phrases normales."
@@ -1355,6 +1362,23 @@ function brMaj(e) {
     b.onclick = () => br("?n=" + encodeURIComponent(n)); $("brTous").appendChild(b);
   });
 }
+// extraits de film rangés dans le cerveau : il donne la liste (nom, texte, durée, grossier). Les grossiers ne se voient qu'en 😈
+let film = null, filmMode = -1, filmLu = 0;
+function filmMaj(e) {
+  $("brFilmBloc").hidden = !e.repliques;
+  if (!e.repliques) return;
+  if (!film) { if (Date.now() - filmLu > 5000) { filmLu = Date.now(); pcGet(cvUrl("/bruit/repliques")).then(f => { film = f; filmMode = -1; if (brD) filmMaj(brD); }).catch(() => {}); } return; }
+  if (filmMode === e.mode) return;
+  filmMode = e.mode;
+  const vues = film.liste.filter(x => e.mode || !x[3]);
+  $("brFilmTitre").textContent = "🎬 " + film.titre;
+  $("brFilmInfo").textContent = vues.length + " répliques" + (e.mode ? ", les grossières comprises." : " sages. Les " + (film.liste.length - vues.length) + " autres sortent en 😈.");
+  $("brFilm").replaceChildren(...vues.map(([n, texte, ms]) => {
+    const b = document.createElement("button"); b.className = "puce"; b.textContent = texte; b.title = (ms / 1000).toFixed(1) + " s";
+    b.onclick = () => br("/replique?n=" + encodeURIComponent(n)); return b;
+  }));
+}
+$("brFilmHasard").onclick = () => br("/replique?hasard=1");
 const cBrVol = curseur("brVol", v => v + " %", (v, fin) => fin && br("?vol=" + v));
 function brTuile(ou, ic, nom, f) {
   const b = document.createElement("button"); b.className = "tuile"; b.innerHTML = `<i>${ic}</i>${nom}`;
