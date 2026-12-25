@@ -463,14 +463,6 @@ def _():
     for t0 in np.arange(0, 3.0, .2): b = poser(b, cloche(rng.choice([2637, 3136, 3520, 3951]), .35, .12) * (1 - t0 / 3.6), t0 + rng.uniform(-.03, .03), .2)
     return b
 
-@son("noel")              # 14 : petite ritournelle de clochettes à moi
-def _():
-    mel = [(784, .2), (880, .2), (988, .4), (784, .2), (1175, .4), (988, .4), (880, .2), (784, .2), (659, .4), (784, .8)]
-    b = vide(4.6); t0 = 0
-    for f, d in mel: b = poser(b, poser(cloche(f, 1.0, .5) * .6, cloche(f * 2, .6, .2), 0, .2), t0); t0 += d
-    for t1 in np.arange(0, 3.4, .2): b = poser(b, clic(.03, 5000, 7900) * .3, t1)
-    return b
-
 @son("hoquet")            # 15 : hics à 0,3 / 1,15 / 2,0 s
 def _():
     b = vide(2.8)
@@ -946,7 +938,7 @@ def faire_paquet():
 # sons qui ont un moment calé tard dans l'animation (les autres s'arrêtent à 2,6 s, l'animation continue en silence)
 LONGUEUR_MAX = {"pompette": 8.2, "luciole": 7.9, "dodo": 7.5, "fugue": 6.0, "chargement": 5.9, "pluie": 6.6, "balle": 5.3,
                 "feu": 5.4, "larmes": 4.6, "colere": 4.8, "decompte": 4.0, "zoom": 4.0, "halloween": 4.4, "comete": 3.8,
-                "jackpot": 3.6, "bisou": 3.5, "musique": 3.8, "baille": 4.0, "tambour": 3.1, "noel": 3.0, "cible": 2.8,
+                "jackpot": 3.6, "bisou": 3.5, "musique": 3.8, "baille": 4.0, "tambour": 3.1, "cible": 2.8,
                 "hoquet": 2.8, "eternue": 2.6, "tournis": 3.2, "reflechit": 4.2}
 
 
