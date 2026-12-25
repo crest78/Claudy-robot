@@ -13,6 +13,9 @@
 //
 //    /party?on=1      lance       /party?on=0      arrête (STOP, « Chut » et BOOT l'arrêtent aussi)
 //    /party?on=1&boucle=1   « Grand spectacle » (onglet Visage, /demo aussi) : recommence jusqu'à l'arrêt, 5 tours au plus
+//    /party?on=1&film=1     party du FILM (25 déc.) : tous les extraits que le mode en cours permet, une fois chacun, dans
+//                     le désordre, avec la tête du Baratineur du début à la fin, une animation toutes les 3 répliques,
+//                     les bras, le cou, la tête et les LED. Il faut le paquet de repliques.h.
 //    /party           état
 //
 //  Les ROUES NE BOUGENT PAS (il est souvent sur un bureau). Pendant la party, les réactions de la caméra
@@ -38,6 +41,11 @@ const uint8_t ANIMS_PAS_GENTILLES[] = {ANIM_POMPETTE, ANIM_COLERE, ANIM_FLAMMES,
 const uint8_t INSOLENTES[] = {ANIM_ROULE_YEUX, ANIM_POMPETTE, ANIM_COLERE, ANIM_BOUDE, ANIM_HALLOWEEN, ANIM_FLAMMES,
                               ANIM_GLITCH, ANIM_LOUCHE, ANIM_TOURNIS, ANIM_HOQUET, ANIM_VIEILLE_TELE, ANIM_TROU_NOIR,
                               ANIM_DENTIER, ANIM_CHEWING};
+// party du film : entre deux répliques, rien qui s'éternise ; animPermise() retire les méchantes en 😇
+const uint8_t ANIMS_FILM[] = {ANIM_RIRE, ANIM_MUSIQUE, ANIM_FEU_ARTIFICE, ANIM_FILANTES, ANIM_ROULE_YEUX, ANIM_CLIN_OEIL, ANIM_SURSAUT,
+                              ANIM_DENTIER, ANIM_CHEWING, ANIM_JACKPOT, ANIM_VIEILLE_TELE, ANIM_POMPETTE, ANIM_COLERE, ANIM_FLAMMES};
+const int FILM_ANIM_TOUTES = 3;
+const uint32_t FILM_SOUFFLE_MS = 700;        // le temps de rire avant la suivante
 template <int N> bool parmi(const uint8_t (&t)[N], uint8_t x) { for (uint8_t y : t) if (x == y) return true; return false; }
 bool animPermise(uint8_t a) { return a && a != ANIM_DODO && (bruit::trash || !parmi(ANIMS_PAS_GENTILLES, a)); }
 bool stylePermis(uint8_t s) { if (s >= NB_STYLES_CHOIX) return false; return bruit::trash || !parmi(STYLES_PAS_GENTILS, s); }
@@ -45,7 +53,10 @@ bool stylePermis(uint8_t s) { if (s >= NB_STYLES_CHOIX) return false; return bru
 // Les jeux, le poussin, le chewing-gum... ont une chute : on les laisse finir
 uint32_t dureeAnim(uint8_t a) { uint32_t d = lumieres::DUREES[a] + 150; return a >= ANIM_DENTIER ? d : min(d, PAUSE_MAX_MS); }
 
-bool on = false, danse = false;
+bool on = false, danse = false, film = false;
+uint8_t sacFilm[sizeof ANIMS_FILM];
+int resteFilm = 0;
+uint32_t phraseMaxMs = 8000, styleFilmMs = 0;
 uint8_t anims[ANIM_NB], styles[NB_STYLES];
 bool enBoucle = false, insolence = false;
 int nAnims = 0, nStyles = 0, tour = 0, iAnim = 0, iStyle = 0, depuisPhrase = 0, pas = 0;
@@ -76,22 +87,28 @@ void programme() {                           // tout ce que le mode en cours per
   melanger(anims, nAnims); melanger(styles, nStyles);
 }
 
-void lancer(bool sansFin = false) {
-  if (!espnowOk || jeuEnCours()) return;
+void arreter(bool ranger);
+void lancer(bool sansFin = false, bool duFilm = false) {
+  if (!espnowOk || jeuEnCours() || (duFilm && !rep::combien(bruit::trash, false))) return;
   aleaArreter();
-  if (on) { enBoucle = sansFin; return; }
+  if (on && film == duFilm) { enBoucle = sansFin; return; }
+  const bool enchaine = on; const uint8_t humeurAvant = exprAvant;      // d'une party à l'autre : on garde ce qu'il y avait avant la première
+  if (on) { arreter(false); son::stop(); }
+  film = duFilm; resteFilm = 0; styleFilmMs = 0;
+  if (film) rep::oublier();
   programme();
   enBoucle = sansFin; insolence = false; tour = pas = 0; depuisPhrase = PHRASE_TOUTES;                      // il commence par une réplique
   attendPhrase = false; etapeMs = millis(); attenteMs = 0; danseMs = 0;
   suiviAvant = radarSuivi;
-  exprAvant = visageLum.vuMs ? visageLum.expr : (uint8_t)EXPR_CONTENT;
+  exprAvant = enchaine ? humeurAvant : visageLum.vuMs ? visageLum.expr : (uint8_t)EXPR_CONTENT;
   // le style d'avant est noté dans la carte : même après une coupure de courant en pleine party, il revient
   passageMs = finTeteMs = baratMs = 0;
   if (styleARendre < 0 && !prefs.isKey("partySty") && bruit::syncVu && bruit::syncRecu.style < NB_STYLES_CHOIX) prefs.putUChar("partySty", bruit::syncRecu.style);
   styleARendre = -1;
   radarSuivi = false; demoPas = -1; presetJoue = -1; reglageFin(); baseStop();
   on = danse = true;
-  journaliser("🎉 party ! " + String(nAnims) + " animations, " + String(nStyles) + " visages");
+  if (film) journaliser("🎉 party du film ! " + String(rep::combien(bruit::trash, false)) + " répliques");
+  else journaliser("🎉 party ! " + String(nAnims) + " animations, " + String(nStyles) + " visages");
 }
 
 // ranger : les bras redescendent et le cou revient au centre (pas après un STOP : tout reste où c'est)
@@ -180,6 +197,33 @@ void finBaratineur(uint32_t t) {
   if (t - baratMs > 800 && !son::joue && !mimique::enPhrase()) { baratMs = 0; finTete(); }
 }
 
+// Une étape de la party du film : une réplique, un souffle, la suivante...
+void etapeFilm(uint32_t t) {
+  if (t - styleFilmMs > 500) {               // ses lunettes tout du long, même si un message se perd
+    styleFilmMs = t;
+    if (bruit::syncRecu.style != STYLE_BARATINEUR) claudyEnvoyerStyle(STYLE_BARATINEUR);
+  }
+  if (attendPhrase) {
+    if (t - etapeMs < 500 || ((son::joue || mimique::enPhrase()) && t - etapeMs < phraseMaxMs)) return;
+    attendPhrase = false; etapeMs = t; attenteMs = FILM_SOUFFLE_MS;
+  }
+  if (t - etapeMs < attenteMs || (son::joue && bruit::dernier == "pcm")) return;      // le PC de matt parle : on attend
+  if (!rep::combien(bruit::trash, true)) { arreter(true); bruit::jouer("tadaa"); return; }
+  etapeMs = t;
+  if (depuisPhrase >= FILM_ANIM_TOUTES) {
+    depuisPhrase = 0;
+    if (!resteFilm) { for (uint8_t a : ANIMS_FILM) if (animPermise(a)) sacFilm[resteFilm++] = a; melanger(sacFilm, resteFilm); }
+    uint8_t a = sacFilm[--resteFilm];
+    claudyEnvoyerHumeur(humeur(esp_random())); claudyEnvoyerAnimation(a);
+    attenteMs = dureeAnim(a);
+    return;
+  }
+  int r = rep::auHasard(bruit::trash);
+  depuisPhrase++;
+  if (!bruit::direReplique(r)) return;
+  attendPhrase = true; phraseMaxMs = rep::liste[r].dureeMs + 2500;
+}
+
 void boucle() {
   uint32_t t = millis();
   if (!on) {
@@ -195,6 +239,7 @@ void boucle() {
     return;
   }
   danser(t);
+  if (film) { etapeFilm(t); return; }
   if (attendPhrase) {                          // il finit sa réplique
     if (t - etapeMs < 500 || ((son::joue || mimique::enPhrase()) && t - etapeMs < 8000)) return;
     attendPhrase = false;
@@ -229,7 +274,7 @@ void changerMode(bool m) {
   if (m == bruit::trash) return;
   bruit::trash = m;
   if (!m && bruit::dernier.startsWith("t_")) son::stop();
-  resteAnims = resteStyles = 0; insolence = false;
+  resteAnims = resteStyles = resteFilm = 0; insolence = false;
   aleaMode();                                  // les sacs au hasard suivent aussi 😇/😈
   journaliser(m ? "mode trash" : "mode normal");
   if (on) programme();
@@ -244,11 +289,13 @@ void changerMode(bool m) {
 }
 
 String json() {
-  return String("{\"on\":") + (on ? "true" : "false") + ",\"boucle\":" + (enBoucle ? "true" : "false") + ",\"fait\":" + String(iAnim) + ",\"total\":" + String(nAnims) + "}";
+  return String("{\"on\":") + (on ? "true" : "false") + ",\"boucle\":" + (enBoucle ? "true" : "false") + ",\"film\":" + (film ? "true" : "false") +
+         ",\"fait\":" + String(film ? rep::combien(bruit::trash, false) - rep::combien(bruit::trash, true) : iAnim) +
+         ",\"total\":" + String(film ? rep::combien(bruit::trash, false) : nAnims) + "}";
 }
 void routes() {
   serveur.on("/party", [] {
-    if (serveur.hasArg("on")) { if (arg("on", 0) > 0) lancer(arg("boucle", 0) > 0); else { bool avant = on; arreter(true); if (avant) son::stop(); } }
+    if (serveur.hasArg("on")) { if (arg("on", 0) > 0) lancer(arg("boucle", 0) > 0, arg("film", 0) > 0); else { bool avant = on; arreter(true); if (avant) son::stop(); } }
     serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", json());
   });
 }

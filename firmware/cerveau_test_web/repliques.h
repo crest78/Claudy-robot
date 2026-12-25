@@ -73,6 +73,14 @@ int auHasard(bool trash, uint32_t maxMs = 0) {
   return -1;
 }
 
+void oublier() { memset(dite, 0, sizeof dite); }
+// Party du film (party.h) : combien le mode en cours en permet, et combien n'ont pas encore été dites
+int combien(bool trash, bool pasDites) {
+  int k = 0;
+  for (int i = 0; i < nb; i++) k += liste[i].grossier <= (trash ? 1u : 0u) && !(pasDites && dite[i]);
+  return k;
+}
+
 // Dans la tâche du son (pieces.h) : décode et joue, la bouche suit comme pour une phrase
 void lire(int r) {
   if (r < 0 || r >= nb) return;

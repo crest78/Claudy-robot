@@ -51,7 +51,10 @@ namespace mimique { void* enCours = nullptr; uint8_t exprMise = 0xFF; bool enPhr
 void baratineur();
 namespace led { void evenement(uint8_t) {} }                             // les LED réagissent aux jeux (pieces.h)
 std::vector<std::string> dites;
-namespace rep { struct { char nom[32]; uint32_t dureeMs, grossier; } liste[1]; int nb = 0; int auHasard(bool, uint32_t) { return -1; } }   // sans extraits de film
+namespace rep { struct { char nom[32]; uint32_t dureeMs, grossier; } liste[160]; int nb = 0; bool dite[160] = {};   // sans extraits de film jusqu'à l'essai 13
+  void oublier() { memset(dite, 0, sizeof dite); }
+  int combien(bool trash, bool pasDites) { int k = 0; for (int i = 0; i < nb; i++) k += liste[i].grossier <= (trash ? 1u : 0u) && !(pasDites && dite[i]); return k; }
+  int auHasard(bool trash, uint32_t = 0) { std::vector<int> v; for (int i = 0; i < nb; i++) if (liste[i].grossier <= (trash ? 1u : 0u) && !dite[i]) v.push_back(i); if (v.empty()) return -1; int r = v[esp_random() % v.size()]; dite[r] = true; return r; } }
 namespace bruit {
 struct Phrase { char nom[20]; uint32_t debut, taux, nb; }; const int MAX_PHRASES = 96; Phrase phrases[MAX_PHRASES]; int nbPhrases = 0;
 uint32_t joueeA[MAX_PHRASES] = {}; bool trash = false, syncVu = true; String dernier; struct { uint8_t style = 7; } syncRecu;
@@ -167,5 +170,23 @@ int main() {
   extrait(); avancer(1000); party::baratMs = 0; party::demarrer(); avancer(3000); assert(styleOeil == 20);                                // coupure de courant
   alea::mettre(alea::styles, true); avancer(1000); extrait(); avancer(2000); assert(styleOeil == STYLE_BARATINEUR); avancer(12000); assert(styleOeil < NB_STYLES_CHOIX); aleaArreter();
   avancer(3000); int fixe = styleOeil; jeuRecoit(true); extrait(); avancer(200); assert(styleOeil == fixe); jeuRecoit(false);
+  // 13) 🎉 party du film : chaque extrait permis une fois, jamais un grossier en 😇, les lunettes tout du long, puis tout revient
+  avancer(5000); jeux::boucle(); partyStop(true); party::styleARendre = -1; prefs.remove("partySty"); bruit::trash = false; party::lancer(false, true); assert(!party::on);   // pas de paquet : rien
+  rep::nb = 121; for (int i = 0; i < 121; i++) { snprintf(rep::liste[i].nom, 32, "r%d", i); rep::liste[i].dureeMs = 2500; rep::liste[i].grossier = i < 44 ? 0 : i < 118 ? 1 : 2; }
+  radarSuivi = true;
+  for (int mode = 0; mode < 2; mode++) {
+    bruit::trash = mode; visageLum.expr = EXPR_CURIEUX; styleOeil = bruit::syncRecu.style = 9; avancer(100); jouees.clear(); std::string avant; std::map<std::string, int> entendues; perdus = 3; bool bras = false;
+    bruit::dernier = ""; party::lancer(false, true); assert(party::on && party::film && !radarSuivi); debut = horloge;
+    while (party::on) { avancer(100); bras |= cible[2] < -90; if (party::on && horloge - debut > 3000) assert(styleOeil == STYLE_BARATINEUR); if (bruit::dernier != avant) { avant = bruit::dernier; entendues[avant]++; } assert(horloge - debut < 1500000); }
+    printf("party du film %s : %zu répliques, %u s, %zu animations\n", mode ? "😈" : "😇", entendues.size(), (horloge - debut) / 1000, std::set<int>(jouees.begin(), jouees.end()).size());
+    assert(bras && (int)entendues.size() == (mode ? 118 : 44)); for (auto& e : entendues) assert(e.second == 1 && (mode || e.first[0] == 'v'));
+    if (!mode) for (uint8_t x : jouees) assert(!party::parmi(party::ANIMS_PAS_GENTILLES, x));
+    avancer(3000); assert(styleOeil == 9 && radarSuivi && visageLum.expr == EXPR_CURIEUX && !prefs.isKey("partySty"));
+  }
+  // d'une party à l'autre, 😈 -> 😇 au milieu, puis arrêt : le visage, l'humeur et le suivi d'avant la première reviennent
+  bruit::trash = false; party::lancer(); avancer(9000); party::lancer(false, true); avancer(9000); assert(party::film && styleOeil == STYLE_BARATINEUR);
+  party::changerMode(true); avancer(20000); party::changerMode(false); for (int k = 0; k < 200; k++) { avancer(100); assert(k < 5 || bruit::dernier[0] == 'v'); }
+  party::lancer(); avancer(9000); assert(party::on && !party::film); partyStop(true); avancer(3000); assert(styleOeil == 9 && radarSuivi && visageLum.expr == EXPR_CURIEUX);
+  party::lancer(false, true); avancer(5000); jeuRecoit(true); assert(!party::on); jeuRecoit(false); avancer(5000); jeux::boucle();
   puts("TOUT EST BON");
 }
