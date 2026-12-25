@@ -170,7 +170,8 @@ public:
     scene.vider();
     im.scene = &scene;
     // Bandeau et lunettes de soleil se relèvent quand il y a quelque chose à voir
-    float leveCible = anim != ANIM_AUCUNE && montreQuelqueChose() && t - debut + 500 < duree ? 1 : 0;
+    const bool garde = anim == ANIM_CLIN_OEIL && styleVisage(im.style).accessoire == ACC_AVIATEUR;     // il cligne derrière ses lunettes
+    float leveCible = anim != ANIM_AUCUNE && !garde && montreQuelqueChose() && t - debut + 500 < duree ? 1 : 0;
     leve += (leveCible - leve) * (1 - expf(-dt * 9));
     im.accessoireLeve = leve;
     if (anim == ANIM_AUCUNE) return;

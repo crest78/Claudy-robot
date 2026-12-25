@@ -72,6 +72,7 @@ enum TraitBouche : uint8_t {
   TB_LAPIN,         // museau, moustaches et deux grandes dents
   TB_CHARBON,       // petits morceaux de charbon, et le bout de la carotte
   TB_GUIRLANDE,     // guirlande électrique qui clignote
+  TB_BARATIN,       // grande gueule : lèvres, sourire en coin et barbe de trois jours
 };
 // Ce qu'il porte devant les yeux
 enum Accessoire : uint8_t {
@@ -82,6 +83,7 @@ enum Accessoire : uint8_t {
   ACC_CILS,         // longs cils et fard à paupières
   ACC_SOURCILS,     // énormes sourcils en bataille
   ACC_BOULE,        // boules de Noël : attache dorée et décor
+  ACC_AVIATEUR,     // grosses lunettes dorées à verres fumés, et sourcils épais
 };
 // Teint de la peau autour des yeux et de la bouche (styles humains), ou couleur du
 // pelage, des plumes, de la neige : tout l'écran est coloré autour de l'œil
@@ -171,8 +173,13 @@ static const StyleVisage STYLES_VISAGE[] = {
   { "Bonhomme de neige", YEUX_ROND,  PUP_AUCUNE, 1.0f, SCH_PLEIN,   PAL_CHARBON, FIL_AUCUN, 1, TB_CHARBON,  PEAU_NEIGE },
   { "Boules de Noel",  YEUX_ROND,    PUP_RONDE,  0.9f, SCH_NORMAL,  PAL_ROUGE,  FIL_AUCUN, 1, TB_GUIRLANDE, PEAU_AUCUNE, ACC_BOULE },
   { "Papy ronchon",    YEUX_ROND,    PUP_RONDE,  0.8f, SCH_CARTOON, PAL_GLACE,  FIL_AUCUN, 1, TB_MOUSTACHE, PEAU_AUCUNE, ACC_SOURCILS },
+  // Hors choix : montré par le cerveau pendant les répliques de film seulement
+  { "Baratineur",      YEUX_ROND,    PUP_RONDE,  0.8f, SCH_CARTOON, PAL_H_MARRON, FIL_AUCUN, 1, TB_BARATIN, PEAU_DORE,   ACC_AVIATEUR },
 };
 static const int NB_STYLES = sizeof(STYLES_VISAGE) / sizeof(STYLES_VISAGE[0]);
+static const int STYLE_BARATINEUR = 52;               // toujours le dernier
+static const int NB_STYLES_CHOIX = NB_STYLES - 1;     // ceux qu'on choisit (doigt, télécommande, 🎲, party)
+static_assert(STYLE_BARATINEUR == NB_STYLES_CHOIX, "le Baratineur doit rester le dernier style");
 
 inline const StyleVisage& styleVisage(uint8_t i) { return STYLES_VISAGE[i < NB_STYLES ? i : 0]; }
 

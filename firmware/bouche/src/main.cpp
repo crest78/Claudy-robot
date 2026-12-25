@@ -116,12 +116,16 @@ void changerHumeur(uint8_t h) {
 }
 
 void changerStyle(int n, bool memoriser = true) {
-  n %= NB_STYLES; if (n < 0) n += NB_STYLES;
+  if (n < 0 || n > STYLE_BARATINEUR) n = (n + NB_STYLES_CHOIX) % NB_STYLES_CHOIX;
+  if (n == STYLE_BARATINEUR) memoriser = false;          // de passage : jamais son visage de départ
   if (n == styleCourant) return;
   styleCourant = n;
   if (memoriser) prefs.putUChar("style", styleCourant);
   Serial.printf("Style %d : %s\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
 }
+
+// Suivant ou précédent, parmi ceux qu'on choisit
+void styleVoisin(int sens) { changerStyle((styleCourant % NB_STYLES_CHOIX + sens + NB_STYLES_CHOIX) % NB_STYLES_CHOIX); }
 
 void jouerAnimation(uint8_t a, uint32_t dureeMs = 0, uint32_t graine = 0) {
   if (a >= ANIM_NB || jeuAffiche) return;
@@ -216,8 +220,8 @@ void traiterRecus() {
       case 5: // sans les yeux, la bouche change de style toute seule (sinon l'œil gauche nous le passe)
               if (r.style.version == CLAUDY_STYLE_VERSION && !yeuxPresents()) {
                 uint8_t v = r.style.style;
-                if (v == CLAUDY_STYLE_SUIVANT) changerStyle(styleCourant + 1);
-                else if (v == CLAUDY_STYLE_PRECEDENT) changerStyle(styleCourant - 1);
+                if (v == CLAUDY_STYLE_SUIVANT) styleVoisin(1);
+                else if (v == CLAUDY_STYLE_PRECEDENT) styleVoisin(-1);
                 else if (v < NB_STYLES) changerStyle(v);
               }
               break;
@@ -324,7 +328,7 @@ void gererTactile() {
     bool suivant = (dl > 0) == (rotation == 1);
     geste = suivant ? GESTE_STYLE_SUIVANT : GESTE_STYLE_PRECEDENT; gesteSeq++;
     envoyerTactile();
-    if (!yeuxPresents()) { changerStyle(styleCourant + (suivant ? 1 : -1)); jouerAnimation(ANIM_SURSAUT); }
+    if (!yeuxPresents()) { styleVoisin(suivant ? 1 : -1); jouerAnimation(ANIM_SURSAUT); }
     pose = p;
     return;
   }
@@ -402,9 +406,9 @@ void lireClavier() {
       case '+': luminosite = min(255, luminosite + 25); appliquerLuminosite(luminosite); break;
       case '-': luminosite = max(10, luminosite - 25); appliquerLuminosite(luminosite); break;
       case 'w': if (yeuxPresents()) { geste = GESTE_STYLE_SUIVANT; gesteSeq++; envoyerTactile(); }
-                else changerStyle(styleCourant + 1); break;
+                else styleVoisin(1); break;
       case 'W': if (yeuxPresents()) { geste = GESTE_STYLE_PRECEDENT; gesteSeq++; envoyerTactile(); }
-                else changerStyle(styleCourant - 1); break;
+                else styleVoisin(-1); break;
       case 'v': { int n = Serial.parseInt(); if (!yeuxPresents()) changerStyle(n); break; }
       case 'r':
         rotation = rotation == 1 ? 3 : 1;
@@ -606,7 +610,7 @@ void setup() {
   rotation = prefs.getUChar("rotation", ROTATION_ECRAN);
   if (rotation != 1 && rotation != 3) rotation = ROTATION_ECRAN;
   styleCourant = prefs.getUChar("style", 0);
-  if (styleCourant >= NB_STYLES) styleCourant = 0;
+  if (styleCourant >= NB_STYLES_CHOIX) styleCourant = 0;
 
   image = (uint16_t*)heap_caps_malloc(BOUCHE_L * BOUCHE_H * 2, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
   if (!image) image = (uint16_t*)malloc(BOUCHE_L * BOUCHE_H * 2);

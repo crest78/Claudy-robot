@@ -66,7 +66,7 @@ void chargerReglages() {
   invTactX = memoire.getBool("tactX", invTactX); invTactY = memoire.getBool("tactY", invTactY);
   rotationOeil = memoire.getUChar("rotation", rotationOeil) & 3;
   styleCourant = memoire.getUChar("style", 0);
-  if (styleCourant >= NB_STYLES) styleCourant = 0;
+  if (styleCourant >= NB_STYLES_CHOIX) styleCourant = 0;
   if (memoire.getBytesLength("zero") == sizeof(zeroG)) {
     memoire.getBytes("zero", zeroG, sizeof(zeroG));
     zeroEnregistre = true;
@@ -237,7 +237,8 @@ void envoyerSynchro();
 // Style du visage : n (0..NB_STYLES-1), gardé en mémoire ; le meneur le transmet
 // memoriser = false : le mode démo essaie les styles sans changer celui gardé en mémoire
 void changerStyle(int n, bool memoriser = true) {
-  n %= NB_STYLES; if (n < 0) n += NB_STYLES;
+  if (n < 0 || n > STYLE_BARATINEUR) n = (n + NB_STYLES_CHOIX) % NB_STYLES_CHOIX;
+  if (n == STYLE_BARATINEUR) memoriser = false;          // de passage : jamais son visage de départ
   if (n == styleCourant) return;
   styleCourant = n;
   if (memoriser) memoire.putUChar("style", styleCourant);
@@ -245,10 +246,12 @@ void changerStyle(int n, bool memoriser = true) {
   Serial.printf("Style %d : %s\n", styleCourant, STYLES_VISAGE[styleCourant].nom);
   if (MENEUR) envoyerSynchro();
 }
+// Suivant ou précédent, parmi ceux qu'on choisit
+void styleVoisin(int sens, bool memoriser = true) { changerStyle((styleCourant % NB_STYLES_CHOIX + sens + NB_STYLES_CHOIX) % NB_STYLES_CHOIX, memoriser); }
 // Un ordre de style (télécommande, cerveau) : numéro, ou suivant / précédent
 void ordreStyle(uint8_t v) {
-  if (v == CLAUDY_STYLE_SUIVANT) changerStyle(styleCourant + 1);
-  else if (v == CLAUDY_STYLE_PRECEDENT) changerStyle(styleCourant - 1);
+  if (v == CLAUDY_STYLE_SUIVANT) styleVoisin(1);
+  else if (v == CLAUDY_STYLE_PRECEDENT) styleVoisin(-1);
   else if (v < NB_STYLES) changerStyle(v);
 }
 
@@ -256,7 +259,7 @@ void ordreStyle(uint8_t v) {
 void arreterDemo() {
   if (!demo) return;
   demo = false;
-  if (spectacle && !suitLeMeneur()) changerStyle(memoire.getUChar("style", 0) % NB_STYLES, false);
+  if (spectacle && !suitLeMeneur()) changerStyle(memoire.getUChar("style", 0) % NB_STYLES_CHOIX, false);
   spectacle = false;
 }
 
@@ -367,8 +370,8 @@ void geste(uint8_t g) {
     case GESTE_GLISSE_DROITE: jouerAnimation(hasardEntier(2) ? ANIM_REGARD_SUIT : ANIM_LOUCHE); break;
     case GESTE_APPUI_LONG:    jouerAnimation(hasardEntier(2) ? ANIM_AMOUREUX : ANIM_BISOU_VOLANT); break;
     case GESTE_CERCLE:        jouerAnimation(ANIM_TOURNIS); break;
-    case GESTE_STYLE_SUIVANT:   changerStyle(styleCourant + 1); jouerAnimation(ANIM_SURSAUT); break;
-    case GESTE_STYLE_PRECEDENT: changerStyle(styleCourant - 1); jouerAnimation(ANIM_SURSAUT); break;
+    case GESTE_STYLE_SUIVANT:   styleVoisin(1); jouerAnimation(ANIM_SURSAUT); break;
+    case GESTE_STYLE_PRECEDENT: styleVoisin(-1); jouerAnimation(ANIM_SURSAUT); break;
   }
   prochaineAnimSpontanee = millis() + 15000;
 }
@@ -854,8 +857,8 @@ void lireClavier() {
       case 'S': echImu = !echImu; refInit = false; sauverReglages(); break;
       case 'O': rotationOeil = (rotationOeil + 1) & 3; toutRedessiner = true;
                 ecran->fillScreen(0x0000); sauverReglages(); break;
-      case 'w': if (suitLeMeneur()) signalerGeste(GESTE_STYLE_SUIVANT); else changerStyle(styleCourant + 1); break;
-      case 'W': if (suitLeMeneur()) signalerGeste(GESTE_STYLE_PRECEDENT); else changerStyle(styleCourant - 1); break;
+      case 'w': if (suitLeMeneur()) signalerGeste(GESTE_STYLE_SUIVANT); else styleVoisin(1); break;
+      case 'W': if (suitLeMeneur()) signalerGeste(GESTE_STYLE_PRECEDENT); else styleVoisin(-1); break;
       case 'v': { int n = Serial.parseInt(); if (!suitLeMeneur()) changerStyle(n); break; }
       case 'U': invTactX = !invTactX; sauverReglages(); break;
       case 'V': invTactY = !invTactY; sauverReglages(); break;
@@ -906,7 +909,7 @@ void vieAutonome(uint32_t t) {
   // Démo, le « grand spectacle » : une humeur, puis une animation, et ainsi de suite ;
   // toutes les animations y passent, et le visage change de style toutes les 2 animations
   if (demo && !suiveur && (int32_t)(t - prochaineEtapeDemo) >= 0) {
-    if (spectacle && etapeDemo % 4 == 0 && etapeDemo > 0) changerStyle(styleCourant + 1, false);
+    if (spectacle && etapeDemo % 4 == 0 && etapeDemo > 0) styleVoisin(1, false);
     if (etapeDemo % 2 == 0) {
       changerHumeur(CYCLE_DEMO[humeurDemo]);
       humeurDemo = (humeurDemo + 1) % (int)sizeof(CYCLE_DEMO);

@@ -57,3 +57,7 @@ Aperçus : `apercu_visages_humains.png`, `apercu_voyages.png`, `apercu_icones_te
 - **Les yeux suivent les gens** (cerveau, radar LD2450) : ils regardent la personne même quand le cou ne la suit pas, avec de petits coups d'œil ailleurs de temps en temps. Quelqu'un arrive après 20 s sans personne : sursaut. Trop près (< 35 cm) : il louche. Personne pendant 5 min : il s'endort, et le suivant le réveille. Réglage dans l'appli, onglet Moteurs, « Les yeux suivent la personne » (+ « sens inversé » s'il regarde du mauvais côté).
 
 À flasher ensemble : les 2 yeux, la bouche (0x0), la télécommande (0x0) et le cerveau (`claudy_test_web_visage_vivant_0x10000.bin` à 0x10000, ce qui garde ses réglages et son Wi-Fi).
+
+## Le Baratineur (style 52)
+
+Un personnage inventé pour Claudy : grosses lunettes dorées à verres prune et ambre, sourcils épais, grande bouche de travers et barbe de trois jours. Le cerveau le montre **seulement pendant les répliques de film** (`party.h`, `baratineur()`), puis rend le visage d'avant. Il n'est ni dans la liste de l'appli, ni dans le 🎲, ni dans la party.

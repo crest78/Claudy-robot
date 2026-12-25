@@ -48,7 +48,7 @@ void boucle() {
     claudyEnvoyerAnimation(a);
     anims.suite = t + lumieres::DUREES[a] + SOUFFLE_MS;
   }
-  if (styles.on && party::styleARendre < 0 && (int32_t)(t - styles.suite) >= 0) {
+  if (styles.on && party::styleARendre < 0 && !party::baratMs && (int32_t)(t - styles.suite) >= 0) {
     claudyEnvoyerStyle(styles.piocher(0, NB_STYLES, party::stylePermis));
     styles.suite = t + STYLE_MS;
   }

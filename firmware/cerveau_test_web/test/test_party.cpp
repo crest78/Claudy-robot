@@ -48,6 +48,7 @@ bool aleaMuet(); namespace lumieres { uint16_t DUREES[ANIM_NB]; }
 uint32_t finSon = 0;
 namespace son { void note(int, int) {} bool joue = false; const int FIC_VOIX = 1000, FIC_REPLIQUE = 2000; String dernier; void stop() { joue = false; } void fichier(int) { joue = true; finSon = horloge + 2500; } }
 namespace mimique { void* enCours = nullptr; uint8_t exprMise = 0xFF; bool enPhrase() { return false; } void lancer(const String&, uint32_t) {} }
+void baratineur();
 namespace led { void evenement(uint8_t) {} }                             // les LED réagissent aux jeux (pieces.h)
 std::vector<std::string> dites;
 namespace rep { struct { char nom[32]; uint32_t dureeMs, grossier; } liste[1]; int nb = 0; int auHasard(bool, uint32_t) { return -1; } }   // sans extraits de film
@@ -86,7 +87,7 @@ int main() {
   while (party::on) { avancer(100); brasLeve |= cible[2] < -100; assert(horloge - debut < 900000); }
   std::set<int> a(jouees.begin(), jouees.end());
   printf("party : %u s, %zu animations, %zu visages\n", (horloge - debut) / 1000, a.size(), stylesVus.size());
-  assert(a.size() == ANIM_NB - 2 && !a.count(ANIM_DODO) && (int)stylesVus.size() == NB_STYLES && brasLeve);
+  assert(a.size() == ANIM_NB - 2 && !a.count(ANIM_DODO) && (int)stylesVus.size() == NB_STYLES_CHOIX && brasLeve);
   assert(bruit::trash && radarSuivi && visageLum.expr == EXPR_CURIEUX && cible[0] == 0 && cible[2] == 0);
   perdus = 3; avancer(4000); assert(styleOeil == 7 && !prefs.isKey("partySty"));   // le style revient même si 3 messages se perdent
   // 3) STOP au milieu, puis coupure de courant au milieu
@@ -138,9 +139,9 @@ int main() {
   aleaArreter(); jouees.clear(); avancer(20000); assert(jouees.empty() && !aleaEnCours());
   alea::mettre(alea::styles, true); assert(!aleaMuet()); avancer(100); tetePassage(true);
   while (alea::styles.i < alea::styles.n) avancer(100);
-  assert(jouees.empty() && (int)stylesVus.size() == NB_STYLES - (int)sizeof party::STYLES_PAS_GENTILS);
+  assert(jouees.empty() && (int)stylesVus.size() == NB_STYLES_CHOIX - (int)sizeof party::STYLES_PAS_GENTILS);
   for (uint8_t x : party::STYLES_PAS_GENTILS) assert(!stylesVus.count(x));
-  changerMode(true); while (!alea::styles.n || alea::styles.i < alea::styles.n) avancer(100); assert((int)stylesVus.size() == NB_STYLES);
+  changerMode(true); while (!alea::styles.n || alea::styles.i < alea::styles.n) avancer(100); assert((int)stylesVus.size() == NB_STYLES_CHOIX);
   int reste = styleOeil; alea::mettre(alea::styles, false); avancer(30000); assert(styleOeil == reste);      // il garde le visage affiché
   alea::mettre(alea::anims, true); party::lancer(); assert(!aleaEnCours() && party::on); alea::mettre(alea::styles, true); assert(!party::on);
   partyStop(false); assert(!aleaEnCours());
@@ -153,5 +154,18 @@ int main() {
   jeuRecoit(true); avancer(2600); jeux::boucle(); assert(jeuEnCours()); avancer(4100); jeux::boucle(); assert(!jeuEnCours() && radarSuivi);   // l'œil s'est éteint
   jeuRecoit(true); jeuSansSuivi(); jeuRecoit(false); avancer(4100); jeux::boucle(); assert(!jeuEnCours() && !radarSuivi);                      // STOP
   jeux::commander(JEU_MENU); for (int k = 0; k < 20; k++) { avancer(40); jeux::boucle(); } assert(ordresJeu == 5);
+  // 12) 🎬 extrait de film : le Baratineur pendant l'extrait, puis le visage d'avant ; jamais au hasard, jamais pendant un jeu
+  auto extrait = [] { son::joue = true; finSon = horloge + 3000; baratineur(); };
+  avancer(3000); party::styleARendre = -1; prefs.remove("partySty"); bruit::trash = false; styleOeil = bruit::syncRecu.style = 9;
+  extrait(); avancer(1500); assert(styleOeil == STYLE_BARATINEUR); avancer(4000); assert(styleOeil == 9 && !prefs.isKey("partySty"));
+  perdus = 2; extrait(); avancer(1500); assert(styleOeil == STYLE_BARATINEUR); avancer(4000); assert(styleOeil == 9);                      // messages perdus
+  extrait(); avancer(2000); extrait(); avancer(2000); assert(styleOeil == STYLE_BARATINEUR); avancer(4000); assert(styleOeil == 9);        // deux de suite
+  extrait(); avancer(1500); bruit::syncRecu.style = styleOeil = 20; avancer(5000); assert(styleOeil == 20 && !prefs.isKey("partySty"));   // matt en choisit un autre
+  tetePassage(true); avancer(1500); extrait(); avancer(1500); assert(styleOeil == STYLE_BARATINEUR); avancer(5000); assert(styleOeil == 20);
+  extrait(); avancer(1000); party::changerMode(true); avancer(6000); assert(styleOeil == 32); extrait(); avancer(1000); party::changerMode(false); avancer(6000); assert(styleOeil == 20);
+  extrait(); avancer(1000); party::lancer(); avancer(20000); extrait(); avancer(100); partyStop(true); avancer(6000); assert(styleOeil == 20 && !prefs.isKey("partySty"));
+  extrait(); avancer(1000); party::baratMs = 0; party::demarrer(); avancer(3000); assert(styleOeil == 20);                                // coupure de courant
+  alea::mettre(alea::styles, true); avancer(1000); extrait(); avancer(2000); assert(styleOeil == STYLE_BARATINEUR); avancer(12000); assert(styleOeil < NB_STYLES_CHOIX); aleaArreter();
+  avancer(3000); int fixe = styleOeil; jeuRecoit(true); extrait(); avancer(200); assert(styleOeil == fixe); jeuRecoit(false);
   puts("TOUT EST BON");
 }

@@ -235,12 +235,38 @@ private:
       bord(poser, x, c, plein, distOvale(nx, ny, ia, ib, nx * nx + ny * ny));
     }
   }
+  // Boîte penchée : le morceau [a, b] de la ligne Y où la distance au bord est sous e. Elle est faite
+  // d'une croix (deux rectangles) et de quatre disques aux coins ; arrondie partout, le morceau est d'un seul tenant.
+  static __attribute__((noinline)) bool porteeBoite(const Forme& f, float Y, float e, float& a, float& b) {
+    const float r = f.ra + e, sy = f.sa * Y, cy = f.ca * Y;       // lx = X.ca + sy, ly = -X.sa + cy
+    a = 1e9f; b = -1e9f;
+    if (r <= 0) return false;
+    for (int i = 0; i < 2; i++) {
+      const float mx = f.bx + (i ? 0 : r), my = f.by + (i ? r : 0);
+      float p = -1e6f, q = 1e6f;
+      couper(f.ca, mx + sy, p, q); couper(-f.ca, mx - sy, p, q);
+      couper(-f.sa, my + cy, p, q); couper(f.sa, my - cy, p, q);
+      if (p <= q) { if (p < a) a = p; if (q > b) b = q; }
+    }
+    for (int i = 0; i < 4; i++) {
+      const float lx = i & 1 ? f.bx : -f.bx, ly = i & 2 ? f.by : -f.by, y = Y - (lx * f.sa + ly * f.ca);
+      if (r * r <= y * y) continue;
+      const float x = lx * f.ca - ly * f.sa, h = racine(r * r - y * y);
+      if (x - h < a) a = x - h; if (x + h > b) b = x + h;
+    }
+    return a <= b;
+  }
   template <class P> static __attribute__((noinline)) void ligneBoite(const Forme& f, float Y, int xa, int xb, CoulVec c, int plein, const P& poser) {
     int p0 = 1, p1 = 0;
     if (f.droit) {                                 // le milieu de la ligne est plein
       float qy = fabsf(Y) - f.by, l = -1;
       if (qy <= 0) l = f.bx + f.ra - 0.5f; else if (qy <= f.ra - 0.5f) l = f.bx;
       if (l > 0) { p0 = xa; p1 = xb; borner(f.ax - l, f.ax + l, p0, p1); }
+    } else {
+      float a, b;
+      if (!porteeBoite(f, Y, 0.5f, a, b)) return;
+      borner(f.ax + a, f.ax + b, xa, xb);
+      if (porteeBoite(f, Y, -0.5f, a, b)) { p0 = xa; p1 = xb; borner(f.ax + a, f.ax + b, p0, p1); }
     }
     for (int x = xa; x <= xb; x++) {
       if (x == p0 && p0 <= p1) { remplir(poser, p0, p1, c, plein, 0); x = p1 + 1; if (x > xb) break; }

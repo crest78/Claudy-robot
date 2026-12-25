@@ -516,6 +516,22 @@ private:
     const uint8_t* tr = TRAME[y & 3];
     uint16_t* d = ligne + (retourne ? N - 1 - x : x);
     const int pas = retourne ? -1 : 1;
+    if (xb - x > 90) {
+      // Long morceau (verres fumés) : chaque teinte de l'écran est mélangée une seule fois, puis on lit.
+      // Les trois couleurs tiennent dans un mot ; plafonnées à 248 et 252, la trame ne peut pas déborder.
+      uint32_t tR[32], tV[64], tB[32], tT[4];
+      for (int i = 0; i < 32; i++) {
+        const int e = (i << 3) | (i >> 2), R = e + (((r - e) * k) >> 8), B = e + (((b - e) * k) >> 8);
+        tR[i] = (uint32_t)(R > 248 ? 248 : R) << 20; tB[i] = B > 248 ? 248 : B;
+      }
+      for (int i = 0; i < 64; i++) { const int e = (i << 2) | (i >> 4), V = e + (((v - e) * k) >> 8); tV[i] = (uint32_t)(V > 252 ? 252 : V) << 10; }
+      for (int i = 0; i < 4; i++) { const uint32_t t = tr[i]; tT[i] = ((t >> 1) << 20) | ((t >> 2) << 10) | (t >> 1); }
+      for (; x <= xb; x++, d += pas) {
+        const uint32_t p = *d, q = tR[p >> 11] + tV[(p >> 5) & 63] + tB[p & 31] + tT[x & 3];
+        *d = (uint16_t)(((q >> 12) & 0xF800) | ((q >> 7) & 0x07E0) | ((q >> 3) & 0x001F));
+      }
+      return;
+    }
     for (; x <= xb; x++, d += pas) {
       const int p = *d, t = tr[x & 3];
       int R = (p >> 11) & 31, V = (p >> 5) & 63, B = p & 31;

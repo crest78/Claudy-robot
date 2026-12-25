@@ -32,6 +32,7 @@
 #include "mimiques.h"
 #include "repliques.h"    // extraits de film, en MP3 dans l'ancienne partition « spiffs »
 
+void baratineur();                           // party.h : la tête des extraits de film
 namespace bruit {
 // Paquet « CPK1 » : en-tête 8 octets (CPK1, nb u16, réserve u16), puis nb entrées de 28 octets
 // (nom 20 caractères, début u32, taille u32 ; début compté depuis le début du paquet), puis les fichiers CLA2.
@@ -193,6 +194,7 @@ bool direReplique(int r) {
   son::stop(); son::fichier(son::FIC_REPLIQUE + r);
   dernier = String(rep::liste[r].grossier ? "t_" : "v_") + rep::liste[r].nom; son::dernier = dernier;   // « t_ » : coupé si on repasse en 😇
   mimique::lancer(TETES[esp_random() % (trash ? 4 : 3)], rep::liste[r].dureeMs);
+  baratineur();                                  // ses lunettes, le temps de l'extrait
   return true;
 }
 bool jouerAuHasard() {                          // party : n'importe quelle réplique du mode en cours (sauf la douce)

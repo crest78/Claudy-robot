@@ -172,7 +172,7 @@ public:
     eclat = im.eclat < 0 ? 0 : (im.eclat > 1 ? 1 : im.eclat);
     const StyleVisage& st = styleVisage(im.style);
     for (int i = 0; i <= NG; i++) tabG[i] = powf((float)i / NG, f.rondeur);
-    if (st.peau != PEAU_AUCUNE && st.bouche != TB_LEVRES) fondColore(st.peau); else memset(fb + Y0 * L, 0, (size_t)L * (Y1 - Y0 + 1) * 2);
+    if (st.peau != PEAU_AUCUNE && st.bouche != TB_LEVRES && st.bouche != TB_BARATIN) fondColore(st.peau); else memset(fb + Y0 * L, 0, (size_t)L * (Y1 - Y0 + 1) * 2);
     porte.vider();
     bool arc = im.arcEnCiel || st.palette == PAL_ARC;
     if (!im.arcEnCiel) couleurStyle(st.palette, f.r, f.v, f.b);
@@ -206,7 +206,8 @@ public:
       else tenue = tetine(coulR);
       if (tenue) { finir(im, st.filtre); return; }
     }
-    if (tb == TB_LEVRES || tb == TB_ROUGE) {   // style humain : peau, vraies lèvres ; diva : rouge à lèvres
+    if (tb == TB_BARATIN) baratin(ouverte);
+    if (tb == TB_LEVRES || tb == TB_ROUGE || tb == TB_BARATIN) {   // style humain : peau, vraies lèvres ; diva : rouge à lèvres
       levres(im, ouverte, R, V, B, st.peau, tb == TB_ROUGE);
       finir(im, FIL_AUCUN);
       return;
@@ -899,6 +900,7 @@ private:
         }
       }
     }
+    if (styleVisage(im.style).bouche == TB_BARATIN) joues();
     // 2. l'intérieur (dents, langue) si la bouche est ouverte
     if (ouverte) interieur(im, R * 0.6f, V * 0.3f, B * 0.3f);
     if (im.langueSortie > 0.02f) langueTiree(im.langueSortie, ouverte);
@@ -987,6 +989,31 @@ private:
         capsule(ax, ay - 5, ax + cote * 3, ay + 3, 1.6f, o);
       }
     }
+  }
+
+  // Le Baratineur parle grand et de travers : un coin de la bouche monte plus que l'autre
+  void baratin(bool ouverte) {
+    if (f.largeur > 45) f.largeur *= 1.16f;
+    f.ouvHaut *= 1.1f; f.ouvBas = fminf(f.ouvBas * 1.15f, 62); f.penche += 9;
+    if (f.sourire > 24) f.sourire = 24;                             // les lèvres restent dans l'écran
+    if (ouverte && f.largeur > 60) f.dents = fmaxf(f.dents, 0.7f);
+  }
+  // Barbe de trois jours (des points semés toujours au même endroit), et le pli de chaque joue
+  void joues() {
+    porte.vider();
+    uint32_t a = 0x51F15EED;
+    for (int i = 0; i < 110; i++) {
+      a ^= a << 13; a ^= a >> 17; a ^= a << 5;
+      const float x = 6 + (a & 1023) * (L - 12) / 1023.0f, y = 4 + ((a >> 10) & 255) * (H - 8) / 255.0f;
+      const float lg = 1.5f + ((a >> 18) & 3), k = 0.28f + ((a >> 20) & 7) * 0.04f;
+      place(1); porte.capsule(x, y, 0.9f, x + ((a >> 24) & 3) - 1.5f, y + lg, 0.7f, { 92, 58, 40 }, k);
+    }
+    for (int c = -1; c <= 1; c += 2) {
+      float X, Y; point(c * 1.2f, ligne((float)c), X, Y);
+      place(2); porte.capsule(X - c * 5, Y - 30, 1.2f, X + c * 5, Y - 4, 2.4f, { 140, 92, 62 }, 0.7f);
+      porte.capsule(X + c * 5, Y - 4, 2.4f, X + c * 1, Y + 22, 1.0f, { 140, 92, 62 }, 0.7f);
+    }
+    coucher(porte); porte.vider();
   }
 
   void langueTiree(float k, bool ouverte) {
