@@ -180,6 +180,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   <div class="etat" id="etat"><span class="point" id="point"></span><span id="etatTexte">connexion…</span></div>
   <button class="stop" id="stop" aria-label="Arrêt immédiat">STOP</button>
 </header>
+<div id="majBande" style="display:none;margin:0 16px 8px;padding:10px 14px;border-radius:12px;background:#123a7a;color:#fff;font-size:15px"><span id="majBandeTxt"></span> <button class="bouton" id="majReprendre" style="margin-top:8px;width:100%">▶️ Réveiller Claudy</button></div>
 
 <main>
   <!-- ============ CONDUIRE ============ -->
@@ -1661,6 +1662,17 @@ $("majGo").onclick = async () => {
   }
   majOcc = false;
 };
+
+// Mode mise à jour : le cerveau a mis Claudy en pause (/maj/mode, mode_maj.h)
+function majBande() {
+  if (document.hidden) return;
+  majGet(cvUrl("/maj/mode")).then(m => {
+    $("majBande").style.display = m.on ? "" : "none";
+    if (m.on) $("majBandeTxt").textContent = "🔄 Mise à jour en cours" + (m.carte ? " (" + m.carte.replace("oeil_", "œil ") + (m.pct >= 0 ? ", " + m.pct + " %" : "") + ")" : "") + " : Claudy est en pause, il reprendra tout seul.";
+  }).catch(() => { $("majBande").style.display = "none"; });
+}
+setInterval(majBande, 5000);
+$("majReprendre").onclick = () => majGet(cvUrl("/maj/mode?on=0")).then(m => { majBande(); toast("▶️ Il reprend"); }).catch(() => toast("⚠️ Cerveau injoignable"));
 
 // ---------- état ----------
 let premier = true;
