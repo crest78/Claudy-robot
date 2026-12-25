@@ -78,9 +78,13 @@ Zone des phrases : 6 291 456 octets, 96 phrases au plus (programme du 23 déc. ;
 ## Moins de répétitions et mode 🎉 party (23 déc.)
 
 - **Variantes** : `t_coucou2`, `v_coucou2`… sont d'autres façons de dire `t_coucou`, `v_coucou`. Le cerveau tire au
-  hasard parmi celles dites il y a le plus longtemps, jamais deux fois la même à la suite.
+  hasard dans le tiers dit il y a le plus longtemps, jamais deux fois la même à la suite.
 - **Quand la caméra voit passer quelqu'un** (coucou, revoila, vu, peur), il pioche dans 36 répliques en 😈 (« Au boulot »
   compris) et 18 en 😇, et prend un visage, une humeur et une animation au hasard. Son visage habituel revient après 9 s.
+- **Moins de redites (25 déc.)** : une phrase précise de la caméra (sursaut, sourire, « hein ? », au revoir...) n'a qu'une à trois
+  variantes. Si elles ont toutes été dites depuis moins de 10 minutes, il dit autre chose à la place. À un passage, ou à la place d'une
+  redite, il sort aussi un extrait de film court : une fois sur deux en 😈, sur trois en 😇, et là seulement la liste `FILM_SAGE` de
+  `bruitages.h`. Les boutons de l'appli jouent toujours leur phrase. Essai sur PC : `test/test_repetitions.cpp`.
 - **😇 = pour les enfants** : `repliques_normales/`. Aucune réplique 😈 ne peut sortir en 😇, party comprise, et repasser
   en 😇 coupe celle en cours. Une seule voix par mode : **Fenrir en 😇**, n° 3 en 😈.
   Les 11 phrases 😇 en plus (textes et tons dans `variantes.json`) sont en Fenrir aussi : `fabriquer_variantes.py`, qui rend

@@ -24,6 +24,7 @@ struct String : std::string {
   String substring(int a) const { return String(substr(a)); }
   String substring(int a, int b) const { return String(substr(a, b - a)); }
   bool startsWith(const char* p) const { return rfind(p, 0) == 0; }
+  bool endsWith(const char* p) const { size_t n = strlen(p); return size() >= n && !compare(size() - n, n, p); }
 };
 String operator+(const String& a, const String& b) { return String((const std::string&)a + (const std::string&)b); }
 uint32_t horloge = 1000; uint32_t millis() { return horloge; }
@@ -54,10 +55,10 @@ std::vector<std::string> dites;
 namespace rep { struct { char nom[32]; uint32_t dureeMs, grossier; } liste[160]; int nb = 0; bool dite[160] = {};   // sans extraits de film jusqu'à l'essai 13
   void oublier() { memset(dite, 0, sizeof dite); }
   int combien(bool trash, bool pasDites) { int k = 0; for (int i = 0; i < nb; i++) k += liste[i].grossier <= (trash ? 1u : 0u) && !(pasDites && dite[i]); return k; }
-  int auHasard(bool trash, uint32_t = 0) { std::vector<int> v; for (int i = 0; i < nb; i++) if (liste[i].grossier <= (trash ? 1u : 0u) && !dite[i]) v.push_back(i); if (v.empty()) return -1; int r = v[esp_random() % v.size()]; dite[r] = true; return r; } }
+  int auHasard(bool trash, uint32_t = 0, bool (*)(const char*) = nullptr) { std::vector<int> v; for (int i = 0; i < nb; i++) if (liste[i].grossier <= (trash ? 1u : 0u) && !dite[i]) v.push_back(i); if (v.empty()) return -1; int r = v[esp_random() % v.size()]; dite[r] = true; return r; } }
 namespace bruit {
 struct Phrase { char nom[20]; uint32_t debut, taux, nb; }; const int MAX_PHRASES = 96; Phrase phrases[MAX_PHRASES]; int nbPhrases = 0;
-uint32_t joueeA[MAX_PHRASES] = {}; bool trash = false, syncVu = true; String dernier; struct { uint8_t style = 7; } syncRecu;
+uint32_t joueeA[MAX_PHRASES] = {}; uint32_t diteMs[MAX_PHRASES] = {}; bool trash = false, syncVu = true; String dernier; struct { uint8_t style = 7; } syncRecu;
 #include "tirage.h"
 bool jouer(const String&) { return true; }
 }
@@ -78,11 +79,11 @@ int main() {
   bruit::trash = true;
   for (const char* b : {"t_coucou", "v_coucou", "t_vu", "t_peur", "v_peur", "t_bisou"}) {
     std::map<std::string, int> compte; std::string avant; int suite = 0;
-    for (int k = 0; k < 200; k++) { int v = bruit::choisirPhrase(b, true); assert(v >= 0); bruit::direPhrase(v, false); std::string n = bruit::phrases[v].nom; suite += n == avant; avant = n; compte[n]++; }
+    for (int k = 0; k < 200; k++) { int v = bruit::choisirPhrase(b, bruit::estPassage(b) ? bruit::PASSAGE : bruit::PRECIS); assert(v >= 0); bruit::direPhrase(v, false); std::string n = bruit::phrases[v].nom; suite += n == avant; avant = n; compte[n]++; }
     printf("%-9s %2zu répliques, répétées à la suite : %d\n", b, compte.size(), suite); assert(compte.size() == 1 || !suite);
     for (auto& c : compte) assert(c.first[0] == b[0]);                           // jamais une 😈 en 😇
   }
-  bruit::trash = true; std::set<std::string> bouton; for (int k = 0; k < 60; k++) { int v = bruit::choisirPhrase("t_vu", false); bruit::direPhrase(v, false); bouton.insert(bruit::phrases[v].nom); }
+  bruit::trash = true; std::set<std::string> bouton; for (int k = 0; k < 60; k++) { int v = bruit::choisirPhrase("t_vu", bruit::PRECIS); bruit::direPhrase(v, false); bouton.insert(bruit::phrases[v].nom); }
   assert(bouton == (std::set<std::string>{"t_vu", "t_vu2", "t_vu3"}));            // le bouton « Je t'ai vu » reste sur « Je t'ai vu »
   son::joue = false;
   // 2) une party entière
@@ -105,13 +106,13 @@ int main() {
   for (int k = 0; k < 100; k++) { tetePassage(true); avancer(1000); }
   for (uint8_t x : jouees) assert(!party::parmi(party::ANIMS_PAS_GENTILLES, x)); for (uint8_t x : party::STYLES_PAS_GENTILS) assert(!stylesVus.count(x));
   printf("😇 : %zu animations et %zu visages, tous gentils\n", std::set<int>(jouees.begin(), jouees.end()).size(), stylesVus.size()); avancer(15000);
-  for (int k = 0; k < 500; k++) { bruit::direPhrase(bruit::choisirPhrase("v_peur", true), false); assert(bruit::dernier.rfind("v_", 0) == 0); douces.insert(bruit::dernier); }
+  for (int k = 0; k < 500; k++) { bruit::direPhrase(bruit::choisirPhrase("v_peur", bruit::PASSAGE), false); assert(bruit::dernier.rfind("v_", 0) == 0); douces.insert(bruit::dernier); }
   for (int v = 0; v < bruit::nbPhrases; v++) { bruit::direPhrase(v, false); assert(bruit::dernier.rfind("t_", 0) != 0); }
   printf("😇 : %zu répliques entendues, aucune 😈\n", douces.size()); assert(douces.size() >= 17);
   bruit::trash = true;
   // 6) quelqu'un passe 30 fois en 5 minutes : 30 répliques, 30 têtes, puis le visage de matt revient
   avancer(3000); bruit::syncRecu.style = styleOeil = 7; jouees.clear(); stylesVus.clear(); dites.clear();
-  for (int k = 0; k < 30; k++) { bruit::direPhrase(bruit::choisirPhrase("t_peur", true), false); dites.push_back(bruit::dernier); tetePassage(true); avancer(10000); }
+  for (int k = 0; k < 30; k++) { bruit::direPhrase(bruit::choisirPhrase("t_peur", bruit::PASSAGE), false); dites.push_back(bruit::dernier); tetePassage(true); avancer(10000); }
   avancer(5000); std::set<std::string> d(dites.begin(), dites.end()); std::set<int> an(jouees.begin(), jouees.end());
   int ecart = 99; for (size_t i = 0; i < dites.size(); i++) for (size_t j = i + 1; j < dites.size(); j++) if (dites[i] == dites[j]) { ecart = min(ecart, (int)(j - i)); break; }
   printf("30 passages : %zu répliques différentes (au moins %d passages avant de réentendre la même), %zu animations, %zu visages\n", d.size(), ecart, an.size(), stylesVus.size());
@@ -185,7 +186,7 @@ int main() {
   }
   // d'une party à l'autre, 😈 -> 😇 au milieu, puis arrêt : le visage, l'humeur et le suivi d'avant la première reviennent
   bruit::trash = false; party::lancer(); avancer(9000); party::lancer(false, true); avancer(9000); assert(party::film && styleOeil == STYLE_BARATINEUR);
-  party::changerMode(true); avancer(20000); party::changerMode(false); for (int k = 0; k < 200; k++) { avancer(100); assert(k < 5 || bruit::dernier[0] == 'v'); }
+  party::changerMode(true); avancer(20000); party::changerMode(false); for (int k = 0; k < 200; k++) { avancer(100); assert(!son::joue || bruit::dernier[0] == 'v'); }
   party::lancer(); avancer(9000); assert(party::on && !party::film); partyStop(true); avancer(3000); assert(styleOeil == 9 && radarSuivi && visageLum.expr == EXPR_CURIEUX);
   party::lancer(false, true); avancer(5000); jeuRecoit(true); assert(!party::on); jeuRecoit(false); avancer(5000); jeux::boucle();
   puts("TOUT EST BON");
