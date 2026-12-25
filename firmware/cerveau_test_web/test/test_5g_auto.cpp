@@ -103,6 +103,7 @@ bool partyEnCours() { return party; } bool jeuEnCours() { return jeu; } bool sui
 uint32_t derniereDemande = 0;
 void quitterRobot(const char* raison = "");
 bool auCalme(uint32_t silence = 60000);
+bool maj = false; bool majEnPause() { return maj; }
 #include "tel5g.h"
 #include "wifi5g.h"
 
@@ -158,7 +159,7 @@ int main(int c, char**) {
 
   serveur.a = {{"go", "0"}}; tel::route(); serveur.a.clear();
   s = tourner(900, [] { return tel::occupe(); }); verifier(s < 0, "« Revenir » : il n'y retourne pas tout seul");
-  serveur.a = {{"go", "1"}}; tel::route(); serveur.a.clear(); s = tourner(60, sur5G); verifier(s > 0, dire("bouton « Passer sur ma 5G »"));
+  serveur.a = {{"go", "1"}}; tel::route(); serveur.a.clear(); s = tourner(60, sur5G); verifier(s > 0, dire("bouton « Forcer la 5G »"));
   serveur.a = {{"seul", "0"}}; tel::route(); serveur.a.clear(); telLa = false; tourner(300, jamais); telLa = true;
   s = tourner(600, [] { return tel::occupe(); }); verifier(s < 0, "« Tout seul : non » : il n'y va plus");
   serveur.a = {{"seul", "1"}}; tel::route(); serveur.a.clear(); telDitNon = true;
@@ -174,6 +175,22 @@ int main(int c, char**) {
   WiFi.tours = 0; for (int i = 0; i < 60; i++) { carte(); tourner(10, jamais); }
   snprintf(l, sizeof l, "caméra qui se reconnecte sans arrêt : %d tours des canaux en 10 min (box comprise)", WiFi.tours); verifier(WiFi.tours <= 11, l);
   boxLa = telLa = true; boxRssi = -85; tel::attendre = 0; s = tourner(300, sur5G); verifier(s > 0, dire("box trop faible : il prend l'iPhone"));
+
+  // forcer, la box juste à côté (25 déc.)
+  auto demander = [](const char* k, const char* v) { serveur.a = {{k, v}}; tel::route(); serveur.a.clear(); };
+  telLa = false; boxRssi = -50; appli = false; s = tourner(900, [] { return surBox; }); verifier(s >= 0, "de retour sur la box");
+  maj = true; demander("go", "1"); verifier(surBox && !tel::occupe(), "mise à jour en cours : il refuse"); maj = false;
+  demander("go", "1"); verifier(!surBox, "« Forcer » : il quitte la box tout de suite");
+  tourner(60, jamais); telLa = true; s = tourner(120, sur5G); verifier(s > 0, dire("partage ouvert 1 min plus tard : 5G"));
+  s = tourner(3600, [] { return !sur5G(); }); verifier(s < 0, "box à côté, appli fermée : il reste en 5G 1 h");
+  demander("go", "0"); verifier(surBox, "« Revenir » : il est sur la box");
+  s = tourner(1800, [] { return !surBox; }); verifier(s < 0, "il y reste, partage visible");
+  demander("go", "1"); s = tourner(60, sur5G); verifier(s > 0, "forcé une 2e fois");
+  telLa = false; s = tourner(120, [] { return surBox; }); verifier(s > 0, dire("partage coupé : retour sur la box"));
+  demander("go", "1"); s = tourner(400, [] { return surBox; }); verifier(s > 170 && s < 200, dire("iPhone jamais trouvé : retour sur la box"));
+  telLa = telDitNon = true; demander("go", "1"); s = tourner(400, [] { return surBox; }); verifier(s > 0, dire("mauvais mot de passe : retour sur la box")); telDitNon = false;
+  boxLa = false; s = tourner(400, sur5G); verifier(s > 0, "box coupée ensuite : il y va encore tout seul");
+  boxLa = true; s = tourner(600, [] { return surBox; }); verifier(s > 0, "et rentre tout seul (pas forcé)");
   puts(rates ? "RATÉ" : "TOUT EST BON");
   return rates;
 }
