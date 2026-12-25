@@ -35,6 +35,7 @@
 #include "claudy_fluide.h"      // images par seconde
 #define CLAUDY_MAJ_CARTE (OEIL_DROIT ? MAJ_OEIL_DROIT : MAJ_OEIL_GAUCHE)
 #include "claudy_maj.h"         // mise à jour par Wi-Fi (réveillé par l'appli, via le cerveau ou la base)
+#include "ecran_maj.h"
 #include "dessin_oeil.h"
 #include "animations.h"
 #include "capteurs.h"
@@ -380,14 +381,16 @@ void geste(uint8_t g) {
 //  ESP-NOW : réception (tâche Wi-Fi -> file -> boucle principale)
 // ---------------------------------------------------------------------
 struct Recu { uint8_t type; union { ClaudyMessage msg; ClaudyYeuxSync sync; ClaudyAnimationMsg anim; ClaudyHeureMsg heure; ClaudyStyleMsg style;
-                                     ClaudyJeuEtat jeu; ClaudyJeuTouche touche; ClaudyJeuOrdre ordre; }; };
+                                     ClaudyJeuEtat jeu; ClaudyJeuTouche touche; ClaudyJeuOrdre ordre; ClaudyPauseMsg pause; }; };
 QueueHandle_t fileRecus;
 
 void surReception(const uint8_t* mac, const uint8_t* donnees, int taille) {
   if (claudyCanalRecu(donnees, taille)) return;   // balise du canal ESP-NOW
   if (claudyMajRecu(donnees, taille)) return;     // ordre « mise à jour par Wi-Fi »
   Recu r;
-  if (taille == sizeof(ClaudyMessage) && donnees[0] == CLAUDY_MSG_MAGIC) {
+  if (claudyPauseValide(donnees, taille)) {
+    r.type = 9; memcpy(&r.pause, donnees, sizeof(ClaudyPauseMsg));
+  } else if (taille == sizeof(ClaudyMessage) && donnees[0] == CLAUDY_MSG_MAGIC) {
     r.type = 1; memcpy(&r.msg, donnees, sizeof(ClaudyMessage));
   } else if (taille == sizeof(ClaudyYeuxSync) && donnees[0] == CLAUDY_SYNC_MAGIC) {
     r.type = 2; memcpy(&r.sync, donnees, sizeof(ClaudyYeuxSync));
@@ -1234,27 +1237,64 @@ void afficher(const ImageOeil& im) {
 }
 
 // ---------------------------------------------------------------------
-//  Mise à jour par Wi-Fi : un anneau autour de l'œil (bleu = attend le
-//  fichier, vert qui se remplit = reçoit, rouge = refusé / raté)
+//  Mise à jour par Wi-Fi : « MISE À JOUR » au milieu, et un anneau autour
+//  (bleu = attend le fichier, vert qui se remplit = reçoit, rouge = raté).
+//  Le même écran sert quand c'est une AUTRE carte qui reçoit : tout Claudy
+//  est en pause (claudy_pause.h), et l'anneau montre l'avancement de l'autre.
 // ---------------------------------------------------------------------
+int8_t anneauMaj = -1;                               // % déjà dessiné, -1 = rien
+int ecritMaj = -1;                                   // texte et couleurs déjà à l'écran
+void anneau(int de, int a, uint16_t couleur) {       // en %, depuis le haut, dans le sens des aiguilles
+  const int c = ECRAN_TAILLE / 2;
+  const float haut = 270 + 90 * rotationOeil;        // vu l'œil monté dans la tête
+  if (a > de) ecranmaj::anneau([&](int x, int y, int l, int h) { ecran->fillRect(x, y, l, h, couleur); }, ECRAN_TAILLE, c - 28, c - 8, haut, de, a);
+}
 void dessinMaj(uint8_t etat, int pct) {
-  const int c = ECRAN_TAILLE / 2, r1 = c - 40, r2 = c - 8;
-  const uint16_t BLEU = 0x2B7F, VERT = 0x27E8, ROUGE = 0xF8A2, GRIS = 0x2104;
-  ecran->setBrightness(160);
-  if (etat == MAJ_ECRAN_CONNEXION || etat == MAJ_ECRAN_PRETE) {
+  const uint16_t BLEU = 0x2B7F, VERT = 0x27E8, ROUGE = 0xF8A2, GRIS = 0x2104, BLANC = 0xE73C;
+  const int N = ECRAN_TAILLE, c = N / 2;
+  const int genre = etat == MAJ_ECRAN_CONNEXION || etat == MAJ_ECRAN_PRETE ? 0 : etat == MAJ_ECRAN_RECOIT ? 1 : etat == MAJ_ECRAN_OK ? 2 : 3;
+  if (genre != ecritMaj || (genre == 1 && pct < anneauMaj)) {
+    ecritMaj = genre; anneauMaj = 0;
+    ecran->setBrightness(160);
     ecran->fillScreen(0x0000);
-    ecran->fillArc(c, c, etat == MAJ_ECRAN_PRETE ? r1 : r2 - 10, r2, 0, 360, BLEU);
-    ecran->fillCircle(c, c, 22, BLEU);
-  } else if (etat == MAJ_ECRAN_RECOIT) {
-    static int dernier = -2;
-    if (pct <= 0 || dernier < 0 || pct < dernier) { ecran->fillScreen(0x0000); ecran->fillArc(c, c, r1, r2, 0, 360, GRIS); }
-    if (pct > 0) ecran->fillArc(c, c, r1, r2, 270, 270 + pct * 3.6f, VERT);
-    else if (pct < 0) ecran->fillCircle(c, c, 22, VERT);
-    dernier = pct;
-  } else {
-    ecran->fillScreen(0x0000);
-    ecran->fillArc(c, c, r1, r2, 0, 360, etat == MAJ_ECRAN_OK ? VERT : ROUGE);
+    const uint16_t encre = genre == 2 ? VERT : genre == 3 ? ROUGE : BLANC;
+    auto rect = [&](int x, int y, int l, int h) {    // repère de l'image -> repère de l'écran (comme afficher())
+      int X = x, Y = y;
+      if (rotationOeil == 1) { X = N - y - h; Y = x; } else if (rotationOeil == 2) { X = N - x - l; Y = N - y - h; }
+      else if (rotationOeil == 3) { X = y; Y = N - x - l; }
+      if (rotationOeil & 1) std::swap(l, h);
+      const int a = X & ~1, b = Y & ~1;              // fenêtres paires pour le contrôleur
+      ecran->fillRect(a, b, ((X + l + 1) & ~1) - a, ((Y + h + 1) & ~1) - b, encre);
+    };
+    if (genre == 2) ecranmaj::texte(rect, c + 1, c - 41, 12, "OK !");
+    else if (genre == 3) ecranmaj::texte(rect, c + 1, c - 35, 10, "RATE");
+    else { ecranmaj::texte(rect, c + 1, c - 53, 8, "MISE `"); ecranmaj::texte(rect, c + 1, c + 25, 8, "JOUR"); }
+    anneau(0, 100, genre == 0 ? BLEU : genre == 1 ? GRIS : encre);
   }
+  if (genre == 1 && pct > anneauMaj) { anneau(anneauMaj, pct, VERT); anneauMaj = pct; }   // seulement le morceau neuf
+}
+
+// Une autre carte se met à jour : l'œil s'arrête, et repart tout seul (10 s sans nouvelles, ou le cerveau dit « fini »)
+ClaudyPauseEcran pauseMaj;
+bool pauseBoucle(uint32_t t) {
+  static bool avant = false;
+  bool on = pauseMaj.tic(t);
+  if (on) {
+    avant = true;
+    bool recoit = pauseMaj.phase != PAUSE_ATTENTE;   // « OK » et « raté » sont pour la carte elle-même
+    dessinMaj(recoit ? MAJ_ECRAN_RECOIT : MAJ_ECRAN_PRETE, recoit ? max<int>(0, pauseMaj.pct) : 0);
+    static uint32_t signe = 0;
+    if (t - signe >= 2000) { signe = t; envoyerSynchro(); }        // « je suis là », pour /qui
+    delay(10);
+  } else if (avant) {                                // il se réveille : on oublie ce qui est arrivé pendant ce temps
+    avant = false; ecritMaj = -1;
+    ecran->fillScreen(0x0000);
+    ecran->setBrightness(luminosite);
+    image = nullptr;                                 // afficher() repart d'une image noire
+    prochaineAnimSpontanee = t + 5000;
+    Serial.println("Mise a jour finie : je reprends");
+  }
+  return on;
 }
 
 // ---------------------------------------------------------------------
@@ -1285,6 +1325,7 @@ void setup() {
   for (int k = 1; k < JEU_NB; k++) { char cle[8]; snprintf(cle, sizeof cle, "jeu%d", k); arbitre.records[k] = memoire.getUShort(cle, 0); }
 
   claudyMajEcran = dessinMaj;
+  claudyMajAvant = [] { claudyCanal().muet = true; };     // la recherche de canal gênerait la connexion
   fileRecus = xQueueCreate(16, sizeof(Recu));
   if (claudyEnvoiDemarrer()) {
     esp_now_register_recv_cb(surReception);
@@ -1313,7 +1354,9 @@ void loop() {
   // Messages reçus
   Recu r;
   while (xQueueReceive(fileRecus, &r, 0) == pdTRUE) {
-    if (r.type == 1) appliquerMessage(r.msg);
+    if (r.type == 9) pauseMaj.recevoir(r.pause, t);
+    else if (pauseMaj.actif) continue;               // en pause : plus rien d'autre ne compte
+    else if (r.type == 1) appliquerMessage(r.msg);
     else if (r.type == 2) appliquerSynchro(r.sync);
     else if (r.type == 3) appliquerAnimationRecue(r.anim);
     else if (r.type == 5) { if (r.style.version == CLAUDY_STYLE_VERSION && !suitLeMeneur()) ordreStyle(r.style.style); }
@@ -1327,6 +1370,7 @@ void loop() {
     }
   }
   lireClavier();
+  if (pauseBoucle(t)) return;                        // tout Claudy se met à jour
 
   // Capteurs : tactile et inclinaison toutes les 20 ms, horloge toutes les secondes
   static uint32_t prochaineLecture = 0;
