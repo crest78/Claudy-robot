@@ -1103,6 +1103,8 @@ void dessinerBandes(int c) {
       if (z.x1 < z.x0 || y0 > z.y1 || y0 + h <= z.y0) continue;
       dessin.bande(t, y0, h);
       ranger(t, y0, h, z.x0, z.x1);
+      if (z.x0 < bandeX0[i]) bandeX0[i] = z.x0;                 // sinon la prochaine image entière n'effacerait pas ce morceau
+      if (z.x1 > bandeX1[i]) bandeX1[i] = z.x1;
       agrandir(bo, {(int16_t)z.x0, (int16_t)y0, (int16_t)z.x1, (int16_t)(y0 + h - 1)});
       continue;
     }

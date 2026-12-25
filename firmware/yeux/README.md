@@ -73,6 +73,7 @@ et que l'œil gauche guide l'œil droit.
 - **Visages 42 à 51** : pirate, premier de la classe, frimeur, bébé, diva, canard, lapin, bonhomme de neige, boules de Noël, papy ronchon (`../commun/styles_visage.h`).
 - **Animations 71 à 79** : dentier, chewing-gum, essuie-glace, poussin, boule à neige, et les jeux ping-pong, dés, « Qui ? », oracle. Le résultat d'un jeu vient de la graine de l'animation : les yeux, la bouche, les lumières et le son tombent d'accord sans message de plus (`../commun/jeux.h`).
 - **Images par seconde** : chaque écran envoie sa mesure au cerveau toutes les 5 s (`../commun/claudy_fluide.h`), visible dans l'appli (Réglages → Qui est connecté ?) et dans `/qui`.
+- **Pas de trace** : `test/test_traces.cpp` rejoue sur PC le vrai code d'affichage de `src/main.cpp` et vérifie que rien ne reste à l'écran quand on change de visage. À relancer dès qu'on touche au dessin partiel (commande en tête du fichier).
 
 ## Les animations
 
