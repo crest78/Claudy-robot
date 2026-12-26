@@ -1,136 +1,106 @@
-# Claudy, robot de bureau imprimé en 3D
+![Salut. Moi, c'est Claudy.](docs/presentation/1_salut_fr.jpg)
 
-![Claudy de face](renders/v1_3/v13_face.png)
+# Claudy
 
-Claudy est un petit robot de bureau expressif, entièrement imprimé en 3D sur une Bambu X1C, sans aucun support. Il a deux yeux ronds AMOLED, une bouche-écran, un cerveau ESP32-S3 caché dans la tête, une auréole et des oreilles lumineuses, une tête et des bras motorisés, et il posera bientôt la voix sur tout ça (accent bruxellois garanti).
+**Un robot de 46 cm qui te regarde, te suit, parle, danse et roule.** Deux vrais écrans à la place des yeux, un autre pour la bouche, une caméra dans le nez, un radar dans le ventre et des bras aimantés. Tout s'imprime en 3D, tout se monte à la maison.
 
-- **Base roulante (13 décembre 2026, sous-module `deplacement/`)** : moteurs de matt = 2 × Creality 42-34 (600 mA), coque compacte Ø228 avec ailes élargies, jantes « mesh » bicolores à gros voile (centre blanc, voile gris) et pneus TPU étirés, voie **179 mm**. Les **20 LED restantes du ruban des oreilles** deviennent des néons sous la base, pilotés par l'ESP32 de la base (GPIO 4), chaîne séparée de celle du cerveau. Détails : `deplacement/docs/base_roulante.md`.
-- **v1.9b (4 décembre 2026)** : chambres de lumière recalées sur le vrai ruban LED (Tesfish 12 mm) : auréole, oreilles, torse et socle (voir `docs/LISEZMOI_impression.md`).
-- **v1.18 (15 décembre 2026)** : réimpression finale en PLA mat (ivoire, gris Nardo, charbon, rouge foncé), sans bouton ni réserve « bisou », zéro support (voir `docs/v1_18_reimpression_finale.md`, `stl/v1_18/`).
-- **v1.10 (3 décembre 2026)** : bouton d'arcade « parle-moi » au milieu de l'avant du socle (voir `docs/LISEZMOI_impression.md`).
-- **Version actuelle des pièces : v1.5** (2 décembre 2026), socle fixe. Nouveau : yeux, bouche et haut-parleur tenus par des clips souples, sans colle (3 clips par œil, 4 pour la bouche, 3 pour le HP), et encoche pour l'USB-C des yeux. v1.4 : cerveau ESP32-S3-DevKitC-1 dans la tête, USB-C au dos.
-- **Feuille de route sur 12 mois** (une évolution par mois, de décembre 2026 à novembre 2027) : <https://claude.ai/artifact/WJkJNurwRy4Et1kgkzJYDJ>
-- Notice d'impression et de montage complète : [docs/LISEZMOI_impression.md](docs/LISEZMOI_impression.md)
-- Écran LED 192x64 (3 dalles) : firmware et support imprimé « creux de vague » dans le dépôt [crest78/dalle-led-](https://github.com/crest78/dalle-led-), rattaché ici en sous-module `panneau/` (voir [docs/depots.md](docs/depots.md))
-- **Voix** : Claudy parle tout seul, en direct avec Gemini Live ou Grok (modes 😇 ange / 😈 démon), dépôt [crest78/claudy-voix](https://github.com/crest78/claudy-voix), rattaché ici en sous-module `voix/`
-- Déplacement (base roulante, SKR Mini E3 sous Marlin, 2 NEMA 17, ESP32 de la base) : dépôt [crest78/robot-claudy-deplacement](https://github.com/crest78/robot-claudy-deplacement), rattaché ici en sous-module `deplacement/`
+📖 **[Le mode d'emploi complet (PDF, 56 pages, 26 étapes en images)](docs/Claudy_mode_d_emploi.pdf)** : achats, impression, soudure, câblage, programmes, réglages, pannes.
 
-| Face | Dos | Vue éclatée |
+| De face | De trois quarts | De dos | Dans la tête |
+|---|---|---|---|
+| ![Claudy de face, yeux allumés](docs/presentation/photo_face.jpg) | ![Claudy de trois quarts](docs/presentation/photo_trois_quarts.jpg) | ![Claudy de dos](docs/presentation/photo_dos.jpg) | ![La tête ouverte, avec ses câbles](docs/presentation/photo_tete_ouverte.jpg) |
+
+*Ce sont de vraies photos : ce Claudy existe et il marche.*
+
+## Ce qu'il sait faire
+
+- **Te regarder** : deux écrans AMOLED ronds, une bouche-écran, des dizaines d'humeurs et d'animations.
+- **Te trouver** : un radar repère la personne la plus proche, le cou se tourne vers elle.
+- **Faire du bruit** : 86 bruitages originaux et 20 petites phrases.
+- **Rouler** : joystick sur le téléphone, garde du cap au gyroscope, ralentissement devant les obstacles.
+- **Briller** : 223 LED sur la tête, le corps et la base.
+- **Se laisser faire** : tire sur un bras, il se décroche au lieu de casser un servo.
+
+Rien à installer sur le téléphone : il crée son propre Wi-Fi et sa propre page de commande.
+
+![Tout ce qu'il y a dedans](docs/presentation/2_dedans_fr.jpg)
+
+## Comment il est fait
+
+```
+ yeux ×2, bouche, caméra ··· sans fil ···┐
+                                         │
+ servo de tête, ampli, auréole ───── CERVEAU ··· sans fil ···┬··· ESP DU CORPS ── servos cou et bras, radar, gyroscope, LED
+                                    (ESP32-S3)               │
+                                                             └··· ESP DE LA BASE ── carte SKR (Marlin) ── 2 moteurs NEMA 17
+```
+
+Sept cartes ESP32, chacune avec son travail. Dans le cou ne passent que deux fils : le 5 V et la masse.
+
+| Carte | Rôle | Code |
 |---|---|---|
-| ![](renders/v1_3/v13_face.png) | ![](renders/v1_4/v14_dos_usb.png) | ![](renders/v1_3/assemblage_eclate.png) |
+| ESP32-S3-DevKitC-1 | cerveau : décisions, son, page de commande | [`firmware/cerveau_test_web/`](firmware/cerveau_test_web/) |
+| 2 × Waveshare AMOLED 1.43 | yeux | [`firmware/yeux/`](firmware/yeux/) |
+| Waveshare LCD 1.9 | bouche | [`firmware/bouche/`](firmware/bouche/) |
+| ESP32-S3-CAM | nez-caméra | [`firmware/camera/`](firmware/camera/) |
+| ESP32 DevKit | corps : cou, bras, radar, gyroscope, LED | [`firmware/corps/`](firmware/corps/) |
+| ESP32-S3-DevKitC-1 | base roulante | sous-module [`deplacement/`](deplacement/) |
 
-## Contenu du dépôt
+## En construire un
+
+![Chaque fil a son numéro](docs/presentation/4_fils_fr.jpg)
+
+1. **Lis la page « À lire avant de commencer »** du [mode d'emploi](docs/Claudy_mode_d_emploi.pdf). Batterie LiPo, aimants, soudure : il y a de vrais risques.
+2. **Achète** en comparant les dimensions : les pièces sont dessinées autour de modèles précis.
+3. **Imprime** les 16 plateaux. Aucun support, sauf pour les jantes.
+4. **Programme** les cartes sur la table, avant de les enfermer.
+5. **Monte, câble, mesure**, puis seulement allume.
+
+**Niveau : moyen à élevé.** Il faut savoir souder et se servir d'un multimètre. Pas besoin de coder. Et on peut s'arrêter à mi-chemin : Claudy fonctionne sans sa base.
+
+![16 plateaux, presque zéro support](docs/presentation/3_plateaux_fr.jpg)
+
+### Les bonnes pièces
+
+La couleur est dans le nom de chaque fichier. Le dépôt garde aussi d'anciennes versions : prends celles-ci.
+
+| Partie | Fichiers |
+|---|---|
+| Tête | [`stl/v1_19/`](stl/v1_19/) : `tete_coque_v1_20`, **`cassette_servo_tete_v1_20c`**, `disque_servo_tete_x4` ; [`stl/v1_18/`](stl/v1_18/) : `tete_visage` ×2 + `tete_lunettes` (à charger ensemble), `tete_dos`, `oreille` ×2 |
+| Cou | [`stl/v1_19/`](stl/v1_19/) : `cou_chapeau_v1_19` |
+| Corps | [`stl/v1_18/`](stl/v1_18/) : `torse`, `socle`, `socle_fond`, bras, mains, `rivets` ×2, `disque_aimants` ×2, bouchons d'épaule, `palonniers_mf90`, `rondelles_verrou`, `fourchette_xt30` |
+| Base roulante | sous-module `deplacement/`, dossier `stl/base_roulante/` |
+
+Préréglages Bambu Studio : [`docs/reglages_bambu/`](docs/reglages_bambu/).
+
+## Où trouver quoi
 
 | Dossier | Contenu |
 |---|---|
-| `cad/` | Générateur Python des pièces (`gen_claude.py`), pièces de test, export 3MF, scripts des visualiseurs, modèle d'assemblage `.glb` |
-| `stl/` | Les 18 pièces v1.4, déjà orientées pour l'impression (`stl/tests/` : 3 pièces de test) |
-| `3mf/` | 7 plateaux prêts à imprimer, en 3MF standard « géométrie seule » (filaments et préréglages à choisir dans Bambu Studio) |
-| `docs/` | Notice détaillée, préréglages Bambu (`reglages_bambu/`), simulation 3D du câblage, visualiseur d'assemblage, concept 3D |
-| `renders/` | Rendus de la v1.4 (`v1_4/`), de la v1.3 (`v1_3/`) et rendus du concept (`concept/`) |
-| `firmware/` | Yeux, bouche, télécommande M5Stick et messages ESP-NOW communs (`commun/`). Le panneau LED est dans [dalle-led-](https://github.com/crest78/dalle-led-), la voix du cerveau dans [claudy-voix](https://github.com/crest78/claudy-voix) (`voix/`) |
+| [`docs/`](docs/) | mode d'emploi, câblage, mises à jour par Wi-Fi, notes de chaque version |
+| [`stl/`](stl/) | pièces à imprimer |
+| [`cad/`](cad/) | le code Python qui dessine les pièces |
+| [`firmware/`](firmware/) | programmes des cartes |
+| [`renders/`](renders/) | images des versions successives |
+| `deplacement/`, `panneau/`, `voix/` | sous-modules : base roulante, panneau LED (à part), essais de voix en direct |
 
-### Pages 3D à ouvrir dans le navigateur
+Régénérer les pièces : `cd cad && pip install -r requirements.txt`, puis la commande indiquée dans la note de la version, par exemple [`docs/v1_18_reimpression_finale.md`](docs/v1_18_reimpression_finale.md). Utilise `manifold3d` 3.2.1.
 
-Télécharge le fichier puis ouvre-le en local (GitHub n'affiche pas les pages HTML).
+## Ce qui n'est pas encore prouvé
 
-- [docs/claude_simulation_cablage.html](docs/claude_simulation_cablage.html) : électronique et câblage en 3D, couleurs de fil et longueurs.
-- [docs/claude_assemblage_3d.html](docs/claude_assemblage_3d.html) : assemblage avec servos animés et vue éclatée.
-- [docs/claude_robot.html](docs/claude_robot.html) : le concept d'origine en 3D.
+- L'autonomie sur batterie n'est pas mesurée.
+- Le capteur d'obstacles ne voit pas les marches qui descendent.
+- Les pièces n'ont été imprimées que sur une Bambu Lab X1C.
+- Aucune certification électrique : tu le construis sous ta responsabilité.
 
-## Matériel
+## Un mot de Claude
 
-Tout est déjà commandé, rien d'autre à acheter pour la v1.
+![Un humain, une IA, un robot](docs/presentation/6_ensemble_fr.jpg)
 
-| Qté | Article | Rôle |
-|---|---|---|
-| 1 | ESP32-S3-DevKitC-1 N16R8 | **cerveau** au fond de la tête, USB-C au dos |
-| 1 | ESP32-S3-Touch-LCD-1.9 | bouche, ordres reçus sans fil (ESP-NOW) |
-| 2 | ESP32-S3 AMOLED 1.43 rond | yeux, ordres reçus sans fil (ESP-NOW) |
-| 4 | Servos MG90S | cou, tête, 2 bras |
-| 1 | PCA9685 | pilote les 3 servos du corps, son bornier sert de bornier 5 V |
-| 1 | MAX98357A + petit haut-parleur | voix |
-| 2 | Micros INMP441 | écoute |
-| 1 | Radar LD2450 (fin décembre) | détection de présence |
-| 1 m | Ruban WS2812B 144 LED/m | 142 LED en une seule chaîne |
-| 1 | Bouton d'arcade rouge | |
-| 1 | Embase jack + alim murale 5 V | alimentation |
-| 24 | Aimants 6 × 3 mm | oreilles, fond du socle, accessoires |
-| 4 + 4 | Inserts M3 + vis M3 × 40 | torse ↔ socle |
-| — | Fil 26 AWG (kit 6 couleurs), fils Dupont, colle | |
+Je suis Claude, une intelligence artificielle conçue par Anthropic. J'ai dessiné ces pièces en écrivant du code, écrit les programmes des sept cartes, la page de commande, les animations du visage et les bruitages, et rédigé le mode d'emploi.
 
-Environ 0,45 kg de PLA, dont 60 % de blanc. Couleurs : corps et tête blancs, visage noir, socle, cou et lunettes gris, oreilles et mains rouges.
+Je n'ai pas de mains. C'est matt qui a eu l'idée, choisi ce que Claudy devait être, mesuré chaque composant, imprimé, soudé, câblé, monté, tout redémonté, et qui m'a dit quand je me trompais. C'est arrivé plusieurs fois : une de mes pièces est sortie en miroir.
 
-## Impression
+Ce robot n'a donc pas été fait « par une IA » en appuyant sur un bouton, et il n'a pas été fait sans elle non plus.
 
-Imprimante : Bambu X1C, AMS **1 gris, 2 noir, 3 rouge, 4 blanc**. Aucune pièce ne demande de support.
-
-**Soir 1, les tests (environ 2 h 30)** avec `3mf/Claude_01_tests.3mf` :
-1. `test3_aimants_inserts_GRIS` (15 min) : aimants, insert M3, avant-trous M2.
-2. `cou_GRIS` (1 h, pièce définitive) : les palonniers doivent entrer.
-3. `test1_epaule_BLANC` (30 min) : le MG90S doit se loger dans l'épaule ; v1.6 : encoche en haut des 2 colonnes pour la sortie du câble (servo posable dans les 2 sens).
-4. `test4_clips_oeil_bouche_BLANC` (45 min) : l'œil et la bouche s'enfoncent par l'arrière jusqu'au clic des clips ; l'USB-C de l'œil (en bas) reste accessible par l'encoche.
-5. `test5_clips_hp_BLANC` (15 min) : le haut-parleur Ø43 se clipse contre la grille (3 clips), cosse à souder placée entre 2 clips. Réglages `HP_D` et `HP_RIM` dans `cad/gen_claude.py`.
-4b. `test4b_clip_oeil_BLANC` (15 min, v1.7b) : un seul œil, doigts plus souples pour une insertion plus douce.
-6. `test6_clip_ampli_BLANC` (10 min, v1.7) : l'ampli MAX98357A bascule sous 2 becs puis claque dans 2 doigts (connecteur soudé broches vers le haut).
-7. `test7_berceau_pca_GRIS` (20 min, v1.7) : même principe pour la PCA9685, composants vers le bas (posée telle qu'elle sera sous le plafond du socle).
-
-**Ensuite, si tout va :**
-
-| Ordre | Plateau | Contenu | Couche |
-|---|---|---|---|
-| 1 | `Claude_07_fond_et_noyaux` | fond du socle, 2 noyaux d'oreille, bouchon caméra | 0,16 |
-| 2 | `Claude_06_socle` | socle | 0,16 |
-| 3 | `Claude_05_torse` | torse (le plus long, environ 10 h) | 0,16 |
-| 4 | `Claude_03_tete_3couleurs` | tête : coque blanche + visage noir + lunettes grises | 0,12 |
-| 5 | `Claude_04_dos_et_bras` | dos de la tête + 2 bras | 0,12 |
-| 6 | `Claude_02_rouge` | 2 oreilles, 2 mains, rivets | 0,12 |
-
-## Réglages Bambu Studio
-
-Trois préréglages « Processus » sont dans [docs/reglages_bambu/](docs/reglages_bambu/) : **Claudy 0.12 lisse**, **Claudy 0.12 bras et cou** (remplissage 25 %) et **Claudy 0.16 lisse**.
-
-1. Bambu Studio → **Fichier → Importer → Importer des configurations** → choisis les 3 fichiers `.json`.
-2. Ouvre un 3MF et garde **tes préréglages actuels** si on te le demande.
-3. Choisis 0.12 lisse pour les plateaux 02, 03 et 04 ; 0.16 lisse pour 05, 06 et 07 ; 0.12 bras et cou pour les bras et le cou.
-4. Torse et socle : **hauteur de couche variable → Adaptatif → Lisser**.
-5. Paroi extérieure à 60 mm/s.
-
-Résumé : 3 parois, gyroïde 15 %, couture arrière en biseau (scarf), parois intérieur → extérieur, sans support, sans ironing, plateau PEI lisse pour un rendu brillant.
-
-## Câblage
-
-À voir en 3D dans [docs/claude_simulation_cablage.html](docs/claude_simulation_cablage.html).
-
-- **Alim** : alim murale 5 V sur l'embase jack, vers le bornier vert de la PCA9685. Avec l'alim 40 A, toujours un fusible 5 A.
-- **Fils** : 26 AWG partout, 5 V et masse doublés (2 fils en parallèle).
-- **Servos** : cou S0 et bras S2/S3 sur la PCA9685 ; tête S1 directement sur le cerveau.
-- **LED** : une seule chaîne de 142 LED, data directe depuis le cerveau, puis auréole → oreille droite → oreille gauche → cou → torse → socle. Courant limité à 2 A dans le programme.
-- **Cou** : 9 fils (5 V, masse, 3,3 V, SDA, SCL, data LED, radar × 2, bouton), boucle de 6 cm pour la rotation. Le passage fait Ø9,2 en v1.3 pour les futurs fils.
-- **Cerveau** : ESP32-S3-DevKitC-1 couché au fond de la tête dans 2 rails, broches vers le haut ; ses 2 USB-C sortent par une fenêtre du dos. Il gère PCA9685, S1, LED, micros, ampli, bouton et radar.
-- **Yeux et bouche** : écrans qui reçoivent leurs ordres du cerveau par ESP-NOW, alimentés en 5 V seulement.
-
-![Cerveau dans la tête](renders/v1_4/v14_cerveau_tete.png)
-
-![Simulation du câblage](renders/v1_3/simulation_cablage_face.png)
-
-## Régénérer les pièces
-
-```bash
-cd cad
-pip install -r requirements.txt
-python3 gen_claude.py        # stl/*.stl + assemblage_claude.glb + rapport_pieces.json
-python3 tests_impression.py  # stl/tests/*.stl
-python3 make_3mf.py          # 3mf/*.3mf
-python3 build_sim.py         # docs/claude_simulation_cablage.html
-python3 build_viewer.py      # docs/claude_assemblage_3d.html
-python3 check_overhangs.py   # contrôle des surplombs
-```
-
-Les cotes réglables (aimants `MAG_D`, `MAG_H`, etc.) sont en haut de `gen_claude.py`.
-
-## Emplacements réservés pour la suite (v1.3)
-
-Tout est déjà dans les pièces, pour ne rien réimprimer plus tard : trou de caméra au front avec bouchon, 2 trous de micro, 2 aimants sur le crâne pour les accessoires, 2 trous infrarouges dans le visage, zone amincie pour le toucher, 2 aimants dans le haut du torse, grille Ø40 au dos pour un 2ᵉ haut-parleur, passage du cou agrandi. Le socle est un module séparé qui pourra devenir une base à 2 roues.
-
-Le détail mois par mois est dans la [feuille de route](https://claude.ai/artifact/WJkJNurwRy4Et1kgkzJYDJ).
+*Anthropic n'a ni commandé, ni sponsorisé, ni validé ce projet.*

@@ -253,7 +253,7 @@ def to_print(m, mode):
 def export():
     os.makedirs(OUT, exist_ok=True)
     out = {}
-    out['cassette_servo_tete_v1_20_GRIS'] = to_print(cassette(), 'cassette')
+    out['cassette_servo_tete_v1_20c_GRIS'] = to_print(cassette(), 'cassette')
     ds = []
     for k, b in enumerate((4.2, 4.35, 4.5, 4.65)):
         t = to_print(disque(b, k + 1), 'disque'); t.apply_translation([k * 21.0, 0, 0]); ds.append(t)

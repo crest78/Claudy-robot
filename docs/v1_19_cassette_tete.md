@@ -1,7 +1,7 @@
 # v1.20 (21 déc.) — coque neuve avec INSERTS : plus rien à percer
 
 matt : « on arrête de percer ». **Coque `tete_coque_v1_20_IVOIRE`** = coque v1.18 + **2 logements d'insert M3 (Ø4 × 6,5) déjà imprimés**
-au dos des 2 colonnes du servo, colonnes épaissies vers le cou. **Cassette `cassette_servo_tete_v1_20_GRIS`** : tubes Ø3,4 (vis libre).
+au dos des 2 colonnes du servo, colonnes épaissies vers le cou. **Cassette `cassette_servo_tete_v1_20c_GRIS` (`stl/v1_19/`)** : tubes Ø3,4 (vis libre).
 Vis : **2 × M3 × 20** dans les inserts. Visage, dos de tête, cou v1.19 et disques : inchangés (vérifié : 0 mm³ avec le visage et le dos).
 Auréole (v1.20b) : le ruban se pose sur un rebord le long du flanc avant et glisse PAR L'ARRIÈRE sous 6 doigts verticaux (imprimés debout, sans pont ni support) : plus de colle ni de scotch. Dessin : `renders/v1_19/aureole_ruban_v1_20.png`.
 Notice en images : `renders/v1_19/notice_montage_cassette.png`. Les étapes « percer » ci-dessous ne concernent que l'ancienne coque v1.18.
@@ -18,7 +18,7 @@ La **coque de tête v1.18 imprimée et le visage ne changent pas** (rien à coup
 | Fichier | Quoi |
 |---|---|
 | `cou_chapeau_v1_19_GRIS.stl` | cou : même pièce que v1.18, l'ancien logement du palonnier est rebouché, une **rainure** (ouverte vers l'arrière) reçoit la languette |
-| `cassette_servo_tete_GRIS.stl` | plaque 8 mm avec fenêtre pour le servo + 2 tubes de vis ; imprimée debout |
+| `cassette_servo_tete_GRIS.stl` (ancienne, rangée dans `stl/anciennes/`) | plaque 8 mm avec fenêtre pour le servo + 2 tubes de vis ; imprimée debout |
 | `disque_servo_tete_x4_GRIS.stl` | 4 disques à languette, alésage 4,20 / 4,35 / 4,50 / 4,65 (1 à 4 encoches). Garder celui qui entre **dur** sur l'axe (MF90 Ø4,60 → n° 3 ou 4) |
 
 Vis : 2 × M3 × 25 CHC (coffret), les 2 vis d'origine du servo, la vis du palonnier (M2 × 5 ou × 6) + 1 goutte de super glue.
