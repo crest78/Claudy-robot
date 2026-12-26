@@ -744,8 +744,9 @@ FIGURES.forEach(([n, ic, nom, desc]) => {
 
 // ---------- néons ----------
 const AMBIANCES = [
-  [0, "❤️", "Claudy"], [1, "🎨", "Couleur"], [2, "🫁", "Respire"], [3, "🌈", "Arc-en-ciel"], [4, "🚨", "Police"],
+  [0, "❤️", "Rouge doux"], [1, "🎨", "Couleur"], [2, "🫁", "Respire"], [3, "🌈", "Arc-en-ciel"], [4, "🚨", "Police"],
   [5, "🚘", "K2000"], [6, "🔥", "Feu"], [7, "🪩", "Disco"], [8, "☄️", "Comète"], [9, "🌑", "Éteint"],
+  [10, "🤖", "Comme Claudy"],      // la base copie en direct les LED de Claudy (visage, voix, gens)
 ];
 const NUANCES = ["ff0078", "ff1a1a", "ff7a00", "ffd000", "39ff14", "00e5ff", "2060ff", "8a2be2", "ffffff"];
 let neon = {a: 0, c: "ff0078", l: 160, s: 5, suit: 1};
@@ -779,11 +780,11 @@ function affNeons() {
     3: "linear-gradient(90deg,red,orange,yellow,lime,cyan,blue,violet,red)",
     4: "linear-gradient(90deg,#0030ff 50%,#ff0010 50%)", 5: "radial-gradient(circle at 50% 50%,#ff0000 0 12%,#300 30%,#000 60%)",
     6: "linear-gradient(90deg,#ff3000,#ffa000,#a01000,#ff6000)", 7: "linear-gradient(90deg,#f0f,#0ff,#ff0,#0f0)",
-    8: `linear-gradient(90deg,transparent 60%,${c})`, 9: "#000",
+    8: `linear-gradient(90deg,transparent 60%,${c})`, 9: "#000", 10: "linear-gradient(90deg,#28beff,#46ebaa,#28beff)",
   };
   ap.style.background = fonds[neon.a];
   ap.style.backgroundSize = neon.a === 3 || neon.a === 8 ? "200% 100%" : "";
-  ap.style.animation = neon.a === 2 || neon.a === 0 ? `resp ${dur} ease-in-out infinite` :
+  ap.style.animation = neon.a === 2 || neon.a === 0 || neon.a === 10 ? `resp ${dur} ease-in-out infinite` :
     neon.a === 3 || neon.a === 8 ? `defile ${dur} linear infinite` : neon.a === 4 || neon.a === 7 ? `flash ${dur} steps(2) infinite` :
     neon.a === 5 ? `k2000 ${dur} ease-in-out infinite alternate` : "";
   ap.style.opacity = neon.a === 9 ? 0 : Math.max(.15, neon.l / 255);
