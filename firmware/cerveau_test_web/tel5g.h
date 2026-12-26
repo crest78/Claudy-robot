@@ -11,6 +11,8 @@
 //  sinon « Claudy robot ». On n'y va que si l'iPhone enregistré est vu, que la box ne l'est pas, et que personne ne se
 //  sert de l'appli ni ne joue. Un iPhone n'annonce son partage que sur l'écran « Partage de connexion » ou environ
 //  90 s après l'avoir allumé : on cherche donc plus souvent quand un téléphone vient de quitter « Claudy robot ».
+//  Le bouton force : même sur la box (25 déc., demande de matt), et la box ne le reprend pas tant qu'on n'est pas revenu.
+//  iPhone pas trouvé en 3 min, partage coupé, « Revenir » ou rallumage : la box reprend. La caméra suit en 2 min environ.
 //  Partage coupé : retour à la box ou à « Claudy robot ». « Revenir » (/tel?go=0) l'empêche jusqu'au prochain allumage.
 //  L'iPhone qui partage ouvre http://172.20.10.13 ; tout autre appareil reste sur « Claudy robot », adresse habituelle.
 // =====================================================================
@@ -34,6 +36,7 @@ volatile bool actif = false, internet = false, fixe = false, veutDhcp = false;
 relais::Etat ponts;
 
 // ---- tout seul ----
+bool force = false;                      // demandé au bouton : la box ne compte plus
 bool seul = true, pause = false;         // réglage gardé ; « Revenir » = pause jusqu'au prochain allumage
 String box;
 uint32_t boxRefus = 0;                   // la box a refusé la dernière fois : elle ne bloque plus l'iPhone pendant 1 h
@@ -106,15 +109,15 @@ void tache(void*) {
 }
 
 void finir(const char* raison) {         // retour à la vie normale : « Claudy robot » sur le canal 11, box permise
-  etat = ARRET; actif = false; msg = raison; scan = RIEN;
+  etat = ARRET; actif = false; msg = raison; scan = RIEN; force = false;
   quitterRobot(raison);
 }
 // "" = c'est parti, sinon pourquoi pas
 const char* demarrer() {
   if (!nom.length()) return "Enregistre d'abord le nom et le mot de passe de ton iPhone.";
-  if (surBox) return "Il est sur la box : il a déjà Internet.";
+  if (majEnPause()) return "Une mise à jour est en cours : attends qu'elle soit finie.";
   if (surRobot) return "Pas avec la base allumée : éteins-la, puis réessaie dans 30 s.";
-  pause = false; scan = RIEN;
+  pause = false; scan = RIEN; force = true;
   if (!occupe()) { etat = CHERCHE; canal = 0; attendScan = false; essais = 0; t = 0; debut = millis(); annonce = false; manuel = true; msg = "Je cherche ton iPhone…"; }
   return "";
 }
@@ -141,7 +144,7 @@ void guetterTelephones() {
       for (auto& m : tels) if (!memcmp(m, i.wifi_ap_stadisconnected.mac, 6)) departTel = millis() | 1;
   });
 }
-bool boxVaut() { return box.length() && !essaiSansBox && !(boxRefus && (int32_t)(millis() - boxRefus) < 3600000); }
+bool boxVaut() { return box.length() && !essaiSansBox && !force && !(boxRefus && (int32_t)(millis() - boxRefus) < 3600000); }
 
 // Loin de la box et de la base, sur « Claudy robot » : l'iPhone est-il là ? true = la recherche en cours est à nous.
 // Toutes les 5 s on n'écoute que le canal de « Claudy robot » (rien n'est coupé). Tous les canaux, un par un : dès qu'il
@@ -154,7 +157,7 @@ bool veille() {
   static String vu;
   int n = WiFi.scanComplete();
   if (scan == RIEN) {
-    if (n != WIFI_SCAN_FAILED || !seul || pause || !nom.length() || !auCalme(8000)) return false;
+    if (n != WIFI_SCAN_FAILED || !seul || pause || majEnPause() || !nom.length() || !auCalme(8000)) return false;
     if (attendre && (int32_t)(millis() - attendre) < 0) return false;
     uint32_t dep = departTel;
     if (dep && (int32_t)(millis() - dep) > 100000) departTel = dep = 0;
@@ -183,7 +186,7 @@ bool veille() {
   if (!fini || mieux == -127 || !seul || pause) return false;
   if (boxVue && boxVaut()) { attendre = (millis() + 60000) | 1; return false; }      // la box d'abord : chercherRobot s'en charge
   if (!auCalme(8000)) return false;
-  essais = 0; manuel = false; debut = millis(); msg = "Je passe sur ton iPhone…";
+  essais = 0; manuel = force = false; debut = millis(); msg = "Je passe sur ton iPhone…";
   entrer(vu, canalVu, mieux);
   return true;
 }
@@ -234,7 +237,7 @@ void chercher() {                        // un canal à la fois : « Claudy robo
   }
   if (n >= 0) WiFi.scanDelete();
   t = millis();
-  if (millis() - debut > CHERCHE_MS) { finir("iPhone pas trouvé : je reste sur « Claudy robot »"); return; }
+  if (millis() - debut > CHERCHE_MS) { claudyEnvoyerTexte("Pas de 5G"); finir("iPhone pas trouvé : retour au Wi-Fi normal"); return; }
   canal = canal >= 13 ? 1 : canal + 1;
   attendScan = true;
   WiFi.scanNetworks(true, false, false, 120, canal);
@@ -278,7 +281,7 @@ void boucle() {
   if (co) { vuOk = t = millis(); guetterRetour(); return; }
   if (millis() - vuOk > PERDU_MS) {
     scan = RIEN;
-    if (seul && !pause) { departTel = millis() | 1; finir("partage de l'iPhone coupé"); return; }      // s'il revient, veille() le verra
+    if (force || (seul && !pause)) { departTel = millis() | 1; finir("partage de l'iPhone coupé"); return; }      // s'il revient, veille() le verra
     actif = false;
     quitterRobot("partage de l'iPhone coupé : retour sur « Claudy robot »");
     etat = CHERCHE; attendScan = annonce = false; essais = 0; t = debut = millis(); msg = "Partage coupé, je le cherche encore 3 min…";
@@ -298,7 +301,6 @@ String json() {
 void route() {
   serveur.sendHeader("Access-Control-Allow-Origin", "*");
   bool arreter = serveur.arg("go") == "0" && occupe();
-  if (arreter) pause = true;
   if (serveur.hasArg("seul")) { seul = serveur.arg("seul") == "1"; pause = false; attendre = 0; prefs.putBool("telSeul", seul); }
   if (serveur.hasArg("nom")) {
     nom = serveur.arg("nom"); nom.trim(); mdp = serveur.arg("mdp");
@@ -307,8 +309,10 @@ void route() {
     msg = nom.length() ? "iPhone enregistré" : "iPhone oublié";
     arreter = occupe();
   }
-  if (serveur.arg("go") == "1") { const char* non = demarrer(); if (*non) msg = non; }
+  bool quitterBox = false;
+  if (serveur.arg("go") == "1") { const char* non = demarrer(); if (*non) msg = non; else quitterBox = surBox; }
   serveur.send(200, "application/json", json());
-  if (arreter) { delay(200); finir("retour sur « Claudy robot »"); }
+  if (quitterBox) { delay(200); quitterRobot("5G forcée : je quitte la box"); }       // « occupé » : il ne la reprend pas
+  if (arreter) { delay(200); finir("retour au Wi-Fi normal"); pause = !surBox; }      // loin de la box, il ne doit pas y retourner aussitôt
 }
 }  // namespace tel

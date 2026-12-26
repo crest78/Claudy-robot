@@ -499,17 +499,18 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <button class="bouton" id="wifiOff">Oublier</button>
       </div>
     </div>
-    <h2>📶 Ma 5G (loin de la box)</h2>
+    <h2>📶 Ma 5G</h2>
     <div class="carte">
-      <p class="note" style="margin-top:0">Internet pour la caméra, par le partage de connexion de ton iPhone, loin de la box et sans la base. « Claudy robot » reste allumé.</p>
+      <p class="note" style="margin-top:0">Internet pour la caméra, par le partage de connexion de ton iPhone. Pas avec la base allumée. « Claudy robot » reste allumé.</p>
       <input class="champ" id="telNom" placeholder="Nom de l'iPhone (Réglages › Général › Informations)" style="width:100%;margin:6px 0" autocomplete="off" autocapitalize="off">
       <input class="champ" id="telMdp" placeholder="Mot de passe du partage de connexion" type="password" style="width:100%;margin:6px 0">
       <div class="ligne" style="margin-top:6px">
         <button class="bouton" id="telOk" style="flex:1">Enregistrer</button>
-        <button class="bouton plein" id="telGo" style="flex:1">🚀 Passer sur ma 5G</button>
+        <button class="bouton plein" id="telGo" style="flex:1">🚀 Forcer la 5G</button>
       </div>
       <div class="ligne" style="margin-top:8px"><button class="bouton" id="telSeul" style="flex:1">🤖 Tout seul</button></div>
       <p class="note" id="telInfo">…</p>
+      <p class="note"><b>Forcer</b> marche même près de la box : appuie, puis ouvre Réglages › Partage de connexion et restes-y jusqu'à « 5G OK ! » sur sa bouche (3 min au plus, sinon il revient sur la box). La caméra suit environ 2 min après. Pour revenir : ce même bouton, ou coupe le partage.</p>
       <p class="note"><b>Tout seul</b> : sans box ni base, il va sur ton iPhone dès qu'il voit son partage, si personne ne joue ni ne se sert de l'appli. Mais un iPhone cache son partage, même activé : il se montre sur l'écran Réglages › Partage de connexion, ou environ 90 s après l'avoir rallumé. Active aussi « Maximiser la compatibilité ». Quand la bouche dit « 5G OK ! », ouvre <b>http://172.20.10.13</b>.</p>
     </div>
     <h2>🎮 Boutons de la manette</h2>
@@ -1234,7 +1235,7 @@ const TEL_URL = "http://172.20.10.13";
 let telSuivre = 0;                               // jusqu'à quand on guette le cerveau de l'autre côté
 function telAffiche(j) {
   $("telInfo").textContent = (j.nom ? "iPhone : " + j.nom + (j.msg ? " · " + j.msg : "") : "Aucun iPhone enregistré.") + (j.ip ? " · http://" + j.ip : "");
-  $("telGo").textContent = j.etat ? "↩️ Revenir sur « Claudy robot »" : "🚀 Passer sur ma 5G";
+  $("telGo").textContent = j.etat ? "↩️ Revenir au Wi-Fi normal" : "🚀 Forcer la 5G";
   $("telGo").dataset.go = j.etat ? "0" : "1";
   $("telSeul").hidden = !("seul" in j);          // cerveau pas encore à jour
   $("telSeul").dataset.on = j.seul && !j.pause ? "1" : "0";
@@ -1254,7 +1255,7 @@ $("telSeul").onclick = () => telDemande("?seul=" + ($("telSeul").dataset.on === 
 $("telGo").onclick = () => {
   const go = $("telGo").dataset.go || "1";
   telDemande("?go=" + go).then(j => {
-    if (go === "1" && j.etat) { telSuivre = Date.now() + 300000; toast("Va dans Réglages › Partage de connexion"); }
+    if (go === "1" && j.etat) { telSuivre = Date.now() + 300000; toast("Ouvre Réglages › Partage de connexion et restes-y"); }
     else if (go === "1") toast(j.msg);
   }).catch(telMuet);
 };
