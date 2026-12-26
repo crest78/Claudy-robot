@@ -426,7 +426,9 @@ reseau(/^172\.20\.10\./.test(MOI) ? "tel" : MOI === "192.168.100.1" ? "claudy" :
 // ---------- envoi ----------
 function appel(url, ms = 2500, options) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
-  return fetch(url, {cache: "no-store", signal: c.signal, ...options}).finally(() => clearTimeout(t));
+  const va = () => fetch(url, {cache: "no-store", signal: c.signal, ...options}), t0 = Date.now();
+  // liaison coupée net pendant que la carte servait quelqu'un d'autre : la demande n'est pas partie, on la refait une fois
+  return va().catch(e => options || c.signal.aborted || Date.now() - t0 > 600 ? Promise.reject(e) : va()).finally(() => clearTimeout(t));
 }
 function pcGet(url, ms) { return appel(url, ms).then(r => r.ok ? r.json() : Promise.reject()); }
 let enLigne = false, skrOk = true;
@@ -489,7 +491,8 @@ setInterval(battre, 100);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { TACHES.forEach(t => t.du = 0); battre(); } });
 
 // ---------- STOP ----------
-function stopNet() { joyX = joyY = 0; envoyer("/stop"); cv("stop"); figFinie(); toast("⛔ Tout est arrêté"); }
+function stopNet() { joyX = joyY = 0; cv("stop"); figFinie(); toast("⛔ Tout est arrêté");
+  envoyer("/stop").then(ok => { if (!ok && baseLa()) toast("⚠️ La base n'a pas reçu le STOP : appuie encore"); }); }
 $("stop").addEventListener("touchstart", e => { e.preventDefault(); stopNet(); }, {passive: false});
 $("stop").addEventListener("click", stopNet);
 
