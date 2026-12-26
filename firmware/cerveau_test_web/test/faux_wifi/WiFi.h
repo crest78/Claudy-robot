@@ -30,7 +30,9 @@ struct WiFiServer {
   int s = -1, port; WiFiServer(IPAddress, int p) : port(p) {} WiFiServer(int p) : port(p) {}
   void begin(uint16_t p = 0) { if (p) port = p; s = socket(AF_INET, SOCK_STREAM, 0); int un = 1; setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &un, sizeof un);
     sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_port = htons(portEssai()); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); assert(!bind(s, (sockaddr*)&a, sizeof a)); listen(s, 4); fcntl(s, F_SETFL, O_NONBLOCK); }
-  WiFiClient available() { int c = accept(s, nullptr, nullptr); return c < 0 ? WiFiClient() : WiFiClient(c); }
+  int pris = -1;                                                    // comme sur la carte : hasClient() accepte, available() rend
+  bool hasClient() { if (pris < 0) pris = accept(s, nullptr, nullptr); return pris >= 0; }
+  WiFiClient available() { int c = pris >= 0 ? pris : accept(s, nullptr, nullptr); pris = -1; return c < 0 ? WiFiClient() : WiFiClient(c); }
   void close() {} void setNoDelay(bool) {} static int &portEssai() { static int p = 18080; return p; }
 };
 #define WL_CONNECTED 3

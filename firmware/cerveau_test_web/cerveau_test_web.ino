@@ -43,6 +43,7 @@ lumieres::Visage visageLum;
 #define CLAUDY_MAJ_CARTE MAJ_CERVEAU
 #include "src/commun/claudy_box.h"     // box assez forte, ou « Claudy robot » ?
 #include "src/commun/claudy_maj.h"     // mise à jour par Wi-Fi : /maj (et /maj/reveil pour les yeux, la bouche, la télécommande)
+#include "src/commun/claudy_serveur.h" // serveur web plus vif : n'attend pas une liaison muette, page compressée
 
 #define PIN_TETE  6                 // servo de la tête, en direct (voie 8)
 #define VOIE_TETE 8                 // voies 0..7 = ESP du corps, 8 = GPIO 6 du cerveau
@@ -87,7 +88,7 @@ const char* NOM[4] = {"cou", "tête", "bras droit", "bras gauche"};
 
 Config cfg = DEFAUT;
 Preferences prefs;
-WebServer serveur(80);
+ClaudyServeur serveur(80);
 
 float pos[4] = {0, 0, 0, 0}, cible[4] = {0, 0, 0, 0};
 bool  actif[4] = {false, false, false, false};
