@@ -33,6 +33,16 @@ int main() {
   printf("derrière une liaison muette : %u ms avant, %u ms maintenant\n", a, b);
   voir(a > 4000 && a < 6000, "le serveur d'origine fait bien attendre environ 5 s");
   voir(b < 400, "le nouveau répond tout de suite");
+  {   // des liaisons d'avance, dépassées par d'autres, puis utilisées : aucune demande ne doit se perdre (un STOP, par exemple)
+    int m[3]; for (int& x : m) x = ouvrir();
+    for (int i = 0; i < 4; i++) demander("/etat");
+    int ok = 0; const char q[] = "GET /etat HTTP/1.1\r\nHost: x\r\n\r\n";
+    for (int x : m) { send(x, q, sizeof q - 1, MSG_NOSIGNAL); ok += lire(x).find("coucou") != std::string::npos; }
+    printf("%d demandes servies sur 3\n", ok); voir(ok == 3, "une liaison dépassée est servie quand elle parle enfin");
+    int trop[7]; for (int& x : trop) x = ouvrir();
+    uint32_t t = millis(); demander("/etat"); t = millis() - t; for (int x : trop) close(x);
+    printf("derrière 7 liaisons muettes : %u ms\n", t); voir(t < 1000, "beaucoup de liaisons muettes ne bloquent pas");
+  }
   voir(demander("/etat", "", 600).find("coucou") != std::string::npos, "un visiteur lent, seul, est toujours servi");
   std::string r = demander("/");
   size_t corps = r.find("\r\n\r\n") + 4;

@@ -67,7 +67,7 @@ Au démarrage le cerveau essaie d'abord le Wi-Fi **« Claudy robot »** (mot de 
 
 **Claudy sans sa base** : si « Claudy robot » de la base n'est pas là (ni la box), le cerveau crée lui-même le Wi-Fi **« Claudy robot »** (claudy1234) et sert l'appli iPhone sur **http://192.168.100.164** (la même V2 que sur la base, décrite dans le README de `base_roulante` ; le cerveau envoie lui-même les visages en ESP-NOW). L'ancienne page de test **/test** est retirée depuis la V2. L'appli est une copie (`appli/telecommande.html` → `appli.h` par `appli/generer_appli.py`) de celle de robot-claudy-deplacement, rangée compressée (gzip) : 41 Ko au lieu de 125.
 
-**Serveur web plus vif** (`firmware/commun/claudy_serveur.h`) : le `WebServer` du cœur 2.0.17 ne sert qu'une liaison à la fois et attend jusqu'à 5 s qu'une liaison muette parle. `ClaudyServeur` la lâche au bout de 150 ms si quelqu'un d'autre attend. Essai sur PC avec le vrai code du cœur : `test/test_serveur_vif.cpp` (4,95 s avant, 0,1 s après).
+**Serveur web plus vif** (`firmware/commun/claudy_serveur.h`) : le `WebServer` du cœur 2.0.17 ne sert qu'une liaison à la fois et attend jusqu'à 5 s qu'une liaison muette parle. `ClaudyServeur` la met de côté si quelqu'un d'autre attend, et la sert dès qu'elle parle (la fermer perdait sa demande). Essai sur PC avec le vrai code du cœur : `test/test_serveur_vif.cpp` (4,95 s avant, 0,1 s après).
 
 **La base a la priorité** : si le cerveau a démarré avant elle (sur son Wi-Fi de secours ou sur la box), il cherche toutes les 30 s le Wi-Fi « Claudy robot » de la base et la rejoint sans redémarrer (servos tenus). L'appli ouverte sur l'iPhone se recharge alors toute seule en version complète.
 
