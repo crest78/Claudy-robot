@@ -70,6 +70,11 @@ Le dossier `panneau/` de Claudy-robot est un *sous-module* git : c'est dalle-led
 
 `outils/verifier_commun.sh` (sans argument) dit juste si les deux copies sont identiques.
 
+**Troisième copie : la version WLED du panneau.** [crest78/wledhub75](https://github.com/crest78/wledhub75)
+(WLED 16 sur les mêmes dalles, à flasher *à la place* du firmware maison) a une copie de `claudy_messages.h`
+dans `usermods/claudy_humeur/`. Elle ne lit que les formats 0xC1 (humeur), 0xC4 (heure) et 0xC7 (panneau) :
+si l'un d'eux change, la recopier là aussi. Ce dépôt n'est pas un sous-module : il ne touche pas au robot.
+
 ## Revenir en arrière si erreur
 
 Tout passe par des PR, donc tout se défait :
