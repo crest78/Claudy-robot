@@ -76,6 +76,9 @@ nav .active{color:var(--encre);background:var(--ivoire)}
 .seg .puce{flex:1;background:none;color:var(--gris);padding:0 4px}
 .puce{flex:none;min-height:44px;padding:0 17px;border-radius:22px;background:var(--plan);white-space:nowrap}
 .puce.choisi,.seg .puce.choisi,.tuile.choisi{background:var(--ivoire);color:var(--encre)}
+.quatre{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}.quatre .gros{padding:9px 2px;min-height:64px;font-size:15px;line-height:1.35;word-spacing:100vw}
+#dkListe{display:grid;gap:7px;max-height:min(336px,46vh);overflow-y:auto;margin:10px 0;border-radius:16px;-webkit-overflow-scrolling:touch}
+#dkListe .puce{white-space:normal;text-align:left;border-radius:14px;padding:9px 16px}#dkListe .puce.joue{background:var(--ivoire);color:var(--encre)}
 .puces{display:flex;flex-wrap:wrap;gap:8px}.puces .puce{white-space:normal;text-align:left;padding:8px 16px}
 .rail{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:2px 16px;scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
 .rail .tuile{flex:none;width:92px}
@@ -183,11 +186,17 @@ canvas.plan{width:100%;height:190px;display:block;border-radius:18px;background:
         <div class="reglage icone"><label for="brVol" aria-label="Volume">🔊</label><input type="range" id="brVol" min="0" max="100" value="65"><output id="brVolO"></output></div>
         <div class="reglage icone"><label for="lum" aria-label="Lumière de Claudy et de sa base">💡</label><input type="range" class="lum" id="lum" min="1" max="100" value="100"><output id="lumO"></output></div>
       </div>
-      <div class="duo" style="margin-top:6px">
+      <div class="quatre">
         <button class="gros" id="party">🎉 Party</button><button class="gros" id="brHasard">🎲 Surprise</button>
         <button class="gros" id="discret" aria-pressed="false">🤫 Discret</button><button class="gros" id="dodoOn">💤 Pause</button>
       </div>
-      <p class="note">Pause : il économise la batterie. Discret : tout bas, lumière douce.</p>
+      <p class="note">Pause économise la batterie. Discret : tout bas.</p>
+      <div id="dkBloc" hidden>
+        <h2 id="dkTitre"></h2>
+        <div class="ligne"><button class="bouton plein" id="dkHasard">🎲 Hasard</button><button class="bouton" id="dkParty">🎉 Toutes</button><button class="bouton" id="dkStop" style="flex:none">⏹ Chut</button></div>
+        <div id="dkListe" tabindex="0" aria-label="Choisis une réplique"></div>
+        <button class="bouton large" id="dkTrash" hidden></button>
+      </div>
     </div>
     <h2>Parle-lui</h2>
     <form class="ligne" id="plForm">
@@ -864,7 +873,7 @@ function decoupe(t) { const k = t.indexOf(" "); return /^[^\p{L}\d]/u.test(t) ? 
 const JEUX_ANIM = [77, 78, 79, 76];
 const LIB = {
   Visages: STYLES.map((t, n) => t && {id: "s" + n, ic: decoupe(t)[0] || STYLE_ICO[n] || "🙂", nom: decoupe(t)[1], f: () => choisirStyle(n)}).filter(Boolean),
-  Animations: ANIMS.map((t, n) => t && !JEUX_ANIM.includes(n) && {id: "a" + n, ic: decoupe(t)[0], nom: decoupe(t)[1], f: () => jouerAnim(n)}).filter(Boolean),
+  Animations: [{id: "clin", ic: "😉", nom: "Clin d'œil", f: () => envoyer("/cligne")}].concat(ANIMS.map((t, n) => t && !JEUX_ANIM.includes(n) && {id: "a" + n, ic: decoupe(t)[0], nom: decoupe(t)[1], f: () => jouerAnim(n)}).filter(Boolean)),
   Répliques: PHRASES.map(([n, ic, nom]) => ({id: "v" + n, ic, nom, f: () => br("?n=v_" + n)})),
   Bruits: BETISES.map(([n, ic, nom]) => ({id: "b" + n, ic, nom, f: () => br("?n=" + n)})),
   Jeux: [...JEUX_TACT.map(([n, ic, nom]) => ({id: "j" + n, ic, nom, f: () => { jtDemande = Date.now(); jt("?n=" + n).catch(() => { jtDemande = 0; sansCerveau(); }); }})),
@@ -879,15 +888,30 @@ const sansAccent = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f
 const trash = () => !!(brD && brD.mode);
 function articles(c) {
   if (c === "Répliques") return LIB.Répliques.concat(trash() && brD.trash > PHRASES.length ? BOULOT.map(([n, ic, nom]) => ({id: "t" + n, ic, nom, f: () => br("?n=" + n)})) : []);
-  if (c === "Film") return film ? film.liste.filter(x => trash() || !x[3]).map(([n, t]) => ({id: "f" + n, ic: "🎬", nom: t, long: 1, f: () => br("/replique?n=" + encodeURIComponent(n))})) : [];
+  if (c === "Film") return film ? film.liste.filter(x => trash() || !x[3]).map(([n, t]) => ({id: "f" + n, ic: "🎬", nom: t, long: 1, f: () => replique("n=" + encodeURIComponent(n))})) : [];
   if (c === "Favoris") return favoris.map(id => tous().find(x => x.id === id)).filter(Boolean);
   return LIB[c];
 }
 function tous() { const vus = new Set(); return ["Visages", "Animations", "Répliques", "Bruits", "Jeux", "Film"].flatMap(articles).filter(x => !vus.has(x.id) && vus.add(x.id)); }
+const replique = q => br("/replique?" + q).then(e => { if (!e) sansCerveau(); });
+// les mêmes répliques de film, au choix dès le premier écran (rien sans le paquet privé dans le cerveau)
+function dkDessiner() {
+  $("dkBloc").hidden = !(film && brD && brD.repliques); if ($("dkBloc").hidden) return;
+  const l = articles("Film"), reste = film.liste.length - l.length;
+  $("dkTitre").textContent = "🎬 " + film.titre;
+  $("dkListe").replaceChildren(...l.map(x => {
+    const b = document.createElement("button"); b.className = "puce"; b.dataset.id = x.id; b.textContent = x.nom;
+    b.onclick = () => { b.classList.add("joue"); setTimeout(() => b.classList.remove("joue"), 900); x.f(); }; return b;
+  }));
+  $("dkTrash").hidden = !reste; $("dkTrash").textContent = `😈 Montrer les ${reste} autres`;
+}
+$("dkHasard").onclick = () => replique("hasard=1");
+$("dkStop").onclick = () => br("?c=stop").then(e => { if (!e) sansCerveau(); });
+$("dkTrash").onclick = () => br("?mode=1").then(e => { if (!e) sansCerveau(); else toast("😈 Trash. Il redevient gentil au redémarrage"); });
 let affiches = [];
 function libDessiner() {
   const q = sansAccent($("cherche").value.trim());
-  const cats = ["Favoris", "Visages", "Animations", "Répliques", "Bruits", "Jeux"].concat(film && brD && brD.repliques ? ["Film"] : []);
+  const cats = ["Favoris", ...(film && brD && brD.repliques ? ["Film"] : []), "Visages", "Animations", "Répliques", "Bruits", "Jeux"];
   $("cats").replaceChildren(...cats.map(c => {
     const b = document.createElement("button"); b.className = "puce" + (c === cat && !q ? " choisi" : ""); b.textContent = c === "Favoris" ? "★ Favoris" : c === "Film" ? film.titre : c;
     b.onclick = () => { cat = c; $("cherche").value = ""; libDessiner(); if (c === "Jeux") jt("").catch(() => {}); }; return b;
@@ -916,7 +940,7 @@ function libDessiner() {
 function libChoix() { document.querySelectorAll("#lib [data-id]").forEach(b => b.classList.toggle("choisi", b.dataset.id === "s" + style || alea.A && b.dataset.id === "a" + animVue)); }
 $("cherche").oninput = libDessiner;
 $("favChoix").onclick = () => { favMode = !favMode; if (!favMode) cat = "Favoris"; else if (cat === "Favoris") cat = "Visages"; $("cherche").value = ""; libDessiner(); };
-$("auHasard").onclick = () => { if (cat === "Film") return br("/replique?hasard=1"); if (affiches.length) { const x = affiches[Math.floor(Math.random() * affiches.length)]; x.f(); toast(x.ic + " " + x.nom); } };
+$("auHasard").onclick = () => { if (cat === "Film") return replique("hasard=1"); if (affiches.length) { const x = affiches[Math.floor(Math.random() * affiches.length)]; x.f(); toast(x.ic + " " + x.nom); } };
 
 // jeux tactiles : le cerveau passe l'ordre à l'œil gauche (route /jeu)
 let jtDemande = 0;
@@ -951,7 +975,9 @@ function brMaj(e) {
     const deja = new Set(BETISES.map(x => x[0]));
     e.sons.forEach(([n]) => { if (!deja.has(n)) LIB.Bruits.push({id: "b" + n, ic: "🔈", nom: n, f: () => br("?n=" + encodeURIComponent(n))}); });
   }
-  if (e.repliques && !film && Date.now() - filmLu > 5000) { filmLu = Date.now(); pcGet(cvUrl("/bruit/repliques")).then(f => { film = f; libDessiner(); }).catch(() => {}); }
+  if (e.repliques && !film && Date.now() - filmLu > 5000) { filmLu = Date.now(); pcGet(cvUrl("/bruit/repliques")).then(f => { film = f; libDessiner(); dkDessiner(); }).catch(() => {}); }
+  if (change) dkDessiner();
+  $("dkParty").textContent = p.on && p.film ? `⏹ ${p.fait}/${p.total}` : "🎉 Toutes";
   if (change && !(vue === "jouer" && document.activeElement === $("cherche"))) libDessiner();
 }
 document.querySelectorAll("#brMode .puce").forEach(b => b.onclick = () => br("?mode=" + b.dataset.m + "&n=v_coucou").then(e => { if (!e) sansCerveau(); else toast(e.mode ? "😈 Trash. Il redevient gentil au redémarrage" : "😇 Gentil"); }));
@@ -961,7 +987,7 @@ function partyBouton(duFilm) {
   pcGet(cvUrl("/party?on=" + (on ? 1 : 0) + (duFilm ? "&film=1" : ""))).then(() => { toast(on ? "🎉 C'est parti !" : "Party arrêtée"); br("?etat=1"); }).catch(sansCerveau);
 }
 $("party").onclick = () => partyBouton(false);
-$("brFilmParty").onclick = () => partyBouton(true);
+$("brFilmParty").onclick = $("dkParty").onclick = () => partyBouton(true);
 $("brStop").onclick = () => br("?c=stop");
 $("brHasard").onclick = () => { const l = Math.random() < .5 ? BETISES.map(([n]) => "b" + n) : ANIMS_BR.map(([n]) => "a" + n), x = tous().find(y => y.id === l[Math.floor(Math.random() * l.length)]); if (x) { x.f(); toast(x.ic + " " + x.nom); } };
 
