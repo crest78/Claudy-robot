@@ -30,7 +30,6 @@
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <array>
-#include "page.h"
 #include "appli.h"      // l'appli iPhone (onglets Moteurs + Visage) quand Claudy est sans sa base
 #include "src/commun/claudy_envoi.h"   // visages, yeux, panneau (copie de firmware/commun, refaite par compiler_arduino_cli.bat)
 #include "src/commun/claudy_canal.h"   // balise : les yeux et la bouche suivent le canal Wi-Fi du cerveau
@@ -1053,7 +1052,7 @@ void initWifi() {
       journaliser(String("pas de Wi-Fi « ") + ROBOT_NOM + " » (base éteinte ?)");
     }
   }
-  // 2) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.100.164, page de test sur /test)
+  // 2) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.100.164)
   if (!ipMaison.length()) {
     WiFi.setAutoReconnect(false);      // sinon la recherche de la box fait changer de canal
     WiFi.mode(WIFI_AP_STA);            // STA gardé pour chercher « Claudy robot »
@@ -1062,17 +1061,16 @@ void initWifi() {
   }
   if (MDNS.begin("claudy")) MDNS.addService("http", "tcp", 80);
   majmode::routes();                 // en premier : il arrête ce qui ferait bouger Claudy pendant une mise à jour
-  serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", APPLI); });     // appli iPhone
+  serveur.on("/", [] { serveur.page(APPLI_GZ, sizeof APPLI_GZ, APPLI_VERSION); });     // appli iPhone
   // icône du raccourci iPhone (Safari -> Sur l'écran d'accueil) et onglet du navigateur
   for (const char* u : {"/icone.png", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/favicon.ico"})
     serveur.on(u, [] { serveur.sendHeader("Cache-Control", "max-age=86400"); serveur.send_P(200, "image/png", (const char*)ICONE_PNG, sizeof(ICONE_PNG)); });
   serveur.on("/manifest.json", [] { serveur.send(200, "application/manifest+json",
-    "{\"name\":\"Claudy\",\"short_name\":\"Claudy\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0b0a0f\",\"theme_color\":\"#0b0a0f\","
+    "{\"name\":\"Claudy\",\"short_name\":\"Claudy\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#232527\",\"theme_color\":\"#232527\","
     "\"icons\":[{\"src\":\"/icone.png\",\"sizes\":\"180x180\",\"type\":\"image/png\"}]}"); });
-  serveur.on("/test", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); }); // page de test complète
   serveur.on("/etat", [] { noterManette(); serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
   serveur.on("/qui", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonQui()); });
-  { static const char* entetes[] = {"User-Agent"}; serveur.collectHeaders(entetes, 1); }
+  { static const char* entetes[] = {"User-Agent", "If-None-Match"}; serveur.collectHeaders(entetes, 2); }
   serveur.on("/cmd", pageCommande);
   tel::charger();
   tel::guetterTelephones();

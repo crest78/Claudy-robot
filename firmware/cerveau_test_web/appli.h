@@ -1,1804 +1,1737 @@
 // FICHIER FABRIQUÉ par appli/generer_appli.py (copie de l'appli iPhone de la base roulante)
 #pragma once
 #include <pgmspace.h>
-static const char APPLI[] PROGMEM = R"appli(<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Claudy">
-<meta name="theme-color" content="#0d0b10">
-<link rel="apple-touch-icon" href="/icone.png">
-<link rel="manifest" href="/manifest.json">
-<title>Claudy</title>
-<style>
-:root{
-  --fond:#0d0b10; --carte:#17141d; --carte2:#211c29; --ligne:#2c2635;
-  --texte:#f3eff7; --doux:#9a91a8; --rose:#ff2d6f; --cyan:#00dcff; --vert:#3ce08a; --orange:#ff9d2e;
-  --rayon:18px;
-}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-html,body{margin:0;height:100%;background:var(--fond);color:var(--texte);
-  font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
-body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
-button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
-input{font:inherit}
-
-/* ---------- barre du haut ---------- */
-.haut{display:flex;align-items:center;gap:10px;padding:10px 16px 8px}
-.logo{font-weight:800;font-size:22px;letter-spacing:.3px}
-.logo b{color:var(--rose)}
-.etat{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--doux);background:var(--carte);padding:5px 10px;border-radius:99px}
-.point{width:8px;height:8px;border-radius:50%;background:#555}
-.point.ok{background:var(--vert);box-shadow:0 0 8px var(--vert)}
-.point.alerte{background:var(--orange)}
-.point.ko{background:#e33}
-.etat{cursor:pointer}
-.qui{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--ligne);font-size:15px}
-.qui:last-child{border-bottom:0}
-.qui .ico{width:24px;text-align:center}
-.qui b{flex:1;font-weight:500;white-space:nowrap}
-.qui small{color:var(--doux);font-size:12px;text-align:right}
-.qui .point{width:12px;height:12px}
-.quiResume{font-size:17px;font-weight:600;margin-bottom:4px}
-.stop{margin-left:auto;background:#e0102f;color:#fff;font-weight:800;letter-spacing:1px;
-  padding:10px 18px;border-radius:14px;box-shadow:0 4px 18px rgba(224,16,47,.45)}
-.stop:active{transform:scale(.94)}
-
-/* ---------- pages ---------- */
-main{flex:1;overflow:hidden;position:relative}
-.page{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 16px 24px;display:none}
-.page.active{display:block}
-h2{font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--doux);margin:18px 2px 10px;font-weight:600}
-.carte{background:var(--carte);border-radius:var(--rayon);padding:14px}
-
-/* ---------- onglets ---------- */
-nav{display:flex;background:rgba(23,20,29,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
-  border-top:1px solid var(--ligne);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;padding:8px 0 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--doux)}
-nav button span{font-size:22px;filter:grayscale(1);opacity:.6}
-nav button.active{color:var(--texte)}
-nav button.active span{filter:none;opacity:1}
-nav button.nouveau span{filter:none;opacity:1;animation:coucouBr 1.2s ease-in-out infinite}
-@keyframes coucouBr{50%{transform:scale(1.25) rotate(-12deg)}}
-
-/* ---------- joystick ---------- */
-.zone-joy{display:flex;flex-direction:column;align-items:center;padding-top:8px}
-.joy{position:relative;width:min(78vw,340px);aspect-ratio:1;border-radius:50%;
-  background:radial-gradient(circle at 50% 50%,#231e2c 0,#18141f 62%,#120f17 100%);
-  box-shadow:inset 0 0 0 2px var(--ligne),inset 0 10px 40px rgba(0,0,0,.6),0 0 0 8px rgba(255,45,111,.04);touch-action:none}
-.joy::before,.joy::after{content:"";position:absolute;background:var(--ligne)}
-.joy::before{left:50%;top:14%;bottom:14%;width:2px;transform:translateX(-1px)}
-.joy::after{top:50%;left:14%;right:14%;height:2px;transform:translateY(-1px)}
-.fleche{position:absolute;color:#4a4256;font-size:18px;font-weight:700}
-.fleche.h{top:4%;left:50%;transform:translateX(-50%)} .fleche.b{bottom:4%;left:50%;transform:translateX(-50%)}
-.fleche.g{left:5%;top:50%;transform:translateY(-50%)} .fleche.d{right:5%;top:50%;transform:translateY(-50%)}
-.manche{position:absolute;left:50%;top:50%;width:34%;aspect-ratio:1;margin:-17% 0 0 -17%;border-radius:50%;z-index:2;
-  background:radial-gradient(circle at 35% 30%,#ff6b98,var(--rose) 45%,#a0103d);
-  box-shadow:0 10px 30px rgba(255,45,111,.45),inset 0 -6px 14px rgba(0,0,0,.3);transition:transform .18s cubic-bezier(.2,.9,.3,1.3)}
-.joy.tenu .manche{transition:none}
-.trace{position:absolute;inset:0;border-radius:50%;pointer-events:none;z-index:1}
-.lecture{display:flex;gap:10px;margin:14px 0 4px;font-variant-numeric:tabular-nums}
-.pastille{background:var(--carte);border-radius:12px;padding:8px 12px;text-align:center;min-width:92px}
-.pastille b{display:block;font-size:20px}
-.pastille small{color:var(--doux);font-size:11px}
-
-/* ---------- curseurs ---------- */
-.reglage{display:flex;align-items:center;gap:12px;padding:6px 0}
-.reglage label{min-width:88px;color:var(--doux);font-size:14px}
-.reglage output{min-width:58px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
-input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:30px;background:transparent}
-input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--rose) var(--p,50%),var(--ligne) var(--p,50%))}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;margin-top:-10px;box-shadow:0 2px 8px rgba(0,0,0,.5)}
-.reperes{display:flex;justify-content:space-between;font-size:11px;color:var(--doux);margin:-4px 0 0 100px;padding-right:70px}
-
-/* ---------- grilles de boutons ---------- */
-.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}
-.grille.petite{grid-template-columns:repeat(auto-fill,minmax(86px,1fr))}
-.tuile{background:var(--carte);border-radius:16px;padding:14px 8px 12px;display:flex;flex-direction:column;align-items:center;gap:6px;
-  font-size:13px;font-weight:600;text-align:center;border:1.5px solid transparent;transition:transform .1s}
-.tuile i{font-style:normal;font-size:30px;line-height:1}
-.tuile small{font-weight:400;color:var(--doux);font-size:11px}
-.tuile:active{transform:scale(.94);background:var(--carte2)}
-.tuile.choisi{border-color:var(--rose);background:var(--carte2)}
-.tuile.joue{animation:joue 1s ease-in-out infinite;border-color:var(--cyan)}
-@keyframes joue{50%{box-shadow:0 0 0 4px rgba(0,220,255,.25)}}
-.puce{background:var(--carte);border-radius:99px;padding:9px 14px;font-size:14px;border:1.5px solid transparent}
-.puce:active{background:var(--carte2)}
-.puce.choisi{border-color:var(--rose)}
-.puces{display:flex;flex-wrap:wrap;gap:8px}
-.ligne{display:flex;gap:10px;align-items:center}
-.bouton{background:var(--carte2);border-radius:14px;padding:12px 16px;font-weight:600}
-.bouton:active{transform:scale(.96)}
-.rgBarre{position:relative;height:14px;border-radius:99px;background:var(--carte2);margin:22px 12px 8px}
-.rgBarre i{position:absolute;top:0;bottom:0;border-radius:99px;background:rgba(0,220,255,.45)}
-.rgBarre b{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--doux)}
-.rgBarre span{position:absolute;top:-5px;width:24px;height:24px;margin-left:-12px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 3px var(--carte)}
-.rgNb{display:flex;align-items:baseline;justify-content:space-between;color:var(--doux);font-size:14px;font-variant-numeric:tabular-nums}
-.rgNb span{min-width:72px}.rgNb span:last-child{text-align:right}
-.rgNb output{font-size:30px;font-weight:700;color:var(--texte)}
-.rgPousse{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
-.rgPousse .bouton{height:84px;touch-action:none}.rgPousse b{display:block;font-size:28px;line-height:1.1;pointer-events:none}
-.rgPousse small{font-size:13px;color:var(--doux);font-weight:500;pointer-events:none}
-.rgPousse .tenu{background:var(--rose);color:#fff}.rgPousse .tenu small{color:#fff}
-.rgTrois{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rgTrois .bouton{padding:13px 4px;font-size:14px;white-space:nowrap}
-#rgCarte .bouton:disabled{opacity:.4}
-#rgServos{flex-wrap:nowrap;justify-content:space-between;gap:2px}#rgServos .puce{padding:9px 10px;white-space:nowrap}
-.bouton.plein{background:var(--rose);color:#fff}
-
-/* interrupteur */
-.inter{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0}
-.inter small{display:block;color:var(--doux);font-size:12px}
-.bascule{position:relative;width:52px;height:32px;flex:none}
-.bascule input{opacity:0;width:0;height:0}
-.bascule span{position:absolute;inset:0;border-radius:99px;background:var(--ligne);transition:.2s}
-.bascule span::before{content:"";position:absolute;width:26px;height:26px;left:3px;top:3px;border-radius:50%;background:#fff;transition:.2s}
-.bascule input:checked+span{background:var(--vert)}
-.bascule input:checked+span::before{transform:translateX(20px)}
-
-/* néons */
-.apercu{height:64px;border-radius:16px;margin-bottom:12px;position:relative;overflow:hidden;background:#000}
-.apercu div{position:absolute;inset:0;filter:blur(14px);opacity:.9}
-.nuancier{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.nuance{width:38px;height:38px;border-radius:50%;border:2px solid rgba(255,255,255,.15)}
-.nuance.choisi{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.2)}
-.pipette{position:relative;width:38px;height:38px;border-radius:50%;
-  background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red);border:2px solid rgba(255,255,255,.15);overflow:hidden}
-.pipette input{position:absolute;inset:-10px;opacity:0;width:60px;height:60px}
-
-/* regard */
-.regard{position:relative;width:100%;height:150px;border-radius:16px;background:var(--carte);touch-action:none;overflow:hidden}
-.regard .oeil{position:absolute;top:50%;width:64px;height:64px;margin-top:-32px;border-radius:50%;background:#fff}
-.regard .oeil.g{left:calc(50% - 80px)} .regard .oeil.d{left:calc(50% + 16px)}
-.regard .iris{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;
-  background:radial-gradient(circle at 35% 35%,#7ff1ff,var(--cyan) 40%,#006d85);transition:transform .15s}
-.regard small{position:absolute;bottom:8px;left:0;right:0;text-align:center;color:var(--doux);font-size:12px}
-.champ{flex:1;background:var(--carte2);border:0;border-radius:12px;padding:12px;color:var(--texte);-webkit-user-select:text;user-select:text}
-.note{color:var(--doux);font-size:13px;margin:8px 2px 0}
-.map{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:10px;transition:background .15s}
-.map.vu{background:rgba(0,220,255,.15)}
-.map b{flex:none;width:104px;font-size:14px}
-.map select{flex:1;min-width:0;width:100%;text-overflow:ellipsis;background:var(--carte2);color:var(--texte);border:0;border-radius:10px;padding:9px;font:inherit;font-size:14px}
-.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
-  background:#2a2433;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:9;white-space:nowrap}
-.toast.vu{opacity:1;transform:translateX(-50%) translateY(0)}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-.niveau{height:12px;border-radius:6px;background:var(--ligne);overflow:hidden;flex:1}
-.niveau div{height:100%;width:0;background:linear-gradient(90deg,var(--vert),var(--orange) 70%,#e33);transition:width .1s}
-.zone{display:grid;grid-template-columns:1fr 56px 110px 44px;gap:8px;align-items:center;padding:6px 0}
-.zone select,.zone input{background:var(--carte2);color:var(--texte);border:0;border-radius:10px;padding:8px;font:inherit;font-size:14px;min-width:0}
-.zone input[type=color]{padding:2px;height:38px}
-</style>
-</head>
-<body>
-
-<header class="haut">
-  <div class="logo">Claud<b>y</b></div>
-  <div class="etat" id="etat"><span class="point" id="point"></span><span id="etatTexte">connexion…</span></div>
-  <button class="stop" id="stop" aria-label="Arrêt immédiat">STOP</button>
-</header>
-<div id="majBande" style="display:none;margin:0 16px 8px;padding:10px 14px;border-radius:12px;background:#123a7a;color:#fff;font-size:15px"><span id="majBandeTxt"></span> <button class="bouton" id="majReprendre" style="margin-top:8px;width:100%">▶️ Réveiller Claudy</button></div>
-
-<main>
-  <!-- ============ CONDUIRE ============ -->
-  <section class="page active" id="p-conduire">
-    <div class="zone-joy">
-      <div class="joy" id="joy" aria-label="Joystick : glisse le doigt pour conduire">
-        <canvas class="trace" id="trace"></canvas>
-        <span class="fleche h">▲</span><span class="fleche b">▼</span><span class="fleche g">◀</span><span class="fleche d">▶</span>
-        <div class="manche" id="manche"></div>
-      </div>
-      <div class="lecture">
-        <div class="pastille"><b id="lVit">0</b><small>cm/s</small></div>
-        <div class="pastille"><b id="lDir">—</b><small>direction</small></div>
-      </div>
-    </div>
-    <h2>Vitesse max</h2>
-    <div class="carte">
-      <div class="reglage"><label for="vmax">Vitesse</label><input type="range" id="vmax" min="3" max="100" step="1" value="15"><output id="vmaxO">15 cm/s</output></div>
-      <div class="reperes"><span>bureau</span><span>sol</span><span>full patate</span></div>
-      <div class="reglage" style="margin-top:8px"><label for="rampe">Démarrage doux</label><input type="range" id="rampe" min="0" max="40" step="1" value="17"><output id="rampeO">17 cm</output></div>
-      <div class="inter" style="margin-top:8px"><div>Claudy est posé dessus<small>Il ne tient que par 3 aimants : tout en douceur</small></div>
-        <label class="bascule"><input type="checkbox" id="doux" checked><span></span></label></div>
-    </div>
-    <div class="ligne" style="margin-top:12px">
-      <button class="bouton" id="libre" style="flex:1">🫳 Roue libre</button>
-      <button class="bouton" id="klaxon" style="flex:1">📣 Coucou !</button>
-    </div>
-    <p class="note">Lâche le joystick : Claudy freine tout seul. STOP : arrêt net.</p>
-    <h2>🎮 Manette PS5 ou Xbox</h2>
-    <div class="carte" style="font-size:14px;line-height:1.6">
-      <div id="padEtat" style="font-weight:600;margin-bottom:6px">Aucune manette. Appaire-la dans Réglages › Bluetooth de l'iPhone, puis appuie sur un bouton.</div>
-      <div style="color:var(--doux)">Stick gauche : conduire · Stick droit : regard. Les boutons se règlent dans <b>Réglages › Boutons de la manette</b>.</div>
-    </div>
-  </section>
-
-  <!-- ============ FIGURES ============ -->
-  <section class="page" id="p-figures">
-    <h2>Les folies de Claudy</h2>
-    <div class="grille" id="figures"></div>
-    <p class="note">Une figure à la fois. Laisse de la place autour (≈ 60 cm), STOP en haut si ça part mal.</p>
-  </section>
-
-  <!-- ============ NÉONS ============ -->
-  <section class="page" id="p-neons">
-    <h2>Néons sous la base</h2>
-    <div class="apercu"><div id="apercu"></div></div>
-    <div class="grille petite" id="ambiances"></div>
-    <h2>Couleur</h2>
-    <div class="carte">
-      <div class="nuancier" id="nuancier">
-        <label class="pipette" aria-label="Autre couleur"><input type="color" id="pipette" value="#ff0078"></label>
-      </div>
-    </div>
-    <h2>Réglages</h2>
-    <div class="carte">
-      <div class="reglage"><label for="lum">Luminosité</label><input type="range" id="lum" min="0" max="255" value="160"><output id="lumO">63 %</output></div>
-      <div class="reglage"><label for="vit">Vitesse</label><input type="range" id="vit" min="1" max="10" value="5"><output id="vitO">5</output></div>
-      <div class="inter"><div>Suivent la conduite<small>Clignotants, feux de recul, vague bleue</small></div>
-        <label class="bascule"><input type="checkbox" id="suit" checked><span></span></label></div>
-    </div>
-  </section>
-
-  <!-- ============ VISAGE ============ -->
-  <section class="page" id="p-visage">
-    <h2>Parle-lui</h2>
-    <div class="carte">
-      <form class="ligne" id="plForm">
-        <input class="champ" id="plTexte" style="min-width:0" maxlength="200" enterkeyhint="send" autocomplete="off" placeholder="Pose-lui une question…" aria-label="Ta question à Claudy">
-        <button class="bouton plein" id="plOk" style="white-space:nowrap">Envoyer</button>
-      </form>
-      <p id="plRep" style="font-size:16px;margin:12px 2px 0" aria-live="polite" hidden></p>
-      <p class="note" style="margin-bottom:0">Micro 🎤 du clavier de l'iPhone = tu parles, il écrit. Claudy regarde aussi par sa caméra, et répond sur sa bouche. Il lui faut la box (Internet).</p>
-    </div>
-    <h2>🎮 Jeux à toucher <span style="text-transform:none;letter-spacing:0">— pour les enfants</span></h2>
-    <div class="carte" id="jeuxTact">
-      <div class="grille petite" id="jtJeux"></div>
-      <p id="jtEtat" style="font-size:16px;font-weight:600;margin:12px 2px 0" aria-live="polite" hidden></p>
-      <button class="bouton" id="jtStop" style="width:100%;margin-top:12px" hidden>⏹ Arrêter le jeu</button>
-      <p class="note" style="margin-bottom:0">L'enfant touche les yeux et la bouche. Le cou, la tête et les bras ne bougent pas pendant le jeu. Sans téléphone : un doigt posé sur chaque œil, une bonne seconde.</p>
-    </div>
-    <h2>Humeur</h2>
-    <div class="grille petite" id="humeurs"></div>
-    <h2>Regard <span style="text-transform:none;letter-spacing:0">— glisse le doigt</span></h2>
-    <div class="regard" id="regard">
-      <div class="oeil g"><div class="iris"></div></div><div class="oeil d"><div class="iris"></div></div>
-      <small>lâche : il regarde où il veut</small>
-    </div>
-    <div class="ligne" style="margin-top:10px">
-      <button class="bouton" id="cligne" style="flex:1">😉 Cligner</button>
-      <button class="bouton" id="demo" style="flex:1">🎪 Grand spectacle</button>
-    </div>
-    <p class="note">Grand spectacle : tout ce qu'il sait faire, jusqu'à ce que tu l'arrêtes. Trash en 😈, gentil en 😇 (onglet Bruits).</p>
-    <h2>Jeux</h2>
-    <div class="grille petite" id="jeux" style="grid-template-columns:repeat(2,1fr)"></div>
-    <p class="note">Le résultat s'affiche dans ses yeux et sur sa bouche. « Qui ? » : posez Claudy au milieu, la flèche choisit quelqu'un. « Oracle » : pose une question à voix haute, il répond.</p>
-    <h2>Animations</h2>
-    <button class="bouton" id="aleaA" style="width:100%;margin-bottom:10px" aria-pressed="false">🎲 Aléatoire</button>
-    <div class="puces" id="anims"></div>
-    <h2>Style du visage</h2>
-    <div class="ligne" style="margin-bottom:10px">
-      <button class="bouton" id="stPrec">◀</button>
-      <div class="carte" style="flex:1;text-align:center;padding:12px;font-weight:600" id="stNom">Claudy</div>
-      <button class="bouton" id="stSuiv">▶</button>
-    </div>
-    <button class="bouton" id="aleaS" style="width:100%;margin-bottom:10px" aria-pressed="false">🎲 Aléatoire</button>
-    <div class="puces" id="styles"></div>
-    <h2>Panneau LED</h2>
-    <div class="grille petite" id="scenes"></div>
-    <div class="puces" id="fetes" style="margin-top:10px"></div>
-    <div class="ligne" style="margin-top:12px">
-      <input class="champ" id="texte" maxlength="63" placeholder="Message qui défile (panneau et bouche)…">
-      <button class="bouton plein" id="envoyer">Envoyer</button>
-    </div>
-    <div class="carte" style="margin-top:12px">
-      <div class="reglage"><label for="panlum">Luminosité</label><input type="range" id="panlum" min="5" max="255" value="128"><output id="panlumO">50 %</output></div>
-    </div>
-  </section>
-
-  <!-- ============ MOTEURS (servos du cerveau) ============ -->
-  <section class="page" id="p-moteurs">
-    <div class="carte" style="margin-top:10px;font-size:14px">
-      <div class="ligne"><span class="point" id="cvPoint"></span><span id="cvEtat" style="flex:1;color:var(--doux)">Cerveau : connexion…</span>
-        <button class="bouton" id="cvTenir" style="padding:9px 12px">✋ Figer</button></div>
-    </div>
-    <h2>Radar</h2>
-    <div class="carte">
-      <canvas id="rdPlan" style="width:100%;height:190px;display:block;border-radius:12px;background:#0f0c13"></canvas>
-      <div class="inter"><div>Claudy suit la personne la plus proche<small id="rdInfo">—</small></div>
-        <label class="bascule"><input type="checkbox" id="rdSuivi"><span></span></label></div>
-      <div class="inter" id="rdTeteL"><div>La tête aide le cou<small>elle se lève ou se baisse un peu vers ton visage, doucement ; à couper si elle grogne</small></div>
-        <label class="bascule"><input type="checkbox" id="rdTete"><span></span></label></div>
-      <div class="inter"><div>Sens inversé<small>s'il tourne la tête du mauvais côté</small></div>
-        <label class="bascule"><input type="checkbox" id="rdInv"><span></span></label></div>
-      <div class="inter"><div>La base aide le cou<small>personne trop sur le côté : la base tourne doucement, le cou revient au centre</small></div>
-        <label class="bascule"><input type="checkbox" id="rdBase"><span></span></label></div>
-      <div class="inter" id="rdBinvL"><div>Base : sens inversé<small>si la base tourne du mauvais côté</small></div>
-        <label class="bascule"><input type="checkbox" id="rdBinv"><span></span></label></div>
-      <div class="inter"><div>Les yeux suivent la personne<small>et il réagit : surprise quand quelqu'un arrive, louche de trop près, dodo quand il est seul</small></div>
-        <label class="bascule"><input type="checkbox" id="rdVivant"><span></span></label></div>
-      <div class="inter" id="rdVinvL"><div>Yeux : sens inversé<small>s'il regarde du mauvais côté</small></div>
-        <label class="bascule"><input type="checkbox" id="rdVinv"><span></span></label></div>
-    </div>
-    <h2>Presets <span style="text-transform:none;letter-spacing:0">— touche pour jouer</span></h2>
-    <div class="grille petite" id="presets"></div>
-    <h2>Bouger</h2>
-    <div class="carte" id="servos"></div>
-    <div class="ligne" style="margin-top:10px">
-      <button class="bouton" id="cvDroit" style="flex:1">🧍 Tout droit</button>
-      <button class="bouton" id="cvRelache" style="flex:1">💤 Relâcher</button>
-    </div>
-    <button class="bouton" id="cvDemo" style="width:100%;margin-top:8px">🎪 Démo des moteurs (oui, non, coucou, bras levés)</button>
-    <h2>Régler les moteurs</h2>
-    <div class="carte" id="rgCarte">
-      <div class="puces" id="rgServos"></div>
-      <div class="rgBarre"><i id="rgPlage"></i><b id="rgZeroT"></b><span id="rgPos"></span></div>
-      <div class="rgNb"><span id="rgMin">—</span><output id="rgAngle">0°</output><span id="rgMax">—</span></div>
-      <div class="rgPousse">
-        <button class="bouton" id="rgMoins" data-d="-1"><b>◀</b><small></small></button>
-        <button class="bouton" id="rgPlus" data-d="1"><b>▶</b><small></small></button>
-      </div>
-      <p class="note" id="rgInfo" style="text-align:center"></p>
-      <div class="rgTrois">
-        <button class="bouton" id="rgMinIci">⇤ Butée ici</button>
-        <button class="bouton" id="rgDroit">🧍 Droit ici</button>
-        <button class="bouton" id="rgMaxIci">Butée ici ⇥</button>
-      </div>
-      <div class="ligne" style="margin-top:8px">
-        <button class="bouton plein" id="rgEssai" style="flex:1">▶︎ Essayer</button>
-        <button class="bouton" id="rgAnnule" style="flex:1" disabled>↩︎ Annuler</button>
-      </div>
-      <p class="note">Reste appuyé sur une flèche. Dès qu'il touche ou qu'il grogne, lâche, puis « Butée ici » du même côté. C'est gardé tout de suite, avec 2° de marge.</p>
-      <div class="reglage"><label for="rgVit">Vitesse</label><input type="range" id="rgVit" min="20" max="120" step="5" value="40"><output id="rgVitO">40°/s</output></div>
-      <div class="inter"><div>Sens inversé<small>s'il tourne à l'envers</small></div>
-        <label class="bascule"><input type="checkbox" id="rgSens"><span></span></label></div>
-    </div>
-    <h2>Créer un preset</h2>
-    <div class="carte">
-      <p class="note" style="margin-top:0">Place Claudy avec les curseurs, puis « + Pose ». Recommence pour un petit mouvement (8 poses max), puis enregistre dans une case.</p>
-      <div class="ligne"><select class="champ" id="psCase" style="flex:none;width:96px"></select>
-        <input class="champ" id="psNom" style="min-width:0" maxlength="15" placeholder="Nom (ex. Timide)"></div>
-      <div id="psPoses" class="note">Aucune pose.</div>
-      <div class="ligne" style="margin-top:10px">
-        <button class="bouton" id="psAjout" style="flex:1">+ Pose</button>
-        <button class="bouton" id="psVider">Vider</button>
-      </div>
-      <div class="ligne" style="margin-top:10px">
-        <button class="bouton plein" id="psSauver" style="flex:1">Enregistrer</button>
-        <button class="bouton" id="psEffacer">Effacer la case</button>
-      </div>
-    </div>
-    <h2>Adresse du cerveau</h2>
-    <div class="carte">
-      <div class="ligne"><input class="champ" id="cvAdr" placeholder="claudy.local ou 192.168.100.164" autocomplete="off" autocapitalize="off">
-        <button class="bouton plein" id="cvAdrOk">OK</button></div>
-      <p class="note">Sur la box : claudy.local. Sur le Wi-Fi « Claudy robot » : 192.168.100.164. Vide = automatique.</p>
-    </div>
-  </section>
-
-  <!-- ============ PIÈCES du 19 déc. : son, LED, équilibre, obstacles, caméra ============ -->
-  <section class="page" id="p-pieces">
-    <div class="puces" id="pcChoix" style="margin-top:10px">
-      <button class="puce choisi" data-pc="son">🔊 Son</button><button class="puce" data-pc="led">💡 LED</button>
-      <button class="puce" data-pc="mpu">🧭 Équilibre</button><button class="puce" data-pc="obst">🚧 Obstacles</button>
-      <button class="puce" data-pc="cam">📷 Caméra</button>
-    </div>
-    <div class="pc" id="pc-son">
-      <h2>Son (amplis MAX98357A)</h2>
-      <div class="carte">
-        <p class="note" id="sonEtat" style="margin-top:0">…</p>
-        <div class="reglage"><label for="sonVol">Volume</label><input type="range" id="sonVol" min="0" max="100" value="35"><output id="sonVolO">35 %</output></div>
-        <div class="grille petite" id="sonTuiles"></div>
-        <div class="reglage" style="margin-top:8px"><label for="sonF">Note</label><input type="range" id="sonF" min="100" max="4000" step="10" value="440"><output id="sonFO">440 Hz</output></div>
-        <button class="bouton" id="sonNote" style="width:100%">▶︎ Jouer cette note 1 s</button>
-      </div>
-      <h2>Micros (INMP441)</h2>
-      <div class="carte">
-        <div class="inter"><div>Écouter<small>parle ou tape dans tes mains : les barres bougent</small></div>
-          <label class="bascule"><input type="checkbox" id="micOn"><span></span></label></div>
-        <div class="reglage"><label>Gauche</label><div class="niveau"><div id="micG"></div></div></div>
-        <div class="reglage"><label>Droite</label><div class="niveau"><div id="micD"></div></div></div>
-      </div>
-    </div>
-    <div class="pc" id="pc-led" hidden>
-      <h2>LED par zone</h2>
-      <div class="carte">
-        <div id="ledZones"></div>
-        <div class="reglage"><label for="ledLum">Luminosité</label><input type="range" id="ledLum" min="0" max="255" value="60"><output id="ledLumO">24 %</output></div>
-        <div class="ligne" style="margin-top:6px">
-          <button class="bouton" id="ledOff" style="flex:1">⚫ Tout éteindre</button>
-          <button class="bouton plein" id="ledSauver" style="flex:1">Enregistrer</button>
-        </div>
-        <p class="note">Le chiffre = nombre de LED de la zone, dans l'ordre de la chaîne : auréole → torse → socle gauche → socle droit.</p>
-      </div>
-      <h2>Trouver les LED</h2>
-      <div class="carte">
-        <div class="reglage"><label for="ledK">LED n°</label><input type="range" id="ledK" min="0" max="94" value="0"><output id="ledKO">0</output></div>
-        <div class="ligne"><button class="bouton" id="ledKm" style="flex:1">−1</button><button class="bouton" id="ledKp" style="flex:1">+1</button>
-          <button class="bouton" id="ledKfin" style="flex:2">Fin du test</button></div>
-        <p class="note">Une seule LED verte (n° choisi), des repères rouges toutes les 10 : sert à compter les LED de chaque zone.</p>
-      </div>
-    </div>
-    <div class="pc" id="pc-mpu" hidden>
-      <h2>Équilibre (MPU6050 du torse)</h2>
-      <div class="carte">
-        <canvas id="mpuBulle" style="width:100%;height:190px;display:block;border-radius:12px;background:#0f0c13"></canvas>
-        <p class="note" id="mpuInfo">…</p>
-        <div class="inter"><div>Réagir<small>secoué : yeux qui tournent ; couché : surpris</small></div>
-          <label class="bascule"><input type="checkbox" id="mpuReagir"><span></span></label></div>
-        <button class="bouton" id="mpuZero" style="width:100%;margin-top:6px">📏 Claudy est droit : zéro ici</button>
-      </div>
-    </div>
-    <div class="pc" id="pc-obst" hidden>
-      <h2>Obstacles (VL53L5CX de la base)</h2>
-      <div class="carte">
-        <canvas id="obGrille" style="width:100%;aspect-ratio:1;display:block;border-radius:12px;background:#0f0c13"></canvas>
-        <p class="note" id="obInfo">…</p>
-        <div class="inter"><div>Frein auto<small>joystick et figures : n'avance plus vers un obstacle proche (carré du milieu)</small></div>
-          <label class="bascule"><input type="checkbox" id="obFrein"><span></span></label></div>
-        <div class="reglage"><label for="obSeuil">Distance</label><input type="range" id="obSeuil" min="80" max="800" step="10" value="200"><output id="obSeuilO">20 cm</output></div>
-      </div>
-    </div>
-    <div class="pc" id="pc-cam" hidden>
-      <h2>Caméra</h2>
-      <div class="carte">
-        <img id="camImg" alt="" style="width:100%;min-height:120px;border-radius:12px;background:#000;display:block">
-        <input class="champ" id="camQ" style="width:100%;margin-top:10px" placeholder="Question (vide = « Qu'est-ce que tu vois ? »)">
-        <button class="bouton plein" id="camDecris" style="width:100%;margin-top:8px">🤔 Qu'est-ce que tu vois ?</button>
-        <div class="ligne" style="margin-top:8px"><button class="bouton" id="camFlip" style="flex:1">↕︎ Retourner</button>
-          <button class="bouton" id="camMiroir" style="flex:1">↔︎ Miroir</button></div>
-        <p id="camRep" style="font-size:15px;margin:10px 2px 0">—</p>
-        <p class="note" id="camInfo">…</p>
-      </div>
-      <h2>Adresse de la caméra</h2>
-      <div class="carte">
-        <div class="ligne"><input class="champ" id="camAdr" placeholder="claudy-cam.local ou 192.168.100.201" autocomplete="off" autocapitalize="off">
-          <button class="bouton plein" id="camAdrOk">OK</button></div>
-        <p class="note">Sur la box : claudy-cam.local. Sur « Claudy robot » : 192.168.100.201. Clé API et plafond par jour : page de la caméra (bouton ci-dessous).</p>
-        <button class="bouton" id="camPage" style="width:100%;margin-top:6px">⚙️ Ouvrir les réglages de la caméra</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ RÉGLAGES ============ -->
-  <section class="page" id="p-reglages">
-    <h2>🩺 Qui est connecté ?</h2>
-    <div class="carte">
-      <div class="quiResume" id="quiResume">Je regarde…</div>
-      <div id="quiListe"></div>
-    </div>
-    <h2>💤 Éteindre</h2>
-    <div class="carte">
-      <div class="ligne"><button class="bouton" id="dodoOn" style="flex:1">💤 Éteindre Claudy</button><button class="bouton plein" id="dodoOff" style="flex:1">☀️ Réveiller</button></div>
-      <p class="note">Claudy se met au repos : roues et bras lâchés, LED et néons éteints, yeux endormis, sons et caméra en pause. Pour couper vraiment le courant : débranche la prise.</p>
-    </div>
-    <h2>Connexion</h2>
-    <div class="carte" id="infos" style="font-size:14px;line-height:1.7;color:var(--doux)">…</div>
-    <h2>🔄 Mettre à jour une carte (sans câble)</h2>
-    <div class="carte">
-      <p class="note" style="margin-top:0">Choisis le fichier <b>…_0x10000.bin</b> (dans Fichiers) : l'appli devine la carte d'après son nom. Les réglages restent dans la carte. Un mauvais fichier est refusé et l'ancien programme reste.</p>
-      <input type="file" id="majFichier" style="width:100%;margin:8px 0;color:var(--doux)">
-      <div class="ligne"><select class="champ" id="majCarte">
-        <option value="cerveau">🧠 Cerveau</option><option value="base">🛞 Base roulante</option><option value="camera">📷 Caméra</option>
-        <option value="oeil_gauche">👁️ Œil gauche</option><option value="oeil_droit">👁️ Œil droit</option>
-        <option value="bouche">👄 Bouche</option><option value="telecommande">🎮 Télécommande</option><option value="corps">🦾 Corps (socle)</option></select>
-        <button class="bouton plein" id="majGo">Envoyer</button></div>
-      <div style="height:10px;background:var(--carte2);border-radius:6px;margin-top:10px;overflow:hidden"><div id="majBarre" style="height:100%;width:0;background:var(--rose);transition:width .2s"></div></div>
-      <p class="note" id="majInfo">Yeux, bouche et télécommande : allumés, ils rejoignent le Wi-Fi (box ou « Claudy robot ») tout seuls le temps de la mise à jour.</p>
-    </div>
-    <h2>Wi-Fi de la box</h2>
-    <div class="carte">
-      <p class="note" style="margin-top:0">À l'allumage, Claudy fait son Wi-Fi « Claudy robot » (claudy1234). Quand l'appli est fermée depuis 1 min et que la box est bien captée, il passe dessus tout seul : Internet pour « Parle-lui » et les réactions de la caméra. L'adresse reste <b>http://192.168.100.164</b> ; mets l'iPhone sur le même Wi-Fi que lui. Ce bouton donne la box au cerveau, à la caméra, au corps et à la base, qui redémarrent. Yeux, bouche et télécommande n'ont besoin de rien.</p>
-      <input class="champ" id="ssid" placeholder="Nom de la box" style="width:100%;margin:6px 0" autocomplete="off" autocapitalize="off">
-      <input class="champ" id="mdp" placeholder="Mot de passe" type="password" style="width:100%;margin:6px 0">
-      <div class="ligne" style="margin-top:6px">
-        <button class="bouton plein" id="wifiOk" style="flex:1">Enregistrer et redémarrer</button>
-        <button class="bouton" id="wifiOff">Oublier</button>
-      </div>
-    </div>
-    <h2>📶 Ma 5G</h2>
-    <div class="carte">
-      <p class="note" style="margin-top:0">Internet pour la caméra, par le partage de connexion de ton iPhone. Pas avec la base allumée. « Claudy robot » reste allumé.</p>
-      <input class="champ" id="telNom" placeholder="Nom de l'iPhone (Réglages › Général › Informations)" style="width:100%;margin:6px 0" autocomplete="off" autocapitalize="off">
-      <input class="champ" id="telMdp" placeholder="Mot de passe du partage de connexion" type="password" style="width:100%;margin:6px 0">
-      <div class="ligne" style="margin-top:6px">
-        <button class="bouton" id="telOk" style="flex:1">Enregistrer</button>
-        <button class="bouton plein" id="telGo" style="flex:1">🚀 Forcer la 5G</button>
-      </div>
-      <div class="ligne" style="margin-top:8px"><button class="bouton" id="telSeul" style="flex:1">🤖 Tout seul</button></div>
-      <p class="note" id="telInfo">…</p>
-      <p class="note"><b>Forcer</b> marche même près de la box : appuie, puis ouvre Réglages › Partage de connexion et restes-y jusqu'à « 5G OK ! » sur sa bouche (3 min au plus, sinon il revient sur la box). La caméra suit environ 2 min après. Pour revenir : ce même bouton, ou coupe le partage.</p>
-      <p class="note"><b>Tout seul</b> : sans box ni base, il va sur ton iPhone dès qu'il voit son partage, si personne ne joue ni ne se sert de l'appli. Mais un iPhone cache son partage, même activé : il se montre sur l'écran Réglages › Partage de connexion, ou environ 90 s après l'avoir rallumé. Active aussi « Maximiser la compatibilité ». Quand la bouche dit « 5G OK ! », ouvre <b>http://172.20.10.13</b>.</p>
-    </div>
-    <h2>🎮 Boutons de la manette</h2>
-    <div class="carte">
-      <p class="note" style="margin-top:0">Appuie sur un bouton de la manette : sa ligne s'allume. Choisis ce qu'il fait, c'est gardé sur l'iPhone.</p>
-      <div id="padMap"></div>
-      <button class="bouton" id="padDefaut" style="width:100%;margin-top:10px">Remettre les boutons d'origine</button>
-    </div>
-    <h2>Sur l'iPhone</h2>
-    <p class="note">Safari → bouton Partager → « Sur l'écran d'accueil » : Claudy devient une appli, en plein écran.</p>
-  </section>
-  <section class="page" id="p-bruits">
-    <button class="bouton plein" id="party" style="width:100%;font-size:19px;padding:18px;margin-top:4px">🎉 Mode party</button>
-    <p class="note" id="partyInfo">Tous ses visages, toutes ses animations, ses bruitages et ses répliques, bras et LED compris. Vulgaire en 😈, gentil en 😇. Un tour complet (6 à 10 minutes), sans rouler.</p>
-    <h2>🤪 Claudy fait des bêtises</h2>
-    <div class="carte">
-      <p class="note" id="brEtat" style="margin-top:0">…</p>
-      <div class="reglage"><label for="brVol">Volume</label><input type="range" id="brVol" min="0" max="100" value="35"><output id="brVolO">35 %</output></div>
-      <div class="inter" style="margin-top:6px"><div>Avec les animations<small>chaque animation des yeux a son bruitage, calé sur elle</small></div></div>
-      <div class="puces" id="brAuto" style="margin-top:8px">
-        <button class="puce" data-a="0">🤫 Muet</button><button class="puce" data-a="1">🙂 Parfois</button><button class="puce" data-a="2">🤪 Toujours</button>
-      </div>
-      <div class="ligne" style="margin-top:12px;gap:8px">
-        <button class="bouton plein" id="brHasard" style="flex:2">🎲 Surprise !</button>
-        <button class="bouton" id="brStop" style="flex:1">⏹ Chut</button>
-      </div>
-    </div>
-    <h2>Il parle</h2>
-    <div class="carte">
-      <div class="puces" id="brMode">
-        <button class="puce" data-m="0">😇 Normal</button><button class="puce" data-m="1">😈 Trash</button>
-      </div>
-      <p class="note" id="brModeInfo" style="margin-bottom:0">Il revient toujours en 😇 quand il redémarre.</p>
-    </div>
-    <div class="grille petite" id="brPhrases" style="margin-top:10px"></div>
-    <div id="brBoulotBloc" hidden>
-      <h2>😈 Au boulot</h2>
-      <div class="grille petite" id="brBoulot"></div>
-    </div>
-    <div id="brFilmBloc" hidden>
-      <h2 id="brFilmTitre">🎬 Répliques</h2>
-      <button class="bouton plein" id="brFilmParty" style="width:100%;font-size:19px;padding:18px">🎉 Party</button>
-      <p class="note">Toutes ses répliques à la suite, dans le désordre, avec les grosses lunettes, les LED et les bras.</p>
-      <button class="bouton" id="brFilmHasard" style="width:100%">🎲 Une réplique au hasard</button>
-      <p class="note" id="brFilmInfo"></p>
-      <div class="puces" id="brFilm"></div>
-    </div>
-    <h2>Bêtises</h2>
-    <div class="grille petite" id="brBetises"></div>
-    <h2>Animation + bruitage</h2>
-    <p class="note">Les yeux et la bouche jouent l'animation, Claudy fait le bruit au bon moment.</p>
-    <div class="grille petite" id="brAnims"></div>
-    <h2>Tous les sons</h2>
-    <div class="puces" id="brTous"></div>
-    <p class="note" style="margin-bottom:24px">Sons 100 % originaux, fabriqués pour Claudy. Tapote un œil : il glousse.</p>
-  </section>
-</main>
-
-<nav id="onglets">
-  <button class="active" data-p="conduire"><span>🕹️</span>Conduire</button>
-  <button data-p="figures"><span>🌀</span>Figures</button>
-  <button data-p="neons"><span>💡</span>Néons</button>
-  <button data-p="visage"><span>🤖</span>Visage</button>
-  <button data-p="bruits" id="ongletBruits"><span>🤪</span>Bruits</button>
-  <button data-p="moteurs"><span>🦾</span>Moteurs</button>
-  <button data-p="pieces"><span>🧩</span>Pièces</button>
-  <button data-p="reglages"><span>⚙️</span>Réglages</button>
-</nav>
-<div class="toast" id="toast"></div>
-
-<script>
-"use strict";
-const $ = id => document.getElementById(id);
-let enLigne = false;
-// Sur la box (20 déc.) : l'appli est ouverte par un nom claudy-….local ou une adresse de la box,
-// et chaque carte se trouve par son nom (claudy.local, claudy-cam.local…). Sur « Claudy robot » : adresses fixes 192.168.100.x.
-// Le cerveau a la même adresse partout (192.168.100.164) : c'est /etat qui dit sur quel Wi-Fi on est
-// (base : ap = 1 ; cerveau : reseau = "claudy" ou "secours"). Sans réponse : la box.
-// Sur le partage de connexion de l'iPhone (24 déc.) : il ne voit que le cerveau, qui lui fait suivre la caméra (port 8081).
-let SUR_TEL = false;
-const SUR_BOX = (() => {
-  try { const x = new XMLHttpRequest(); x.open("GET", "/etat", false); x.send(); const e = JSON.parse(x.responseText);
-    SUR_TEL = !!e.tel && !!e.tel.ip && e.tel.ip === location.hostname;
-    return "reseau" in e ? e.reseau === "box" : !e.ap; } catch (_) { return true; }
-})();
-const CLE_ADR = SUR_BOX ? "Box" : "";
-const ADR = SUR_BOX
-  ? {base: "claudy-base.local", cerveau: "claudy.local", camera: "claudy-cam.local", corps: "claudy-corps.local",
-     oeil_gauche: "claudy-oeil-gauche.local", oeil_droit: "claudy-oeil-droit.local", bouche: "claudy-bouche.local", telecommande: "claudy-telecommande.local"}
-  : {base: "192.168.100.1", cerveau: "192.168.100.164", camera: SUR_TEL ? location.hostname + ":8081" : "192.168.100.201", corps: "192.168.100.215",
-     oeil_gauche: "192.168.100.211", oeil_droit: "192.168.100.212", bouche: "192.168.100.213", telecommande: "192.168.100.214"};
-
-// ---------- envoi ----------
-// Appli ouverte sur le cerveau (même adresse partout) : ce qui concerne les roues et les néons part à la base,
-// dès qu'elle répond. BASE = "" quand c'est la base qui sert l'appli.
-let BASE = "";
-const POUR_BASE = /^\/(j|stop|libre|figure|neons|obstacle)\b/;
-function urlBase(chemin) { return (POUR_BASE.test(chemin) ? BASE : "") + chemin; }
-function envoyer(chemin) {
-  if (surCerveau && !BASE && POUR_BASE.test(chemin)) return Promise.resolve();   // cerveau seul : pas de roues
-  return fetch(urlBase(chemin), {cache: "no-store"}).then(r => { if (!r.ok) throw 0; return r; })
-    .catch(() => { marquer(false); });
-}
-let toastT;
-function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("vu"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("vu"), 1600); }
-function marquer(ok, skr) {
-  enLigne = ok;
-  const p = $("point");
-  p.className = "point " + (!ok ? "ko" : skr ? "ok" : "alerte");
-  $("etatTexte").textContent = !ok ? "hors ligne" : skr ? "prêt" : "SKR muette";
-}
-
-// ---------- onglets ----------
-$("onglets").addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return;
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
-  document.querySelectorAll(".page").forEach(x => x.classList.toggle("active", x.id === "p-" + b.dataset.p));
-  if (b.dataset.p === "reglages") { etat(); quiMaj(); }
-  if (b.dataset.p === "moteurs") cvEtat();
-  if (b.dataset.p === "pieces") pcBoucle();
-  if (b.dataset.p === "bruits") brOuvrir();
-});
-
-// ---------- STOP ----------
-$("stop").addEventListener("touchstart", e => { e.preventDefault(); stopNet(); }, {passive: false});
-$("stop").addEventListener("click", stopNet);
-function stopNet() { joyX = joyY = 0; envoyer("/stop"); cv("stop"); toast("⛔ Stop"); document.querySelectorAll(".tuile.joue").forEach(t => t.classList.remove("joue")); }
-
-// ---------- curseurs ----------
-function curseur(id, format, change) {
-  const r = $(id), o = $(id + "O");
-  const maj = () => { r.style.setProperty("--p", ((r.value - r.min) / (r.max - r.min) * 100) + "%"); if (o) o.textContent = format(+r.value); };
-  r.addEventListener("input", () => { maj(); change && change(+r.value, false); });
-  r.addEventListener("change", () => change && change(+r.value, true));
-  maj();
-  return {maj};
-}
-const cVmax = curseur("vmax", v => v + " cm/s", () => localStorage.vmax = $("vmax").value);
-if (localStorage.vmax) { $("vmax").value = localStorage.vmax; cVmax.maj(); }
-const cRampe = curseur("rampe", v => v ? v + " cm" : "non", () => localStorage.rampe = $("rampe").value);
-if (localStorage.rampe) { $("rampe").value = localStorage.rampe; cRampe.maj(); }
-const conduiteArgs = () => `&r=${$("rampe").value * 10}&d=${$("doux").checked ? 1 : 0}`;
-$("doux").checked = localStorage.doux !== "0";
-$("doux").addEventListener("change", () => localStorage.doux = $("doux").checked ? "1" : "0");
-
-// ---------- joystick ----------
-const joy = $("joy"), manche = $("manche"), trace = $("trace");
-let joyX = 0, joyY = 0, tenu = false, enVol = false, idDoigt = null;
-function joyPos(cx, cy) {
-  const r = joy.getBoundingClientRect(), R = r.width / 2 * 0.72;
-  let dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
-  const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
-  manche.style.transform = `translate(${dx}px,${dy}px)`;
-  // courbe douce : précis au centre, plein pot au bord
-  const k = v => Math.sign(v) * Math.pow(Math.abs(v), 1.6);
-  joyX = k(dx / R); joyY = k(-dy / R);
-  dessinerTrace(dx, dy, r.width);
-}
-function dessinerTrace(dx, dy, w) {
-  const dpr = devicePixelRatio || 1;
-  if (trace.width !== w * dpr) { trace.width = trace.height = w * dpr; }
-  const c = trace.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, w);
-  if (!tenu) return;
-  const g = c.createLinearGradient(w / 2, w / 2, w / 2 + dx, w / 2 + dy);
-  g.addColorStop(0, "rgba(255,45,111,0)"); g.addColorStop(1, "rgba(255,45,111,.55)");
-  c.strokeStyle = g; c.lineWidth = w * 0.2; c.lineCap = "round";
-  c.beginPath(); c.moveTo(w / 2, w / 2); c.lineTo(w / 2 + dx, w / 2 + dy); c.stroke();
-}
-function joyLache() {
-  tenu = false; idDoigt = null; joy.classList.remove("tenu");
-  manche.style.transform = ""; joyX = joyY = 0; dessinerTrace(0, 0, joy.getBoundingClientRect().width);
-  envoyer("/j?x=0&y=0&v=" + $("vmax").value * 10 + conduiteArgs());
-}
-joy.addEventListener("pointerdown", e => {
-  e.preventDefault(); joy.setPointerCapture(e.pointerId); idDoigt = e.pointerId;
-  tenu = true; joy.classList.add("tenu"); joyPos(e.clientX, e.clientY); boucleJoy();
-});
-joy.addEventListener("pointermove", e => { if (tenu && e.pointerId === idDoigt) joyPos(e.clientX, e.clientY); });
-["pointerup", "pointercancel", "lostpointercapture"].forEach(n => joy.addEventListener(n, e => { if (tenu && e.pointerId === idDoigt) joyLache(); }));
-
-// un message toutes les 70 ms tant que le doigt est posé (jamais deux à la fois)
-let padConduit = false;      // la manette conduit (joystick gauche)
-let vitesseFacteur = 1;      // R2 turbo / L2 précision
-function boucleJoy() {
-  if (!tenu && !padConduit) return;
-  if (surCerveau && !BASE) return;
-  if (!enVol) {
-    enVol = true;
-    const v = Math.round(Math.min(1000, $("vmax").value * 10 * vitesseFacteur));
-    fetch(BASE + `/j?x=${joyX.toFixed(2)}&y=${joyY.toFixed(2)}&v=${v}${conduiteArgs()}`, {cache: "no-store"})
-      .then(() => { if (!enLigne) marquer(true, true); }).catch(() => marquer(false)).finally(() => enVol = false);
-  }
-  affLecture();
-  setTimeout(boucleJoy, 70);
-}
-function affLecture() {
-  const v = Math.round(Math.max(Math.abs(joyY), Math.abs(joyX) * 0.6) * $("vmax").value);
-  $("lVit").textContent = v;
-  const a = Math.atan2(joyX, joyY) * 180 / Math.PI;
-  $("lDir").textContent = v === 0 ? "—" : Math.abs(joyY) < 0.15 ? (joyX > 0 ? "↻ droite" : "↺ gauche")
-    : joyY > 0 ? (Math.abs(a) < 15 ? "↑ tout droit" : a > 0 ? "↗ droite" : "↖ gauche") : "↓ recule";
-}
-$("libre").onclick = () => { envoyer("/libre"); toast("Roues libres : tu peux le pousser"); };
-$("klaxon").onclick = () => { envoyer("/figure?n=13&doux=" + ($("doux").checked ? 1 : 0)); toast("👋 Coucou !"); };
-
-// ---------- figures ----------
-const FIGURES = [
-  [1, "🌀", "Toupie 360", "un tour, il a le tournis"],
-  [2, "🚀", "Turbo 720", "deux tours, vite"],
-  [3, "🕺", "Danse", "déhanché et pas chassés"],
-  [4, "♾️", "Huit", "deux cercles de 20 cm"],
-  [5, "⛷️", "Slalom", "entre des plots imaginaires"],
-  [6, "🧦", "Moonwalk", "il recule en glissant"],
-  [7, "💗", "Cœur", "il dessine un cœur"],
-  [8, "🙅", "Non non non", "il secoue la tête"],
-  [9, "🙆", "Oui oui", "il hoche"],
-  [10, "↩️", "Demi-tour", "180°"],
-  [11, "🥴", "Pompette", "un verre de trop"],
-  [12, "🚓", "Patrouille", "carré de 30 cm, sirènes"],
-];
-FIGURES.forEach(([n, ic, nom, desc]) => {
-  const b = document.createElement("button"); b.className = "tuile";
-  b.innerHTML = `<i>${ic}</i>${nom}<small>${desc}</small>`;
-  b.onclick = () => {
-    document.querySelectorAll(".tuile.joue").forEach(t => t.classList.remove("joue"));
-    b.classList.add("joue"); setTimeout(() => b.classList.remove("joue"), 4000);
-    envoyer(`/figure?n=${n}&doux=${$("doux").checked ? 1 : 0}`);
-  };
-  $("figures").appendChild(b);
-});
-
-// ---------- néons ----------
-const AMBIANCES = [
-  [0, "❤️", "Rouge doux"], [1, "🎨", "Couleur"], [2, "🫁", "Respire"], [3, "🌈", "Arc-en-ciel"], [4, "🚨", "Police"],
-  [5, "🚘", "K2000"], [6, "🔥", "Feu"], [7, "🪩", "Disco"], [8, "☄️", "Comète"], [9, "🌑", "Éteint"],
-  [10, "🤖", "Comme Claudy"],      // la base copie en direct les LED de Claudy (visage, voix, gens)
-];
-const NUANCES = ["ff0078", "ff1a1a", "ff7a00", "ffd000", "39ff14", "00e5ff", "2060ff", "8a2be2", "ffffff"];
-let neon = {a: 0, c: "ff0078", l: 160, s: 5, suit: 1};
-AMBIANCES.forEach(([n, ic, nom]) => {
-  const b = document.createElement("button"); b.className = "tuile"; b.dataset.a = n;
-  b.innerHTML = `<i>${ic}</i>${nom}`;
-  b.onclick = () => { neon.a = n; envoyerNeons(); };
-  $("ambiances").appendChild(b);
-});
-NUANCES.forEach(c => {
-  const b = document.createElement("button"); b.className = "nuance"; b.dataset.c = c; b.style.background = "#" + c;
-  b.setAttribute("aria-label", "couleur " + c);
-  b.onclick = () => { neon.c = c; if (neon.a === 0 || neon.a >= 3 && neon.a !== 8) neon.a = 1; envoyerNeons(); };
-  $("nuancier").insertBefore(b, $("nuancier").lastElementChild);
-});
-$("pipette").addEventListener("input", e => { neon.c = e.target.value.slice(1); if (neon.a === 0 || neon.a >= 3 && neon.a !== 8) neon.a = 1; affNeons(); });
-$("pipette").addEventListener("change", envoyerNeons);
-const cLum = curseur("lum", v => Math.round(v / 2.55) + " %", (v, fin) => { neon.l = v; if (fin) envoyerNeons(); });
-const cVit = curseur("vit", v => v, (v, fin) => { neon.s = v; if (fin) envoyerNeons(); });
-$("suit").addEventListener("change", () => { neon.suit = $("suit").checked ? 1 : 0; envoyerNeons(); });
-function envoyerNeons() {
-  affNeons();
-  envoyer(`/neons?a=${neon.a}&c=${neon.c}&l=${neon.l}&s=${neon.s}&suit=${neon.suit}`);
-}
-function affNeons() {
-  document.querySelectorAll("#ambiances .tuile").forEach(t => t.classList.toggle("choisi", +t.dataset.a === neon.a));
-  document.querySelectorAll(".nuance").forEach(t => t.classList.toggle("choisi", t.dataset.c === neon.c));
-  const c = "#" + neon.c, ap = $("apercu"), dur = (11 - neon.s) * 0.35 + "s";
-  const fonds = {
-    0: "linear-gradient(90deg,#c8140a,#5a0804,#c8140a)", 1: c, 2: c,
-    3: "linear-gradient(90deg,red,orange,yellow,lime,cyan,blue,violet,red)",
-    4: "linear-gradient(90deg,#0030ff 50%,#ff0010 50%)", 5: "radial-gradient(circle at 50% 50%,#ff0000 0 12%,#300 30%,#000 60%)",
-    6: "linear-gradient(90deg,#ff3000,#ffa000,#a01000,#ff6000)", 7: "linear-gradient(90deg,#f0f,#0ff,#ff0,#0f0)",
-    8: `linear-gradient(90deg,transparent 60%,${c})`, 9: "#000", 10: "linear-gradient(90deg,#28beff,#46ebaa,#28beff)",
-  };
-  ap.style.background = fonds[neon.a];
-  ap.style.backgroundSize = neon.a === 3 || neon.a === 8 ? "200% 100%" : "";
-  ap.style.animation = neon.a === 2 || neon.a === 0 || neon.a === 10 ? `resp ${dur} ease-in-out infinite` :
-    neon.a === 3 || neon.a === 8 ? `defile ${dur} linear infinite` : neon.a === 4 || neon.a === 7 ? `flash ${dur} steps(2) infinite` :
-    neon.a === 5 ? `k2000 ${dur} ease-in-out infinite alternate` : "";
-  ap.style.opacity = neon.a === 9 ? 0 : Math.max(.15, neon.l / 255);
-  $("pipette").value = c;
-}
-const st = document.createElement("style");
-st.textContent = "@keyframes resp{50%{opacity:.25}}@keyframes defile{to{background-position:-200% 0}}@keyframes flash{50%{filter:blur(14px) hue-rotate(180deg)}}@keyframes k2000{from{transform:translateX(-40%)}to{transform:translateX(40%)}}";
-document.head.appendChild(st);
-
-// ---------- visage ----------
-const HUMEURS = [[0, "😐", "Neutre"], [1, "😊", "Content"], [2, "😢", "Triste"], [3, "😠", "Fâché"], [4, "😮", "Surpris"], [5, "😴", "Endormi"], [6, "🤔", "Curieux"]];
-HUMEURS.forEach(([n, ic, nom]) => {
-  const b = document.createElement("button"); b.className = "tuile"; b.innerHTML = `<i>${ic}</i>${nom}`;
-  b.onclick = () => { document.querySelectorAll("#humeurs .tuile").forEach(t => t.classList.toggle("choisi", t === b)); envoyer("/humeur?n=" + n); };
-  $("humeurs").appendChild(b);
-});
-// "" : numéro retiré, pas de bouton (les numéros suivants ne bougent pas)
-const ANIMS = ["", "😉 Clin d'œil", "🤪 Louche", "🙄 Roule des yeux", "🥴 Pompette", "😵‍💫 Tournis", "😍 Amoureux", "🤩 Ébloui", "😭 Larmes",
-  "😡 Colère", "💤 Dodo", "👀 Suit du regard", "😲 Sursaut", "❄️ Neige", "", "😖 Hoquet", "🌈 Arc-en-ciel", "🎆 Feu d'artifice",
-  "💭 Réfléchit", "👂 Écoute", "🎃 Halloween", "😤 Boude", "🥱 Bâille", "😂 Rire", "🤧 Atchoum", "👾 Glitch",
-  "⚽ Balle", "✨ Luciole", "☄️ Comète", "💋 Bisou volant", "❓ Question", "❗ Exclamation", "🕰️ Heure", "🎵 Musique",
-  "📶 Chargement", "🌀 Hypnose", "📡 Radar", "🌋 Lave", "🔷 Kaléidoscope", "🌌 Galaxie", "🎯 Cible", "🏁 Damier",
-  "🏃 Fugue", "🏓 Rebond", "🎰 Jackpot", "⏳ 3, 2, 1", "🌠 Étoiles filantes", "🌧️ Pluie", "📟 Morse", "🔍 Zoom",
-  "🌘 Éclipse", "🕳️ Trou noir", "☯️ Yin yang", "🐠 Aquarium", "👻 Fantôme", "🦋 Papillon", "🚂 Petit train", "🚀 Fusée",
-  "🛸 Soucoupe", "🐟 Poissons", "🐍 Serpent", "🐝 Abeille", "🦆 Canards", "", "🍕 Pizza", "🕷️ Araignée",
-  "🔋 Batterie", "🔥 Flammes", "💫 Hyperespace", "📺 Vieille télé", "🌸 Fleur",
-  "🦷 Dentier", "🫧 Chewing-gum", "🚗 Essuie-glace", "🐣 Poussin", "🔮 Boule à neige", "🏓 Ping-pong", "🎲 Dés", "🏹 Qui ?", "🧞 Oracle"];
-ANIMS.forEach((nom, n) => {
-  if (!nom) return;
-  const b = document.createElement("button"); b.className = "puce"; b.textContent = nom; b.dataset.n = n;
-  b.onclick = () => { aleaStop("A"); envoyer("/anim?n=" + n); };
-  $("anims").appendChild(b);
-});
-const b0 = document.createElement("button"); b0.className = "puce"; b0.textContent = "✋ Arrêter"; b0.onclick = () => { aleaStop("A"); envoyer("/anim?n=0"); }; $("anims").appendChild(b0);
-
-const STYLES = ["Claudy", "Néon", "Dessin animé", "Pixel 8 bits", "Matrice LED", "Écran vert", "Terminal ambre", "Robot", "Losange",
-  "Pastel", "Bonbon", "Glacier", "Chat de nuit", "Viseur", "Éclipse", "Arc-en-ciel", "Minuit", "Fantôme", "Mosaïque", "Alarme",
-  "Grands yeux", "Lumignon", "Rétro TV", "Bulle",
-  "🧑 Humain bleu", "🧑 Humain vert", "🧑 Humain marron", "🧑 Humain noisette", "🧑 Humain gris", "🧑 Humain humeur",
-  "🥸 Moustachu", "", "🧛 Vampire", "🐉 Dragon", "🧸 Doudou", "🧟 Zombie", "⭐ Star", "🧚 Fée", "💘 Amoureux", "🐐 Chèvre", "👽 Extraterrestre", "🥊 K.-O.",
-  "🏴‍☠️ Pirate", "🤓 Premier de la classe", "😎 Frimeur", "👶 Bébé", "💄 Diva", "🦆 Canard", "🐰 Lapin", "⛄ Bonhomme de neige", "", "👴 Papy ronchon"];
-let style = +(localStorage.style || 0); if (!STYLES[style]) style = 0;
-function montrerStyle(n) {
-  style = STYLES[n] ? n : 0; localStorage.style = style;
-  $("stNom").textContent = STYLES[style];
-  document.querySelectorAll("#styles .puce").forEach(p => p.classList.toggle("choisi", +p.dataset.n === style));
-}
-function styleVoisin(sens) { let n = style; do n = (n + sens + STYLES.length) % STYLES.length; while (!STYLES[n]); choisirStyle(n); }
-function choisirStyle(n) { aleaStop("S"); montrerStyle(n); envoyer("/style?n=" + style); }
-STYLES.forEach((nom, n) => {
-  if (!nom) return;
-  const b = document.createElement("button"); b.className = "puce"; b.textContent = nom; b.dataset.n = n; b.onclick = () => choisirStyle(n);
-  $("styles").appendChild(b);
-});
-montrerStyle(style);
-$("stPrec").onclick = () => styleVoisin(-1);
-$("stSuiv").onclick = () => styleVoisin(1);
-// 🎲 Aléatoire : le cerveau fait défiler les animations ou les visages, sans bruit, même si l'appli est fermée
-const alea = {A: false, S: false}, ALEA_NOM = {A: "anims", S: "styles"};
-function aleaMaj(e) {
-  const suivait = alea.S;
-  for (const k of ["A", "S"]) {
-    alea[k] = !!e[ALEA_NOM[k]];
-    const b = $("alea" + k); b.classList.toggle("plein", alea[k]); b.setAttribute("aria-pressed", alea[k]);
-    b.textContent = alea[k] ? `⏹ Arrêter l'aléatoire (${e["fait" + k]}/${e["total" + k]})` : "🎲 Aléatoire";
-  }
-  document.querySelectorAll("#anims .puce").forEach(p => p.classList.toggle("choisi", alea.A && +p.dataset.n === e.anim));
-  if ((alea.S || suivait) && e.style >= 0 && e.style < STYLES.length) montrerStyle(e.style);
-}
-function aleaCmd(k, on) {
-  return pcGet(cvUrl("/alea?" + ALEA_NOM[k] + "=" + (on ? 1 : 0))).then(aleaMaj)
-    .catch(() => { if (on) toast("⚠️ Cerveau injoignable, ou à mettre à jour"); });
-}
-function aleaStop(k) { if (alea[k]) { alea[k] = false; aleaCmd(k, false); } }       // un choix à la main reprend la main
-["A", "S"].forEach(k => $("alea" + k).onclick = () => aleaCmd(k, !alea[k]));
-setInterval(() => { if ($("p-visage").classList.contains("active") && !document.hidden) pcGet(cvUrl("/alea")).then(aleaMaj).catch(() => {}); }, 2000);
-$("cligne").onclick = () => envoyer("/cligne");
-let demo = false;
-function demoMaj(on) { demo = on; $("demo").classList.toggle("plein", on); $("demo").textContent = on ? "⏹ Arrêter le spectacle" : "🎪 Grand spectacle"; }
-$("demo").onclick = () => {                                // le cerveau envoie tout : visages, animations, bruitages, répliques, bras, LED
-  const on = !demo; demoMaj(on);
-  pcGet(cvUrl("/party?boucle=1&on=" + (on ? 1 : 0))).then(e => demoMaj(e.on)).catch(() => { demoMaj(false); toast("⚠️ Cerveau injoignable"); });
+#define APPLI_VERSION "27c1e4d8be"
+static const uint8_t APPLI_GZ[] PROGMEM = {
+31,139,8,0,0,0,0,0,2,255,188,189,105,155,27,199,117,40,252,157,191,162,8,45,
+4,36,0,3,96,86,98,184,220,225,38,81,230,102,14,165,216,166,39,98,3,104,96,154,
+108,116,67,221,13,112,70,227,121,30,57,139,109,121,209,98,201,54,45,199,145,157,43,91,
+162,125,157,248,198,78,236,216,55,254,224,121,242,71,248,7,226,159,240,158,173,170,171,27,
+13,204,144,82,94,39,212,160,171,171,107,57,117,234,236,117,234,212,241,11,215,207,223,250,
+226,141,139,106,59,25,250,103,142,157,194,63,202,119,130,193,233,82,63,42,97,129,235,244,
+224,207,208,77,28,213,221,118,162,216,77,78,151,198,73,191,182,86,210,197,129,51,116,79,
+151,38,158,123,127,20,70,73,73,117,195,32,113,3,168,118,223,235,37,219,167,123,238,196,
+235,186,53,122,168,122,129,151,120,142,95,139,187,142,239,158,110,86,135,206,142,55,28,15,
+205,243,56,118,35,122,112,58,240,28,132,85,221,108,173,239,37,167,187,225,196,141,114,253,
+58,163,145,239,214,134,97,199,131,63,247,221,78,13,10,106,93,103,132,13,88,99,217,117,
+227,220,135,79,240,73,97,95,113,226,36,227,184,214,113,96,224,201,110,166,133,142,239,116,
+239,213,146,200,9,98,127,220,133,162,163,180,151,120,73,166,145,243,190,51,238,237,230,190,
+76,182,221,161,91,235,134,126,24,89,85,159,106,45,182,150,91,171,88,215,247,130,123,42,
+114,125,221,73,18,142,187,219,53,15,170,150,212,118,228,246,79,151,22,240,193,173,143,130,
+65,182,254,208,9,188,190,27,39,166,158,46,168,223,141,225,107,168,75,35,60,195,227,58,
+181,192,79,199,78,29,175,213,212,6,244,229,169,158,171,248,101,85,189,210,82,229,214,138,
+234,29,60,236,214,85,171,209,90,169,212,213,21,87,93,61,248,230,213,139,170,239,117,183,
+61,55,82,208,182,130,117,159,120,106,228,68,128,125,170,227,196,174,42,71,97,39,76,106,
+93,106,169,214,115,71,0,76,152,116,144,84,143,41,252,95,223,139,134,247,157,200,93,192,
+218,175,70,225,24,208,54,113,23,70,206,192,93,168,40,55,225,198,92,213,133,150,93,103,
+172,202,210,18,53,91,77,63,151,247,175,38,48,140,87,97,17,22,16,96,30,52,209,230,
+126,134,97,207,235,227,48,253,19,227,160,10,48,234,134,35,124,236,193,170,66,153,51,78,
+34,183,174,110,122,110,160,2,87,1,190,6,137,234,157,184,12,99,137,2,55,169,171,90,
+13,128,67,152,113,230,216,194,115,180,137,58,97,128,3,244,38,161,23,193,0,195,225,208,
+197,105,119,195,215,198,174,90,215,229,167,161,110,232,197,30,244,25,142,7,248,188,121,235,
+250,13,128,212,216,103,56,168,238,174,19,64,177,63,30,122,7,159,192,23,208,102,228,14,
+156,168,167,158,91,56,214,142,194,48,217,35,20,129,29,133,248,210,238,57,209,189,245,90,
+173,31,6,189,182,224,10,60,198,225,176,19,185,237,167,154,78,179,211,236,65,1,64,58,
+128,247,253,197,214,226,178,60,182,218,79,45,246,151,22,151,176,62,15,175,253,84,191,233,
+174,246,22,161,192,13,186,244,125,167,217,109,186,240,60,136,188,184,253,84,103,169,115,178,
+211,93,7,32,66,23,73,56,106,63,229,54,0,3,176,2,142,27,26,92,235,174,245,251,
+240,8,155,58,105,63,181,188,218,91,89,195,238,67,216,47,3,108,191,239,116,150,28,40,
+160,233,227,243,74,103,165,5,207,219,214,183,126,187,185,127,236,185,189,78,184,83,139,189,
+215,189,96,208,238,132,81,15,136,8,148,172,15,189,128,233,78,187,177,142,251,235,158,151,
+212,18,103,84,219,246,6,219,62,252,75,120,7,181,105,135,2,186,0,80,77,61,166,68,
+174,239,118,147,118,0,27,101,125,170,192,180,72,91,11,104,150,31,142,249,213,254,49,164,
+163,213,78,216,219,221,27,58,209,192,11,96,0,219,46,246,216,110,54,26,207,172,35,29,
+139,187,81,232,251,181,142,187,237,76,60,24,4,127,72,223,116,128,108,12,96,214,176,76,
+19,39,42,243,138,85,214,121,176,92,194,139,80,89,135,55,73,123,165,209,80,205,149,209,
+206,66,179,190,184,172,198,94,141,190,117,123,213,210,230,37,117,35,10,213,77,126,46,85,
+175,141,129,0,135,213,120,55,78,220,97,109,236,85,99,152,57,204,42,242,250,184,82,61,
+47,134,213,222,109,247,125,119,103,29,255,83,235,65,47,221,196,11,131,54,244,62,30,6,
+235,35,167,215,3,48,215,112,69,221,96,82,142,157,190,91,3,208,57,53,47,0,230,128,
+229,149,117,32,235,2,248,229,149,198,8,22,66,128,160,96,183,132,48,201,113,146,132,1,
+48,131,209,56,169,50,72,247,104,34,94,176,13,67,73,100,166,250,137,87,20,64,104,193,
+133,86,64,150,58,114,122,222,56,110,55,116,195,123,221,113,20,195,247,163,208,195,93,184,
+206,11,228,240,52,144,154,141,128,86,224,131,254,160,13,243,70,226,223,219,11,71,78,215,
+75,118,219,245,165,253,99,183,183,189,94,207,13,182,246,52,84,176,207,227,222,16,217,17,
+144,154,253,99,237,126,216,5,202,63,129,61,10,31,239,193,234,3,21,117,219,139,163,29,
+21,135,190,215,83,188,84,136,237,149,117,121,91,11,251,125,0,83,187,53,218,217,63,118,
+12,185,171,27,237,101,192,238,0,102,6,53,15,214,39,110,35,207,128,9,12,156,17,224,
+13,192,81,128,79,15,180,226,106,5,219,225,102,84,135,128,136,251,192,109,183,150,160,58,
+61,222,103,188,91,107,0,124,234,192,65,146,35,117,183,10,159,219,248,134,123,154,177,141,
+219,111,98,251,184,191,4,173,151,240,249,254,54,180,83,131,157,212,117,1,88,247,35,103,
+4,93,210,42,236,97,95,188,104,140,23,52,29,179,37,224,119,118,45,151,97,147,88,171,
+253,212,234,234,170,110,170,30,222,155,222,32,72,66,42,251,82,1,68,137,40,113,167,43,
+49,97,49,213,238,133,211,85,136,212,84,160,43,164,88,178,119,107,190,219,79,218,136,185,
+235,83,245,99,66,119,6,20,16,168,126,30,228,235,190,155,36,72,55,16,175,96,225,234,
+203,214,42,54,20,173,146,134,224,218,20,20,240,181,140,165,141,232,59,113,247,136,84,245,
+195,104,216,38,145,169,92,63,185,140,195,237,56,176,191,13,173,97,212,88,179,17,166,37,
+8,147,235,161,73,157,230,103,69,20,63,179,218,203,52,16,234,69,201,38,19,224,224,216,
+104,1,245,186,54,158,1,196,30,58,94,192,107,222,36,98,215,247,195,251,181,93,6,162,
+166,155,166,156,41,33,14,147,118,170,25,244,146,70,114,2,83,17,205,68,201,7,122,66,
+212,0,182,159,217,168,251,84,84,23,176,233,55,29,63,236,222,131,13,211,178,182,10,193,
+32,191,110,2,74,236,89,1,60,27,52,255,32,4,180,58,116,87,216,77,45,167,77,173,
+81,75,184,9,35,23,230,25,237,229,119,207,116,195,41,162,208,250,241,215,56,173,51,210,
+198,243,48,17,107,29,152,168,4,206,36,187,197,167,177,150,56,126,218,190,16,18,5,24,
+213,45,227,143,231,85,17,105,7,185,41,9,135,21,192,55,232,66,163,129,44,178,76,100,
+121,105,26,197,86,52,76,24,68,45,218,3,211,147,61,2,239,41,160,85,119,199,113,226,
+245,119,107,34,3,219,36,108,17,161,129,35,141,39,131,61,198,206,214,114,186,223,232,119,
+223,243,125,38,75,113,18,133,247,220,54,176,14,20,3,206,227,240,164,76,56,89,171,222,
+210,5,72,200,65,95,104,19,76,237,194,187,64,88,184,148,123,214,232,103,207,150,164,165,
+202,244,162,8,71,135,5,4,41,209,71,73,50,134,149,86,109,5,194,226,192,247,98,16,
+137,161,180,23,122,3,144,47,221,56,30,199,85,229,249,34,240,185,40,241,61,197,191,247,
+70,97,236,17,216,64,158,119,176,255,44,255,149,157,10,232,87,198,221,90,93,108,1,118,
+87,214,157,120,4,208,134,85,131,79,219,205,250,114,150,109,178,116,34,61,168,250,182,227,
+135,105,63,78,7,248,221,56,113,215,9,79,218,173,103,212,201,103,114,88,176,180,242,204,
+244,148,183,43,184,0,176,94,176,47,199,17,40,10,56,14,205,130,9,25,235,205,22,32,
+35,215,246,43,207,213,145,216,153,65,116,129,22,186,51,71,177,248,140,90,205,143,98,113,
+237,25,69,255,150,232,223,2,140,74,209,191,22,253,179,71,136,203,9,42,221,0,191,4,
+132,40,63,213,239,244,151,220,165,234,83,189,110,183,223,201,140,35,140,10,6,129,251,113,
+17,38,173,201,226,51,26,239,22,115,172,205,89,108,173,180,250,121,112,1,21,181,218,175,
+15,246,136,9,53,179,165,189,189,136,25,232,51,214,104,250,192,125,103,2,165,9,19,167,
+127,139,83,160,65,112,44,101,135,214,232,52,186,141,158,33,224,109,22,136,236,153,207,152,
+120,211,76,188,5,107,144,197,172,249,156,30,75,29,63,5,123,215,139,186,190,91,149,161,
+40,100,153,207,84,133,157,119,171,162,7,84,84,11,22,113,121,205,188,233,192,7,238,114,
+127,109,165,162,86,27,207,84,214,137,107,242,56,13,3,85,128,91,177,61,151,118,219,233,
+3,46,238,105,82,82,42,173,79,207,142,150,161,181,246,12,77,179,213,50,235,123,242,241,
+166,137,178,130,221,183,89,224,85,123,133,211,5,94,181,87,184,179,55,99,92,176,134,235,
+252,1,254,98,114,221,198,165,214,130,214,138,94,245,246,114,78,72,181,128,169,71,142,51,
+108,228,101,108,88,1,148,232,233,63,192,140,0,154,241,182,210,132,7,155,193,169,45,59,
+139,93,84,228,58,32,184,57,160,20,54,246,179,21,113,10,60,224,198,51,5,29,156,196,
+14,90,220,65,15,132,109,101,225,155,204,4,197,211,12,188,137,176,225,136,105,27,103,247,
+82,145,136,99,205,119,63,223,137,70,132,140,56,113,172,238,120,32,98,37,238,78,82,35,
+62,164,89,141,161,173,204,165,215,31,87,62,96,130,223,1,253,32,12,98,36,227,117,254,
+189,87,40,150,85,242,34,98,35,35,80,18,179,181,4,139,101,134,34,183,40,50,100,181,
+158,140,61,223,53,79,208,71,108,30,70,227,174,59,91,214,92,173,152,198,234,35,223,245,
+2,254,154,127,239,205,98,105,235,5,236,111,90,53,241,1,142,238,158,45,69,214,17,204,
+110,86,150,65,198,126,114,84,164,182,236,115,245,51,26,124,44,152,32,10,141,67,211,6,
+44,72,111,29,255,83,131,47,161,36,33,35,26,200,22,32,167,244,35,5,255,116,15,240,
+33,78,205,150,210,86,167,245,148,86,107,150,252,156,89,246,34,9,243,48,45,108,142,100,
+211,204,46,250,26,107,9,238,224,16,177,175,16,127,86,172,166,150,116,67,138,240,64,203,
+118,121,181,123,158,160,202,77,164,95,211,7,121,73,215,194,215,213,199,2,105,177,130,9,
+157,213,197,84,150,14,222,148,16,178,203,211,227,160,168,180,28,239,77,11,166,216,113,27,
+255,67,171,129,224,231,170,2,182,236,40,163,161,227,175,91,100,3,9,159,129,192,154,168,
+56,168,21,56,158,63,141,235,107,162,249,144,162,180,195,100,206,80,156,90,211,94,61,163,
+226,177,150,132,6,105,222,77,172,14,97,251,237,182,86,190,76,157,60,149,195,106,138,129,
+54,165,180,159,108,201,190,0,169,217,61,202,158,138,220,145,235,36,229,197,42,96,192,208,
+217,41,55,170,176,195,42,21,179,199,164,169,250,200,77,0,100,123,115,27,89,202,53,130,
+220,135,70,121,36,60,111,78,105,195,164,93,54,178,186,201,34,233,38,79,166,137,224,156,
+240,107,178,242,104,134,91,111,46,175,79,139,227,102,65,9,145,156,96,247,254,182,27,185,
+122,66,202,19,229,20,109,198,26,129,44,203,206,90,190,19,243,97,12,53,125,91,179,157,
+195,143,108,6,36,159,187,195,2,193,130,229,9,236,19,185,235,178,129,87,241,224,154,169,
+34,11,114,64,175,185,178,162,91,151,29,136,157,200,251,147,206,138,147,246,94,191,27,142,
+221,61,39,240,134,100,154,107,227,163,106,198,202,117,98,23,244,207,26,16,117,229,5,125,
+116,32,1,164,254,215,61,119,183,31,57,67,216,115,244,29,168,49,200,51,216,14,188,237,
+244,64,88,69,134,12,226,34,172,178,101,134,219,95,46,170,132,194,144,72,3,48,96,102,
+200,104,67,116,225,31,113,100,16,13,124,219,192,48,7,229,215,104,75,3,47,89,105,141,
+230,27,243,166,217,180,116,83,39,207,204,140,221,208,210,237,47,19,221,201,124,162,124,167,
+227,218,8,64,180,116,74,100,73,123,146,15,14,19,89,172,15,96,25,70,227,196,22,131,
+8,65,166,184,27,61,67,139,158,3,127,131,241,208,141,188,110,59,113,58,99,96,243,248,
+28,23,210,114,178,8,223,78,118,71,238,105,178,213,109,237,105,122,229,140,128,8,64,25,
+85,6,130,148,127,78,229,134,117,155,211,228,89,151,38,157,5,93,89,180,17,196,98,164,
+28,227,32,64,171,48,58,240,186,247,246,140,12,61,197,177,114,54,180,188,230,120,178,209,
+115,7,213,12,187,17,148,28,85,1,29,43,85,219,232,150,121,83,57,202,48,147,237,241,
+176,51,19,78,12,151,69,203,218,186,152,26,228,73,196,175,173,30,106,125,69,195,102,102,
+211,180,196,96,244,84,163,209,88,19,139,5,10,95,49,250,254,162,131,135,132,43,188,117,
+200,4,95,173,15,221,96,124,52,59,247,98,198,150,152,217,37,54,13,95,69,131,216,20,
+95,53,206,31,86,125,114,74,14,131,120,95,6,213,246,157,56,169,117,183,61,191,199,227,
+179,10,246,178,13,53,244,55,103,122,222,132,43,227,47,45,99,242,59,38,191,252,86,72,
+113,198,236,56,95,51,88,44,210,12,184,39,216,35,32,104,115,255,248,219,222,224,41,180,
+136,47,76,239,117,30,206,152,119,108,207,237,134,145,99,12,58,235,71,216,248,29,39,238,
+142,125,183,192,168,36,14,30,203,132,189,136,228,198,8,13,233,199,138,176,120,166,81,162,
+81,176,123,217,77,38,166,160,134,181,111,77,155,4,137,217,77,22,24,33,103,217,185,45,
+235,64,189,185,22,175,139,223,168,230,78,0,132,113,126,46,216,239,145,76,5,178,44,43,
+150,201,17,127,179,226,43,252,116,241,72,123,47,55,192,60,96,219,221,109,183,123,207,237,
+61,79,32,177,63,94,90,233,172,173,174,238,207,169,174,103,146,234,122,28,174,0,44,231,
+11,101,100,31,149,169,222,50,94,47,238,243,241,93,95,32,14,56,195,145,214,48,102,236,
+247,2,125,107,121,182,114,96,105,21,107,89,177,14,193,94,228,215,197,61,177,158,47,216,
+63,198,15,50,194,35,50,160,253,99,237,54,69,40,108,135,126,143,48,35,191,179,52,50,
+55,139,13,0,128,74,189,49,186,253,209,144,123,55,220,157,185,225,208,110,187,178,52,185,
+95,109,173,20,216,109,231,99,83,214,252,175,125,28,176,104,168,87,40,22,242,114,70,95,
+109,48,34,151,99,158,152,162,21,116,8,48,216,118,103,154,164,154,108,42,195,191,194,139,
+214,82,83,232,218,51,79,98,13,84,78,194,86,92,144,250,112,127,172,185,107,213,167,186,
+157,78,239,100,127,166,169,15,182,245,235,32,70,246,0,221,90,251,4,224,122,130,132,81,
+15,223,250,76,76,221,200,245,221,199,167,89,211,243,41,38,39,136,98,227,168,208,160,148,
+238,128,212,139,59,79,148,130,193,118,123,151,131,126,88,208,216,227,123,171,172,222,45,73,
+65,115,84,18,84,165,187,250,192,13,178,190,13,241,176,102,26,93,37,70,54,65,227,217,
+209,44,18,45,91,167,37,165,118,6,103,195,54,15,81,150,150,26,150,62,199,206,63,254,
+172,147,115,0,138,16,35,145,52,36,186,60,21,123,121,14,62,189,230,45,129,72,140,90,
+243,235,123,226,69,50,238,141,172,51,35,235,203,88,51,222,143,94,20,142,68,184,42,163,
+62,178,106,148,150,237,74,6,163,185,121,85,71,195,117,61,24,3,234,122,249,240,1,109,
+52,200,25,42,242,214,36,146,187,107,29,55,185,239,162,69,159,27,67,251,159,55,66,143,
+181,216,225,150,108,255,244,82,49,175,98,242,144,167,252,28,177,50,205,23,172,80,27,211,
+171,54,206,104,62,81,16,231,130,198,24,25,217,52,93,180,208,10,166,231,117,83,122,17,
+185,61,164,16,141,170,239,13,221,42,114,163,106,199,31,187,80,214,232,87,225,101,101,218,
+183,161,251,57,68,102,169,145,10,151,10,40,12,175,85,75,206,94,101,157,238,245,48,56,
+146,222,152,49,110,168,101,148,174,155,136,152,138,224,174,87,181,64,104,182,157,184,13,233,
+48,139,222,40,200,113,49,115,182,42,63,112,248,77,125,232,140,164,252,136,150,148,86,222,
+248,152,193,144,28,121,201,216,115,211,110,89,163,161,133,222,218,203,152,31,113,27,14,195,
+4,85,239,170,2,226,140,107,81,85,175,141,61,10,19,132,245,13,96,164,7,15,89,45,
+31,156,115,162,168,8,37,52,69,158,198,217,213,57,130,160,237,244,231,136,9,209,203,185,
+31,160,53,197,238,174,134,246,181,52,230,119,38,54,6,138,101,209,109,118,102,180,89,227,
+161,83,179,181,20,146,173,148,36,19,127,173,53,139,230,67,148,222,234,100,134,172,76,253,
+172,164,109,231,69,213,108,71,135,202,170,249,29,27,13,174,117,102,235,124,24,182,137,219,
+125,62,105,58,34,3,155,207,30,105,36,12,132,52,36,112,181,69,246,19,253,198,86,254,
+242,214,13,169,38,182,143,180,255,197,70,129,93,191,152,122,69,131,27,225,56,142,221,39,
+240,68,100,2,72,172,166,148,246,116,200,146,173,45,21,201,111,251,105,253,78,142,155,89,
+106,228,202,180,225,178,80,110,73,27,155,178,53,46,22,135,176,20,10,63,233,20,80,8,
+171,230,158,165,237,199,179,213,71,131,91,17,112,145,199,178,74,35,169,77,77,248,210,130,
+1,107,198,169,49,165,24,63,21,13,54,221,104,18,198,123,216,192,74,134,227,138,57,203,
+84,201,186,83,230,181,91,104,172,3,10,253,248,33,130,203,132,45,68,221,59,5,209,119,
+5,83,194,186,245,201,24,170,219,0,102,179,233,177,58,80,224,163,13,162,53,109,218,60,
+154,89,6,187,152,54,193,144,206,143,228,31,77,156,123,243,76,29,54,62,55,113,62,248,
+85,199,216,104,240,137,17,235,80,59,204,92,235,38,105,108,93,39,152,56,232,247,4,146,
+82,160,8,156,156,18,59,143,20,119,39,138,25,105,220,200,215,116,115,115,60,98,217,102,
+87,178,166,61,250,48,47,225,112,219,10,205,87,182,222,162,227,164,103,238,58,75,12,165,
+186,34,133,38,33,172,88,202,91,250,222,142,219,99,213,143,212,238,200,54,154,210,234,147,
+40,188,214,58,52,202,204,14,34,166,5,207,6,49,61,142,179,249,152,82,243,188,65,139,
+90,199,72,197,185,2,115,200,23,203,184,75,142,100,45,50,170,230,73,13,32,216,87,123,
+169,1,32,109,157,233,225,255,26,186,160,231,170,242,40,114,251,110,20,215,64,50,5,122,
+209,171,129,28,196,82,13,62,86,246,158,203,107,169,105,48,242,122,234,56,201,69,41,239,
+31,59,181,32,167,15,78,45,200,105,30,12,50,151,179,61,110,116,6,160,115,170,99,142,
+115,116,248,153,130,251,84,23,182,99,124,186,132,81,195,37,229,245,244,47,100,182,53,114,
+29,156,46,29,188,9,69,85,69,124,199,141,212,40,28,71,10,87,98,90,100,43,157,57,
+133,140,86,55,74,112,227,86,249,231,25,24,40,188,151,90,186,183,91,176,23,221,210,153,
+243,216,202,14,204,239,209,27,63,215,245,22,120,148,5,3,198,136,89,110,154,127,217,3,
+222,136,162,131,95,36,202,27,14,15,30,2,212,161,95,60,86,145,54,198,80,66,184,156,
+130,61,162,91,164,208,87,110,114,232,220,61,199,79,188,163,172,1,235,87,183,118,172,233,
+100,135,198,204,197,180,116,211,133,69,15,122,17,76,241,209,247,255,253,191,127,255,182,186,
+121,240,112,226,162,87,52,82,102,77,120,104,167,22,96,64,103,142,29,59,133,209,181,210,
+128,135,39,114,96,254,120,250,230,180,245,63,117,254,202,198,203,23,190,152,45,195,163,40,
+80,55,102,95,166,89,8,244,235,112,200,135,44,135,28,186,161,150,161,62,130,1,203,57,
+64,166,164,162,208,119,79,151,188,225,32,11,216,87,56,96,209,156,254,81,237,124,220,162,
+29,176,40,141,75,243,50,20,12,43,44,201,60,237,242,48,82,131,25,229,189,162,114,138,
+12,212,47,10,250,193,24,185,82,182,165,25,29,20,183,223,49,133,105,15,246,79,13,49,
+167,123,195,25,199,41,166,232,161,140,116,67,24,83,84,58,115,217,167,157,226,6,106,132,
+213,1,112,198,16,81,77,149,161,24,227,131,240,136,207,193,67,150,239,98,216,91,227,209,
+193,195,184,126,106,97,100,218,206,162,27,198,176,40,10,207,81,20,96,83,146,149,68,20,
+3,148,123,240,198,124,148,155,51,179,13,24,67,191,52,107,74,47,228,34,86,99,32,11,
+254,216,35,12,0,229,90,144,192,30,183,5,222,216,29,240,56,59,209,213,16,91,203,77,
+10,165,169,146,234,57,137,83,27,158,46,53,74,103,254,242,225,131,175,171,23,128,254,122,
+126,186,91,230,125,211,164,111,190,161,110,97,88,90,126,131,89,3,34,202,137,251,44,19,
+235,110,102,157,29,182,246,145,146,47,22,6,77,251,66,1,157,199,137,188,18,250,185,237,
+130,210,168,139,227,120,255,155,167,22,168,240,204,41,82,142,21,41,199,37,178,165,105,56,
+208,231,32,86,225,116,65,45,222,129,41,52,224,215,196,241,199,80,117,101,25,186,99,245,
+36,173,127,29,145,148,11,179,51,59,242,168,97,128,217,49,95,209,39,205,210,77,238,98,
+52,178,138,249,208,30,206,230,187,63,157,55,27,233,148,90,198,145,210,15,154,87,179,96,
+94,248,59,51,49,168,62,115,90,51,119,123,111,28,150,10,86,114,37,187,144,211,251,70,
+168,161,19,37,187,56,177,183,222,84,55,240,247,44,12,75,63,233,68,47,58,49,146,74,
+252,234,95,213,230,56,26,129,152,233,102,119,213,220,78,65,118,4,201,69,179,90,96,17,
+176,153,122,72,183,124,6,242,71,191,84,23,184,202,225,163,233,133,189,240,122,64,75,243,
+145,34,122,148,31,72,22,114,102,39,227,113,135,210,153,27,66,146,96,227,30,60,4,28,
+9,135,94,236,242,41,77,60,218,226,185,117,61,20,168,148,96,152,6,96,66,53,61,148,
+216,11,49,26,203,236,116,155,152,108,183,160,245,200,119,107,64,25,128,237,182,164,152,76,
+246,26,81,208,173,44,11,225,95,130,23,41,197,97,236,210,20,31,157,53,186,30,203,12,
+136,78,190,27,12,146,237,211,165,22,34,21,105,9,247,220,221,109,15,15,203,198,192,118,
+75,36,75,118,67,80,16,221,4,176,35,236,247,75,202,114,227,156,46,221,8,99,26,158,
+26,7,46,136,52,64,166,61,228,222,246,166,184,229,152,23,234,224,39,234,188,205,59,167,
+150,152,217,63,83,100,61,220,235,247,12,122,26,69,173,116,230,98,48,9,119,221,40,79,
+138,17,56,242,123,36,223,131,12,145,195,111,142,112,162,51,35,122,172,192,221,81,208,242,
+189,196,18,92,204,162,228,214,28,24,18,112,153,81,24,244,136,112,227,238,38,249,174,174,
+224,13,66,163,15,112,83,250,140,43,242,43,172,177,83,85,225,88,37,142,90,126,65,175,
+55,200,64,44,108,128,216,82,40,165,92,191,118,225,229,203,55,47,30,85,78,49,2,138,
+120,203,108,17,69,170,161,121,159,171,117,123,155,32,46,167,179,245,96,11,252,232,31,79,
+45,120,176,87,206,92,145,99,198,193,9,100,189,35,39,86,254,193,79,80,252,205,195,98,
+195,71,58,13,139,13,211,116,129,71,2,239,74,64,239,152,24,10,136,56,239,242,177,220,
+42,242,112,196,20,160,104,88,8,250,141,23,133,65,93,221,194,125,65,223,198,9,81,79,
+255,4,29,51,6,28,141,0,174,10,143,97,82,235,4,184,98,156,177,248,119,183,119,30,
+132,109,248,176,136,174,53,151,102,155,56,65,144,230,15,35,133,178,99,226,6,160,35,20,
+241,63,195,232,187,189,141,137,219,205,74,107,88,126,55,220,205,110,131,151,194,93,216,3,
+221,123,211,98,31,43,5,233,146,157,98,237,153,154,33,47,27,82,116,46,59,99,218,103,
+191,92,129,156,149,93,109,113,163,149,44,33,220,127,197,3,233,187,33,226,183,234,14,23,
+98,101,189,189,224,69,169,108,62,213,44,79,25,189,91,90,206,229,243,253,115,132,73,35,
+173,56,128,41,209,92,105,101,2,44,13,88,245,57,168,230,140,143,32,169,64,253,37,224,
+128,155,161,127,180,202,196,47,111,32,109,193,243,67,9,114,141,25,194,13,16,219,75,222,
+0,198,17,167,132,55,59,45,14,205,84,28,154,201,19,236,243,23,165,233,182,110,154,152,
+159,158,43,43,157,184,179,90,38,125,89,86,12,182,228,199,255,170,87,3,27,213,98,5,
+110,202,48,62,120,40,103,157,78,145,233,6,9,83,66,39,236,241,112,255,162,114,64,233,
+5,165,91,51,30,216,124,196,109,198,64,53,185,190,96,15,203,52,70,149,163,104,134,82,
+86,62,161,160,8,160,97,154,103,142,119,178,232,61,99,92,122,26,6,161,68,244,153,133,
+44,60,119,234,99,176,123,133,153,155,173,70,34,60,126,101,195,227,5,58,221,133,121,12,
+156,17,3,65,62,38,28,61,195,234,240,167,154,235,96,247,122,142,163,217,125,62,217,4,
+205,100,62,248,216,158,204,165,8,21,145,158,59,129,85,3,58,169,194,14,236,174,174,239,
+166,171,139,136,27,122,66,144,1,157,152,62,198,100,77,0,136,119,129,105,227,242,31,255,
+180,147,14,59,52,150,236,188,103,13,239,72,48,200,238,75,140,186,18,9,215,235,24,250,
+4,0,249,229,111,108,128,220,12,65,114,80,84,69,163,248,13,36,150,184,241,200,34,30,
+161,72,1,188,7,169,117,110,206,121,33,110,90,166,47,226,14,107,40,245,218,66,254,4,
+196,164,210,153,87,152,90,160,204,116,152,50,66,31,176,204,190,88,36,179,231,116,17,172,
+62,91,102,47,24,116,102,116,17,136,117,80,116,225,224,225,144,61,89,184,183,231,143,143,
+63,201,42,75,75,214,248,86,179,227,163,234,79,62,192,176,179,233,142,81,151,222,60,225,
+144,101,201,85,40,71,204,31,162,254,136,7,185,166,71,185,134,96,4,1,97,132,16,53,
+3,110,229,149,32,249,122,198,152,205,207,195,100,175,151,174,191,124,241,230,227,10,94,24,
+109,29,105,169,107,150,4,222,213,194,9,79,60,118,113,19,231,4,107,35,135,180,85,47,
+114,6,97,80,5,106,211,63,120,88,85,35,16,91,18,160,107,57,250,43,245,139,68,246,
+105,33,16,79,49,200,88,156,36,46,148,146,90,180,17,10,36,158,187,201,57,63,236,150,
+178,242,100,113,3,169,13,25,100,174,148,144,143,164,157,139,100,45,205,74,230,13,57,78,
+94,36,151,159,57,146,240,119,55,217,36,163,166,180,59,83,210,123,244,246,127,40,54,118,
+186,68,80,238,186,227,153,146,222,20,216,182,65,230,29,71,143,1,185,105,125,13,250,123,
+17,214,170,80,53,105,204,215,143,180,60,229,58,155,51,85,96,80,172,55,252,131,135,78,
+130,102,255,89,226,81,190,185,141,199,108,238,8,131,28,103,116,253,141,177,218,166,231,163,
+140,168,19,93,242,252,225,141,153,6,134,195,123,239,68,25,92,176,212,71,92,253,243,219,
+227,100,190,41,111,182,172,7,60,41,187,200,89,181,72,215,185,22,106,188,61,54,91,219,
+181,144,183,239,76,206,111,135,222,206,108,196,122,244,224,239,213,121,10,8,2,29,5,152,
+35,124,17,70,94,156,177,246,31,66,217,174,188,124,245,242,193,55,110,94,220,124,92,234,
+134,70,11,151,36,92,158,77,60,25,176,23,1,183,5,166,34,59,23,2,153,198,45,188,
+216,106,168,214,226,74,73,97,6,1,132,9,98,61,161,22,19,1,212,108,198,8,153,145,
+147,108,43,104,226,106,179,217,82,173,214,107,75,107,181,214,138,58,185,130,100,96,73,181,
+214,240,248,201,90,109,105,77,53,87,106,88,90,107,46,213,22,161,135,218,242,218,151,116,
+235,79,185,125,119,169,219,43,45,156,57,133,231,144,20,114,220,22,240,222,93,224,192,192,
+39,56,207,90,105,117,9,40,16,121,244,128,223,181,64,125,193,106,107,166,13,62,65,141,
+109,72,20,101,23,223,47,45,3,161,131,118,150,160,34,80,229,147,166,58,135,170,228,171,
+175,30,94,61,157,112,171,169,78,182,182,87,215,252,102,83,173,182,94,108,54,27,69,51,
+74,235,55,86,0,8,107,219,205,198,154,15,191,214,94,4,169,34,253,96,181,191,182,180,
+182,106,62,144,85,57,135,70,71,250,122,109,73,53,161,183,230,114,203,7,64,47,46,189,
+184,218,74,63,94,236,44,186,75,77,248,88,239,168,129,94,253,215,17,17,211,44,15,167,
+75,203,166,64,178,60,0,85,68,226,154,93,74,88,185,198,107,75,43,181,214,18,76,17,
+168,89,102,30,77,24,125,107,109,123,109,109,122,122,171,52,189,252,44,174,184,61,153,4,
+32,85,227,228,118,115,165,145,31,22,205,124,97,128,34,232,100,80,64,184,231,26,113,91,
+197,86,220,39,178,214,182,30,211,92,219,154,37,166,20,43,69,49,40,142,172,22,25,137,
+249,253,31,216,18,179,182,219,96,69,237,173,96,177,248,234,193,47,144,94,116,67,144,253,
+201,97,130,234,32,29,220,251,180,202,2,118,184,9,253,229,192,56,61,146,195,21,5,84,
+150,55,134,29,15,227,30,45,147,231,124,90,236,246,251,110,146,85,187,177,157,243,60,211,
+226,102,116,116,40,183,96,158,114,179,151,96,199,156,135,20,83,218,105,56,230,1,195,41,
+7,137,92,234,111,101,245,53,13,40,156,182,22,174,16,98,44,94,229,92,98,48,7,13,
+80,203,160,246,24,198,9,71,160,58,207,84,243,88,122,17,90,145,110,58,35,175,231,37,
+7,15,15,85,138,16,59,114,27,195,64,38,175,17,121,201,97,178,187,24,199,253,113,92,
+188,186,185,29,115,94,44,46,150,222,253,131,172,81,5,182,84,152,144,173,196,77,84,223,
+29,239,208,73,45,23,80,95,118,207,231,1,67,122,38,249,34,166,83,116,63,237,182,137,
+167,182,204,188,113,28,97,239,20,169,216,218,244,133,177,165,113,58,255,183,126,244,223,191,
+127,59,163,105,163,133,10,4,97,80,83,48,203,34,133,162,130,106,141,222,29,153,223,248,
+204,163,55,254,112,106,97,156,211,172,231,246,10,205,7,174,51,78,251,253,254,255,203,245,
+123,131,107,168,43,23,47,224,148,129,66,161,151,124,94,151,150,116,51,95,90,145,41,23,
+141,146,211,67,165,227,76,5,155,71,111,252,135,210,12,32,21,170,136,156,20,65,38,131,
+124,68,210,221,222,151,4,212,51,133,195,51,87,128,124,108,123,253,62,230,164,140,201,240,
+29,80,104,19,46,54,2,162,71,14,36,236,169,170,243,104,134,81,15,223,143,145,101,163,
+61,15,213,22,12,43,137,98,23,93,223,93,223,246,33,205,246,169,216,178,38,12,117,211,
+25,99,202,216,153,194,38,89,186,0,41,128,111,152,99,139,185,229,39,66,59,28,177,18,
+21,227,240,139,183,100,161,117,0,134,240,57,0,7,76,57,248,243,175,15,163,33,84,57,
+107,183,56,185,100,136,72,158,181,66,229,35,176,86,95,120,233,108,21,2,27,26,2,94,
+124,227,187,205,163,232,44,88,125,84,58,243,252,145,43,247,49,68,229,18,218,213,198,10,
+115,172,22,234,160,57,252,121,57,16,250,79,216,130,201,253,16,81,112,145,220,17,159,207,
+160,68,125,49,179,10,182,20,54,27,5,78,167,249,27,200,236,222,207,106,11,93,229,221,
+205,214,202,131,135,128,202,238,225,126,205,100,135,253,154,51,205,41,201,148,59,115,101,49,
+103,77,217,20,155,161,16,27,32,52,198,103,151,165,192,50,194,25,24,161,253,146,135,123,
+35,51,142,72,242,227,26,50,119,100,177,6,173,185,121,66,82,104,140,0,233,199,45,54,
+69,52,230,152,34,30,135,217,3,224,80,200,61,163,151,245,176,173,42,245,121,179,46,203,
+102,109,45,47,167,162,112,107,45,187,95,249,139,194,29,123,152,58,123,243,224,205,23,174,
+108,188,240,248,234,172,64,0,65,188,221,154,21,1,113,51,165,123,176,110,169,255,13,249,
+220,97,6,0,47,232,135,113,105,182,31,249,2,210,246,77,167,15,24,8,52,29,141,27,
+208,81,84,85,163,177,23,171,63,255,82,17,218,158,56,120,136,241,90,170,119,194,233,118,
+199,46,144,255,63,255,177,174,157,171,241,137,112,60,1,198,224,128,216,25,83,132,20,81,
+121,254,132,157,165,71,221,237,176,41,167,208,62,191,201,83,136,225,38,191,57,197,18,16,
+142,216,26,180,117,211,141,41,126,231,37,19,205,68,190,24,27,134,80,235,138,23,39,150,
+23,243,136,67,5,201,105,226,29,141,44,29,97,196,103,64,119,65,24,34,149,28,184,129,
+45,82,138,39,86,15,193,119,132,112,71,189,27,248,219,242,203,22,172,126,212,179,124,80,
+163,89,66,170,168,109,164,80,96,232,23,74,133,34,115,130,192,63,114,163,24,67,59,81,
+30,24,129,184,139,214,95,32,90,159,86,244,140,122,155,4,194,172,194,150,25,195,17,228,
+205,98,129,59,234,221,2,122,116,165,100,244,81,146,85,20,198,189,145,207,44,28,203,244,
+14,222,160,0,61,204,12,224,113,232,192,32,10,129,236,127,250,201,225,0,166,148,209,169,
+97,60,201,12,245,106,197,106,23,133,115,134,21,70,54,203,156,36,150,9,56,28,170,11,
+201,24,6,17,193,123,208,182,49,204,72,138,61,95,114,186,131,118,241,169,231,250,138,135,
+238,184,252,74,78,141,239,83,76,86,116,158,233,5,188,21,133,35,142,92,132,210,131,223,
+226,177,51,137,1,193,61,24,72,108,19,230,98,255,244,211,100,75,86,145,125,225,241,86,
+20,183,251,9,88,0,212,163,35,144,91,73,230,230,193,207,83,37,25,20,151,3,76,178,
+203,238,2,4,195,19,207,6,26,202,78,38,215,242,167,216,124,175,120,193,228,202,244,120,
+25,33,62,13,154,205,25,50,55,254,41,6,125,174,112,208,188,192,159,2,103,230,140,89,
+7,100,206,31,242,145,57,82,215,25,186,145,243,217,177,164,243,206,240,224,97,228,88,40,
+233,13,7,226,176,27,94,166,208,114,31,47,191,160,160,59,14,9,16,19,155,150,99,138,
+115,70,52,91,141,67,147,92,99,214,154,236,233,156,67,29,154,206,240,243,51,229,207,172,
+36,254,178,21,39,72,180,163,139,207,184,35,113,18,217,213,250,188,93,207,63,225,13,73,
+50,127,28,21,23,6,118,193,237,2,65,46,26,221,73,20,239,254,242,225,71,239,171,207,
+143,49,202,173,214,101,104,2,213,158,224,65,183,179,57,77,119,164,155,196,128,194,51,133,
+44,253,112,117,18,62,191,228,123,240,253,163,175,125,239,191,127,255,150,186,233,50,173,140,
+142,162,47,194,199,87,189,40,196,8,173,71,95,123,31,63,231,199,35,232,140,6,119,166,
+69,146,89,145,25,80,251,6,235,66,180,57,30,125,240,195,41,219,13,159,103,192,187,57,
+4,95,153,204,159,247,129,21,128,146,149,90,53,70,219,97,130,145,246,78,132,9,201,242,
+241,71,159,206,206,35,39,0,62,187,205,247,2,70,33,218,98,96,14,148,51,60,214,51,
+207,239,116,39,55,248,65,62,212,123,203,11,232,76,41,31,128,19,196,140,116,254,214,130,
+243,62,221,9,121,204,139,15,251,140,142,164,83,162,99,119,202,86,62,237,159,158,169,74,
+206,193,205,201,133,8,119,48,70,104,125,135,3,58,123,88,112,36,188,158,92,112,135,33,
+249,120,127,161,48,150,37,60,204,19,63,115,156,39,15,29,230,45,55,160,13,244,15,223,
+82,151,188,193,17,55,222,228,166,11,84,108,155,124,66,191,252,13,236,90,255,224,159,48,
+220,162,112,156,128,55,231,208,254,18,101,213,157,152,14,187,78,185,41,180,229,21,217,40,
+52,118,240,208,157,97,212,166,28,154,194,219,228,228,236,108,229,158,79,182,35,131,148,15,
+110,136,245,141,194,123,165,236,75,110,20,222,194,178,142,133,101,120,216,56,46,10,1,205,
+182,127,173,83,202,124,116,21,237,88,22,66,218,33,68,131,141,96,128,220,186,129,70,62,
+173,222,219,223,98,136,149,141,204,51,250,228,83,208,115,215,23,26,131,189,22,203,134,135,
+130,90,19,235,159,121,244,131,55,120,154,66,119,244,223,195,215,30,65,55,182,26,148,246,
+190,255,239,115,219,155,79,136,163,1,135,208,10,254,78,157,213,157,193,94,228,8,246,108,
+147,205,92,184,120,193,229,46,104,205,143,190,254,145,58,71,120,166,188,174,119,52,8,216,
+91,155,126,31,253,83,88,91,234,54,237,82,61,250,250,207,254,7,246,183,125,104,32,26,
+92,140,99,199,147,67,131,111,41,124,218,61,218,86,71,100,13,80,182,84,250,214,27,224,
+181,15,177,17,46,63,10,179,61,115,147,226,216,157,209,104,188,11,156,16,197,23,140,122,
+239,251,7,159,208,41,129,11,7,159,196,34,245,240,193,80,60,24,192,207,172,2,87,21,
+211,151,212,20,100,129,239,207,127,68,91,241,16,221,185,162,185,212,213,121,10,211,71,51,
+11,244,71,193,190,61,86,227,161,9,103,226,118,85,235,207,191,198,34,132,164,237,41,56,
+52,190,112,64,209,226,175,232,96,233,67,66,11,169,54,91,253,90,230,32,86,203,68,237,
+165,246,191,165,156,185,158,190,60,178,43,156,197,143,77,55,136,149,71,18,61,40,111,162,
+127,11,76,35,118,210,248,39,92,122,255,169,245,207,1,118,150,149,78,51,221,31,77,243,
+60,31,193,26,34,46,168,1,34,200,227,75,24,55,80,148,214,182,63,90,87,68,13,226,
+53,128,22,130,45,206,93,114,16,163,197,40,140,241,238,53,151,174,80,195,252,69,106,141,
+202,160,206,152,204,73,85,148,210,220,0,150,222,139,241,158,182,185,66,45,103,193,41,58,
+81,20,159,39,237,60,111,22,215,217,20,90,86,60,159,56,58,89,247,90,224,38,103,155,
+246,71,241,181,112,152,49,237,55,151,115,10,5,84,192,237,64,0,205,118,146,121,115,24,
+69,30,197,120,148,9,248,222,198,184,139,123,149,64,55,7,28,79,32,122,140,226,13,92,
+153,210,153,231,21,246,117,20,98,52,138,95,193,36,166,184,1,123,51,40,207,103,71,52,
+71,177,184,3,207,92,52,24,17,29,109,148,23,251,120,100,24,191,228,31,172,18,20,157,
+174,120,12,141,122,244,25,139,245,23,56,112,221,152,21,242,86,94,142,29,126,129,132,230,
+34,53,58,151,73,240,137,243,87,88,102,227,153,232,24,118,10,20,53,24,240,193,155,175,
+141,61,138,135,63,130,149,122,56,26,159,27,251,190,123,136,157,26,170,29,221,80,13,160,
+117,6,160,113,10,185,5,210,50,198,160,228,216,88,28,137,246,2,152,215,209,142,213,221,
+198,151,218,222,201,182,209,79,75,139,97,184,55,93,28,67,118,183,203,192,128,178,237,192,
+104,186,36,41,198,143,29,52,49,29,145,9,221,161,152,60,83,230,250,203,135,239,189,173,
+228,132,58,41,60,85,197,55,14,1,161,126,29,116,226,240,137,116,90,190,74,244,51,66,
+252,115,17,8,2,49,243,11,212,50,76,50,140,25,138,134,117,190,124,3,192,49,239,196,
+150,67,142,247,171,227,217,7,109,179,149,155,120,96,54,234,135,86,192,234,220,250,173,210,
+25,80,37,209,100,16,31,85,182,238,68,172,37,231,183,206,45,228,3,100,96,221,118,198,
+73,109,132,39,107,51,209,97,5,109,193,50,204,13,82,159,185,101,138,220,185,97,112,11,
+51,185,199,159,137,71,22,90,187,84,58,131,225,197,135,9,101,84,83,98,175,26,233,129,
+143,194,179,20,75,121,185,12,63,158,37,150,29,182,115,224,91,14,127,22,33,252,37,60,
+27,1,219,2,179,7,6,52,240,39,216,24,247,189,254,103,232,249,187,66,231,114,109,43,
+235,12,65,36,142,189,94,145,224,225,202,209,222,2,201,195,122,53,125,136,154,138,156,145,
+151,128,214,247,122,246,152,198,172,33,12,123,163,220,8,174,134,36,230,143,156,56,239,27,
+177,223,216,35,97,228,192,226,251,33,166,42,201,162,245,73,235,228,193,81,173,154,182,0,
+129,107,115,253,222,99,139,15,244,25,206,255,250,184,227,123,71,83,176,110,165,129,45,93,
+39,162,159,142,138,220,131,143,67,242,118,241,85,191,61,57,21,21,36,198,95,174,37,97,
+228,83,68,85,200,36,9,152,170,254,202,171,93,242,80,156,150,154,116,15,50,234,90,114,
+49,114,179,181,184,84,17,9,155,225,74,86,105,2,172,248,245,244,161,101,100,5,125,55,
+26,130,176,95,87,155,208,182,211,163,243,20,114,188,249,84,231,204,118,146,140,218,11,11,
+205,147,173,122,115,101,173,14,251,18,254,46,161,65,161,158,161,89,87,241,176,248,124,18,
+149,184,126,198,150,48,159,68,29,205,108,14,109,190,64,230,184,15,222,80,151,194,72,4,
+58,28,73,206,32,158,205,132,128,160,225,112,132,244,188,235,163,55,254,160,3,27,228,236,
+43,155,46,121,133,208,206,90,219,85,119,199,49,104,191,160,175,1,248,151,95,80,215,63,
+167,142,35,228,51,103,235,171,106,81,142,141,27,237,165,174,180,15,176,135,38,137,131,95,
+96,92,238,193,195,196,69,129,165,126,244,67,23,48,221,77,119,236,207,243,17,124,159,45,
+154,236,178,157,7,4,83,77,181,249,212,58,162,71,224,209,48,73,18,154,56,52,47,28,
+130,119,99,27,131,9,123,169,53,128,28,57,136,141,35,6,89,93,109,80,226,33,4,204,
+85,188,11,222,19,231,21,146,19,96,225,29,144,5,209,237,106,116,63,6,191,133,97,171,
+173,122,11,144,11,254,127,49,135,94,179,195,169,124,82,186,10,137,221,9,30,115,49,185,
+51,47,139,15,221,127,86,132,16,6,120,117,46,45,68,173,79,0,56,143,44,90,149,30,
+131,46,30,1,153,114,52,208,0,102,58,114,114,131,9,195,19,248,26,174,56,148,67,128,
+146,53,183,13,229,65,122,40,217,23,172,40,241,249,106,253,76,167,222,4,70,151,63,149,
+200,151,193,231,226,225,133,186,1,64,187,230,253,17,87,122,174,205,29,26,46,206,253,113,
+253,115,159,82,21,158,227,200,44,152,52,251,182,102,76,218,118,127,125,54,243,166,49,28,
+125,226,71,247,147,113,182,224,207,78,122,186,202,13,170,27,155,203,104,192,252,66,86,148,
+42,50,178,56,189,249,226,180,24,95,100,164,64,253,70,35,199,139,40,187,8,197,65,103,
+249,202,57,144,89,147,48,196,3,68,41,245,209,70,176,17,252,113,197,244,42,215,7,214,
+103,5,226,205,28,207,38,101,236,24,56,100,163,109,155,28,29,192,213,233,5,233,123,72,
+232,1,142,28,228,70,67,158,234,152,120,1,95,1,163,226,19,14,101,76,201,109,74,1,
+207,85,202,40,240,24,66,54,124,115,193,237,79,159,35,181,156,118,55,221,33,64,83,2,
+220,244,69,138,189,19,97,228,65,189,39,147,194,135,206,221,207,14,141,110,68,225,32,114,
+134,120,56,201,11,98,216,38,254,193,195,184,32,180,30,58,205,132,11,26,42,42,193,183,
+8,239,145,110,235,200,20,21,83,190,224,105,74,20,38,85,223,235,110,131,4,138,12,20,
+196,166,87,27,59,32,153,129,108,214,193,228,2,192,60,213,203,1,224,230,120,2,180,215,
+84,69,97,47,114,251,227,24,45,29,32,212,0,41,198,163,68,214,80,88,206,153,226,188,
+204,115,48,6,218,100,59,188,196,109,22,198,112,216,167,131,167,19,9,151,158,192,108,11,
+29,158,71,217,57,111,154,141,18,43,251,96,56,34,28,16,253,80,211,119,244,4,253,68,
+9,55,0,229,144,42,157,201,85,214,25,207,126,244,143,234,156,62,52,227,4,168,247,21,
+215,215,49,52,127,249,240,189,223,41,19,0,35,117,139,199,19,186,158,255,42,111,79,252,
+238,221,175,98,186,190,255,250,46,250,81,168,112,86,87,244,93,79,59,181,172,207,196,101,
+61,99,66,161,233,232,239,208,234,62,167,131,110,24,141,98,172,249,243,63,169,243,248,59,
+173,168,141,222,71,77,128,5,203,244,66,120,180,152,243,66,86,216,17,71,176,181,141,180,
+111,120,42,71,99,145,117,208,185,203,214,193,233,211,3,167,22,48,237,6,252,197,187,188,
+201,106,137,110,222,36,231,39,185,46,133,208,0,212,203,166,13,165,228,175,34,55,241,207,
+194,164,66,199,78,197,221,200,27,1,204,74,152,108,13,164,42,175,155,148,214,143,1,61,
+134,221,247,180,58,13,45,168,211,103,64,13,232,142,49,220,176,62,112,147,139,62,69,30,
+158,219,189,220,43,123,189,138,174,236,227,29,50,167,81,169,163,35,19,72,57,43,248,233,
+30,200,77,187,240,95,32,96,227,40,80,47,109,94,191,86,7,241,48,118,203,62,112,111,
+127,51,9,35,32,92,183,225,179,173,138,58,123,86,62,93,87,251,192,251,147,238,182,42,
+191,90,73,191,78,95,238,235,126,49,10,201,234,121,34,157,78,53,14,53,168,111,156,99,
+48,240,250,187,229,73,101,29,155,57,182,176,160,106,230,127,42,60,248,15,100,59,137,173,
+2,167,175,177,50,134,243,242,6,85,14,165,72,33,135,161,86,69,81,244,69,85,165,156,
+211,65,43,169,82,37,57,55,51,21,88,39,155,163,46,87,177,107,55,177,132,34,108,3,
+116,144,166,90,183,52,230,42,94,219,78,182,200,209,136,34,70,81,13,71,123,28,198,12,
+169,50,16,223,58,129,6,52,238,46,159,23,161,60,176,88,13,141,135,164,254,121,116,255,
+32,218,122,131,158,27,215,105,206,34,7,195,58,80,26,164,94,24,116,177,71,144,227,2,
+78,183,167,231,143,77,58,58,139,219,88,40,55,30,254,240,48,45,153,0,11,83,163,199,
+20,19,198,71,180,234,2,87,248,44,166,115,36,104,243,245,56,219,210,2,102,227,85,101,
+130,92,27,166,133,6,112,1,127,27,57,0,252,168,66,131,62,0,248,98,160,48,55,96,
+208,19,119,4,143,130,19,155,186,210,53,117,106,15,28,167,93,63,6,59,73,109,190,124,
+243,213,115,215,191,80,165,31,183,46,94,169,170,243,87,46,190,186,113,225,102,85,209,127,
+72,112,198,116,33,40,71,174,211,39,0,120,33,214,128,95,148,211,97,93,205,252,31,204,
+209,182,100,96,216,138,167,23,200,204,169,28,123,1,235,169,218,161,82,161,158,206,109,108,
+94,132,62,74,165,57,29,216,61,57,25,57,154,160,199,198,148,238,9,57,26,167,123,164,
+4,229,110,148,232,193,29,235,143,3,22,80,24,186,229,0,245,30,103,140,251,112,102,119,
+37,52,131,85,85,73,50,248,170,242,44,60,174,160,68,139,202,28,212,25,165,246,11,45,
+101,86,128,18,10,248,97,182,210,51,158,63,225,111,214,245,34,229,95,98,247,235,122,189,
+224,165,174,118,86,149,206,161,129,174,141,144,131,182,109,186,80,231,249,165,77,97,133,204,
+231,68,188,207,170,61,4,95,91,79,174,134,79,188,139,74,85,13,69,243,54,125,65,92,
+55,253,10,158,211,119,200,185,172,87,248,168,95,234,36,157,22,11,78,107,98,97,141,11,
+77,99,41,207,205,213,163,50,83,141,153,172,53,139,208,106,101,159,122,109,155,153,102,104,
+83,102,150,57,178,102,77,84,47,219,89,2,50,34,80,125,59,140,147,0,94,171,231,85,
+169,189,214,88,107,210,66,216,77,0,253,178,224,145,121,211,92,158,5,140,108,181,102,30,
+6,217,215,45,123,238,217,87,139,165,125,92,114,218,215,176,232,214,102,206,205,1,9,136,
+205,80,180,14,255,188,198,184,45,245,149,175,32,234,212,5,80,212,44,209,9,104,55,247,
+169,168,194,217,111,53,190,62,251,44,153,242,198,110,92,174,212,25,178,166,105,122,194,150,
+159,46,203,0,42,117,18,139,166,251,40,26,30,146,14,252,146,251,159,249,105,225,240,112,
+243,236,31,211,13,227,62,231,106,91,245,126,24,93,116,186,219,229,123,204,119,189,190,42,
+47,252,53,128,249,203,8,231,47,215,151,190,92,95,168,227,241,203,44,187,191,39,173,86,
+42,249,29,57,12,39,238,101,224,15,229,123,200,158,43,235,66,205,72,244,199,139,62,133,
+174,197,41,149,50,240,74,229,4,20,70,202,37,111,100,77,163,170,246,176,181,125,235,59,
+103,120,195,141,122,99,151,190,196,129,219,139,32,139,7,180,37,191,30,149,116,101,173,101,
+1,153,100,38,113,140,45,83,181,131,39,193,131,1,29,233,32,18,203,70,51,109,45,7,
+102,104,211,223,4,99,42,203,36,134,84,149,55,194,129,178,216,211,85,214,192,214,105,244,
+222,136,6,126,155,106,111,169,227,48,116,249,66,23,97,193,186,72,76,83,224,233,86,72,
+174,18,177,234,234,245,203,130,26,153,141,188,126,140,23,184,156,174,48,108,37,252,181,244,
+149,230,42,20,181,240,1,254,125,185,247,252,87,152,208,124,89,4,142,167,5,15,160,229,
+10,46,126,102,221,137,23,50,37,55,166,46,152,12,142,2,231,145,163,71,153,87,211,68,
+185,146,101,203,152,16,103,253,152,240,50,192,77,123,152,246,152,206,10,91,106,243,228,11,
+186,61,155,242,183,118,33,39,65,156,70,78,84,153,18,43,93,208,41,60,91,144,52,139,
+76,130,90,121,28,249,85,53,140,97,184,173,229,70,3,8,26,41,53,49,44,31,82,18,
+179,228,129,123,95,109,116,194,8,51,47,36,120,147,186,27,149,65,148,75,144,122,185,201,
+45,111,232,130,236,89,46,147,16,220,173,59,88,19,223,15,99,186,140,66,118,71,223,5,
+193,154,123,220,235,58,76,24,131,176,22,195,92,92,216,219,49,232,183,142,223,134,239,249,
+87,85,213,235,117,25,207,126,165,222,247,160,204,223,213,157,248,174,19,233,126,147,74,5,
+201,132,153,218,168,251,130,155,232,169,89,219,51,51,229,74,61,217,118,131,114,132,173,69,
+245,240,30,64,57,170,223,133,189,0,29,180,213,141,136,242,62,3,128,239,130,118,84,174,
+208,22,246,41,184,138,210,181,104,177,11,134,125,47,186,126,207,44,55,131,12,145,2,164,
+110,80,14,104,176,25,2,127,252,56,137,84,109,221,146,254,230,198,117,164,2,44,109,45,
+252,245,151,23,202,119,191,130,151,57,124,133,130,67,190,194,169,72,191,18,184,80,247,43,
+58,79,227,87,6,187,81,88,249,114,103,97,61,157,187,203,74,100,25,192,59,244,2,123,
+29,59,208,176,233,132,241,79,42,225,26,225,254,178,198,9,152,206,227,132,31,157,138,6,
+96,10,149,56,244,39,110,153,64,80,89,47,164,61,148,230,64,36,192,54,229,183,236,145,
+201,0,72,168,202,46,72,185,3,96,17,160,0,105,6,226,192,227,170,170,197,70,163,97,
+175,19,147,203,227,184,92,21,149,108,71,225,125,213,88,215,141,209,2,0,233,174,147,2,
+39,120,34,35,60,198,139,71,58,233,45,11,90,84,0,248,99,232,27,46,44,48,43,86,
+94,97,102,110,29,99,121,207,243,85,93,184,202,88,68,202,46,154,174,234,78,175,87,46,
+77,198,88,51,139,145,212,17,148,242,143,162,109,98,55,195,236,135,91,170,170,171,78,178,
+93,199,203,241,154,171,184,37,65,148,162,88,57,245,156,90,94,102,68,228,177,34,136,83,
+114,195,173,242,132,74,143,62,248,9,154,64,44,149,49,112,77,138,107,88,11,164,20,41,
+202,128,162,131,153,235,202,54,182,220,238,66,207,72,186,143,107,140,63,171,110,151,238,133,
+200,132,95,196,179,201,108,142,218,130,53,59,206,232,94,174,80,149,240,30,86,217,180,150,
+159,43,241,62,193,26,142,143,9,14,176,214,85,62,233,161,134,99,52,40,96,53,253,253,
+6,197,182,232,239,69,248,224,35,24,21,6,220,53,148,239,128,86,82,161,66,150,210,37,
+57,35,189,68,165,50,181,118,34,195,112,158,236,74,157,83,242,192,27,61,1,22,84,56,
+3,180,245,218,76,16,27,184,109,242,112,193,48,37,153,21,254,50,137,156,228,193,228,168,
+201,201,42,79,131,132,81,39,227,79,93,34,206,172,1,32,169,39,89,149,44,66,21,25,
+176,73,34,84,52,38,36,254,72,22,234,14,241,142,102,3,145,61,111,92,96,147,13,42,
+197,35,178,182,91,12,129,151,251,218,198,43,208,232,237,219,154,209,192,36,206,235,95,39,
+76,22,54,206,193,182,108,82,176,97,186,53,157,130,173,185,196,41,216,86,50,89,192,78,
+170,102,115,210,188,218,92,150,191,13,213,92,174,47,111,47,65,165,19,91,85,2,167,73,
+148,141,125,166,191,79,100,18,177,181,56,15,27,254,165,60,108,185,60,109,217,215,139,185,
+188,108,106,113,178,114,117,177,190,2,125,251,203,245,149,90,179,190,118,181,213,168,47,225,
+115,77,10,172,1,113,206,79,24,205,75,242,227,68,182,49,191,5,77,45,215,87,213,74,
+189,85,95,173,45,193,211,82,189,165,154,240,111,165,222,188,2,85,154,43,245,85,108,121,
+73,45,98,113,13,139,23,225,245,201,250,146,15,31,213,234,171,95,178,250,51,153,54,160,
+75,147,103,35,219,45,128,113,109,123,5,193,215,106,110,47,93,93,171,3,179,86,205,37,
+252,227,172,40,74,174,7,255,183,170,26,221,90,29,224,11,29,168,38,253,7,107,188,120,
+18,228,142,70,183,81,195,23,173,26,190,168,209,11,123,16,198,176,15,131,48,102,253,236,
+32,150,212,234,246,201,171,205,85,248,179,8,15,77,252,211,108,226,223,169,245,144,180,121,
+171,180,28,173,220,219,147,178,88,233,219,19,91,91,154,13,94,189,120,237,101,198,68,204,
+95,0,131,249,203,135,15,255,128,127,63,63,117,37,230,217,210,86,21,183,35,157,124,167,
+154,239,190,65,180,39,123,252,159,107,137,49,154,170,189,247,59,194,53,241,241,209,107,125,
+230,140,222,255,252,79,54,113,130,77,67,33,199,216,16,35,172,142,100,165,202,31,255,138,
+27,147,50,30,82,24,240,203,247,191,73,3,130,71,42,167,96,39,30,194,191,227,95,54,
+86,64,7,203,47,200,48,196,165,71,117,222,250,103,26,134,20,201,251,187,210,240,223,209,
+59,15,227,52,15,126,66,103,240,74,8,68,160,22,218,104,91,169,123,0,169,232,197,91,
+87,209,164,1,27,28,47,188,43,151,111,79,170,10,88,107,111,139,248,197,29,109,174,214,
+14,158,167,247,38,251,232,100,152,12,178,9,32,91,75,240,255,133,41,31,159,222,235,237,
+115,154,190,167,247,130,125,99,189,190,83,169,223,5,210,92,46,33,25,131,97,209,57,196,
+236,152,112,173,211,65,121,48,174,220,160,10,115,80,233,17,98,0,232,211,123,222,190,125,
+130,145,71,48,227,12,98,102,68,40,14,76,72,15,213,36,79,99,32,195,15,94,76,112,
+44,8,183,56,28,186,229,0,159,130,219,141,45,34,179,19,36,213,19,160,212,19,150,216,
+57,55,21,210,98,41,208,185,118,144,162,155,13,142,148,221,108,52,139,3,59,36,80,79,
+152,255,242,168,38,72,251,141,253,251,53,32,68,187,155,228,103,8,163,13,223,47,151,234,
+228,190,171,24,222,50,194,225,141,44,153,34,9,7,48,143,114,73,110,186,170,194,75,52,
+170,211,216,106,200,46,39,149,202,33,125,160,27,128,97,103,117,212,97,65,140,97,133,50,
+110,167,142,43,3,242,77,157,167,206,240,35,51,119,103,222,120,28,209,31,65,177,237,128,
+34,150,108,36,73,228,65,119,88,7,177,172,59,166,80,47,196,115,158,43,136,94,62,94,
+235,41,226,210,172,250,172,191,51,231,164,11,195,128,221,118,81,103,185,21,2,144,72,96,
+28,220,194,107,55,65,173,25,251,62,214,188,181,113,254,197,139,155,102,138,73,42,107,226,
+77,118,176,197,64,10,230,95,128,191,93,127,220,3,237,23,192,7,101,189,49,55,201,61,
+226,21,49,160,226,146,188,105,224,10,50,226,69,140,97,35,95,39,32,63,72,24,190,215,
+69,41,199,181,65,137,226,57,72,155,232,9,78,0,108,120,120,1,4,185,219,140,245,91,
+37,1,86,135,4,242,244,61,44,81,149,39,73,34,187,245,230,41,185,158,1,134,201,232,
+101,173,147,128,72,164,37,0,80,24,208,152,140,24,201,95,16,9,158,214,41,229,88,181,
+182,41,247,220,33,222,1,103,7,168,228,60,23,120,70,156,76,1,138,242,92,69,9,70,
+71,97,92,128,254,148,115,190,147,69,92,73,90,182,132,206,75,137,93,157,237,254,177,101,
+89,119,40,244,159,115,233,73,8,96,68,70,255,192,36,171,192,86,64,163,193,1,32,43,
+96,193,7,221,44,228,159,160,97,172,99,228,25,187,184,117,94,54,154,83,149,143,92,161,
+145,4,106,57,227,56,246,146,131,223,38,117,161,16,140,46,200,165,182,108,93,2,85,218,
+50,34,9,170,151,85,213,71,173,66,48,107,52,142,183,203,123,214,59,32,192,227,182,66,
+133,187,219,109,179,150,146,51,19,105,92,34,154,128,75,111,16,138,201,175,86,202,214,141,
+200,142,98,225,5,39,113,235,65,120,159,101,85,64,104,85,230,151,64,215,250,50,26,110,
+82,9,126,195,0,72,132,84,167,24,157,225,119,138,244,199,167,176,126,236,2,66,225,213,
+197,94,128,250,46,182,195,109,104,13,24,75,242,122,162,232,112,73,189,159,213,206,246,166,
+244,250,61,211,154,120,53,100,139,165,243,2,202,85,70,87,59,76,39,169,163,229,2,41,
+154,134,26,146,91,44,37,29,30,127,24,98,176,15,91,18,112,159,238,240,153,56,126,153,
+193,91,5,121,185,1,239,231,108,214,137,23,115,88,222,46,25,208,144,114,233,161,146,50,
+58,181,44,123,133,228,68,147,10,164,138,154,74,160,221,107,122,123,225,245,140,133,22,27,
+52,7,92,115,73,77,3,134,191,139,190,8,248,243,69,38,64,90,239,47,45,208,21,144,
+168,144,78,202,37,253,187,239,13,46,121,129,71,157,106,21,241,71,239,115,12,36,10,85,
+156,202,255,224,33,17,79,164,11,252,97,1,56,232,124,99,12,100,42,73,9,152,91,31,
+69,116,29,40,69,174,248,9,246,98,6,11,13,86,213,30,90,27,129,236,167,168,62,183,
+19,77,32,165,145,2,18,4,162,22,9,103,69,112,146,151,101,175,87,197,29,48,196,251,
+58,121,237,108,5,55,34,77,223,235,129,194,29,202,79,116,23,92,103,173,139,235,128,184,
+101,72,226,158,138,68,109,3,52,2,4,31,1,1,217,45,151,106,181,17,98,68,57,18,
+187,118,13,170,145,225,101,65,65,25,104,241,105,201,115,132,108,216,201,51,154,156,135,21,
+21,230,180,84,30,113,249,121,105,144,157,197,10,218,152,6,147,92,197,218,11,239,7,6,
+43,35,67,229,19,230,113,165,102,73,244,86,169,62,30,17,75,229,135,46,166,144,245,45,
+29,53,225,70,166,58,75,116,7,61,23,99,225,114,253,176,40,81,52,70,138,141,177,246,
+12,128,20,113,130,215,131,12,199,244,203,204,183,170,77,54,178,111,139,218,156,218,136,133,
+99,154,219,9,210,42,211,7,143,41,53,75,237,65,1,208,105,10,178,34,169,76,155,157,
+50,83,38,140,208,206,140,201,186,158,25,236,233,125,228,255,98,60,13,233,210,7,64,34,
+196,198,137,69,56,82,146,67,2,145,132,55,144,109,153,208,178,194,127,234,116,88,202,237,
+161,202,127,124,178,158,6,32,64,119,27,196,225,13,134,206,145,228,68,24,224,139,185,243,
+194,92,145,148,214,165,24,42,116,97,229,164,59,216,182,116,33,138,248,113,42,38,16,163,
+251,10,34,251,105,179,251,184,90,149,165,232,9,98,61,93,77,101,173,90,198,146,61,225,
+175,115,205,175,167,211,44,203,114,81,63,117,89,156,233,38,128,125,53,151,43,217,239,142,
+61,57,100,242,130,209,158,202,244,159,149,169,138,38,100,213,40,154,12,131,238,38,222,201,
+98,195,142,239,116,49,192,59,107,0,200,42,132,231,166,27,62,235,15,144,134,158,214,77,
+232,101,130,174,168,147,66,192,241,87,8,185,213,116,76,98,190,218,136,6,177,153,253,157,
+103,163,211,79,239,229,27,39,194,182,255,108,143,95,209,85,82,41,218,158,85,77,24,114,
+99,255,14,81,252,220,203,172,19,176,142,111,217,185,210,40,217,213,15,165,0,211,173,16,
+8,166,134,82,98,71,112,131,132,218,28,75,185,171,239,115,155,178,141,193,27,110,15,239,
+128,67,175,6,93,213,198,69,114,109,27,250,66,240,102,55,177,30,211,37,111,162,100,10,
+167,6,81,79,51,107,12,27,9,198,169,7,193,13,94,9,253,244,209,235,93,160,91,228,
+180,122,98,248,26,124,127,35,140,203,221,29,96,103,187,121,86,6,47,49,74,234,28,30,
+79,245,130,193,121,31,227,101,110,146,239,162,170,48,180,32,170,243,53,230,11,170,5,11,
+214,168,175,182,40,46,1,239,51,165,109,139,140,10,56,22,94,101,14,184,102,213,134,239,
+123,8,128,238,46,215,0,158,76,21,216,240,71,53,82,142,137,107,74,246,235,237,221,81,
+152,148,123,59,248,177,48,187,158,58,163,110,34,217,132,14,159,59,13,131,90,80,189,117,
+108,59,125,216,39,106,140,32,21,94,107,174,14,135,118,239,152,187,201,203,79,239,245,118,
+246,71,59,85,248,187,11,127,43,119,112,4,176,158,93,144,228,59,146,167,14,189,14,160,
+47,116,61,58,95,130,121,56,80,222,227,179,49,48,54,44,196,67,190,102,232,247,180,202,
+79,227,71,31,20,210,254,231,248,113,4,162,39,253,112,58,168,250,129,220,88,95,161,105,
+203,242,222,131,169,194,20,110,194,84,101,153,239,149,107,48,53,42,66,45,219,5,249,7,
+80,247,22,162,134,128,165,170,161,156,245,94,21,87,189,111,47,120,111,132,75,222,115,39,
+94,215,189,225,237,184,254,77,116,151,210,14,214,190,28,194,65,89,68,220,82,247,97,38,
+240,89,133,2,227,210,87,167,229,73,22,211,212,227,165,72,29,128,92,11,16,140,4,149,
+29,144,31,91,61,18,50,81,26,186,165,23,169,12,95,86,17,193,225,255,205,79,170,69,
+222,17,66,71,126,123,31,103,164,199,122,156,249,105,94,159,25,32,210,213,187,145,11,43,
+126,5,32,226,68,47,224,113,108,88,200,242,125,68,59,104,194,250,3,56,137,176,50,191,
+119,169,249,1,18,143,243,24,93,139,23,199,96,231,165,104,208,113,202,173,165,102,181,181,
+8,255,154,205,106,163,130,51,201,213,108,22,213,172,47,85,68,60,172,243,117,21,155,136,
+164,48,204,1,206,17,147,63,253,149,64,245,62,237,177,150,46,62,239,160,233,65,110,214,
+224,6,58,238,192,11,110,0,74,145,56,84,71,139,198,173,48,51,177,138,254,90,151,23,
+76,209,140,164,156,69,34,64,194,43,164,143,50,218,216,4,103,61,79,97,136,118,76,59,
+163,18,50,216,173,207,219,145,24,218,49,165,137,100,241,151,151,123,14,117,50,91,64,89,
+58,204,221,179,59,167,27,207,238,194,191,201,105,180,85,229,196,2,226,56,232,241,177,152,
+84,153,157,192,216,211,97,146,50,171,45,216,97,129,226,130,13,160,132,207,95,160,93,23,
+249,53,212,228,130,203,189,138,13,64,171,92,99,51,232,90,215,42,162,101,221,185,236,131,
+238,21,120,9,102,251,69,106,3,68,233,233,61,172,17,14,185,226,126,157,21,62,186,51,
+212,215,119,170,69,119,8,32,178,108,236,217,204,174,18,121,30,101,137,52,103,64,151,34,
+2,246,11,85,165,127,126,17,245,77,160,134,190,251,82,184,75,56,2,255,230,194,8,23,
+63,85,237,136,148,224,40,64,136,182,230,74,162,160,64,161,114,72,247,216,227,92,229,3,
+10,252,48,78,76,33,65,220,82,73,200,242,90,56,230,224,177,199,41,155,2,71,37,90,
+229,56,208,151,20,216,217,213,87,27,24,21,129,55,55,232,112,81,190,218,53,189,15,179,
+124,215,25,226,185,129,30,102,73,72,13,88,28,53,57,114,122,226,255,203,197,103,162,49,
+202,209,231,97,52,254,66,91,90,248,224,88,51,110,68,110,52,189,4,10,2,6,210,158,
+6,226,110,26,185,217,82,0,165,78,8,164,224,74,75,243,57,216,248,150,253,40,93,117,
+99,66,58,174,65,116,60,29,160,77,119,169,142,118,44,78,189,32,57,69,27,143,180,208,
+146,26,125,152,104,79,180,0,64,180,142,121,38,104,191,101,60,120,81,45,222,199,207,229,
+102,202,202,164,146,232,0,10,12,120,94,221,33,154,240,244,30,146,27,16,65,46,1,215,
+235,149,91,149,125,32,18,84,248,197,76,225,228,52,122,9,158,222,203,18,136,253,59,192,
+183,151,49,164,96,190,17,42,35,144,137,245,8,134,211,239,95,225,219,119,89,89,180,60,
+250,6,214,85,64,156,44,33,182,191,178,56,120,33,152,156,157,84,198,192,41,233,88,0,
+121,254,66,133,152,202,10,254,201,171,97,98,239,166,187,128,243,126,239,73,202,82,29,221,
+45,232,36,65,139,26,101,185,148,172,19,107,13,64,39,122,125,227,178,110,16,175,15,158,
+106,144,182,85,67,59,171,179,99,86,167,96,140,205,101,120,73,205,131,204,71,21,31,125,
+237,143,124,24,195,37,17,252,209,215,254,32,184,94,170,72,12,40,113,16,174,157,130,193,
+193,246,168,53,248,228,93,201,132,69,231,60,48,40,59,109,252,7,217,198,191,111,26,231,
+231,247,248,206,21,151,194,9,113,90,116,73,105,165,64,189,75,121,144,212,49,6,51,251,
+238,82,180,46,142,213,8,183,126,122,117,105,137,109,53,20,66,160,239,171,46,234,66,218,
+123,9,47,13,161,90,58,208,1,47,129,36,219,8,95,253,136,65,6,218,116,154,49,57,
+166,59,84,154,186,225,200,49,81,76,41,214,70,34,85,35,35,55,157,76,195,178,179,226,
+21,41,56,120,32,151,28,147,241,28,153,208,107,227,208,195,115,205,129,139,36,100,64,167,
+107,167,117,162,75,151,95,120,249,38,219,192,111,55,201,35,249,109,242,189,222,10,199,35,
+143,157,149,45,42,254,128,139,145,86,81,233,34,149,126,143,92,186,152,46,159,235,46,193,
+211,163,31,254,233,191,127,255,54,197,151,96,186,114,44,94,198,226,31,253,78,138,55,125,
+199,15,135,244,98,133,93,175,63,103,63,109,24,220,119,252,123,244,98,149,94,124,247,7,
+228,147,253,175,247,208,43,10,165,107,84,250,195,191,199,210,107,20,237,24,136,51,247,36,
+191,249,26,190,185,62,246,84,56,246,232,139,38,74,138,148,39,142,186,190,224,14,189,26,
+157,132,163,151,60,227,159,253,22,95,221,192,164,211,218,65,219,148,73,191,71,111,28,92,
+19,202,62,68,239,120,234,239,126,139,3,29,198,152,22,26,93,182,72,234,81,20,96,213,
+16,126,189,50,182,194,203,224,249,106,108,94,109,68,64,147,249,89,43,234,44,76,160,44,
+135,24,82,150,133,65,138,214,43,247,41,4,74,251,44,3,138,21,185,189,85,185,221,226,
+48,88,202,97,71,203,15,251,194,124,40,92,183,124,27,184,171,215,173,98,104,40,187,101,
+179,161,100,198,166,194,2,186,216,175,202,37,237,48,52,222,63,29,168,147,96,178,148,210,
+186,101,17,233,227,168,177,192,118,10,223,57,229,161,91,183,187,143,153,45,159,222,131,222,
+247,73,187,155,182,197,240,208,203,1,135,237,232,203,186,43,117,228,27,1,236,64,207,239,
+149,59,34,242,24,122,28,118,110,108,71,184,177,194,217,231,10,132,199,162,112,140,38,10,
+7,195,214,18,185,218,7,183,191,102,136,164,113,29,15,49,120,144,127,244,233,66,101,248,
+29,2,207,3,1,104,172,206,156,134,223,49,94,95,11,60,108,165,97,34,233,180,231,81,
+30,77,253,83,106,141,40,218,231,199,174,143,130,71,119,59,148,147,59,221,16,207,81,146,
+42,203,177,6,116,225,27,144,2,206,139,231,112,214,248,182,186,115,93,162,3,177,252,233,
+61,139,201,152,78,22,128,235,86,246,85,119,40,119,63,223,73,237,149,120,144,44,185,142,
+66,39,31,192,170,15,135,102,76,175,29,62,38,149,14,35,156,53,12,106,211,12,225,142,
+181,54,102,65,83,129,37,47,140,104,138,71,167,16,245,193,166,128,142,150,208,21,218,208,
+89,91,168,23,80,103,46,164,203,189,162,82,170,110,82,40,218,116,139,239,127,75,101,2,
+210,48,216,214,33,111,141,27,121,153,19,45,134,192,118,34,84,141,52,133,205,40,0,153,
+214,63,165,30,32,228,33,88,207,145,135,117,67,30,44,191,31,149,97,152,46,198,232,218,
+106,213,157,5,6,240,217,224,52,198,73,60,139,230,177,249,54,59,97,62,161,21,100,127,
+28,67,47,247,10,29,74,18,115,104,22,197,97,232,187,7,31,143,245,133,87,37,227,244,
+218,207,44,187,25,47,90,135,230,24,107,101,147,171,58,19,147,74,222,199,54,109,200,198,
+96,46,32,184,207,39,54,213,1,98,72,64,207,122,92,211,57,241,4,175,177,62,155,1,
+39,212,7,202,112,97,234,202,244,170,193,141,88,175,93,85,141,188,73,136,116,35,177,188,
+212,85,80,221,233,196,155,201,121,114,209,247,57,127,18,105,25,120,62,204,141,196,33,199,
+78,233,5,221,73,61,51,86,189,207,203,61,107,191,208,176,145,24,245,248,191,117,134,24,
+62,244,234,158,255,234,238,171,206,171,49,136,77,77,44,41,91,94,213,26,163,82,133,118,
+102,163,1,155,222,170,15,117,243,85,53,39,58,69,129,227,182,174,144,97,83,54,94,202,
+86,0,246,248,113,138,252,122,132,64,12,112,75,8,253,129,57,193,134,184,204,215,58,176,
+59,31,161,136,185,148,241,68,223,157,41,4,226,152,175,178,59,151,168,195,202,1,125,144,
+27,241,248,124,95,186,169,109,8,106,151,143,139,131,179,176,225,228,73,107,7,178,86,158,
+195,14,13,135,204,177,12,82,250,130,46,146,9,216,254,40,16,32,141,41,139,22,88,149,
+51,252,21,25,129,221,169,221,147,105,217,26,41,190,7,117,110,122,29,73,106,182,214,69,
+29,237,127,116,84,144,175,166,155,240,129,75,62,89,234,69,153,40,3,4,7,70,48,68,
+46,121,159,102,163,145,224,131,38,21,240,196,177,249,162,212,149,12,106,151,52,169,209,130,
+134,109,80,14,235,178,45,214,77,220,66,15,167,109,176,27,126,163,149,224,52,174,16,163,
+186,188,16,177,135,234,26,108,62,165,140,86,74,83,128,45,105,68,233,153,216,89,85,78,
+199,9,122,97,16,208,17,154,12,166,50,145,222,159,82,43,41,18,55,39,110,251,58,192,
+19,26,1,250,65,153,133,196,237,195,180,95,206,45,202,149,102,72,81,166,132,239,43,47,
+95,125,245,234,6,90,221,154,203,139,235,135,46,104,26,4,238,242,1,76,60,245,134,28,
+114,40,26,29,146,105,186,140,8,19,233,193,184,160,85,108,27,168,192,51,210,227,197,75,
+151,46,222,34,105,191,116,240,38,229,99,66,33,22,245,109,138,23,117,227,145,4,240,110,
+68,221,154,27,212,186,30,219,117,64,13,10,0,223,241,190,112,20,224,187,240,33,201,195,
+240,32,247,220,96,51,62,37,139,32,17,28,54,137,67,177,147,27,227,40,212,49,193,195,
+131,79,18,126,15,157,135,148,114,47,21,239,215,237,33,190,122,235,229,203,87,68,45,97,
+29,225,163,239,179,240,205,17,149,159,88,154,201,47,191,106,41,36,223,254,134,165,62,188,
+255,51,75,107,248,246,55,233,129,21,133,111,127,219,210,14,30,252,29,106,7,70,33,120,
+244,171,119,82,29,224,209,143,63,210,47,73,137,249,7,238,185,193,173,188,91,74,3,94,
+55,174,158,187,188,113,237,188,12,186,145,126,139,128,37,5,140,184,115,102,18,172,64,208,
+117,181,153,249,88,107,145,153,90,110,97,180,198,5,184,254,9,171,48,32,87,187,162,17,
+45,243,139,7,248,226,115,45,76,43,152,42,92,0,24,92,47,119,108,1,235,23,15,73,
+65,242,226,110,104,160,38,160,73,23,207,6,225,187,178,144,132,69,6,154,180,82,252,193,
+80,103,68,182,160,116,237,101,3,163,146,220,187,11,149,151,86,220,142,67,65,189,253,126,
+175,181,216,229,95,171,78,179,207,191,90,189,21,250,117,210,89,238,246,165,12,255,87,18,
+181,11,227,230,161,201,61,7,112,30,6,209,109,99,133,70,99,117,13,170,250,109,189,207,
+170,42,110,43,0,11,70,245,67,69,32,5,248,221,149,241,180,105,207,220,169,105,243,21,
+159,118,93,239,162,152,219,171,138,239,233,236,223,170,34,49,184,158,6,59,209,243,197,0,
+15,103,107,223,159,56,96,174,140,233,136,22,133,138,147,185,20,239,165,222,162,208,89,78,
+148,96,135,188,88,14,247,103,208,67,58,65,205,49,96,63,41,7,162,234,162,138,173,24,
+193,59,205,200,252,244,60,204,72,27,140,232,60,74,85,217,246,188,170,109,193,242,209,18,
+41,116,137,3,93,80,186,162,145,27,33,173,203,199,195,196,5,61,194,10,70,216,235,132,
+189,221,226,248,26,36,36,62,200,164,35,230,41,40,153,102,229,54,61,171,81,55,145,169,
+238,205,162,133,250,150,61,52,186,26,155,238,186,94,170,42,157,73,167,84,155,90,74,208,
+43,202,146,88,140,89,23,30,14,67,15,61,137,64,79,229,210,8,195,27,253,34,104,49,
+124,96,112,50,254,231,52,156,216,206,57,23,68,221,228,49,128,100,186,176,52,17,2,6,
+29,15,33,85,214,142,19,163,179,100,103,125,242,175,248,226,162,229,3,172,61,216,204,192,
+220,160,73,196,66,224,141,82,128,108,156,101,96,101,163,106,105,1,48,250,44,20,112,83,
+24,160,7,29,163,198,248,108,76,9,168,79,179,219,157,53,164,114,122,76,143,205,102,230,
+24,172,236,6,148,91,117,235,169,252,194,0,126,13,39,33,239,214,167,182,75,186,159,88,
+98,98,89,163,59,121,57,242,203,175,85,14,15,61,204,110,199,245,116,128,98,59,171,148,
+243,231,12,211,99,118,90,223,179,251,148,151,34,218,136,167,98,212,189,234,220,45,99,240,
+145,124,49,125,104,109,15,237,25,58,85,109,222,248,138,65,7,146,224,57,255,170,52,251,
+188,151,204,64,39,77,113,123,114,19,176,21,215,98,159,95,211,36,10,131,90,228,103,209,
+25,182,61,237,24,184,225,140,99,88,44,123,242,140,21,6,1,166,193,79,129,129,39,27,
+13,182,74,166,187,217,237,97,88,34,44,152,13,84,105,238,245,211,181,230,179,136,101,175,
+101,129,202,195,168,216,71,226,202,58,94,220,76,214,172,227,49,91,86,200,27,188,254,135,
+108,93,238,17,108,93,44,101,221,14,182,102,89,188,52,108,74,46,109,53,177,124,185,253,
+62,159,247,152,107,248,146,251,237,203,221,249,118,47,164,146,44,154,1,133,75,101,6,20,
+29,37,19,39,104,246,161,8,141,148,0,148,154,69,197,10,173,225,116,184,156,143,150,187,
+168,152,237,184,6,144,116,230,31,249,224,89,250,83,167,35,19,183,27,91,117,52,89,175,
+112,48,138,76,175,75,211,235,34,37,65,137,8,228,152,149,173,52,6,217,165,99,114,207,
+186,134,172,16,93,33,34,71,199,211,153,148,201,153,184,227,116,38,206,196,240,161,12,5,
+226,210,154,213,28,87,4,42,167,79,209,161,159,77,200,228,53,164,145,76,242,246,143,137,
+12,146,165,213,159,18,81,130,49,250,64,51,152,34,115,232,8,161,79,179,206,99,253,167,
+228,160,99,225,137,9,74,208,68,89,18,100,81,168,114,165,24,151,82,124,32,36,162,129,
+96,174,50,60,162,131,193,241,231,92,152,167,91,238,84,115,111,97,244,58,23,19,97,154,
+224,25,30,207,244,216,16,62,55,96,203,181,251,54,231,29,200,137,85,143,81,12,45,55,
+73,46,49,98,241,33,6,105,90,106,57,249,56,29,66,242,25,109,94,231,211,25,170,247,
+82,212,10,10,80,139,224,239,12,59,30,162,194,172,125,172,131,44,201,163,156,198,88,122,
+137,137,18,204,138,122,210,103,204,177,169,70,24,152,234,92,34,177,199,228,55,60,66,168,
+45,183,202,142,237,244,195,156,229,112,125,86,63,40,101,109,30,185,47,125,30,139,187,178,
+190,149,238,214,197,34,25,88,123,151,37,24,128,38,102,0,198,198,154,208,187,121,27,162,
+88,210,68,25,146,139,138,7,154,63,76,47,47,133,134,100,8,11,154,22,172,130,147,21,
+147,230,194,26,130,80,152,117,116,6,155,142,82,171,44,11,98,14,26,101,169,226,254,179,
+93,253,187,187,255,172,175,127,251,251,207,198,250,119,12,191,1,20,230,17,126,163,21,66,
+101,29,207,102,220,243,143,121,61,101,112,239,49,236,170,38,64,216,178,172,242,9,100,77,
+79,121,23,162,124,108,173,93,53,123,86,25,85,4,169,18,91,175,241,55,190,2,108,215,
+162,48,151,35,220,204,105,245,140,44,6,188,3,229,42,137,79,16,125,203,79,41,129,203,
+188,11,202,234,32,230,137,3,27,69,205,227,185,224,209,94,184,65,198,93,88,88,159,121,
+84,221,5,17,102,183,188,131,160,56,190,83,79,19,30,112,48,71,11,249,151,230,141,148,
+63,75,31,140,98,167,140,42,191,210,52,182,61,150,148,8,87,120,68,32,52,97,137,86,
+189,164,80,11,240,60,88,12,216,16,217,84,126,138,112,108,235,108,88,211,10,196,156,68,
+142,231,198,52,95,158,68,223,243,19,168,71,179,216,169,7,21,34,197,82,205,158,225,78,
+157,205,102,252,134,248,51,157,117,76,31,97,186,53,96,163,200,167,202,166,24,97,137,50,
+117,247,144,51,133,79,177,180,242,41,49,141,135,232,30,122,130,177,46,252,245,113,186,57,
+174,69,142,42,76,51,43,118,208,49,64,139,79,99,150,158,220,24,102,171,104,219,37,54,
+0,21,55,13,18,205,83,98,216,64,161,230,169,148,117,243,122,190,206,68,16,16,251,75,
+116,212,52,245,102,189,14,228,16,56,69,228,6,146,40,162,146,174,185,102,157,175,135,85,
+117,175,82,100,91,157,197,29,123,222,4,89,99,47,203,26,177,217,18,91,97,123,57,102,
+216,1,30,248,122,88,71,54,72,23,233,217,73,81,131,241,176,131,105,80,233,210,10,115,
+143,216,210,82,73,81,173,97,216,227,74,110,228,117,167,82,145,203,141,163,87,46,94,72,
+147,159,218,85,46,34,66,149,140,248,204,7,138,119,64,84,144,179,196,217,68,158,120,98,
+24,43,239,236,155,12,158,214,185,224,253,252,21,86,114,97,13,134,133,230,210,170,138,253,
+237,204,29,59,250,9,69,148,24,243,138,97,230,140,94,1,66,82,171,183,169,85,6,202,
+86,149,59,172,90,111,168,187,173,146,132,65,197,40,79,240,73,22,45,80,128,62,116,71,
+244,161,167,247,238,237,131,40,252,244,94,204,66,148,24,163,113,64,135,127,135,124,6,234,
+101,165,175,125,211,22,159,173,107,148,178,226,182,233,33,40,236,128,21,181,128,36,248,219,
+245,122,253,245,35,65,161,84,97,115,150,144,32,238,30,72,74,67,175,77,181,164,195,194,
+94,207,200,71,61,177,189,211,17,39,234,78,239,134,52,128,176,220,43,194,254,215,195,148,
+58,222,190,135,134,200,255,129,197,59,228,164,15,74,46,230,12,17,238,158,35,125,21,131,
+162,107,127,229,30,233,171,110,136,7,55,205,119,76,98,224,235,110,10,64,38,48,159,3,
+114,201,135,87,140,45,11,200,150,15,148,50,113,124,85,35,137,170,123,5,234,213,229,224,
+148,57,236,132,133,182,120,74,141,21,203,167,104,33,2,114,106,16,6,147,172,39,172,214,
+210,193,116,30,138,92,96,54,29,69,101,190,75,13,12,150,65,128,60,66,198,175,255,221,
+63,101,174,83,44,165,205,127,110,88,24,160,149,130,65,3,203,6,68,254,237,52,64,10,
+103,149,251,204,196,138,97,225,232,136,195,120,62,95,244,60,234,170,159,170,235,62,29,144,
+159,9,94,105,165,214,44,56,7,14,144,253,136,165,23,85,62,120,8,40,64,135,126,237,
+152,137,10,154,13,254,242,225,71,191,212,22,196,220,193,240,155,152,87,155,163,55,34,78,
+78,199,167,176,83,51,214,40,205,170,202,61,181,85,140,23,107,164,151,193,208,37,28,208,
+52,223,146,128,105,217,197,195,86,87,87,78,128,88,230,36,70,16,227,235,90,228,242,113,
+74,251,89,151,156,94,44,149,105,195,159,101,225,179,101,179,144,236,124,105,229,48,96,205,
+173,75,5,153,228,60,230,21,94,247,209,183,95,225,155,172,176,48,45,138,244,66,58,93,
+27,6,36,209,59,241,110,208,85,217,33,241,88,50,39,37,198,188,110,169,1,110,156,51,
+185,145,45,87,75,13,250,123,53,203,238,103,51,181,81,85,117,64,92,164,148,155,72,27,
+157,251,14,232,127,250,144,183,3,164,241,246,0,240,101,228,185,164,191,86,21,62,117,240,
+146,178,179,40,173,227,230,228,50,206,54,80,213,195,116,134,108,40,228,226,130,209,110,89,
+84,244,248,200,196,212,100,173,124,105,13,99,135,52,58,24,46,59,175,78,85,237,1,98,
+180,213,8,132,164,30,202,202,85,186,200,161,173,48,249,88,167,142,191,81,43,36,7,13,
+101,148,105,51,21,193,211,113,61,16,234,211,159,117,122,13,95,233,87,250,51,16,160,186,
+109,132,17,188,195,172,171,248,108,94,130,142,213,182,117,159,147,89,69,116,223,158,7,195,
+119,80,78,13,235,141,82,101,222,236,51,104,42,71,91,83,242,247,17,38,40,30,49,142,
+166,189,164,145,85,123,178,160,211,71,200,11,130,97,141,42,125,114,218,151,224,156,62,89,
+18,247,128,82,233,36,24,19,186,167,177,213,103,17,208,56,157,117,171,66,119,8,132,230,
+116,196,55,114,71,217,119,219,176,83,198,17,200,19,203,165,2,11,50,214,192,219,239,224,
+125,179,97,207,14,87,129,211,105,210,50,84,36,152,220,160,28,22,226,118,58,27,6,4,
+220,105,215,61,240,68,182,31,219,50,131,101,97,200,160,214,62,32,245,164,105,94,26,45,
+82,187,80,236,237,52,50,59,200,94,97,164,211,101,135,212,61,16,123,50,30,162,163,226,
+63,163,118,177,202,154,49,250,2,229,165,90,230,110,165,184,80,111,109,115,166,12,120,128,
+177,6,33,166,92,226,200,21,81,225,108,66,42,9,115,113,24,0,7,128,252,164,137,163,
+73,127,113,18,29,173,97,194,120,172,220,20,183,239,85,213,235,91,152,160,66,234,226,89,
+61,15,51,140,86,12,164,166,228,221,215,235,46,11,176,32,241,145,237,131,22,43,11,88,
+114,23,184,167,87,52,102,236,31,75,7,73,120,207,251,254,236,217,211,216,51,254,6,212,
+227,125,139,101,146,81,144,62,154,149,46,214,90,235,162,205,168,15,179,91,154,250,212,34,
+167,17,116,15,222,192,8,58,14,123,138,14,30,78,92,10,150,152,177,105,205,78,132,89,
+12,59,152,195,190,217,88,79,125,125,242,35,237,167,200,168,157,221,168,102,175,53,179,123,
+80,118,88,110,215,242,182,14,78,119,57,148,153,241,151,224,121,154,253,113,38,153,29,111,
+122,172,193,21,108,180,118,152,156,234,133,166,164,21,146,208,235,14,236,205,230,179,94,128,
+135,57,158,151,122,160,116,78,246,159,237,216,37,8,19,40,202,213,195,103,163,169,112,71,
+135,18,130,230,12,66,48,103,245,45,50,96,210,140,60,205,72,113,189,80,176,34,238,205,
+36,26,43,226,241,51,207,159,89,81,159,64,73,15,135,178,28,101,199,75,90,86,210,227,
+199,11,29,184,36,139,232,178,74,129,192,193,183,83,136,196,145,169,91,224,101,24,81,66,
+225,94,42,160,228,7,199,110,226,252,1,255,204,158,209,237,175,79,77,72,242,143,164,35,
+72,1,195,130,80,57,231,159,75,73,114,126,214,34,234,56,20,84,154,245,96,51,178,117,
+162,242,157,179,147,16,45,172,78,29,254,238,51,162,226,19,254,32,170,162,131,11,28,150,
+25,132,185,78,197,226,117,162,11,179,201,179,12,148,136,234,105,181,7,61,129,216,17,93,
+192,46,141,20,2,143,248,139,98,64,218,44,232,143,135,90,98,167,12,32,102,204,37,26,
+51,110,39,19,141,209,2,189,68,90,164,4,35,22,155,213,19,200,212,165,177,144,197,80,
+79,9,227,132,69,106,74,225,72,213,10,23,201,72,23,32,219,83,22,25,216,133,85,35,
+122,243,1,108,220,17,48,242,169,143,243,122,196,196,163,211,119,83,97,110,47,190,124,245,
+226,203,55,211,184,168,191,124,248,224,29,58,193,225,142,19,137,112,226,136,168,7,223,148,
+220,145,232,7,183,34,162,30,252,19,157,61,137,232,146,161,52,32,234,193,79,40,138,9,
+99,55,64,27,76,131,161,30,252,51,103,15,164,91,141,77,232,22,148,211,57,143,139,1,
+136,229,67,207,138,134,250,232,125,234,118,12,172,10,3,180,182,214,143,201,136,255,231,206,
+80,80,146,10,44,205,58,254,189,46,133,251,144,79,56,28,206,114,66,205,179,202,50,233,
+143,167,210,96,28,110,46,77,72,156,237,84,50,226,162,225,36,218,77,189,47,230,5,233,
+103,134,147,11,17,131,88,70,128,199,150,162,144,238,253,136,240,34,38,241,54,203,109,58,
+101,60,162,41,117,98,18,215,1,79,99,115,100,137,189,211,21,29,96,119,237,242,85,14,
+28,227,212,137,15,222,84,231,125,15,168,213,137,255,122,207,243,185,236,163,95,168,43,124,
+25,16,159,7,250,59,117,19,237,123,120,150,153,174,193,46,201,129,31,101,78,251,112,83,
+255,246,232,141,239,128,132,77,123,32,10,60,73,9,249,224,59,106,99,8,5,230,195,143,
+30,170,131,55,59,126,168,51,90,62,248,149,186,226,68,20,243,8,96,193,130,159,170,243,
+161,143,91,135,43,128,204,126,1,88,136,206,106,169,208,119,130,247,241,241,165,100,210,200,
+191,66,113,20,59,148,94,167,244,232,199,24,114,167,174,185,30,185,208,244,92,191,175,94,
+12,97,185,147,146,132,2,170,92,128,230,95,62,124,235,107,234,146,59,70,161,47,2,85,
+21,227,0,101,76,223,253,21,222,239,213,247,65,181,223,246,164,129,119,255,6,38,210,197,
+211,48,242,241,223,170,23,65,255,11,239,187,174,100,188,124,240,17,222,164,212,147,247,63,
+251,191,234,220,193,63,233,144,79,120,251,55,160,243,235,73,126,244,177,218,0,94,27,114,
+76,27,52,254,39,245,130,239,65,9,143,224,209,7,255,169,206,57,242,233,163,127,248,68,
+93,25,119,189,80,30,41,192,80,233,232,66,134,217,183,212,57,47,14,199,10,136,160,68,
+150,62,250,241,123,234,243,99,208,250,61,78,200,249,232,199,63,80,23,119,0,153,249,186,
+108,254,238,123,191,198,166,94,116,199,122,92,111,253,155,186,58,142,189,215,198,6,20,239,
+253,59,166,165,139,6,180,61,5,148,111,168,23,119,71,65,24,203,71,239,253,84,221,68,
+109,80,222,126,11,22,120,34,175,222,255,157,250,156,3,96,244,122,97,220,13,71,82,250,
+237,111,171,23,28,223,217,241,116,175,255,162,206,123,29,13,168,183,191,170,46,56,72,184,
+245,16,222,254,91,117,105,60,24,235,215,239,169,155,110,39,12,4,21,222,250,181,122,201,
+233,222,27,133,60,235,183,127,131,78,6,160,129,77,233,234,39,74,7,206,170,190,71,119,
+118,9,166,126,251,99,156,251,13,127,172,71,241,222,135,234,106,24,233,73,189,255,29,245,
+165,48,28,234,49,124,251,1,174,190,239,141,244,251,239,253,6,63,191,21,1,208,131,208,
+139,120,101,254,5,203,190,8,27,108,215,9,6,92,239,157,159,168,141,215,198,32,61,152,
+165,254,163,186,4,195,56,248,237,80,90,250,249,183,212,13,103,4,136,162,87,229,131,191,
+81,55,240,178,109,204,60,225,233,178,55,0,6,241,193,67,179,46,63,250,189,218,36,233,
+83,3,245,157,15,97,135,122,113,12,27,95,10,190,163,54,221,104,100,150,237,157,31,171,
+141,142,155,34,228,207,191,166,206,59,1,236,169,56,221,52,223,249,158,186,225,189,254,186,
+36,139,253,30,30,63,132,109,227,120,131,192,234,250,125,192,54,177,114,9,172,126,166,172,
+64,102,34,10,128,32,152,246,115,132,217,96,24,186,127,80,175,120,212,187,2,109,10,80,
+66,86,225,247,240,41,58,19,164,237,159,255,78,93,128,17,123,174,96,211,47,63,6,244,
+115,239,123,193,160,54,208,16,252,0,48,57,6,202,231,214,6,190,105,255,157,255,13,211,
+199,108,133,58,253,236,63,227,102,228,51,88,129,166,12,132,61,55,176,177,81,168,23,232,
+173,127,85,23,14,30,202,200,223,254,15,133,201,118,207,74,126,219,127,84,215,35,10,209,
+55,193,184,155,183,190,40,65,214,105,146,232,210,181,131,135,188,118,23,40,255,3,93,74,
+207,19,164,12,37,106,77,117,188,36,230,140,182,120,223,23,123,116,40,20,184,27,57,129,
+2,133,149,214,232,150,11,92,54,112,124,180,152,240,142,188,137,87,248,80,114,228,48,230,
+8,1,4,211,13,16,64,152,134,157,11,131,14,119,253,2,128,66,160,6,251,149,78,47,
+4,236,86,46,189,226,197,4,97,234,207,160,112,142,26,94,245,116,117,27,59,175,66,183,
+7,255,242,26,239,189,13,31,9,55,15,225,5,24,119,47,101,16,152,187,121,16,240,72,
+128,114,38,192,191,110,189,66,3,28,19,190,241,226,126,252,174,122,113,140,41,59,21,108,
+246,177,192,216,148,105,40,216,101,104,230,212,219,34,45,133,13,23,167,156,40,45,199,235,
+3,243,101,204,117,245,8,126,246,123,216,227,99,60,119,177,61,78,177,254,227,31,169,87,
+156,225,200,80,231,119,222,84,23,64,112,55,29,255,30,56,210,24,228,58,121,252,16,40,
+195,176,195,200,255,232,87,239,168,205,68,211,190,143,63,80,151,104,163,208,46,120,144,99,
+133,239,188,3,184,124,240,201,68,119,243,238,127,2,69,134,61,14,59,9,205,179,186,248,
+103,223,84,159,171,215,174,215,13,249,251,45,112,218,71,15,232,132,217,13,15,171,11,15,
+1,84,6,205,2,143,76,201,205,173,62,221,158,206,220,230,45,117,41,242,134,178,238,208,
+215,191,3,55,122,216,209,219,238,187,127,167,46,128,228,144,35,4,50,204,95,3,1,31,
+241,62,122,244,35,188,29,48,216,166,200,116,68,169,44,143,125,247,183,72,186,240,166,169,
+0,152,89,144,219,38,175,94,62,127,157,118,138,14,112,135,126,127,202,127,191,255,29,9,
+146,71,214,39,27,246,159,248,239,135,250,239,79,236,140,212,200,74,74,214,25,0,32,85,
+255,71,96,254,77,25,246,255,213,204,68,40,203,131,146,117,6,0,254,254,173,166,191,242,
+157,128,226,131,79,236,4,218,64,244,254,197,12,237,189,63,104,34,164,163,230,99,73,122,
+243,124,54,139,24,23,147,207,78,2,115,152,78,220,166,23,32,254,234,239,26,150,62,59,
+100,173,128,242,232,208,193,79,83,75,62,14,182,212,89,21,112,80,81,65,119,167,185,254,
+58,30,204,197,123,63,119,202,89,149,148,222,190,130,162,106,80,142,93,186,216,132,114,94,
+5,233,151,189,144,158,202,1,136,170,88,5,254,112,223,198,157,254,76,182,96,93,221,7,
+169,213,77,39,24,108,209,169,125,236,197,204,36,123,229,79,246,29,90,158,124,215,161,60,
+67,165,77,20,243,115,96,200,166,243,132,50,145,164,233,183,62,132,72,84,123,3,152,136,
+147,96,64,58,95,54,167,253,38,125,212,21,123,32,190,193,64,35,190,152,15,232,49,73,
+61,120,169,56,149,176,222,5,106,27,223,107,142,230,156,170,220,86,23,123,153,43,227,250,
+64,147,97,75,235,51,194,48,118,212,99,55,218,250,220,194,166,206,235,89,85,27,87,46,
+110,188,122,237,250,85,169,80,194,110,145,30,65,149,18,13,63,198,203,175,112,9,240,13,
+159,111,107,100,82,97,187,14,7,72,91,186,18,73,248,20,114,134,175,235,155,185,220,182,
+247,208,116,120,187,180,65,234,91,105,75,123,54,176,46,222,248,132,118,17,247,182,30,24,
+148,108,217,230,216,14,7,86,96,101,4,241,189,25,105,171,181,137,68,26,173,204,8,193,
+76,141,35,166,34,245,149,215,216,244,216,206,170,59,143,128,223,110,200,113,95,85,126,122,
+207,189,93,194,213,163,193,108,237,47,80,1,185,94,165,164,114,7,150,250,30,251,230,55,
+201,55,79,152,112,158,61,241,137,190,175,158,44,111,244,230,34,122,233,15,254,57,176,95,
+154,164,38,102,17,8,178,27,228,214,192,66,218,113,98,221,40,51,212,113,111,203,74,84,
+216,31,194,123,240,12,134,82,89,207,167,242,251,39,131,221,82,203,68,103,167,251,54,147,
+54,5,122,60,63,236,149,239,145,149,169,56,188,190,180,128,181,206,34,88,172,197,69,77,
+152,173,233,28,236,71,231,69,116,12,190,96,87,62,220,94,123,196,114,225,227,185,140,204,
+102,207,222,211,161,128,122,141,101,67,51,178,201,225,1,107,6,38,163,169,57,21,202,121,
+135,144,44,232,220,65,196,167,35,151,111,197,148,231,99,41,78,231,239,16,177,240,181,32,
+121,183,233,249,184,30,33,64,23,250,28,160,192,162,226,17,40,254,116,52,31,143,32,242,
+1,207,93,38,2,232,149,95,207,156,24,196,251,163,4,113,202,134,96,164,180,164,202,116,
+131,139,241,192,129,143,122,19,21,163,65,8,68,188,138,69,140,117,199,83,118,203,114,39,
+186,64,153,205,163,11,117,30,142,253,80,39,67,99,118,233,233,197,89,78,188,115,186,249,
+108,24,204,92,243,108,218,21,170,128,251,226,23,168,25,226,84,83,112,232,51,218,180,117,
+54,77,177,157,28,153,204,111,218,169,105,29,220,176,48,135,144,6,161,205,202,58,211,101,
+62,105,52,24,123,61,190,152,2,101,70,33,167,80,77,50,118,178,114,79,103,46,168,248,
+86,38,77,36,20,92,204,102,138,132,18,73,45,9,191,190,104,39,5,193,103,151,210,96,
+98,36,212,46,103,6,118,7,69,17,114,161,101,237,161,211,183,97,65,162,55,202,171,186,
+139,212,202,206,193,184,163,158,83,245,230,10,39,98,220,165,135,22,101,99,212,167,125,172,
+27,229,6,148,33,44,159,181,18,199,52,51,107,101,54,33,35,70,95,212,210,83,103,69,
+103,208,202,19,24,67,139,2,50,210,51,104,148,100,99,192,57,26,211,20,101,148,149,25,
+115,93,226,73,101,147,134,81,195,209,170,249,69,170,9,187,158,43,114,158,68,169,9,16,
+46,99,219,12,255,44,1,163,213,130,189,83,78,211,7,203,250,49,53,51,107,201,78,38,
+246,74,220,89,96,28,160,76,87,216,50,167,183,194,214,49,25,131,77,180,26,249,227,75,
+121,244,144,107,245,114,249,192,110,82,251,153,65,221,178,147,47,90,227,94,159,206,112,197,
+95,227,169,29,66,114,92,189,163,229,218,43,204,180,135,159,31,150,105,47,221,5,250,16,
+188,32,210,122,110,66,28,185,61,119,68,211,153,237,172,217,155,102,15,77,87,151,75,76,
+87,216,101,144,6,177,231,246,113,138,57,146,27,115,250,98,48,35,250,9,50,144,239,157,
+131,40,154,173,134,157,187,78,46,25,65,50,171,117,142,243,23,175,89,231,159,241,220,49,
+29,166,78,66,235,252,241,15,255,70,52,98,188,86,35,53,163,147,33,76,238,247,242,195,
+129,157,197,233,29,210,67,140,13,39,181,165,191,205,153,142,208,144,144,26,204,223,122,147,
+13,236,191,64,179,59,8,91,60,168,255,63,50,11,61,233,249,140,121,166,241,184,235,6,
+79,22,26,95,104,26,167,230,10,44,227,220,205,220,211,31,151,46,222,146,181,229,85,249,
+206,47,213,38,136,9,73,237,154,215,13,97,24,214,186,188,245,53,117,13,3,162,124,224,
+213,150,139,3,212,113,254,226,21,16,12,240,14,7,107,213,126,254,117,203,150,155,122,57,
+222,250,27,181,17,4,222,196,141,98,135,14,150,195,130,210,64,178,235,153,174,229,255,128,
+127,3,157,26,5,235,150,30,161,208,64,93,126,118,68,185,109,238,72,78,40,55,41,2,
+169,62,141,146,236,92,2,246,70,62,198,120,220,25,146,130,49,135,94,233,139,52,56,199,
+179,92,49,199,177,179,160,4,12,245,125,168,73,37,147,70,142,42,158,77,104,189,65,184,
+8,123,238,203,55,47,159,15,135,163,48,64,88,208,1,95,241,166,93,149,60,148,244,177,
+92,198,64,9,223,117,60,37,236,119,62,1,158,178,69,230,124,19,76,9,91,95,94,174,
+20,30,251,222,155,58,255,67,2,20,182,37,231,127,245,141,48,133,87,189,96,188,93,76,
+250,36,170,153,152,173,12,17,129,165,37,22,255,166,125,119,231,46,222,186,188,41,200,90,
+26,97,254,44,177,125,112,194,1,42,160,27,173,232,93,107,234,165,58,248,193,162,85,97,
+81,204,26,100,198,96,187,112,236,245,251,38,3,66,41,10,19,99,166,32,147,97,162,111,
+235,26,133,198,253,241,222,191,48,177,194,2,250,170,3,132,93,44,160,191,120,131,77,137,
+158,80,178,18,183,47,95,190,69,70,144,77,41,226,11,197,34,237,204,33,155,203,134,227,
+56,219,234,184,185,35,108,219,137,156,142,39,198,37,73,109,160,203,248,123,121,106,177,99,
+226,125,187,134,190,218,76,215,145,233,255,224,127,11,129,38,195,35,121,101,67,115,231,24,
+212,77,36,219,28,247,249,43,109,6,229,82,115,125,25,58,121,5,224,15,40,239,221,139,
+142,218,198,255,231,118,182,189,109,153,216,15,201,168,244,34,62,211,155,76,235,223,147,140,
+121,58,187,93,233,126,56,222,214,214,193,159,253,134,110,55,227,18,233,118,23,51,3,74,
+195,223,198,191,95,164,2,190,214,204,115,196,172,253,224,91,108,135,117,134,178,66,176,194,
+247,164,75,178,137,157,163,2,122,55,240,161,5,237,114,251,13,219,127,169,68,122,12,183,
+195,109,121,75,102,178,235,219,53,40,144,169,232,15,127,248,13,158,200,72,192,184,237,106,
+227,249,71,132,141,47,98,70,183,179,26,93,250,210,222,187,140,44,125,179,220,28,3,83,
+144,224,15,191,75,156,158,35,152,192,172,241,22,21,200,187,97,39,212,6,202,159,125,85,
+178,126,48,161,148,94,35,103,162,61,129,180,250,231,168,64,122,142,97,53,3,189,40,63,
+101,44,141,14,62,9,100,85,70,225,72,44,133,127,98,220,31,113,249,235,158,148,127,68,
+46,245,47,121,163,226,125,228,214,176,100,107,75,31,31,162,131,21,120,119,23,41,154,148,
+101,240,114,208,115,119,202,187,88,176,171,83,13,238,192,143,10,39,223,53,220,139,252,176,
+175,158,187,201,12,76,92,241,36,137,220,212,9,75,90,75,226,24,164,29,37,190,65,18,
+80,196,19,255,125,22,79,94,211,59,120,105,102,34,198,134,248,81,25,160,65,223,215,249,
+77,90,36,23,125,240,159,4,73,71,163,111,107,53,149,150,180,159,145,202,79,138,111,145,
+170,163,123,145,251,109,88,102,214,75,228,34,53,93,47,45,137,79,142,174,144,20,183,28,
+247,189,180,204,238,57,124,35,30,58,204,249,73,108,123,201,186,23,208,114,54,82,139,204,
+238,223,38,227,45,123,1,169,120,77,60,143,236,164,136,36,151,102,115,85,36,0,201,213,
+98,187,118,121,24,107,226,132,166,201,178,31,58,205,207,242,224,167,140,190,236,141,38,24,
+200,100,255,150,137,133,45,34,180,90,226,230,37,240,136,167,215,74,132,249,224,95,37,164,
+130,220,212,220,251,162,72,40,255,38,51,13,18,188,209,145,103,180,154,122,37,105,73,201,
+49,73,34,202,226,44,57,116,185,153,186,34,57,220,67,123,35,37,159,205,146,101,241,54,
+110,29,250,82,228,158,111,113,178,78,241,62,210,155,21,241,65,166,236,134,221,144,244,114,
+213,74,108,42,254,72,42,103,176,254,232,247,124,229,163,184,37,101,16,39,197,61,201,136,
+42,30,74,18,178,26,226,167,164,175,196,85,73,47,154,226,176,164,25,139,207,146,94,180,
+196,97,193,247,78,178,243,146,187,89,89,18,7,38,187,221,208,135,73,95,44,167,158,76,
+246,122,105,103,38,189,149,220,62,140,226,218,167,73,111,86,237,172,63,226,220,164,23,107,
+226,226,36,140,176,188,156,50,140,147,150,231,32,231,240,164,196,65,146,6,233,247,220,46,
+51,113,252,112,149,231,252,243,223,177,31,145,93,160,244,69,203,34,74,182,47,148,94,46,
+138,71,148,194,116,108,167,40,189,93,18,215,168,240,126,242,142,210,139,101,241,145,50,45,
+207,184,73,101,56,43,182,142,99,60,166,244,177,108,50,194,111,114,157,82,233,154,56,80,
+245,133,165,204,56,86,79,138,39,149,88,141,56,83,183,200,34,135,247,119,182,26,106,68,
+57,73,227,172,13,31,83,23,170,201,171,59,59,59,152,75,1,54,211,215,41,129,151,147,
+218,217,84,98,189,253,134,190,72,252,197,155,27,70,244,154,207,152,64,196,13,61,95,88,
+211,251,95,101,247,171,226,210,131,159,112,157,201,216,118,13,189,4,125,158,112,60,53,145,
+22,156,49,213,22,254,245,193,47,88,219,84,82,168,121,20,48,56,227,87,124,240,85,217,
+31,145,166,250,37,235,101,150,31,148,58,68,113,11,73,112,201,119,2,19,15,241,224,71,
+76,203,2,166,141,212,235,0,100,114,227,25,127,240,99,150,155,184,232,72,2,211,33,220,
+151,110,158,29,105,23,253,71,15,153,208,141,92,51,235,251,14,200,63,37,43,178,236,175,
+168,128,217,178,241,73,178,244,120,195,8,178,243,133,172,36,19,102,244,111,146,113,153,138,
+164,215,158,219,49,194,246,199,223,225,125,212,49,210,246,60,233,198,13,2,29,159,196,244,
+252,34,21,112,191,28,67,199,155,144,214,232,224,235,142,154,112,134,207,179,26,153,83,251,
+47,91,147,81,103,68,211,19,161,110,91,130,183,98,213,117,48,240,46,214,72,93,213,105,
+233,4,237,35,183,143,231,107,196,80,74,151,49,107,165,226,250,203,87,174,223,98,196,78,
+94,237,58,125,137,5,250,30,83,194,190,144,23,120,231,163,61,81,132,254,191,103,158,142,
+5,242,54,114,199,129,9,255,121,247,103,226,175,231,50,169,2,252,92,100,189,119,73,50,
+191,66,201,186,141,188,135,109,36,226,44,126,244,246,175,25,90,74,202,164,137,145,28,14,
+64,158,240,45,205,208,168,76,42,12,61,61,198,239,188,207,82,111,58,196,206,88,244,146,
+239,254,81,67,187,51,182,144,59,121,117,28,13,76,84,11,187,111,95,230,18,221,66,104,
+252,224,239,127,194,36,14,179,178,28,55,51,12,1,171,204,6,98,84,57,143,249,124,63,
+209,242,5,84,2,70,127,207,53,81,70,36,187,254,21,20,213,176,44,77,206,246,210,197,
+151,191,240,234,173,141,243,183,172,116,224,239,252,138,101,56,224,155,35,114,204,19,17,136,
+45,155,18,251,164,111,130,126,237,209,85,241,49,223,150,158,154,48,190,161,163,53,156,132,
+113,161,131,178,7,242,205,173,130,179,104,111,253,74,209,125,221,152,154,29,21,200,172,234,
+74,42,107,85,78,153,85,37,197,186,211,193,196,173,14,94,53,143,129,126,125,216,216,48,
+196,194,59,5,9,13,55,2,208,242,131,195,82,140,250,174,142,104,37,2,238,159,48,222,
+18,181,78,142,85,87,156,173,49,197,254,226,43,222,50,152,85,7,133,6,216,27,232,245,
+50,183,163,162,143,194,115,131,99,202,242,26,111,100,143,231,72,132,190,216,148,196,109,103,
+249,84,36,44,95,28,117,199,103,164,249,34,231,6,54,101,26,202,92,75,68,2,13,155,
+55,210,27,147,146,186,135,242,255,245,126,185,164,74,105,82,171,133,191,190,253,215,95,30,
+237,93,217,255,114,111,107,97,92,79,240,74,218,4,79,185,223,78,228,160,113,3,207,228,
+86,149,126,188,135,103,25,43,91,176,122,20,167,153,108,165,217,170,8,189,80,123,64,244,
+66,198,139,108,22,121,234,234,138,65,193,43,151,207,161,199,25,102,206,102,205,184,173,157,
+144,116,28,60,169,42,54,133,80,94,135,61,175,135,222,104,154,36,90,34,219,214,228,36,
+149,129,137,221,192,0,4,204,149,46,86,211,32,28,102,106,55,1,95,251,109,157,82,39,
+235,230,167,12,99,164,53,157,11,65,159,112,130,10,238,221,13,227,59,107,179,74,84,52,
+194,227,102,206,86,158,162,74,58,118,103,214,216,15,25,161,141,198,197,195,187,105,104,120,
+91,75,18,114,69,119,222,104,91,230,161,76,204,80,232,157,213,25,161,83,112,122,242,42,
+99,211,126,133,58,56,71,168,223,214,22,162,249,141,119,14,107,60,211,244,75,238,120,167,
+77,167,192,13,69,154,223,252,221,153,205,239,169,187,201,5,217,127,217,44,198,119,19,171,
+227,156,31,217,254,166,177,94,232,78,150,161,42,165,71,73,139,140,163,12,172,129,21,173,
+47,33,11,198,154,76,47,115,250,106,206,106,195,102,19,196,31,185,152,41,19,219,38,71,
+168,70,107,49,43,25,127,104,201,106,202,114,221,238,3,11,50,183,80,94,187,206,38,233,
+189,75,76,60,219,36,144,224,157,22,127,254,165,58,207,251,1,239,215,49,196,245,207,127,
+172,170,209,24,126,164,68,218,197,187,52,28,111,136,110,99,58,255,11,175,248,22,30,185,
+202,190,14,35,49,219,26,169,131,189,135,74,27,72,191,41,221,149,132,176,100,105,44,94,
+57,173,243,149,9,117,229,168,50,27,211,145,123,163,8,93,165,47,41,6,38,54,242,10,
+208,73,52,67,163,124,110,73,56,192,216,226,109,28,153,70,104,144,105,49,182,38,242,6,
+94,224,140,119,170,20,131,19,75,66,247,177,199,157,50,138,130,56,65,23,118,0,24,70,
+28,189,22,227,145,47,92,175,0,207,97,42,186,101,215,145,78,209,87,172,243,1,19,108,
+235,8,92,82,47,0,156,156,165,190,15,124,27,161,206,36,136,46,45,242,233,146,109,170,
+203,58,7,87,30,97,242,254,196,193,26,20,23,141,74,207,4,227,16,48,249,175,91,215,
+209,57,128,216,104,144,23,176,35,42,56,147,171,97,47,115,51,133,63,52,57,77,241,65,
+94,99,110,24,124,164,4,169,64,229,81,213,189,50,142,211,211,213,116,225,133,160,131,62,
+187,35,207,37,18,171,27,200,248,227,69,50,82,58,45,50,126,58,203,171,248,167,99,76,
+201,19,209,108,182,140,125,9,119,219,70,183,203,30,3,113,206,36,225,149,240,62,250,22,
+233,38,149,0,175,214,245,189,215,161,191,107,151,46,148,42,245,200,29,161,158,88,94,184,
+253,229,113,99,177,209,168,225,159,149,254,214,194,160,202,14,108,49,249,227,82,27,175,195,
+241,76,180,2,230,46,177,61,221,104,106,1,88,199,148,103,79,24,49,103,138,41,165,8,
+87,50,103,133,128,111,213,211,242,58,244,7,128,47,83,135,229,138,238,131,251,63,99,232,
+49,199,213,192,234,179,64,60,159,198,37,71,38,161,200,123,183,140,244,32,131,190,4,43,
+153,14,151,214,252,44,253,169,251,168,18,100,210,10,233,97,99,90,165,157,219,139,91,149,
+116,100,73,102,76,125,139,188,33,9,250,63,154,4,193,238,5,9,111,208,86,205,220,56,
+23,112,169,16,70,50,224,2,79,74,80,49,147,200,207,65,144,43,157,6,23,88,9,116,
+145,228,148,43,124,107,138,28,82,245,244,237,97,149,41,70,105,221,220,1,11,120,187,187,
+149,145,148,184,45,35,37,77,8,247,3,247,190,218,116,197,239,77,95,222,182,54,87,41,
+165,104,162,141,104,76,33,141,115,44,145,211,47,73,24,45,45,202,86,189,15,146,241,85,
+152,130,198,185,74,102,53,142,67,199,245,109,39,46,227,84,8,151,176,0,239,141,163,2,
+242,224,83,28,94,191,239,1,233,136,243,247,217,251,94,231,130,92,229,151,185,186,10,115,
+176,166,123,173,140,215,29,153,203,142,108,111,152,117,244,13,112,154,243,23,95,50,219,252,
+9,39,191,165,183,8,97,34,239,15,189,77,52,138,196,40,102,10,140,82,156,198,113,58,
+148,38,83,118,253,121,201,19,83,6,78,140,111,8,27,186,249,44,49,79,238,198,196,112,
+36,201,17,229,176,80,247,26,134,30,9,137,214,25,113,167,124,157,57,156,165,235,173,30,
+252,189,50,207,109,101,239,76,189,25,19,47,161,16,208,174,14,55,44,184,184,152,40,122,
+151,28,163,185,21,147,171,28,51,43,190,110,239,32,130,125,133,100,159,162,99,248,251,6,
+169,59,156,76,134,32,110,33,22,206,220,108,177,20,69,45,52,218,193,204,81,149,84,218,
+125,141,182,114,74,77,157,196,194,39,164,17,216,44,64,148,14,249,39,22,68,116,30,27,
+175,163,143,186,202,170,240,71,103,121,117,8,144,104,34,66,211,228,8,45,188,110,246,203,
+2,36,209,243,73,19,21,61,9,162,232,244,97,72,94,136,202,228,177,39,51,78,26,166,
+196,55,152,163,204,84,163,50,133,57,4,66,9,171,220,43,12,134,128,238,56,28,226,14,
+118,202,94,113,134,188,230,41,103,212,226,18,244,205,101,70,81,91,108,145,99,25,125,21,
+48,30,94,170,117,235,52,253,113,30,51,172,133,166,172,102,29,13,241,41,107,1,2,184,
+3,174,216,241,12,101,78,201,165,59,7,142,238,144,212,222,124,218,99,216,31,37,107,66,
+174,25,91,193,54,176,18,21,200,128,232,170,13,35,142,204,152,192,89,243,66,240,215,195,
+214,60,154,5,215,104,155,26,66,161,168,120,221,156,170,77,37,28,249,149,114,130,220,190,
+219,151,49,118,242,215,125,210,93,54,69,33,67,157,130,235,91,185,178,206,176,188,83,239,
+235,84,17,251,252,167,96,195,102,206,103,166,201,108,96,151,217,107,166,9,183,124,65,54,
+137,35,213,215,181,55,230,213,182,120,129,238,96,252,162,19,83,96,228,212,87,199,111,207,
+228,22,194,34,205,50,18,1,161,52,162,17,190,186,129,225,163,243,198,97,211,146,187,238,
+24,51,78,218,213,5,119,56,202,196,153,80,8,243,84,62,110,141,241,72,194,255,225,61,
+73,66,133,71,149,232,82,66,32,234,5,10,82,41,223,228,236,80,116,141,191,41,221,186,
+22,82,76,202,204,81,136,106,150,106,93,19,84,45,6,156,10,60,196,104,95,31,19,135,
+212,113,128,72,178,203,134,228,25,145,147,51,58,80,226,38,185,113,176,142,151,44,50,33,
+204,16,98,168,156,255,28,131,83,82,21,138,56,164,150,25,161,101,86,190,6,81,8,91,
+129,175,72,193,236,83,0,19,104,128,122,85,132,72,117,133,218,147,131,103,192,209,104,22,
+37,162,51,161,254,70,99,177,198,161,153,38,208,159,25,83,33,5,246,54,124,65,66,227,
+140,104,244,180,248,144,88,49,168,168,110,35,133,175,121,189,45,43,86,172,147,223,165,83,
+177,98,89,198,128,131,143,205,137,15,68,76,9,207,71,81,103,170,38,89,11,36,146,191,
+162,51,40,116,173,27,40,57,151,225,105,155,208,80,0,148,133,102,211,242,66,170,240,29,
+55,216,206,247,14,105,186,41,58,226,37,131,185,196,122,56,253,78,146,23,189,115,10,229,
+209,197,16,206,85,102,81,129,233,161,102,187,204,104,44,89,229,97,155,218,224,216,109,10,
+224,207,34,69,202,133,48,116,90,191,188,77,129,86,125,63,12,35,206,162,128,102,146,16,
+36,92,245,92,30,171,42,91,154,212,74,76,23,114,92,115,54,223,48,78,125,13,231,93,
+220,126,9,38,32,241,243,206,63,206,161,174,47,99,162,43,254,240,184,186,220,107,170,202,
+124,37,225,2,180,192,151,5,103,77,79,150,225,58,153,58,77,115,23,170,164,6,50,75,
+229,209,209,27,110,29,155,213,196,47,57,231,135,221,12,169,116,235,24,90,24,37,235,230,
+198,42,126,174,228,71,161,82,140,72,223,228,239,171,74,223,128,240,209,104,80,174,246,156,
+33,45,123,195,220,166,182,137,164,119,28,200,145,127,157,125,138,134,93,120,123,194,241,187,
+184,241,175,156,112,131,62,154,87,180,185,36,70,72,185,99,78,105,164,237,247,116,141,225,
+211,123,119,111,55,183,246,21,254,109,109,241,37,101,110,61,238,134,145,187,127,7,9,24,
+102,54,233,226,141,126,103,213,29,140,40,166,223,88,135,127,238,167,209,240,246,245,236,249,
+251,13,236,163,13,48,16,190,226,64,14,48,208,18,234,109,125,55,217,164,228,92,83,187,
+64,236,146,141,82,225,145,132,188,191,4,38,92,37,239,219,2,155,189,248,208,133,229,249,
+64,156,66,221,74,223,68,147,198,145,71,115,134,78,54,183,204,224,37,158,178,19,29,237,
+214,139,78,84,184,108,71,190,217,162,123,46,226,24,120,19,51,217,193,130,210,220,107,113,
+246,236,203,82,142,126,13,74,38,21,203,196,220,108,104,65,202,218,122,156,160,14,41,57,
+96,126,135,182,217,24,240,22,58,117,123,211,121,235,117,174,24,88,129,117,89,6,55,125,
+59,226,139,231,105,201,40,237,178,108,213,145,8,53,89,216,141,0,85,248,206,239,186,152,
+111,232,200,217,211,123,240,236,120,9,158,48,27,113,110,207,253,59,114,102,236,77,197,242,
+209,186,221,234,108,65,228,248,241,92,31,154,118,100,101,173,226,97,61,206,168,110,241,5,
+237,124,98,138,253,133,166,167,226,237,238,226,229,172,103,9,127,112,143,235,75,41,37,121,
+36,94,227,238,12,241,148,227,217,10,238,246,227,180,54,103,49,132,161,139,151,179,161,219,
+43,155,144,178,46,68,1,43,238,147,105,19,45,179,248,44,33,28,251,38,150,35,255,37,
+5,159,51,126,234,164,230,46,37,236,57,44,99,118,39,194,248,253,169,212,44,98,166,154,
+151,48,123,39,151,154,221,181,210,111,205,239,145,56,255,167,234,113,40,61,146,129,180,32,
+71,246,116,43,36,10,18,58,185,218,172,170,232,40,148,73,50,124,156,247,5,138,67,148,
+192,8,107,113,46,117,250,153,242,35,90,24,196,71,49,62,207,244,217,146,191,214,146,38,
+209,220,63,214,75,134,182,107,242,68,0,87,0,206,77,120,55,246,56,41,179,49,106,243,
+185,20,51,68,122,180,115,108,187,119,29,203,252,103,123,189,12,211,213,249,208,120,220,118,
+92,253,150,125,205,14,54,69,6,189,0,104,17,26,142,89,219,129,85,2,9,58,239,47,
+163,45,243,254,55,180,97,53,40,182,251,206,50,163,174,75,66,224,125,3,209,212,184,134,
+96,213,214,183,220,205,143,100,244,63,163,150,133,139,27,47,128,237,63,43,96,24,70,62,
+67,67,0,179,141,190,200,160,236,99,232,79,11,133,69,86,40,109,245,229,181,192,113,150,
+39,58,139,53,249,194,72,17,152,145,34,25,107,217,34,41,192,56,219,39,240,239,39,216,
+51,34,249,231,185,53,173,1,231,61,135,101,232,88,187,6,179,119,161,211,84,252,27,71,
+191,231,136,133,36,222,9,124,198,241,193,55,212,45,242,82,97,74,193,200,237,185,124,167,
+39,70,137,128,36,73,161,54,66,8,69,218,41,81,164,206,11,244,190,164,15,26,61,1,
+105,154,55,105,147,11,208,186,94,37,115,17,29,241,155,115,228,123,43,247,198,200,64,108,
+225,117,196,92,49,115,62,180,170,79,145,142,152,161,8,47,210,12,15,87,86,26,74,111,
+32,205,158,35,45,56,62,138,143,252,21,165,63,199,150,210,11,135,230,31,45,125,83,84,
+125,186,57,85,29,167,143,136,9,154,163,164,238,145,207,146,114,62,65,205,131,167,179,4,
+166,176,210,185,2,167,248,238,188,143,210,76,132,157,104,134,96,73,195,228,236,173,37,93,
+117,142,46,150,187,9,207,232,74,167,84,125,25,93,86,89,183,63,19,56,161,91,168,187,
+235,40,241,255,175,187,175,109,146,227,186,206,251,206,95,209,24,145,68,143,48,59,251,134,
+5,193,93,188,20,0,2,20,104,0,11,47,64,72,241,114,141,237,153,233,25,244,238,204,
+244,160,123,102,177,75,104,170,152,148,101,39,177,45,217,18,35,199,182,28,197,46,219,50,
+229,200,81,149,93,121,83,202,31,184,229,63,130,63,16,253,132,156,231,156,115,111,223,219,
+221,179,0,35,39,31,194,98,97,167,187,111,223,190,175,231,158,215,231,148,10,136,65,188,
+217,98,193,204,53,214,136,223,185,17,133,135,103,201,106,67,43,164,169,244,119,12,34,245,
+166,226,90,137,129,214,228,189,193,195,71,27,193,114,240,173,78,122,76,172,196,100,18,1,
+174,76,229,53,65,70,5,42,30,199,88,7,143,162,126,148,37,205,50,151,61,137,122,55,
+148,221,219,221,3,39,222,147,152,198,194,210,42,74,185,135,81,143,115,83,25,55,207,27,
+31,60,189,185,253,241,227,237,7,108,127,95,129,74,233,71,255,142,218,130,144,241,85,92,
+253,209,239,210,213,77,186,90,195,213,15,255,28,237,164,171,117,190,250,123,186,250,23,116,
+117,17,214,232,85,36,111,68,201,13,232,118,112,181,131,171,75,120,182,134,103,143,233,234,
+61,60,195,213,206,99,54,101,95,134,201,251,89,68,210,233,114,240,132,253,200,222,167,59,
+219,19,193,152,88,14,238,199,99,184,110,174,162,101,247,214,131,48,159,98,161,12,218,77,
+220,68,3,119,236,205,158,220,68,59,111,101,176,69,191,250,109,68,88,172,174,59,55,224,
+132,187,122,209,185,129,192,133,213,13,231,198,247,27,214,45,161,159,32,166,90,60,42,20,
+110,94,83,203,155,18,38,231,205,195,33,159,226,189,162,168,131,172,106,114,253,92,160,231,
+23,138,76,173,14,48,72,249,94,21,100,85,22,150,45,183,43,85,238,145,80,105,23,90,
+245,225,218,158,40,62,164,173,58,255,53,45,117,87,70,88,92,72,123,13,26,97,209,90,
+255,206,66,192,62,91,145,109,190,190,184,107,159,120,237,175,121,234,119,224,198,173,199,119,
+117,157,194,114,74,167,208,102,240,114,138,117,248,217,231,124,25,208,143,198,28,171,10,100,
+198,60,252,211,207,131,71,143,183,31,122,126,40,244,248,1,204,168,92,152,132,166,78,170,
+165,25,30,236,49,110,4,225,20,219,233,249,236,60,236,241,147,201,44,137,155,82,57,50,
+233,218,226,127,240,23,130,92,137,155,139,95,225,224,91,251,206,223,254,61,128,1,99,185,
+219,240,252,133,106,176,178,85,109,129,55,114,121,69,52,20,92,113,187,221,222,238,28,208,
+89,218,238,103,233,232,182,34,30,223,185,251,225,199,59,11,189,162,118,173,229,28,237,241,
+81,31,185,49,180,204,225,235,179,39,78,70,88,77,15,109,219,191,255,231,1,99,116,65,
+209,100,86,191,193,78,212,190,184,155,2,153,64,76,37,247,207,174,100,66,52,175,123,250,
+5,180,48,117,21,45,57,53,109,247,251,182,174,223,251,67,83,151,226,80,131,106,68,195,
+33,112,29,115,127,112,139,252,105,62,130,186,205,246,101,208,182,145,4,142,94,115,146,112,
+89,28,110,73,75,69,84,170,89,131,132,204,13,164,245,91,12,215,31,255,43,160,103,129,
+245,247,199,168,216,140,102,132,232,206,253,154,215,170,163,226,188,106,198,36,159,158,20,159,
+252,238,207,2,246,29,132,8,162,46,164,250,109,127,52,92,80,163,85,187,206,124,180,37,
+211,39,186,188,127,214,7,156,86,46,254,200,210,235,190,66,76,192,96,92,108,19,129,216,
+164,59,153,91,103,177,67,164,120,67,134,160,23,143,138,61,252,221,159,6,37,47,180,32,
+36,6,149,56,242,101,225,157,154,139,188,210,90,138,102,243,141,162,174,159,23,142,98,224,
+118,69,249,235,247,178,224,86,234,125,49,21,123,170,234,42,201,152,81,111,200,110,108,121,
+158,120,246,72,48,78,123,102,16,177,100,139,33,180,72,153,53,227,167,238,190,107,235,58,
+132,17,32,214,138,87,61,248,209,197,175,95,50,111,75,160,157,125,223,195,229,60,227,235,
+23,245,253,73,190,98,223,253,235,127,4,30,27,49,245,196,69,135,219,179,196,155,46,128,
+123,139,28,6,80,5,168,42,245,253,213,154,247,215,130,240,65,58,62,235,253,85,251,254,
+90,205,251,196,92,72,168,203,89,85,172,217,42,214,107,170,184,120,198,155,102,232,53,87,
+132,190,251,135,159,49,122,187,164,151,206,33,105,229,103,173,95,86,121,102,189,71,12,120,
+94,100,81,36,81,166,238,254,150,95,218,36,95,42,232,87,63,158,21,132,250,175,24,214,
+245,28,242,45,211,49,25,60,136,179,126,115,209,137,69,47,54,188,148,17,127,21,60,140,
+198,36,185,20,100,4,1,246,182,242,31,254,79,198,225,83,244,137,77,122,138,136,211,18,
+161,44,210,42,199,226,42,190,98,149,191,230,9,203,13,226,249,13,144,53,129,137,168,50,
+39,46,100,130,20,218,61,220,131,222,196,18,37,123,211,225,74,138,155,202,140,112,2,231,
+185,227,188,10,22,250,131,219,119,110,124,252,216,112,208,253,85,101,158,89,218,17,206,185,
+191,174,76,115,127,117,93,25,102,62,19,149,93,230,67,86,153,101,176,18,202,41,51,107,
+98,249,100,208,56,101,144,149,246,41,99,108,24,9,102,136,153,124,25,70,24,135,145,225,
+129,113,194,24,246,23,4,221,112,190,56,61,140,195,38,201,13,247,35,72,199,202,85,68,
+121,78,31,10,95,206,91,78,63,91,122,98,74,97,201,92,1,217,187,192,82,75,130,100,
+172,117,53,37,171,4,255,222,77,196,52,100,2,202,154,129,115,95,134,198,69,169,87,173,
+201,67,46,227,121,143,105,30,59,109,0,205,203,167,158,159,74,163,81,194,118,219,77,132,
+255,1,196,155,246,204,100,135,112,36,160,102,211,243,197,25,190,62,177,221,208,247,216,34,
+186,15,203,163,85,73,192,155,39,113,245,120,121,124,86,165,146,6,204,100,106,40,165,182,
+136,234,26,175,44,177,227,248,146,158,81,191,100,170,67,187,139,4,94,135,184,40,161,202,
+181,167,240,14,25,122,128,23,169,117,41,193,19,243,182,126,127,215,78,35,176,232,138,57,
+165,197,5,190,92,157,142,240,98,37,215,219,75,111,9,216,186,75,48,141,118,89,126,244,
+104,251,65,59,167,206,143,7,73,255,68,151,149,221,193,80,175,98,227,146,20,39,34,145,
+54,207,86,187,215,158,26,176,20,98,202,107,114,15,154,196,131,251,152,70,183,255,84,5,
+47,51,247,222,208,38,107,40,47,85,201,100,28,245,24,247,99,90,171,225,120,163,157,214,
+220,90,156,254,160,88,252,149,175,27,26,124,211,248,158,159,23,135,114,150,39,230,158,150,
+172,167,42,156,14,167,58,180,6,185,14,230,3,254,86,248,209,86,60,66,168,204,249,90,
+166,255,90,176,210,222,240,193,237,4,77,137,218,225,237,86,250,10,59,175,70,71,201,32,
+162,158,0,172,235,67,218,50,124,255,58,135,90,212,62,11,155,123,101,142,201,58,230,22,
+41,171,80,146,200,184,205,100,57,48,246,55,122,64,139,186,135,44,176,50,222,122,85,128,
+40,29,164,39,247,144,45,136,15,63,234,58,123,179,91,110,239,78,70,237,8,109,151,74,
+9,27,10,127,189,65,91,60,243,0,105,119,204,215,209,49,162,16,62,133,210,121,165,189,
+186,86,180,119,148,102,83,15,143,44,234,228,225,17,212,90,159,66,65,136,76,78,124,155,
+151,194,17,248,191,208,45,182,68,197,128,32,22,174,202,79,84,188,188,140,186,209,175,34,
+73,250,16,205,192,183,194,232,88,67,145,86,136,217,28,158,56,183,87,245,182,147,236,53,
+26,26,117,135,174,201,195,248,36,55,123,204,115,89,243,201,249,24,142,142,189,89,55,14,
+195,145,201,152,105,209,214,232,14,47,166,235,238,210,161,47,251,43,203,234,75,55,185,165,
+210,172,35,234,19,61,189,19,117,167,16,133,220,4,122,109,160,30,192,96,26,13,67,61,
+37,49,60,124,201,231,39,198,110,165,125,169,72,112,58,101,136,174,151,133,251,35,163,209,
+13,79,154,214,155,175,8,71,43,230,167,152,8,190,156,164,47,220,9,161,54,232,39,240,
+31,173,38,1,136,27,30,55,121,109,9,8,220,18,125,99,203,251,4,186,66,143,23,99,
+214,1,221,66,225,228,0,201,195,93,121,111,205,84,50,34,153,248,89,92,131,175,231,193,
+234,13,129,171,183,35,168,122,195,19,253,221,220,223,114,92,23,207,157,177,67,196,32,37,
+139,255,163,244,164,240,40,156,23,222,24,95,113,131,169,37,168,192,52,52,122,187,44,165,
+26,10,68,63,119,241,174,217,197,155,185,139,119,221,89,188,12,193,198,147,153,217,201,84,
+172,62,7,219,40,59,86,48,63,11,207,231,62,60,49,15,11,103,212,255,203,64,123,21,
+239,203,42,48,227,251,43,77,59,234,174,62,215,98,216,85,161,3,203,211,35,239,232,236,
+248,10,225,10,132,220,98,196,184,45,51,111,38,150,105,51,144,116,71,185,186,190,24,59,
+245,206,233,23,131,33,28,179,130,144,117,215,172,3,11,182,68,195,70,43,121,106,53,101,
+85,69,153,207,176,37,14,179,195,84,104,49,155,70,77,169,229,68,212,207,140,30,35,99,
+41,96,202,102,78,138,83,239,228,187,144,52,197,239,64,149,232,122,248,69,80,171,53,229,
+79,232,101,95,99,238,219,229,180,60,171,86,184,15,13,128,120,240,117,52,89,240,222,190,
+154,11,248,213,166,212,80,99,190,102,160,132,114,227,172,21,213,209,242,119,74,41,138,75,
+71,185,70,151,188,230,68,115,189,137,136,245,193,193,157,244,28,54,96,185,55,195,90,25,
+231,241,183,87,54,46,118,191,61,25,70,39,249,148,235,250,246,36,223,88,78,36,38,87,
+124,155,27,15,31,109,192,74,37,47,61,75,187,135,84,230,98,165,204,69,46,115,220,73,
+143,191,189,114,113,35,46,61,135,13,132,77,93,106,26,129,103,206,91,47,146,113,47,125,
+81,131,201,56,16,78,161,11,236,23,58,36,122,22,152,209,82,147,177,0,191,161,103,113,
+91,139,179,75,181,113,118,233,213,187,10,253,242,199,223,253,59,34,17,98,158,97,229,40,
+115,150,250,37,216,222,80,131,149,117,107,11,79,24,142,185,161,232,123,175,235,4,3,113,
+21,253,112,100,251,133,141,52,159,236,113,226,84,109,88,187,177,85,219,46,182,35,10,7,
+200,24,151,175,91,26,21,91,85,58,229,228,62,36,168,199,217,81,10,164,94,78,92,25,
+195,22,156,195,163,166,240,121,8,66,118,50,204,122,2,250,219,178,56,224,180,107,24,84,
+28,158,195,26,153,158,85,108,89,221,163,15,226,108,12,52,126,19,24,216,61,242,104,163,
+197,198,191,189,243,100,91,83,72,8,194,199,99,30,113,1,216,200,229,100,177,87,226,244,
+88,32,235,71,61,102,62,32,241,176,117,240,217,116,58,217,92,94,150,12,115,54,168,239,
+55,113,59,191,190,249,201,242,39,203,203,28,208,87,60,251,100,249,194,219,203,173,18,74,
+173,216,132,93,239,54,253,80,216,61,186,209,203,96,18,126,238,227,186,31,133,93,218,243,
+11,221,225,36,177,37,167,114,135,57,121,194,150,100,92,78,124,59,178,90,247,187,71,111,
+224,36,135,66,25,136,150,205,45,88,130,169,46,10,164,12,84,13,167,134,35,6,89,45,
+5,196,8,174,105,32,134,111,246,146,74,15,121,3,31,166,13,241,149,167,201,171,91,189,
+82,248,33,246,8,151,63,211,57,15,107,81,157,241,114,134,89,184,168,171,208,120,236,29,
+221,50,79,175,234,178,16,250,200,54,141,164,132,15,250,213,37,123,58,18,113,176,241,166,
+47,203,141,156,203,29,135,215,213,70,126,100,50,195,139,32,201,143,252,44,240,25,39,31,
+9,146,158,45,45,9,237,151,222,55,41,237,241,131,246,211,228,106,99,181,97,18,206,175,
+52,174,93,161,141,132,106,138,55,183,27,215,86,190,252,249,149,101,121,32,57,228,129,1,
+202,3,83,2,172,28,58,140,126,198,41,203,253,35,75,210,146,27,216,232,169,135,25,77,
+156,65,18,91,31,78,43,213,1,5,201,21,228,207,64,179,56,136,70,192,231,232,113,12,
+50,128,129,141,251,93,159,126,182,24,218,90,119,252,32,26,104,30,80,246,24,146,47,155,
+84,144,8,173,56,82,174,172,112,118,116,115,248,241,11,91,126,139,29,234,225,248,85,29,
+133,141,8,129,225,72,17,153,92,197,112,190,27,33,105,31,56,55,159,85,123,89,33,63,
+218,247,176,240,112,114,162,20,93,183,209,156,113,13,18,215,111,244,203,159,179,223,104,161,
+61,229,134,30,85,235,204,94,139,138,44,205,155,22,200,198,175,123,143,129,136,189,183,140,
+187,199,153,175,41,100,241,226,87,133,206,188,204,136,80,183,248,241,166,91,20,222,170,220,
+205,115,58,143,115,57,16,61,90,83,227,226,122,142,100,28,94,202,158,103,171,115,54,192,
+99,206,146,169,34,1,161,190,85,120,192,229,46,5,112,229,188,130,106,16,199,167,252,226,
+161,191,180,14,219,25,80,194,161,155,194,223,100,75,238,176,160,143,24,190,227,196,145,25,
+14,219,232,48,18,171,162,144,151,246,93,4,141,188,221,69,118,174,102,81,55,157,250,0,
+144,233,113,117,140,146,127,5,42,238,195,118,87,115,177,219,146,116,126,211,228,60,72,123,
+70,244,75,39,81,55,153,158,240,155,224,199,251,42,69,183,55,54,36,28,203,217,241,61,
+118,246,149,3,219,58,251,118,83,248,169,21,214,0,58,209,123,154,72,85,73,73,214,123,
+28,79,227,123,72,225,201,159,164,214,130,5,132,120,218,163,190,78,99,223,5,25,4,125,
+156,142,197,11,140,200,182,217,254,78,56,2,59,11,74,44,194,65,58,203,188,86,224,91,
+210,8,84,221,244,155,120,119,124,36,207,146,241,81,233,209,205,40,215,247,144,197,181,252,
+48,49,47,118,204,155,111,155,251,117,29,123,219,214,88,152,82,76,192,18,247,205,175,254,
+137,177,172,210,7,142,18,201,116,89,42,96,190,127,228,125,255,201,89,223,215,90,207,108,
+1,19,27,208,164,144,234,230,101,149,99,106,119,247,154,26,114,73,127,33,46,135,81,43,
+232,40,210,230,73,176,68,130,195,73,209,138,187,227,126,90,245,119,166,10,229,116,150,5,
+51,2,80,38,28,155,187,67,39,238,105,18,103,57,152,78,68,77,29,205,48,231,154,9,
+190,136,211,10,139,139,107,180,52,17,183,108,222,146,208,89,123,217,224,208,208,22,142,132,
+9,60,84,38,25,6,16,171,68,34,160,135,187,43,123,212,250,101,72,233,36,75,79,211,
+59,201,113,220,11,87,11,102,172,1,20,141,70,75,42,10,36,234,206,42,70,217,18,151,
+203,110,50,55,57,209,30,141,157,144,176,193,141,126,95,220,51,129,136,62,140,198,156,40,
+145,187,127,52,3,140,24,94,155,129,251,149,100,101,232,53,103,43,141,178,174,131,53,130,
+76,130,240,1,14,15,102,57,137,183,212,254,139,1,210,163,162,95,102,188,120,135,241,176,
+101,105,30,87,237,29,182,97,14,199,210,53,43,227,33,53,13,1,153,189,9,40,32,156,
+49,187,49,167,70,219,1,27,143,5,176,218,10,94,128,182,105,234,129,111,66,139,212,10,
+158,57,183,190,193,233,7,172,102,236,133,75,241,216,245,85,85,79,160,215,47,130,175,227,
+91,108,96,208,219,246,38,145,95,77,101,64,247,158,153,123,115,79,59,219,133,150,139,151,
+214,49,49,87,107,156,152,130,1,251,31,27,197,85,72,111,181,0,241,177,194,189,146,159,
+92,138,68,145,40,99,157,152,60,125,65,221,112,136,90,122,204,77,89,6,2,106,122,194,
+77,88,10,0,217,202,106,118,92,172,173,64,91,122,145,150,204,86,5,93,75,230,182,199,
+51,2,134,114,52,10,182,100,226,221,169,163,143,13,96,111,72,15,227,71,154,42,170,241,
+181,245,254,197,245,139,239,53,208,196,126,50,28,22,15,58,23,59,239,119,186,242,32,21,
+17,109,117,117,114,204,142,182,75,116,42,37,125,126,54,164,89,254,166,14,229,170,181,84,
+129,239,26,241,29,250,115,229,106,112,145,254,94,184,128,129,31,180,59,241,32,25,63,164,
+115,36,228,129,161,53,23,166,199,232,117,139,202,178,234,106,133,254,28,106,30,139,135,119,
+113,175,13,8,87,247,250,242,186,140,61,247,70,42,66,243,31,99,102,70,186,107,90,24,
+213,11,193,69,30,209,37,175,114,24,88,215,84,23,180,187,4,196,209,75,43,69,22,131,
+200,245,132,200,88,166,250,186,253,58,109,219,203,43,91,213,126,192,152,241,56,213,174,52,
+205,208,240,29,147,151,24,142,35,25,244,175,23,109,31,185,101,252,176,155,230,254,195,82,
+7,229,8,44,207,82,191,47,211,112,198,160,94,226,245,246,158,29,35,161,28,85,66,235,
+161,248,187,220,133,238,241,171,246,68,133,62,105,218,30,243,121,105,238,41,43,234,183,79,
+223,188,142,134,174,198,239,245,214,153,80,126,109,253,114,247,50,218,173,111,212,182,157,198,
+108,218,62,118,6,105,218,62,145,43,91,233,251,84,217,123,181,157,171,25,39,249,188,183,
+78,194,233,87,163,194,186,158,180,89,88,66,171,126,219,176,216,154,134,93,153,43,254,35,
+203,90,178,43,173,210,1,214,42,145,56,34,129,106,202,13,92,17,17,225,47,255,54,184,
+57,131,242,35,72,186,9,16,138,150,113,235,3,136,255,230,78,60,38,25,46,65,110,64,
+218,152,17,0,92,167,167,255,48,45,199,215,112,54,15,124,189,253,76,34,34,179,193,93,
+77,142,99,18,112,136,20,164,11,125,96,212,113,196,81,5,103,254,231,244,140,147,16,119,
+159,69,80,130,72,7,53,84,75,20,162,39,2,220,68,130,23,163,62,81,71,110,140,233,
+163,196,242,126,249,139,183,84,182,181,188,109,173,124,251,171,193,141,36,150,219,48,40,35,
+205,250,100,10,11,210,96,200,144,37,91,103,6,7,101,131,71,204,165,87,188,254,195,73,
+43,56,16,141,230,89,49,66,7,138,11,14,53,135,158,221,54,9,134,169,123,65,26,140,
+34,187,206,224,81,232,104,93,10,209,2,112,32,230,66,165,137,186,123,187,212,211,61,79,
+107,162,77,113,147,206,129,6,224,59,42,94,228,213,48,189,163,68,146,44,157,3,232,3,
+228,145,86,176,59,76,233,172,19,147,184,222,100,146,179,244,254,10,236,2,123,45,113,4,
+45,132,6,147,61,237,28,87,86,212,125,108,180,91,133,233,172,156,250,136,72,247,82,48,
+76,217,174,248,44,209,223,154,248,8,187,248,157,134,29,214,135,172,3,49,60,43,18,31,
+1,48,36,20,201,72,148,61,229,66,153,178,7,141,110,52,236,226,131,239,208,23,216,47,
+62,20,241,137,191,209,44,190,241,27,113,150,62,174,126,99,197,86,207,243,90,105,193,132,
+196,68,91,199,13,22,236,203,108,173,39,135,161,188,138,227,90,241,253,100,92,213,176,190,
+250,157,191,228,214,74,23,75,47,68,85,176,6,233,147,148,11,94,253,206,95,21,253,186,
+79,178,52,90,78,75,122,202,235,177,244,38,118,141,50,201,12,159,96,100,40,29,211,217,
+27,190,219,137,18,162,145,230,237,170,178,166,88,195,74,232,228,68,26,220,221,146,180,14,
+218,78,34,226,250,85,254,117,59,207,163,68,126,50,81,173,166,146,59,108,186,162,236,57,
+94,158,197,132,208,216,222,237,194,221,172,82,134,5,125,109,29,50,3,98,98,224,89,80,
+140,241,87,121,241,138,196,139,235,34,0,209,44,189,170,4,91,118,174,178,187,11,66,185,
+206,73,40,23,136,201,152,177,101,156,11,199,201,46,111,115,186,207,43,69,162,195,215,213,
+247,132,198,175,169,58,85,189,178,186,130,98,122,212,248,77,60,246,14,202,168,54,192,4,
+166,83,251,235,36,55,33,37,215,61,101,106,15,135,224,233,79,129,236,52,18,189,27,4,
+111,14,65,45,52,14,172,138,141,0,119,8,227,242,233,23,70,154,211,249,32,222,26,148,
+161,189,225,12,53,48,134,104,161,115,60,78,200,52,159,58,200,107,144,38,45,25,205,70,
+144,120,240,69,193,46,140,130,41,116,243,65,184,182,242,229,207,57,78,150,221,83,248,40,
+20,2,71,2,23,211,85,139,4,98,230,84,55,159,255,253,107,197,94,227,38,52,110,204,
+150,122,241,144,186,39,41,124,59,194,15,216,99,31,38,27,124,244,147,217,202,74,180,210,
+0,179,161,162,21,143,175,171,181,147,73,241,149,118,203,121,17,238,157,248,241,222,236,55,
+3,125,162,78,25,3,11,74,56,55,199,225,177,29,68,236,168,206,140,119,134,51,137,65,
+12,74,103,18,224,87,50,7,249,173,116,130,72,232,164,187,142,155,129,123,5,94,68,183,
+54,38,88,127,182,160,100,78,54,117,40,91,80,52,203,21,253,109,113,194,218,77,93,201,
+115,213,182,171,133,54,46,242,14,34,179,114,12,228,71,96,31,207,198,2,120,21,20,208,
+18,162,205,13,182,180,56,81,177,211,47,128,7,99,22,34,212,8,96,12,134,65,126,94,
+220,88,227,183,162,252,100,220,13,156,222,51,182,62,245,191,83,104,3,51,63,185,156,227,
+76,147,240,208,40,95,6,207,41,185,113,183,21,76,87,188,128,209,22,2,94,130,11,69,
+176,96,111,171,10,140,4,221,93,67,99,140,61,102,158,77,68,47,96,182,194,44,11,205,
+201,28,189,113,143,254,244,224,171,227,5,178,82,19,56,136,149,214,230,26,45,188,213,38,
+242,73,21,186,194,24,72,201,113,116,40,183,164,122,196,247,62,204,82,218,52,113,152,149,
+188,4,72,48,46,87,127,37,88,223,64,245,235,43,112,28,122,143,221,5,152,209,20,187,
+59,85,223,135,60,73,39,17,178,181,50,21,98,15,1,77,60,108,70,238,234,85,30,74,
+44,43,75,186,4,166,163,240,175,240,138,54,203,204,112,80,139,29,101,198,115,254,86,221,
+185,82,58,65,124,230,21,231,137,84,251,43,100,6,100,244,106,75,253,139,228,132,211,236,
+132,145,205,94,151,53,112,30,176,205,44,8,159,210,90,156,123,107,211,136,150,103,166,248,
+163,27,195,52,159,218,155,252,13,167,223,83,137,111,173,244,112,106,20,237,222,40,55,23,
+14,72,87,180,43,35,137,148,227,1,169,14,71,149,247,253,144,1,155,216,244,216,226,164,
+92,46,219,170,27,105,171,160,71,162,124,71,241,70,194,196,13,148,119,226,154,30,53,116,
+88,194,87,191,255,143,226,62,205,226,10,252,41,32,15,110,242,61,124,43,52,90,122,122,
+4,167,175,134,134,170,6,201,248,128,168,199,24,83,214,104,154,192,85,135,129,40,139,27,
+182,31,16,108,98,166,189,239,118,169,197,87,151,224,132,157,75,92,168,28,5,170,76,244,
+88,57,241,212,116,248,140,55,174,255,140,234,45,7,104,171,23,166,233,172,218,173,169,218,
+154,89,26,93,14,255,237,25,33,214,86,38,204,88,181,50,16,167,216,48,106,50,71,52,
+133,238,12,113,56,187,129,193,249,225,127,249,95,255,237,187,193,7,231,145,188,183,232,194,
+240,60,163,24,180,131,87,63,250,221,224,78,50,32,105,72,206,111,67,178,179,70,211,95,
+71,196,125,32,96,236,104,241,34,146,149,131,117,74,5,29,186,169,103,19,93,28,153,115,
+106,254,46,38,135,239,224,7,93,210,96,202,37,253,152,191,139,19,138,47,249,168,218,175,
+116,14,223,201,35,224,8,53,154,245,107,179,39,89,206,95,183,224,44,247,184,40,54,249,
+136,59,231,112,147,66,214,143,10,58,67,220,8,44,36,126,33,119,188,26,175,126,251,11,
+204,129,179,81,248,4,151,173,226,104,11,206,139,122,0,32,207,121,195,130,89,89,102,180,
+198,169,186,194,58,184,229,13,235,81,18,72,157,189,94,52,243,255,144,151,168,227,149,175,
+7,75,48,79,173,206,91,74,32,240,220,101,208,202,222,201,226,56,16,46,116,140,136,217,
+173,64,167,153,141,136,190,155,67,217,201,193,160,31,85,163,95,140,118,29,70,166,234,93,
+181,6,85,110,39,229,210,5,58,228,63,131,137,9,43,89,205,114,251,233,152,22,125,109,
+148,143,58,206,206,223,165,111,153,50,210,139,74,137,142,121,94,249,180,41,224,212,161,157,
+43,151,17,22,70,118,211,130,246,216,0,166,105,44,49,76,48,164,72,82,106,206,136,205,
+218,80,193,80,111,169,174,29,166,65,24,124,144,189,220,193,146,192,110,148,149,46,166,193,
+250,149,126,4,78,131,13,135,206,48,105,249,154,230,187,141,175,148,146,182,223,51,178,74,
+36,137,182,209,90,113,81,49,15,132,21,102,210,28,59,27,178,176,219,149,215,202,147,215,
+173,149,95,213,28,200,226,135,154,34,157,113,168,121,179,186,94,158,188,225,92,215,53,131,
+7,204,98,169,201,148,131,241,16,128,71,241,56,53,161,204,58,155,221,35,98,107,146,172,
+158,182,98,213,11,70,132,61,168,232,32,82,93,33,17,36,4,245,218,1,39,105,121,193,
+193,42,53,141,136,51,146,133,84,120,196,253,228,247,53,96,27,111,170,102,92,151,163,91,
+241,78,60,140,12,240,97,93,213,153,60,207,252,136,183,191,52,45,165,199,167,127,193,9,
+138,188,214,34,128,107,81,141,28,221,229,214,246,221,159,6,31,208,102,72,25,210,47,215,
+51,154,77,163,211,211,191,1,252,138,38,40,136,204,55,96,185,20,75,167,196,114,229,72,
+101,3,44,253,181,186,168,42,99,19,173,9,171,146,71,48,51,122,58,137,45,223,57,67,
+139,85,5,179,46,27,16,74,161,58,78,249,11,192,6,76,103,138,4,249,169,21,202,248,
+61,32,93,15,227,226,80,42,61,198,67,124,169,46,224,203,126,194,83,38,31,58,174,31,
+226,245,14,253,65,156,215,185,16,253,10,137,163,5,197,143,147,245,160,15,108,62,231,136,
+93,131,209,237,124,102,204,200,101,220,138,54,109,244,132,106,223,130,122,79,98,22,21,116,
+184,10,188,188,139,221,246,251,154,113,244,59,110,58,54,90,214,127,224,166,96,122,245,51,
+189,148,252,136,156,100,111,111,247,112,79,179,88,79,128,73,194,9,105,144,211,64,76,236,
+18,64,57,191,146,143,162,225,16,14,108,115,78,242,64,63,140,106,81,76,246,13,170,67,
+202,236,159,129,18,238,135,185,226,3,135,206,142,22,214,147,63,187,184,41,205,34,82,235,
+211,138,30,223,184,183,240,132,126,74,4,73,0,182,45,74,197,167,165,225,155,4,60,101,
+87,137,98,18,197,190,38,200,108,236,182,10,164,87,40,135,150,226,49,43,53,224,125,208,
+137,242,246,149,229,137,244,208,141,220,195,230,200,111,241,241,201,234,33,39,96,237,45,9,
+112,115,63,91,172,71,118,69,180,107,113,255,138,68,226,25,231,190,183,95,30,178,207,32,
+247,123,142,233,225,165,193,43,232,203,255,202,99,34,195,180,41,55,142,232,88,194,52,72,
+45,215,136,11,38,22,118,28,234,34,115,227,243,142,4,42,208,110,11,155,104,117,194,216,
+254,118,39,32,152,66,213,75,244,182,196,33,198,82,20,218,193,166,87,233,10,152,100,33,
+48,15,185,157,37,200,255,73,94,24,65,120,192,184,84,21,186,79,238,23,30,37,230,134,
+25,44,177,2,133,7,18,217,75,76,113,91,135,130,11,68,198,236,37,56,14,141,227,134,
+57,21,173,204,105,246,86,208,64,182,27,63,141,135,13,240,141,140,168,86,14,53,211,65,
+165,5,220,52,191,63,25,51,50,176,0,251,177,42,12,222,214,229,110,202,17,254,226,25,
+241,6,143,144,207,146,141,107,89,188,4,219,118,195,64,49,229,55,14,210,250,200,192,183,
+92,181,83,133,246,90,72,90,221,75,181,98,140,217,25,165,33,190,118,53,184,92,126,255,
+114,32,107,109,36,58,91,121,215,188,199,152,112,214,159,14,195,206,18,111,225,110,86,227,
+218,134,241,57,134,36,101,214,129,57,246,39,249,19,90,183,245,199,190,183,146,236,139,129,
+121,241,145,74,116,103,12,22,238,93,112,182,167,172,86,142,250,53,251,246,65,58,42,37,
+151,96,186,243,33,83,1,135,240,88,186,226,15,95,121,228,120,2,99,64,66,140,160,218,
+10,204,138,104,24,85,137,158,163,96,200,144,79,254,112,254,46,53,134,126,212,193,229,165,
+163,230,252,93,158,137,250,2,238,222,152,136,113,84,151,103,177,58,233,8,129,142,81,242,
+66,149,241,222,24,160,222,208,223,159,253,1,172,202,10,249,194,59,193,53,144,11,35,180,
+96,74,202,35,169,104,203,162,197,54,243,117,187,223,167,117,159,157,33,61,215,79,215,214,
+226,97,211,193,217,95,164,206,40,159,30,220,43,34,148,140,146,230,44,165,91,21,89,206,
+111,216,196,221,116,190,209,87,169,232,110,181,221,42,252,43,112,156,210,212,154,145,154,72,
+110,5,195,14,222,232,101,219,135,175,81,49,152,130,165,149,139,145,162,187,134,196,135,249,
+44,51,148,224,58,135,12,131,18,183,159,165,84,203,102,112,227,131,157,118,215,64,193,113,
+75,143,154,94,92,241,174,126,131,6,237,214,189,219,79,169,252,158,248,36,115,44,217,194,
+8,228,242,75,220,42,17,217,183,202,244,73,84,127,18,1,177,85,7,133,246,205,100,233,
+78,226,70,130,208,227,123,200,85,117,28,64,13,198,209,105,170,163,122,188,253,49,242,133,
+129,251,237,70,25,34,79,228,229,208,34,110,118,163,209,233,23,25,29,17,221,52,155,228,
+154,43,12,70,33,172,146,120,108,188,205,155,1,99,110,50,49,183,40,134,198,213,175,141,
+22,32,64,174,165,9,179,90,154,125,184,155,142,52,165,98,68,111,157,254,36,101,129,199,
+141,126,89,54,54,40,124,142,9,4,91,0,123,172,107,131,118,223,90,225,220,208,233,99,
+64,237,65,213,79,13,30,149,115,229,236,19,215,222,171,167,13,57,145,142,81,111,82,255,
+144,232,202,126,75,12,51,87,253,208,105,32,5,204,178,161,187,224,12,198,232,141,78,154,
+241,73,157,33,189,39,43,132,42,241,138,81,59,66,41,216,86,24,111,219,203,7,209,143,
+161,133,161,218,91,193,75,36,106,141,89,86,93,34,201,142,113,42,0,46,41,119,104,126,
+96,20,64,152,109,52,220,164,74,229,215,220,131,70,132,107,183,209,138,218,112,149,162,39,
+66,226,95,234,224,3,28,67,126,53,120,29,196,89,132,91,178,32,26,186,34,112,7,127,
+1,153,79,115,4,204,83,108,231,185,227,205,174,118,152,54,113,186,225,174,248,71,165,53,
+33,57,33,179,105,47,146,126,194,33,57,207,177,208,211,89,103,72,171,11,55,139,232,156,
+148,205,28,244,47,109,87,76,135,28,174,72,144,98,182,166,166,244,195,103,162,145,124,71,
+53,110,249,117,15,13,251,140,170,184,191,78,77,163,232,128,107,50,189,109,44,163,85,111,
+92,29,222,146,218,246,188,25,241,200,13,125,198,141,157,2,181,225,133,127,193,255,218,235,
+62,198,190,219,205,183,206,112,161,218,228,79,125,245,58,221,35,81,87,81,138,204,41,194,
+138,161,186,122,50,236,57,241,32,176,134,182,96,133,14,251,74,84,67,246,238,211,65,1,
+205,17,214,166,210,130,244,184,225,40,84,26,183,17,6,83,60,3,69,152,10,48,117,65,
+215,144,42,71,204,62,30,113,160,166,208,126,55,45,209,65,56,76,11,49,215,47,96,229,
+99,243,237,195,212,113,227,134,213,255,128,67,184,132,68,211,195,130,241,229,83,52,84,52,
+53,133,183,110,188,250,209,119,130,155,233,113,65,146,55,131,17,119,87,177,42,5,255,222,
+233,113,193,26,240,88,247,251,11,6,219,233,101,163,33,161,118,78,215,190,114,219,217,195,
+224,56,224,221,136,102,78,164,110,186,47,199,5,114,75,138,47,119,150,118,210,41,241,64,
+98,0,168,192,220,83,193,251,81,176,241,161,230,73,44,92,43,0,195,18,27,184,127,84,
+47,110,139,18,37,122,44,218,150,98,88,194,105,60,220,24,180,159,121,241,142,178,192,30,
+223,190,247,244,227,29,214,100,232,78,90,125,111,173,189,182,210,94,165,255,1,138,35,65,
+89,67,40,79,51,77,103,240,90,119,67,235,199,252,124,6,44,52,106,205,96,198,145,160,
+78,15,184,125,108,241,9,186,167,255,64,231,155,147,128,46,30,222,144,188,20,225,129,21,
+230,232,102,173,227,73,120,192,2,42,205,137,118,86,38,68,238,94,192,227,81,62,112,5,
+90,185,193,154,17,43,81,5,250,174,195,137,182,121,13,210,235,201,196,188,237,144,26,190,
+109,181,43,210,188,15,171,141,59,104,195,82,192,9,116,96,112,249,94,176,3,219,104,146,
+225,104,150,165,32,57,29,21,188,248,79,62,11,238,164,25,141,16,22,241,198,135,141,82,
+221,70,29,197,7,104,81,245,10,191,189,234,148,126,20,207,134,94,198,11,132,230,209,45,
+96,35,29,52,183,188,185,58,51,66,198,171,206,124,158,193,138,15,218,168,145,77,247,7,
+109,78,21,142,166,8,192,240,74,181,41,149,24,231,191,252,161,40,67,185,22,153,178,240,
+156,86,42,177,60,168,202,169,58,6,102,12,178,143,203,57,151,20,178,230,65,251,48,109,
+46,94,34,23,174,202,236,233,65,108,62,134,183,216,159,120,237,226,27,248,19,223,79,177,
+96,105,35,246,98,225,232,206,51,105,50,129,153,76,138,165,5,46,223,77,163,195,235,208,
+180,206,231,201,249,145,159,121,49,30,106,222,144,51,114,84,80,33,238,0,231,123,114,130,
+112,15,20,203,217,221,60,54,18,247,192,79,51,65,133,238,139,79,140,19,236,189,104,135,
+213,73,250,45,184,215,84,151,12,34,192,133,222,82,101,175,57,218,198,114,180,249,195,98,
+14,55,29,83,1,194,150,82,247,157,131,167,238,204,99,207,106,80,152,81,202,190,93,156,
+129,70,15,190,98,92,27,215,33,211,45,196,142,103,183,41,176,180,11,74,84,155,82,61,
+226,205,96,222,47,31,132,6,43,74,18,106,125,167,134,232,240,226,214,219,122,122,120,208,
+218,58,111,246,84,43,54,88,121,156,189,46,99,87,9,207,184,112,67,67,145,181,218,112,
+201,73,179,250,81,135,22,45,158,87,166,78,245,84,11,11,86,232,148,215,188,129,0,170,
+15,82,111,37,91,181,249,32,181,205,227,13,5,186,215,148,149,110,79,37,199,65,233,2,
+75,5,43,69,218,157,237,25,202,20,8,33,175,62,251,31,156,31,164,114,100,198,234,105,
+150,47,157,52,44,254,137,5,53,41,154,209,212,154,249,36,81,62,163,110,130,32,71,154,
+35,88,133,126,250,158,208,253,77,11,76,128,79,130,73,144,28,68,16,7,57,49,217,217,
+135,165,112,108,226,93,229,209,143,15,249,160,53,25,79,133,69,180,44,115,57,220,234,220,
+163,143,119,158,18,7,192,120,91,206,16,94,113,198,22,106,92,26,240,157,8,12,226,181,
+171,193,90,179,233,211,37,195,65,128,233,142,53,220,190,172,2,34,138,194,103,5,255,144,
+131,11,99,185,222,116,52,6,226,51,166,181,109,57,90,118,167,145,94,75,214,75,13,177,
+12,204,251,107,237,213,75,151,137,131,33,22,230,210,197,69,141,106,76,186,17,159,136,113,
+181,21,11,170,146,100,61,68,177,203,124,154,145,184,5,120,2,121,87,186,209,196,132,139,
+4,131,147,140,143,15,229,249,194,101,115,195,188,182,165,176,46,16,88,177,20,136,142,197,
+72,236,57,86,27,240,120,28,157,254,29,103,136,242,56,56,59,239,131,19,132,49,15,44,
+175,52,56,185,39,0,181,110,194,63,70,175,40,226,67,7,39,219,240,98,27,136,70,213,
+176,49,131,147,250,184,204,129,232,160,198,204,112,124,136,230,11,241,167,231,189,153,19,154,
+152,79,151,144,154,193,176,237,28,187,57,208,144,206,29,27,94,51,147,33,217,68,7,59,
+233,12,48,190,48,126,172,209,122,6,162,24,135,104,242,230,59,55,176,10,95,224,108,76,
+168,206,77,59,106,180,75,104,116,16,225,6,209,58,139,121,44,240,197,65,123,154,72,83,
+247,93,131,235,233,23,144,109,130,183,95,14,218,49,126,57,167,254,252,203,159,239,235,39,
+13,46,4,17,203,65,91,129,66,56,55,22,177,16,6,42,64,60,79,81,145,22,176,85,
+173,160,42,73,157,206,207,57,158,223,127,90,151,79,107,112,18,62,231,51,194,57,245,93,
+205,26,78,193,155,55,30,221,6,80,141,81,15,208,124,164,195,35,24,20,54,117,3,160,
+4,111,67,140,174,43,166,242,250,168,201,86,85,179,78,4,226,105,110,28,86,120,149,52,
+235,92,255,152,158,89,151,49,234,64,195,102,161,40,222,43,25,246,97,89,43,237,156,73,
+114,250,55,93,78,30,135,252,237,75,36,202,32,93,13,38,235,249,44,17,119,123,163,92,
+107,18,211,209,201,25,47,57,15,66,22,176,43,185,8,186,53,25,191,38,221,133,65,254,
+233,216,37,137,242,118,108,192,44,210,113,45,122,8,191,38,75,90,50,245,136,233,149,61,
+18,62,255,183,193,233,239,68,108,124,213,100,179,178,156,36,175,227,194,44,78,2,238,17,
+247,184,157,109,184,140,26,218,103,243,191,192,137,83,50,155,6,163,201,76,10,210,143,166,
+227,77,254,40,29,223,241,32,32,232,218,79,28,246,141,79,177,238,118,119,27,157,100,34,
+214,217,207,63,103,144,26,186,220,67,234,122,248,195,79,213,126,251,159,241,119,45,160,162,
+185,60,28,68,163,81,236,26,119,63,228,27,230,197,174,224,224,24,195,240,227,168,23,69,
+242,176,19,13,163,147,104,160,239,254,224,95,243,187,25,81,71,134,203,140,146,193,76,202,
+81,177,204,124,225,79,254,134,51,107,203,29,126,170,144,182,141,87,223,251,239,248,195,217,
+62,246,246,128,68,95,36,28,234,182,0,121,97,211,14,253,202,166,245,173,90,107,120,162,
+198,236,241,156,243,16,87,242,147,116,129,249,155,142,13,116,142,216,46,232,198,99,212,89,
+19,27,198,135,138,20,209,12,168,53,85,238,107,149,48,35,191,219,23,7,26,158,97,101,
+49,231,239,142,242,171,136,142,220,215,108,121,247,31,126,124,105,101,3,254,217,227,132,137,
+8,241,232,29,218,25,14,191,160,43,201,83,249,246,51,3,67,120,116,166,88,164,187,132,
+170,168,63,49,70,74,245,77,51,216,7,127,51,56,34,25,44,233,39,224,103,110,63,122,
+200,170,107,168,250,232,148,255,224,70,176,182,218,10,30,221,186,23,172,173,181,130,245,214,
+122,240,164,105,14,130,253,135,49,71,135,72,184,34,176,168,57,197,42,209,216,126,22,142,
+218,83,16,86,22,242,132,59,210,219,153,185,141,115,5,30,212,57,61,25,145,144,217,149,
+220,135,208,51,114,58,74,21,240,111,109,127,124,235,27,167,255,70,83,222,52,60,60,5,
+234,232,78,28,13,18,56,22,80,205,252,179,185,85,14,147,167,82,55,49,198,255,76,129,
+242,255,223,133,201,243,239,29,243,211,137,154,223,65,184,252,198,214,217,81,239,187,171,27,
+208,249,183,168,100,37,254,251,204,168,234,72,130,145,109,240,113,53,80,123,81,124,56,53,
+113,167,54,70,188,184,235,197,146,163,188,95,150,239,94,208,187,246,195,230,40,194,54,169,
+250,49,29,187,144,163,75,23,55,156,200,73,92,96,101,55,165,75,39,175,43,57,149,146,
+213,112,116,119,241,127,45,94,231,104,111,126,247,217,201,36,157,98,83,201,135,16,236,193,
+101,54,222,235,93,186,220,171,4,133,47,14,9,55,3,114,2,24,240,154,208,111,230,48,
+104,199,32,240,178,158,232,53,150,233,49,17,189,79,165,68,189,1,150,142,148,239,5,191,
+65,116,37,245,45,201,66,84,139,125,91,99,123,117,62,33,59,250,93,135,135,113,223,172,
+48,50,204,199,60,185,183,177,126,111,227,214,183,192,115,102,9,56,246,203,193,233,31,209,
+63,161,162,136,92,5,147,10,191,229,97,202,72,62,157,33,242,221,42,197,216,238,144,28,
+158,120,201,62,83,185,85,156,218,80,80,9,252,223,168,148,244,147,254,98,12,210,206,78,
+204,241,201,57,94,212,84,158,174,155,124,218,1,137,79,173,108,144,118,234,233,117,170,244,
+250,150,48,26,170,38,75,69,88,219,12,194,180,221,25,166,207,133,209,65,102,155,109,101,
+197,64,224,34,214,131,27,190,124,204,78,227,93,97,234,219,129,210,210,224,130,176,215,247,
+98,15,103,69,53,246,146,14,88,85,115,41,45,95,162,130,51,90,121,239,211,127,96,180,
+236,45,12,72,211,97,168,205,224,88,196,111,243,33,122,69,128,54,12,132,151,250,232,48,
+35,47,79,222,126,105,202,208,179,237,95,19,240,71,32,206,204,93,125,33,74,137,117,171,
+84,140,78,234,57,30,210,160,12,159,207,102,99,115,138,200,245,249,217,184,24,154,30,237,
+52,230,56,212,145,109,223,59,90,210,206,157,76,50,145,166,237,62,126,193,156,173,171,195,
+164,218,76,219,60,193,252,94,63,25,152,209,167,251,198,162,236,24,88,99,134,8,77,59,
+15,57,149,39,16,212,101,238,187,245,168,59,92,158,249,215,63,249,9,207,0,223,32,201,
+45,63,204,182,15,149,179,253,221,224,190,34,34,160,239,96,216,59,17,52,13,116,148,155,
+208,205,88,5,190,242,82,146,24,2,101,0,152,241,141,3,238,167,150,230,223,120,129,135,
+65,93,98,1,245,58,69,3,197,152,193,254,191,236,217,203,43,69,28,123,203,221,170,70,
+237,163,39,156,146,147,187,4,174,159,251,228,241,215,231,74,252,181,127,214,22,3,188,112,
+247,92,32,198,176,29,24,207,13,137,86,65,176,225,73,32,171,71,43,104,39,195,167,39,
+79,163,167,8,44,93,93,67,248,92,205,35,44,231,220,146,98,113,112,170,41,182,28,92,
+210,181,79,148,94,150,161,41,35,169,194,36,33,61,216,204,72,49,18,233,254,131,116,20,
+150,11,54,101,69,114,98,104,248,32,76,183,103,78,159,231,251,21,22,39,237,124,200,180,
+238,171,179,56,255,172,236,204,139,255,39,236,204,11,103,91,77,149,155,185,236,160,236,56,
+179,52,165,71,235,237,75,60,43,85,228,29,180,231,6,180,60,140,72,0,197,73,102,239,
+35,42,2,236,2,39,114,32,65,124,40,43,27,211,80,134,123,193,9,80,69,148,3,187,
+16,38,193,59,112,178,251,122,48,117,184,2,73,237,147,160,213,252,200,245,5,158,48,163,
+47,33,216,28,31,83,160,51,180,248,232,89,43,188,43,124,214,97,98,2,183,191,182,182,
+190,182,177,246,30,211,213,103,249,48,124,251,229,132,190,178,182,182,50,111,93,222,120,167,
+245,246,75,98,252,73,198,7,168,195,198,252,29,131,1,46,149,241,64,131,77,88,69,123,
+249,207,20,200,73,250,199,137,88,61,98,144,9,193,35,170,7,212,41,80,98,142,42,39,
+4,114,46,94,8,166,194,122,158,152,159,6,22,220,96,191,64,207,166,228,42,102,20,157,
+204,158,103,108,120,181,216,48,48,182,6,68,183,63,101,21,29,177,72,167,63,37,137,81,
+12,157,70,165,139,26,140,58,87,109,180,170,195,112,207,101,57,184,159,203,201,124,134,210,
+199,211,249,28,48,80,123,85,229,99,52,35,37,7,11,225,141,13,15,96,205,65,70,203,
+35,182,11,95,47,228,39,171,191,103,14,117,15,24,85,233,120,201,113,207,184,224,8,82,
+229,220,112,120,230,120,59,195,247,45,29,27,218,98,138,218,156,65,150,193,225,83,162,146,
+230,212,115,196,16,197,46,24,106,63,163,41,29,107,114,180,32,121,43,188,176,36,165,17,
+159,39,206,131,34,22,131,149,254,117,237,97,78,105,172,10,50,143,203,82,197,148,171,120,
+199,192,221,139,66,131,184,176,128,243,106,216,33,214,164,171,121,0,44,129,77,90,50,149,
+37,137,37,7,27,155,155,14,194,211,129,87,214,131,225,154,121,9,212,168,0,23,52,106,
+49,179,208,168,95,17,133,106,220,215,239,25,46,170,12,180,28,141,182,187,221,2,232,149,
+174,111,87,53,119,234,141,84,139,104,28,141,234,33,141,163,209,147,89,44,78,167,90,169,
+70,123,196,48,217,211,158,130,57,225,230,246,183,248,16,130,45,62,108,8,119,135,8,102,
+42,210,44,87,103,34,1,205,172,74,211,153,27,160,159,119,71,3,56,94,103,12,190,106,
+156,167,38,207,210,105,202,59,177,48,170,184,120,165,106,208,53,197,189,104,194,216,33,238,
+166,47,91,198,183,6,31,172,117,130,136,193,162,10,207,37,227,173,124,170,185,20,126,53,
+8,199,80,61,193,157,6,35,199,172,48,114,191,67,181,31,205,152,235,189,139,147,105,172,
+57,225,19,115,113,93,76,238,26,248,21,132,172,238,231,37,48,137,103,178,102,143,210,36,
+107,54,160,87,81,71,42,174,189,59,100,109,76,204,33,52,14,251,28,141,65,49,193,65,
+155,54,112,98,131,124,190,140,223,36,203,34,15,61,13,34,204,186,48,44,247,206,63,155,
+37,251,158,169,77,22,49,70,241,97,156,245,104,156,154,173,179,134,168,50,20,172,155,227,
+85,36,56,64,54,4,151,110,126,128,4,140,249,2,51,39,179,44,186,8,204,70,180,235,
+89,40,171,212,178,19,79,106,93,31,62,183,222,63,28,165,198,170,226,45,207,231,82,222,
+255,245,26,171,184,248,55,218,165,211,147,134,138,63,0,141,239,245,231,139,44,215,207,155,
+138,217,93,231,24,105,188,30,25,250,33,107,31,228,233,56,244,44,219,7,150,96,44,232,
+215,1,95,87,1,191,207,24,9,34,36,134,58,148,104,137,126,185,2,134,236,17,141,173,
+98,115,110,25,71,175,146,109,1,198,132,165,225,12,214,86,198,156,103,27,105,52,17,107,
+107,208,75,24,181,190,165,159,206,99,49,179,222,189,161,166,57,235,202,251,156,106,232,157,
+126,209,7,118,133,245,48,99,213,73,197,157,234,225,189,167,183,182,31,60,186,251,225,3,
+80,158,70,16,238,72,183,112,86,146,204,19,141,79,127,18,1,119,154,77,131,207,102,72,
+115,8,148,107,72,249,163,116,106,131,33,90,98,214,138,71,233,65,210,14,30,196,210,21,
+245,233,130,215,9,227,163,192,221,33,42,122,134,38,211,122,197,142,109,55,213,115,107,50,
+124,188,101,253,153,185,201,147,140,100,130,224,210,122,144,118,167,144,227,144,217,121,132,224,
+253,65,44,88,119,56,5,99,117,48,99,216,108,52,204,177,166,12,239,195,69,41,154,29,
+135,60,227,174,238,120,26,177,18,228,106,192,0,19,240,231,5,83,118,155,23,99,22,54,
+219,178,44,195,169,9,56,107,49,94,163,235,27,204,9,96,80,109,1,117,191,251,234,179,
+63,126,245,217,191,223,91,30,180,130,198,121,23,4,127,247,203,191,253,242,23,175,62,251,
+209,171,207,254,140,159,158,111,156,111,122,239,253,224,213,103,159,203,123,75,238,123,180,223,
+248,102,187,221,118,111,255,211,15,248,110,26,123,55,191,207,55,183,99,179,40,139,250,127,
+243,147,227,181,149,165,79,142,223,187,13,100,159,91,244,147,254,220,185,179,119,129,223,8,
+176,224,237,182,53,16,155,78,126,56,190,149,78,145,110,100,170,241,66,203,159,228,23,150,
+109,146,17,5,75,145,65,13,169,104,51,184,70,19,215,60,3,240,92,92,186,80,235,52,
+75,39,193,48,29,15,4,68,97,54,246,39,89,66,139,39,177,147,147,103,196,167,172,120,
+176,34,109,248,200,4,88,104,25,147,6,241,210,250,86,181,105,10,252,11,101,110,211,52,
+243,112,105,201,228,252,49,213,150,10,110,113,83,129,236,98,238,31,234,89,55,183,204,191,
+249,6,81,183,145,13,157,194,107,155,129,55,36,165,150,211,179,45,147,146,134,175,235,223,
+55,233,77,116,0,138,74,138,195,58,243,44,181,147,225,77,222,71,212,23,217,5,186,254,
+33,58,26,55,117,218,116,142,130,87,203,149,98,121,56,106,212,230,189,225,37,127,125,186,
+136,118,155,58,144,51,210,164,222,66,196,96,36,51,42,72,146,118,135,111,6,27,23,3,
+146,64,177,179,135,172,61,162,90,135,231,79,191,232,18,253,9,194,245,181,21,122,74,199,
+0,49,153,171,252,123,57,55,35,224,183,21,225,151,77,144,16,14,55,44,121,225,87,6,
+66,103,112,21,39,140,219,98,83,217,215,209,172,11,193,186,64,227,226,203,130,240,106,142,
+221,201,240,14,73,231,124,230,230,179,206,136,129,177,226,35,115,232,198,71,85,156,157,242,
+145,57,97,25,48,46,157,154,72,81,52,49,5,248,32,178,115,195,46,116,165,163,252,173,
+160,124,152,87,231,86,234,98,255,54,7,226,205,30,253,69,59,20,239,130,23,211,164,236,
+140,193,247,42,220,193,247,127,6,4,3,58,146,250,8,248,120,150,76,13,119,80,73,96,
+187,122,185,177,152,37,56,131,17,160,219,206,49,245,85,24,130,138,123,86,181,7,225,129,
+42,255,168,39,255,73,116,191,42,73,50,203,105,216,4,113,173,42,247,104,165,225,72,253,
+7,109,201,255,97,23,154,115,242,104,53,205,230,86,205,188,59,116,171,146,125,164,102,200,
+11,65,183,158,27,129,36,198,146,25,187,228,128,23,144,195,152,182,143,97,150,33,146,213,
+118,198,138,216,175,99,101,106,23,148,43,72,111,41,103,250,166,145,91,92,178,26,186,37,
+252,174,198,110,113,116,22,203,62,139,98,179,164,150,175,26,156,85,126,171,233,177,106,54,
+108,206,117,199,85,113,206,70,168,17,83,47,88,158,229,126,106,46,163,116,2,224,21,179,
+228,161,138,108,60,237,12,163,241,161,159,16,39,26,221,140,242,238,108,136,131,197,147,224,
+110,87,162,89,181,57,149,104,86,79,86,219,47,226,98,16,31,120,245,237,151,168,107,247,
+112,79,83,40,174,206,247,203,57,113,172,12,90,29,130,95,254,248,7,36,112,49,59,167,
+241,131,236,234,113,212,31,38,19,118,197,164,38,210,225,61,54,0,130,80,92,36,89,10,
+131,148,132,71,64,122,32,249,202,208,127,93,191,77,119,225,185,203,255,172,174,58,194,207,
+29,124,190,6,228,169,24,76,109,98,211,204,213,125,109,213,153,239,152,166,215,228,119,114,
+226,210,248,212,18,23,201,94,17,101,23,246,147,108,244,34,202,226,101,132,192,205,198,203,
+93,22,160,158,142,162,131,82,84,3,213,124,226,68,206,9,154,209,81,76,60,196,233,23,
+194,236,222,126,244,112,233,193,246,55,91,65,50,132,212,58,158,58,81,35,192,251,71,197,
+75,87,248,195,215,218,188,200,155,144,22,114,1,68,46,197,109,4,97,123,109,117,21,141,
+167,191,235,198,180,119,255,198,71,79,233,51,244,21,132,135,165,244,245,167,146,2,106,19,
+90,78,190,102,159,52,190,148,134,98,237,8,203,78,125,114,73,131,227,173,17,29,208,30,
+9,187,197,74,46,190,179,219,221,179,43,154,118,28,93,90,229,186,250,15,105,100,90,179,
+192,28,166,202,202,133,68,17,82,148,225,93,89,46,196,1,93,238,215,36,90,107,235,117,
+81,33,158,191,199,102,160,35,205,151,50,206,24,102,215,227,114,109,117,163,96,195,188,192,
+47,86,115,41,5,51,58,90,55,244,116,107,65,19,84,165,235,50,116,26,167,214,37,49,
+175,70,205,100,199,188,170,105,162,71,143,143,167,225,84,181,123,116,89,171,119,152,150,95,
+2,57,225,248,196,81,238,126,144,243,58,154,251,117,135,111,225,189,207,118,177,30,251,61,
+143,114,35,105,157,129,222,72,21,170,45,60,58,184,147,16,79,17,103,139,16,129,212,7,
+72,157,89,220,226,144,126,57,219,173,208,208,126,213,105,129,57,155,246,152,214,144,15,120,
+224,91,144,118,27,206,126,104,176,188,101,182,3,174,100,55,224,151,213,202,73,132,100,203,
+141,174,212,69,184,199,184,18,2,227,56,110,39,68,124,102,68,52,194,195,166,101,241,68,
+79,71,29,185,133,253,236,194,221,154,18,160,40,19,218,119,223,94,57,94,249,164,195,255,
+182,151,37,49,224,152,102,93,103,217,112,9,183,226,160,47,67,194,58,89,98,194,65,19,
+182,239,63,188,119,251,113,64,239,50,73,16,216,58,184,106,255,5,209,214,224,227,71,55,
+155,109,154,159,24,106,128,97,81,1,49,118,79,87,142,193,2,175,32,67,76,91,206,27,
+145,88,228,171,251,111,191,148,1,157,7,225,219,47,29,91,83,191,157,39,159,198,38,124,
+101,30,252,90,218,100,95,58,246,10,115,122,107,240,52,182,25,175,35,103,44,10,90,157,
+108,127,158,155,37,81,242,231,23,96,212,175,178,36,90,214,251,169,52,206,14,8,194,235,
+27,101,185,114,187,180,236,224,223,98,236,117,134,163,235,164,89,15,195,110,6,17,35,87,
+112,244,66,59,221,165,105,169,169,229,206,233,206,77,24,58,11,188,12,181,50,34,110,169,
+182,64,39,234,30,14,120,224,81,234,40,202,194,165,165,4,250,206,88,208,195,25,214,243,
+45,35,35,39,68,5,28,124,210,90,74,253,210,38,212,149,121,222,145,51,10,10,30,73,
+224,70,107,99,223,230,238,21,216,80,1,106,85,2,210,88,166,31,203,16,136,146,225,117,
+62,171,172,175,161,5,15,21,224,133,103,89,250,130,9,196,237,44,67,182,53,39,170,96,
+217,117,217,96,86,119,50,99,103,12,61,49,105,120,195,104,220,77,16,122,149,165,131,12,
+238,158,162,152,242,78,108,57,173,175,55,139,152,9,71,195,145,72,200,96,2,47,34,193,
+137,199,248,208,13,78,48,98,99,110,139,5,143,222,211,252,73,112,229,80,195,37,104,56,
+104,96,18,70,169,41,198,197,140,140,147,250,195,29,163,130,178,243,104,129,73,92,221,224,
+60,188,12,44,219,230,97,19,216,167,166,153,181,172,60,126,82,163,161,184,225,101,126,223,
+244,114,238,166,52,70,13,205,202,120,155,30,149,100,10,19,217,10,165,120,49,182,18,48,
+16,213,14,111,48,179,224,1,65,127,24,229,207,64,87,152,8,65,5,191,36,48,219,196,
+42,118,25,136,147,150,166,25,39,85,130,188,244,22,147,118,247,236,241,122,237,98,50,157,
+115,56,73,40,51,223,126,105,143,205,185,4,138,249,171,167,190,135,225,194,14,150,122,229,
+13,59,58,162,51,121,78,102,178,210,72,193,22,213,148,155,110,219,140,143,6,145,112,90,
+92,182,162,57,17,241,22,207,146,116,111,191,162,147,82,242,123,141,135,177,45,136,243,213,
+239,26,18,197,170,56,162,31,138,71,222,101,243,131,52,57,4,129,71,93,115,170,76,219,
+192,213,205,85,61,107,103,209,108,16,9,222,166,46,233,208,135,206,234,233,78,103,241,16,
+44,150,233,13,157,108,68,162,231,77,135,154,232,94,97,141,72,21,250,57,76,15,91,1,
+162,41,173,132,239,186,24,160,228,183,238,223,251,198,116,58,217,145,36,174,208,174,244,123,
+250,8,234,155,15,162,105,20,218,13,218,239,169,171,115,216,232,176,127,83,191,165,28,130,
+45,114,44,162,92,227,225,246,163,199,240,172,245,215,224,117,209,254,49,109,147,129,106,58,
+111,78,133,197,1,210,244,101,142,248,178,79,102,147,97,26,245,232,80,227,209,161,137,135,
+8,230,198,35,137,78,10,74,145,217,52,98,240,32,23,134,197,57,105,169,40,213,20,247,
+68,89,69,36,19,204,205,148,100,130,179,207,146,137,230,175,88,56,111,112,183,153,204,131,
+119,246,5,136,221,25,142,49,62,232,200,245,178,97,211,195,144,97,237,72,130,161,121,58,
+134,201,142,109,22,208,124,84,55,234,97,26,58,36,223,218,55,104,44,233,28,85,121,175,
+252,217,24,133,237,119,253,26,138,24,57,177,145,199,214,179,104,120,158,179,106,74,60,91,
+249,172,224,104,186,134,59,101,200,134,109,38,173,238,67,133,218,250,13,43,204,177,186,250,
+61,179,69,253,60,234,19,86,33,149,55,38,238,83,103,97,87,71,64,98,22,247,103,57,
+155,253,45,130,193,66,14,1,89,68,190,2,147,0,15,144,102,195,223,192,8,252,212,53,
+224,17,65,159,193,227,182,139,129,198,99,242,54,69,11,85,64,198,180,205,198,182,152,149,
+223,241,224,149,180,122,133,67,112,23,201,194,222,214,245,36,229,228,177,165,190,52,94,253,
+217,239,241,199,226,182,26,23,108,186,240,178,16,59,175,203,234,220,243,33,105,124,132,3,
+62,35,156,148,119,18,8,30,50,223,131,87,5,203,165,70,3,224,202,90,55,57,194,212,
+243,176,209,195,206,68,83,155,234,172,253,125,228,131,89,104,29,94,52,253,136,150,113,177,
+206,112,213,116,203,210,208,212,153,125,63,255,173,224,190,219,219,120,44,233,39,26,26,137,
+192,7,2,92,72,217,50,173,55,138,184,11,22,147,32,250,252,211,15,232,216,18,112,130,
+81,123,210,157,74,6,30,118,247,147,23,113,15,83,255,142,245,188,133,121,187,248,221,102,
+5,115,204,134,192,44,226,72,82,14,36,21,64,185,121,141,147,72,221,40,216,64,49,117,
+227,142,14,118,180,202,58,181,221,130,81,71,200,216,138,29,122,243,197,98,226,124,224,198,
+239,57,13,247,194,162,193,85,152,16,87,95,97,194,1,107,30,210,168,106,148,72,16,221,
+117,5,202,95,254,248,39,255,17,127,181,26,19,184,148,107,56,210,159,254,7,142,147,50,
+97,135,236,186,32,129,79,86,74,133,54,143,107,80,192,31,141,139,82,244,155,95,254,248,
+175,255,145,159,138,224,186,231,162,6,152,118,178,155,81,9,78,210,127,236,198,34,73,71,
+4,146,112,247,208,13,124,218,191,210,75,142,12,236,228,243,89,210,184,118,37,159,68,99,
+115,39,233,166,13,141,98,194,237,107,87,58,28,203,116,101,185,115,77,48,56,57,209,51,
+125,245,201,83,193,135,36,246,193,32,111,94,89,166,170,203,184,143,53,184,69,126,227,246,
+220,53,160,71,252,97,193,102,86,54,158,108,171,130,171,179,68,124,197,101,98,118,71,156,
+194,249,128,109,232,173,224,25,17,244,24,10,106,14,235,97,206,71,17,18,10,155,109,80,
+216,102,11,132,70,151,238,63,121,42,136,161,165,237,187,207,76,21,190,52,167,191,225,203,
+143,162,49,109,167,131,104,124,132,112,168,59,113,135,174,250,36,53,101,184,188,31,101,236,
+226,194,248,82,55,38,184,136,204,147,19,126,2,100,237,143,102,92,197,140,249,162,143,102,
+67,185,24,162,216,141,217,0,239,164,167,191,128,74,228,81,60,161,171,60,158,76,241,108,
+187,59,5,254,69,151,47,30,164,71,108,180,225,86,124,16,119,233,130,206,133,110,187,49,
+111,242,224,236,97,0,240,99,46,156,71,200,99,100,70,197,90,98,55,212,205,183,234,186,
+177,120,68,26,101,151,141,102,157,247,215,233,23,136,30,240,213,179,247,217,97,82,28,37,
+129,239,152,196,98,169,84,81,116,251,99,53,92,218,147,192,59,22,204,55,169,63,236,55,
+37,50,19,113,240,147,110,196,124,187,5,63,211,251,249,33,178,215,181,89,181,90,132,143,
+115,98,61,148,179,151,14,221,0,243,156,99,175,155,92,48,226,7,79,148,255,92,167,77,
+191,237,222,29,199,233,248,222,12,12,151,252,178,100,17,151,80,253,70,155,200,155,49,234,
+180,130,46,126,17,189,31,82,11,241,115,200,78,30,248,117,164,96,208,83,92,224,239,124,
+43,136,250,253,7,84,69,110,242,46,245,147,129,132,227,75,42,57,199,28,13,100,254,56,
+251,245,89,2,221,97,14,109,242,216,209,42,218,45,57,62,9,119,219,237,54,152,160,71,
+162,127,204,155,123,188,61,103,18,7,195,90,201,34,134,191,133,4,47,43,213,160,249,115,
+84,63,113,15,197,126,52,95,226,179,160,89,114,158,123,22,195,205,50,187,41,184,167,47,
+207,208,13,59,51,76,107,98,106,61,105,139,168,18,132,150,51,239,3,231,200,235,69,140,
+25,6,93,189,100,119,241,119,143,222,217,5,191,58,131,51,38,107,135,91,86,79,188,87,
+129,90,197,16,112,4,153,11,36,22,121,206,122,197,16,167,51,205,114,210,160,85,160,216,
+1,50,68,157,130,120,249,171,74,70,77,98,183,237,34,177,193,248,129,52,253,170,247,245,
+78,59,153,108,21,222,137,122,8,117,196,55,209,93,155,91,188,160,191,17,205,212,24,94,
+62,186,45,45,229,143,188,251,110,112,225,66,209,184,43,5,126,194,150,59,19,36,133,103,
+17,98,40,147,60,133,243,30,96,9,136,154,78,25,80,197,107,50,162,99,253,190,210,50,
+189,147,144,0,31,214,52,205,91,182,113,225,83,233,67,56,152,213,119,113,165,180,250,196,
+96,236,238,95,152,92,57,124,221,236,58,219,93,23,217,193,72,177,142,249,192,108,82,207,
+128,201,148,40,112,12,37,91,158,248,203,73,223,125,20,11,241,38,181,191,161,71,242,108,
+16,16,115,193,150,49,94,207,102,96,188,44,197,136,2,132,50,78,154,135,191,192,4,100,
+62,215,126,148,21,84,124,244,149,172,172,57,163,120,96,127,227,87,8,139,169,51,29,254,
+134,179,254,47,6,176,211,55,145,56,159,42,210,221,115,46,139,176,16,207,233,12,224,21,
+87,97,104,247,111,89,36,50,113,21,157,224,88,241,190,48,111,177,209,236,237,151,153,223,
+103,5,104,131,105,78,30,240,8,97,164,82,3,196,197,99,82,131,146,54,111,239,215,42,
+181,24,63,218,243,156,175,155,92,215,14,134,50,247,183,239,42,164,75,9,230,195,42,160,
+109,127,178,24,82,121,161,217,240,150,147,218,233,235,215,19,111,223,45,111,25,69,140,40,
+166,83,142,158,98,56,182,94,55,233,197,148,155,78,91,82,16,55,171,244,66,124,153,95,
+59,141,55,21,151,84,230,144,166,108,95,224,228,165,141,245,70,79,206,224,183,239,88,77,
+241,50,253,157,211,36,48,136,166,56,21,231,121,50,15,122,55,71,205,118,161,178,21,248,
+5,212,174,192,78,46,178,97,179,12,117,200,163,69,21,187,250,183,179,73,30,127,224,194,
+133,18,98,13,210,116,89,90,161,179,229,212,99,48,132,107,208,247,136,234,179,10,146,21,
+32,112,23,165,81,249,242,23,101,176,88,7,168,7,89,71,4,34,140,168,102,39,97,196,
+87,11,107,2,133,99,100,81,83,52,15,175,176,185,84,80,13,211,36,227,18,207,206,0,
+177,106,168,39,206,133,143,192,28,198,106,246,201,206,210,1,103,100,64,74,161,238,148,35,
+11,219,106,28,252,245,143,239,190,153,112,83,50,195,253,242,199,127,248,47,73,196,98,9,
+243,251,212,78,125,82,20,181,38,186,114,73,121,176,215,226,172,100,133,253,142,138,253,22,
+11,77,105,81,209,34,113,232,13,36,169,215,200,98,46,12,60,13,223,141,65,28,70,133,
+161,92,144,218,103,52,7,253,100,92,100,100,11,118,97,165,161,202,174,55,172,64,22,217,
+140,182,17,50,77,110,20,101,5,12,22,46,236,123,14,123,176,171,17,12,145,137,137,114,
+128,113,120,115,79,224,157,110,22,5,11,251,145,13,0,140,106,227,253,162,82,120,95,115,
+207,59,60,209,61,69,120,203,108,88,47,221,172,19,18,105,53,56,18,98,55,101,139,156,
+15,143,177,11,157,239,244,120,10,209,41,131,43,11,66,206,116,92,224,123,182,103,121,188,
+55,148,43,187,169,47,89,166,35,71,182,164,27,244,45,155,201,193,171,128,243,213,33,98,
+146,29,200,210,67,12,75,42,78,49,60,200,184,123,152,106,8,45,125,92,63,34,34,41,
+171,3,92,169,180,48,74,99,16,148,239,179,194,40,247,148,38,25,127,225,86,233,164,192,
+144,209,220,137,243,217,168,154,202,87,160,210,80,99,1,6,202,32,67,12,60,7,172,32,
+144,11,226,81,153,70,114,50,11,57,4,139,87,230,5,53,201,247,203,51,139,227,215,85,
+87,100,146,225,219,209,22,212,205,116,211,95,20,142,197,221,30,82,62,136,32,102,207,8,
+222,207,29,127,190,118,241,130,174,247,231,122,180,51,19,177,39,148,248,205,108,248,5,68,
+3,132,125,147,186,148,7,254,170,217,163,207,49,31,91,142,239,26,62,199,137,70,249,199,
+110,162,254,6,58,77,120,112,196,255,96,206,100,242,86,247,124,141,189,60,194,222,97,79,
+249,124,217,196,38,105,7,217,253,164,104,128,66,13,215,30,38,222,112,232,62,47,11,190,
+123,166,114,163,94,226,72,241,171,103,198,248,28,90,223,48,196,247,32,63,73,214,182,47,
+234,184,31,122,209,55,54,44,71,3,104,216,142,102,110,74,27,74,109,119,226,98,252,234,
+95,215,143,58,20,106,23,222,156,170,217,43,41,236,50,113,194,185,26,152,136,55,8,99,
+210,13,27,66,110,34,127,22,5,145,19,9,134,228,102,90,119,250,197,52,198,0,64,192,
+83,163,0,81,66,106,164,191,208,235,15,110,86,105,118,197,89,19,167,68,212,207,162,211,
+191,131,51,173,123,114,79,225,244,26,10,165,83,112,230,100,240,128,25,19,207,217,104,131,
+147,156,174,109,32,101,57,99,15,110,45,122,213,148,85,121,20,241,179,116,5,89,198,20,
+243,153,84,159,95,183,245,238,26,222,144,198,65,114,217,236,137,233,218,212,210,201,66,226,
+5,242,123,51,134,0,191,142,70,93,21,232,213,235,67,144,6,164,252,117,106,163,178,53,
+53,216,247,234,63,60,156,65,234,141,249,180,254,148,88,114,62,165,215,157,174,248,4,101,
+146,196,93,96,27,233,202,96,204,45,175,98,19,95,79,181,208,80,182,92,0,14,251,110,
+181,201,222,247,234,139,130,181,154,37,153,250,12,21,95,121,15,175,218,184,204,186,23,74,
+31,176,139,151,102,102,112,226,205,135,157,133,53,167,252,110,227,73,2,163,7,15,209,141,
+49,81,27,246,103,33,186,103,61,145,186,64,170,68,106,6,111,172,162,97,28,217,145,194,
+69,105,172,106,231,188,171,152,137,141,143,226,217,177,32,97,2,172,218,125,79,247,22,154,
+35,249,251,204,40,72,110,4,111,54,152,215,194,39,214,184,128,248,166,58,37,112,64,216,
+9,151,115,201,121,202,0,243,123,45,111,105,59,144,158,101,52,76,183,141,209,129,233,217,
+74,203,106,232,75,91,138,125,162,90,214,14,80,122,42,31,45,176,46,233,241,48,233,124,
+160,217,197,64,238,92,245,89,196,121,4,204,194,22,63,56,44,124,227,50,94,142,18,52,
+150,78,118,187,103,191,108,112,37,6,92,194,192,131,201,205,173,183,138,140,235,21,132,60,
+228,120,154,193,96,25,49,164,218,226,236,184,196,199,116,179,100,50,189,70,191,58,105,239,
+4,127,159,77,71,195,107,111,253,111,78,110,180,22,240,235,1,0,
 };
-setInterval(() => { if ($("p-visage").classList.contains("active") && !document.hidden) pcGet(cvUrl("/party")).then(e => demoMaj(e.on)).catch(() => {}); }, 4000);
-
-// regard : le doigt guide les yeux
-const reg = $("regard"); let regTenu = false, regEnVol = false, regX = 0, regY = 0;
-function regPos(e) {
-  const r = reg.getBoundingClientRect();
-  regX = Math.max(-100, Math.min(100, Math.round(((e.clientX - r.left) / r.width * 2 - 1) * 100)));
-  regY = Math.max(-100, Math.min(100, Math.round(((e.clientY - r.top) / r.height * 2 - 1) * 100)));
-  reg.querySelectorAll(".iris").forEach(i => i.style.transform = `translate(${regX * .16}px,${regY * .16}px)`);
-}
-function boucleRegard() {
-  if (!regTenu) return;
-  if (!regEnVol) { regEnVol = true; fetch(`/regard?x=${regX}&y=${regY}`).catch(() => 0).finally(() => regEnVol = false); }
-  setTimeout(boucleRegard, 90);
-}
-reg.addEventListener("pointerdown", e => { e.preventDefault(); reg.setPointerCapture(e.pointerId); regTenu = true; regPos(e); boucleRegard(); });
-reg.addEventListener("pointermove", e => { if (regTenu) regPos(e); });
-["pointerup", "pointercancel"].forEach(n => reg.addEventListener(n, () => {
-  regTenu = false; reg.querySelectorAll(".iris").forEach(i => i.style.transform = ""); setTimeout(() => envoyer("/regard?libre=1"), 120);
-}));
-
-// panneau LED
-const SCENES = [[6, "✨", "Auto"], [0, "🙂", "Visage"], [1, "🕰️", "Horloge"], [2, "🐠", "Aquarium"], [3, "🏓", "Pong"], [5, "🎉", "Fête"]];
-SCENES.forEach(([n, ic, nom]) => {
-  const b = document.createElement("button"); b.className = "tuile"; b.innerHTML = `<i>${ic}</i>${nom}`;
-  b.onclick = () => { document.querySelectorAll("#scenes .tuile").forEach(t => t.classList.toggle("choisi", t === b)); envoyer("/scene?n=" + n); };
-  $("scenes").appendChild(b);
-});
-const FETES = [[2, "🍫 Saint-Nicolas"], [3, "🎆 Nouvel an"], [4, "💘 Saint-Valentin"], [5, "🦇 Halloween"], [6, "🎂 Anniversaire"]];
-FETES.forEach(([n, nom]) => {
-  const b = document.createElement("button"); b.className = "puce"; b.textContent = nom; b.onclick = () => envoyer(`/scene?n=5&p=${n}`);
-  $("fetes").appendChild(b);
-});
-$("envoyer").onclick = () => { const t = $("texte").value.trim(); if (t) { envoyer("/texte?t=" + encodeURIComponent(t)); toast("Message envoyé au panneau"); } };
-curseur("panlum", v => Math.round(v / 2.55) + " %", (v, fin) => { if (fin) envoyer("/panlum?l=" + v); });
-
-
-// ---------- manette PS5 / Xbox (appairée à l'iPhone, lue par Safari) ----------
-let padAvant = [], padRegard = false, humeurPad = 1;
-const PAD_BOUTONS = {0: "✕ / A", 1: "○ / B", 2: "□ / X", 3: "△ / Y", 4: "L1 / LB", 5: "R1 / RB", 6: "L2 / LT", 7: "R2 / RT",
-  8: "Share / Vue", 9: "Options / Menu", 10: "L3 (stick g.)", 11: "R3 (stick d.)", 12: "Croix ↑", 13: "Croix ↓", 14: "Croix ←", 15: "Croix →"};
-const fig = n => () => envoyer(`/figure?n=${n}&doux=${$("doux").checked ? 1 : 0}`);
-const ambiancePlus = d => () => { neon.a = (neon.a + d + AMBIANCES.length) % AMBIANCES.length; envoyerNeons(); toast(AMBIANCES[neon.a][1] + " " + AMBIANCES[neon.a][2]); };
-const humeurPlus = d => () => { humeurPad = (humeurPad + d + HUMEURS.length) % HUMEURS.length; envoyer("/humeur?n=" + humeurPad); toast(HUMEURS[humeurPad][1] + " " + HUMEURS[humeurPad][2]); };
-const ACTIONS = {
-  rien: {t: "— rien —"},
-  stop: {t: "⛔ STOP", f: () => stopNet()},
-  turbo: {t: "🚀 Turbo (tant qu'on appuie)"},
-  doux: {t: "🐢 Tout doux (tant qu'on appuie)"},
-  libre: {t: "🫳 Roue libre", f: () => { envoyer("/libre"); toast("Roues libres"); }},
-  ...Object.fromEntries(FIGURES.map(([n, ic, nom]) => ["f" + n, {t: ic + " " + nom, f: fig(n)}])),
-  coucou: {t: "👋 Coucou", f: fig(13)},
-  neonP: {t: "💡 Néons : ambiance suivante", f: ambiancePlus(1)},
-  neonM: {t: "💡 Néons : ambiance précédente", f: ambiancePlus(-1)},
-  neonOff: {t: "🌑 Néons éteints / allumés", f: () => { neon.a = neon.a === 9 ? 0 : 9; envoyerNeons(); }},
-  humP: {t: "🙂 Humeur suivante", f: humeurPlus(1)},
-  humM: {t: "🙂 Humeur précédente", f: humeurPlus(-1)},
-  styP: {t: "🎭 Style du visage suivant", f: () => { choisirStyle(style + 1); toast(STYLES[style]); }},
-  styM: {t: "🎭 Style du visage précédent", f: () => { choisirStyle(style - 1); toast(STYLES[style]); }},
-  cligne: {t: "😉 Cligner", f: () => envoyer("/cligne")},
-  demo: {t: "🎪 Grand spectacle (marche/arrêt)", f: () => $("demo").onclick()},
-  animH: {t: "🎰 Animation au hasard", f: () => { const n = 1 + Math.floor(Math.random() * (ANIMS.length - 1)); envoyer("/anim?n=" + n); toast(ANIMS[n]); }},
-  rire: {t: "😂 Rire", f: () => envoyer("/anim?n=23")},
-  amour: {t: "😍 Amoureux", f: () => envoyer("/anim?n=6")},
-  atchoum: {t: "🤧 Atchoum", f: () => envoyer("/anim?n=24")},
-  ps0: {t: "🦾 Preset 1 (Oui)", f: () => cv("jouer", "p=0")},
-  ps1: {t: "🦾 Preset 2 (Non)", f: () => cv("jouer", "p=1")},
-  ps2: {t: "🦾 Preset 3 (Coucou)", f: () => cv("jouer", "p=2")},
-  ps3: {t: "🦾 Preset 4", f: () => cv("jouer", "p=3")},
-  suivi: {t: "👀 Il suit les gens (marche/arrêt)", f: () => { $("rdSuivi").checked = !$("rdSuivi").checked; $("rdSuivi").onchange(); }},
-  feu: {t: "💥 Feu ! (futur Nerf)", f: () => { envoyer("/feu"); toast("💥 Pan !"); }},
-  scene: {t: "🖼️ Panneau : scène suivante", f: (() => { let k = 0; return () => { k = (k + 1) % SCENES.length; envoyer("/scene?n=" + SCENES[k][0]); toast(SCENES[k][1] + " " + SCENES[k][2]); }; })()},
-};
-const PAD_DEFAUT = {0: "f1", 1: "stop", 2: "f3", 3: "coucou", 4: "neonM", 5: "neonP", 6: "doux", 7: "turbo",
-  8: "demo", 9: "cligne", 10: "libre", 11: "animH", 12: "humP", 13: "humM", 14: "styM", 15: "styP"};
-let padMap = Object.assign({}, PAD_DEFAUT, JSON.parse(localStorage.padMap || "{}"));
-function dessinerPadMap() {
-  const z = $("padMap"); z.innerHTML = "";
-  for (const [i, nom] of Object.entries(PAD_BOUTONS)) {
-    const l = document.createElement("div"); l.className = "map"; l.dataset.b = i;
-    const sel = document.createElement("select");
-    for (const [k, a] of Object.entries(ACTIONS)) { const o = document.createElement("option"); o.value = k; o.textContent = a.t; sel.appendChild(o); }
-    sel.value = ACTIONS[padMap[i]] ? padMap[i] : "rien";
-    sel.onchange = () => { padMap[i] = sel.value; localStorage.padMap = JSON.stringify(padMap); toast(nom + " → " + ACTIONS[sel.value].t); };
-    l.innerHTML = `<b>${nom}</b>`; l.appendChild(sel); z.appendChild(l);
-  }
-}
-dessinerPadMap();
-$("padDefaut").onclick = () => { padMap = Object.assign({}, PAD_DEFAUT); localStorage.removeItem("padMap"); dessinerPadMap(); toast("Boutons d'origine"); };
-function padBouton(b, i) { return b[i] && (b[i].pressed || b[i].value > 0.5); }
-function bouclePad() {
-  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-  const g = pads[0];
-  if (!g) { if (padConduit) { padConduit = false; joyLache(); } requestAnimationFrame(bouclePad); return; }
-  const b = g.buttons, ax = g.axes, zm = 0.12;
-  const mort = v => Math.abs(v) < zm ? 0 : Math.sign(v) * (Math.abs(v) - zm) / (1 - zm);
-  // conduite
-  const lx = mort(ax[0] || 0), ly = mort(ax[1] || 0);
-  const val = n => Object.keys(padMap).filter(i => padMap[i] === n).reduce((m, i) => Math.max(m, b[i] ? b[i].value || (b[i].pressed ? 1 : 0) : 0), 0);
-  vitesseFacteur = Math.max(0.2, 1 + val("turbo") - val("doux") * 0.6);
-  if (!tenu) {
-    if (lx || ly) {
-      const k = v => Math.sign(v) * Math.pow(Math.abs(v), 1.6);
-      joyX = k(lx); joyY = k(-ly);
-      const r = joy.getBoundingClientRect(), R = r.width / 2 * 0.72;
-      manche.style.transform = `translate(${lx * R}px,${ly * R}px)`;
-      if (!padConduit) { padConduit = true; boucleJoy(); }
-    } else if (padConduit) { padConduit = false; joyLache(); }
-  }
-  // regard (stick droit)
-  const rx = mort(ax[2] || 0), ry = mort(ax[3] || 0);
-  if (rx || ry) {
-    regX = Math.round(rx * 100); regY = Math.round(ry * 100);
-    if (!regEnVol) { regEnVol = true; fetch(`/regard?x=${regX}&y=${regY}`).catch(() => 0).finally(() => setTimeout(() => regEnVol = false, 90)); }
-    padRegard = true;
-  } else if (padRegard) { padRegard = false; envoyer("/regard?libre=1"); }
-  // boutons : actions choisies dans Réglages (à l'appui ; turbo / tout doux tant qu'on appuie)
-  for (const i of Object.keys(PAD_BOUTONS)) {
-    const act = ACTIONS[padMap[i]]; if (!act) continue;
-    if (padBouton(b, +i) && !padAvant[i] && act.f) act.f();
-    const ligne = document.querySelector(`.map[data-b="${i}"]`); if (ligne) ligne.classList.toggle("vu", padBouton(b, +i));
-  }
-  padAvant = b.map((x, i) => padBouton(b, i));
-  requestAnimationFrame(bouclePad);
-}
-function nomPad(id) { return /dualsense|054c|playstation|ps5/i.test(id) ? "PS5" : /dualshock|ps4/i.test(id) ? "PS4" : /xbox|045e/i.test(id) ? "Xbox" : "manette"; }
-window.addEventListener("gamepadconnected", e => {
-  const n = nomPad(e.gamepad.id);
-  $("padEtat").textContent = "🎮 Manette " + n + " connectée";
-  toast("🎮 Manette " + n + " prête");
-});
-window.addEventListener("gamepaddisconnected", () => { $("padEtat").textContent = "Manette déconnectée."; toast("🎮 Manette partie"); });
-requestAnimationFrame(bouclePad);
-
-// ---------- moteurs : servos, radar et presets du cerveau (il garde tout, l'appli ne fait que demander) ----------
-// cerveau : claudy.local sur la box, adresse fixe 192.168.100.164 sur le Wi-Fi « Claudy robot » de la base
-["cvAdr", "camAdr"].forEach(k => { if (/^192\.168\.4\./.test(localStorage[k] || "")) localStorage.removeItem(k); });   // anciennes adresses
-let cvAdr = localStorage["cvAdr" + CLE_ADR] || ADR.cerveau, cvDernier = null, cvEnVol = false;
-const SERVOS = ["Cou", "Tête", "Bras droit", "Bras gauche"];
-function cvUrl(q) { return "http://" + cvAdr.replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
-function cv(c, p) {
-  const ctl = new AbortController(); setTimeout(() => ctl.abort(), 2500);
-  return fetch(cvUrl("/cmd?c=" + c + (p ? "&" + p : "")), {cache: "no-store", signal: ctl.signal})
-    .then(r => r.ok ? r.json() : Promise.reject()).then(e => { cvMaj(e); return e; })
-    .catch(() => { cvMarquer(false); });
-}
-function cvMarquer(ok) {
-  $("cvPoint").className = "point " + (ok ? "ok" : "ko");
-  $("cvEtat").textContent = ok ? "Cerveau : connecté" : "Cerveau injoignable (" + cvAdr + ")";
-}
-// curseurs des 4 servos
-const cvCurseurs = SERVOS.map((nom, i) => {
-  const l = document.createElement("div"); l.className = "reglage";
-  l.innerHTML = `<label for="sv${i}">${nom}</label><input type="range" id="sv${i}" min="-90" max="90" step="1" value="0"><output id="sv${i}O">0°</output>`;
-  $("servos").appendChild(l);
-  const r = l.querySelector("input"); let tenu = false, envie = null;
-  const pousse = () => {                         // jamais deux envois à la fois, le dernier gagne
-    if (envie === null || cvEnVol) return;
-    const a = envie; envie = null; cvEnVol = true;
-    cv("angle", `i=${i}&a=${a}`).finally(() => { cvEnVol = false; pousse(); });
-  };
-  const c = curseur("sv" + i, v => v + "°", (v) => { envie = v; pousse(); });
-  r.addEventListener("pointerdown", () => tenu = true);
-  r.addEventListener("pointerup", () => tenu = false);
-  r.addEventListener("pointercancel", () => tenu = false);
-  return {r, c, tenu: () => tenu || envie !== null};
-});
-function cvMaj(e) {
-  if (!e || !e.servos) return;
-  cvDernier = e; cvMarquer(true);
-  e.servos.forEach((s, i) => {
-    const k = cvCurseurs[i]; if (!k) return;
-    k.r.min = s.mini; k.r.max = s.maxi;
-    if (!k.tenu()) k.r.value = Math.round(s.cible);
-    k.r.disabled = s.voie < 0; k.c.maj();
-    k.r.parentNode.style.opacity = s.actif ? 1 : .55;
-  });
-  const rd = e.radar || {};
-  if (document.activeElement !== $("rdSuivi")) $("rdSuivi").checked = !!rd.suivi;
-  $("rdTeteL").style.display = rd.tete === undefined ? "none" : "";      // cerveau pas encore à jour
-  if (document.activeElement !== $("rdTete")) $("rdTete").checked = !!rd.tete;
-  if (document.activeElement !== $("rdInv")) $("rdInv").checked = !!rd.inv;
-  if (document.activeElement !== $("rdBase")) $("rdBase").checked = !!rd.base;
-  if (document.activeElement !== $("rdBinv")) $("rdBinv").checked = !!rd.binv;
-  $("rdBinvL").style.display = $("rdBase").checked ? "" : "none";
-  if (document.activeElement !== $("rdVivant")) $("rdVivant").checked = !!rd.vivant;
-  if (document.activeElement !== $("rdVinv")) $("rdVinv").checked = !!rd.vinv;
-  $("rdVinvL").style.display = $("rdVivant").checked ? "" : "none";
-  const cl = (rd.cibles || []).slice().sort((a, b) => a.y - b.y);
-  $("rdInfo").textContent = !rd.ok ? "radar muet" : !cl.length ? "personne en vue" :
-    cl.length + (cl.length > 1 ? " personnes" : " personne") + ", la plus proche à " + (cl[0].y / 1000).toFixed(1).replace(".", ",") + " m";
-  dessinerPresets();
-  dessinerRadar(rd);
-  rgAff();
-}
-// plan du radar vu de dessus : Claudy en bas, arcs tous les mètres (jusqu'à 4 m), la personne suivie en rose
-function dessinerRadar(rd) {
-  const c = $("rdPlan"), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
-  if (!w) return;
-  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
-  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  const ox = w / 2, oy = h - 10, k = (h - 20) / 4000;           // le radar donne des mm ; plan jusqu'à 4 m
-  g.strokeStyle = "#2c2635"; g.fillStyle = "#6e6680"; g.font = "11px sans-serif"; g.lineWidth = 1;
-  for (let m = 1; m <= 4; m++) { g.beginPath(); g.arc(ox, oy, m * 1000 * k, Math.PI * 1.17, Math.PI * 1.83); g.stroke(); g.fillText(m + " m", ox + 4, oy - m * 1000 * k + 12); }
-  [-60, 60].forEach(a => { const r = a * Math.PI / 180; g.beginPath(); g.moveTo(ox, oy); g.lineTo(ox + Math.sin(r) * 4000 * k, oy - Math.cos(r) * 4000 * k); g.stroke(); });
-  g.fillStyle = "#fff"; g.beginPath(); g.arc(ox, oy, 6, 0, 7); g.fill();
-  (rd.cibles || []).forEach(t => {
-    const suivie = rd.suivi && t.n === rd.suivie;
-    g.fillStyle = suivie ? "#ff2d6f" : "#00dcff";
-    g.beginPath(); g.arc(ox + t.x * k, oy - t.y * k, suivie ? 9 : 7, 0, 7); g.fill();
-    g.fillStyle = "#f3eff7"; g.fillText((t.y / 1000).toFixed(1).replace(".", ",") + " m", ox + t.x * k + 11, oy - t.y * k + 4);
-  });
-}
-// réglage des moteurs : on pousse avec les flèches, « Butée ici » / « Droit ici » enregistrent aussitôt dans le cerveau (reglage.h)
-let rgI = 0, rgTenu = null;
-const rgAvant = {};                              // réglages de chaque moteur avant qu'on y touche, pour « Annuler »
-SERVOS.forEach((nom, i) => {
-  const b = document.createElement("button"); b.className = "puce" + (i ? "" : " choisi"); b.textContent = nom;
-  b.onclick = () => { rgI = i; document.querySelectorAll("#rgServos .puce").forEach((p, j) => p.classList.toggle("choisi", j === i)); rgAff(); };
-  $("rgServos").appendChild(b);
-});
-function rgS() { return cvDernier && cvDernier.servos && cvDernier.servos[rgI]; }
-function rgAff() {
-  const s = rgS(); if (!s) return;
-  const vieux = !s.course, [lo, hi] = s.course || [-90, 90], libre = s.voie >= 0 && !vieux;
-  const x = a => Math.max(0, Math.min(100, (a - lo) / (hi - lo) * 100)) + "%";
-  $("rgPlage").style.left = x(s.mini); $("rgPlage").style.right = "calc(100% - " + x(s.maxi) + ")";
-  $("rgZeroT").style.left = x(0); $("rgPos").style.left = x(s.pos);
-  $("rgAngle").textContent = Math.round(s.pos) + "°"; $("rgMin").textContent = "⇤ " + s.mini + "°"; $("rgMax").textContent = s.maxi + "° ⇥";
-  $("rgMoins").lastChild.textContent = rgI > 1 ? "lever" : ""; $("rgPlus").lastChild.textContent = rgI > 1 ? "baisser" : "";
-  const pousse = cvDernier.reglage === rgI;
-  ["rgMoins", "rgPlus", "rgEssai", "rgDroit"].forEach(k => $(k).disabled = !libre);
-  $("rgMinIci").disabled = !libre || !pousse || s.pos > 0; $("rgMaxIci").disabled = !libre || !pousse || s.pos < 0;
-  $("rgAnnule").disabled = !rgAvant[rgI];
-  if (document.activeElement !== $("rgSens")) $("rgSens").checked = s.sens < 0;
-  if (document.activeElement !== $("rgVit")) { $("rgVit").value = cvDernier.vitesse; cRgVit.maj(); }
-  $("rgInfo").textContent = vieux ? "Le cerveau doit être mis à jour." : s.voie < 0 ? "Pas branché" :
-    s.pos >= hi - .5 || s.pos <= lo + .5 ? (rgI === 1 ? "Maximum permis pour la tête (20°)" : "Bout de course du servo") :
-    s.pos < s.mini - .5 || s.pos > s.maxi + .5 ? "Au-delà de la butée enregistrée" : "\u00a0";
-}
-const cRgVit = curseur("rgVit", v => v + "°/s", (v, fini) => { if (fini) { cv("vitesse", "v=" + v + "&garde=1"); $("rgVit").blur(); } });
-function rgNoter() { const s = rgS(); if (s && !rgAvant[rgI]) rgAvant[rgI] = {reglage: s.reglage, mini: s.mini, maxi: s.maxi, sens: s.sens}; }
-// tant que le doigt reste posé, un petit ordre à la fois ; doigt levé ou cerveau muet = il s'arrête
-async function rgPousser(b) {
-  if (rgTenu) return;
-  const moi = rgTenu = {}, i = rgI, t0 = Date.now(), d = +b.dataset.d; b.classList.add("tenu");
-  do {
-    const e = await cv("pousser", `i=${i}&d=${d * (Date.now() - t0 > 500 ? 2 : 1)}`);
-    if (!e) break;
-    await new Promise(r => setTimeout(r, Date.now() - t0 < 350 ? 300 : 70));   // appui bref = 1° seulement
-  } while (rgTenu === moi && !document.hidden);
-  if (rgTenu === moi) rgTenu = null;
-  b.classList.remove("tenu");
-}
-["rgMoins", "rgPlus"].forEach(k => {
-  const b = $(k);
-  b.addEventListener("pointerdown", e => { e.preventDefault(); if (b.disabled) return; try { b.setPointerCapture(e.pointerId); } catch (_) {} rgPousser(b); });
-  ["pointerup", "pointercancel", "lostpointercapture"].forEach(t => b.addEventListener(t, () => rgTenu = null));
-  b.addEventListener("contextmenu", e => e.preventDefault());
-});
-function rgGarder(c, p, dire) {
-  const i = rgI; rgNoter();
-  cv(c, "i=" + i + p).then(e => toast(e ? "💾 " + SERVOS[i] + " : " + dire(e.servos[i]) : "Cerveau injoignable"));
-}
-$("rgMinIci").onclick = () => rgGarder("butee", "&cote=-1", s => "butée à " + s.mini + "°");
-$("rgMaxIci").onclick = () => rgGarder("butee", "&cote=1", s => "butée à " + s.maxi + "°");
-$("rgDroit").onclick = () => rgGarder("droit", "", () => "c'est droit ici");
-$("rgEssai").onclick = () => cv("essai", "i=" + rgI).then(e => e && toast("▶︎ D'une butée à l'autre. ✋ Figer pour l'arrêter"));
-function rgConfig(v, dire) {
-  const i = rgI;
-  cv("config", `i=${i}&reglage=${v.reglage}&mini=${v.mini}&maxi=${v.maxi}&sens=${v.sens}`).then(e => e && cv("sauver")).then(e => toast(e ? dire : "Cerveau injoignable"));
-}
-$("rgAnnule").onclick = () => { const v = rgAvant[rgI]; if (!v) return; delete rgAvant[rgI]; rgConfig(v, "↩︎ " + SERVOS[rgI] + " : réglages d'avant remis"); };
-$("rgSens").onchange = () => { const s = rgS(); $("rgSens").blur(); if (!s) return; rgNoter(); rgConfig({reglage: s.reglage, mini: s.mini, maxi: s.maxi, sens: $("rgSens").checked ? -1 : 1}, "💾 Sens enregistré"); };
-let cvTimer = null;
-function cvEtat() {
-  if (!$("p-moteurs").classList.contains("active")) { cvTimer = null; return; }
-  const ctl = new AbortController(); setTimeout(() => ctl.abort(), 2500);
-  fetch(cvUrl("/etat"), {cache: "no-store", signal: ctl.signal}).then(r => r.json()).then(cvMaj).catch(() => cvMarquer(false))
-    .finally(() => { clearTimeout(cvTimer); cvTimer = setTimeout(cvEtat, 700); });
-}
-$("rdSuivi").onchange = $("rdInv").onchange = $("rdBase").onchange = $("rdBinv").onchange = () => {
-  $("rdBinvL").style.display = $("rdBase").checked ? "" : "none";
-  cv("suivi", `on=${$("rdSuivi").checked ? 1 : 0}&inv=${$("rdInv").checked ? 1 : 0}&b=${$("rdBase").checked ? 1 : 0}&binv=${$("rdBinv").checked ? 1 : 0}`);
-  toast($("rdSuivi").checked ? "👀 Il te suit du regard" : "Suivi coupé, jusqu'au prochain démarrage");
-};
-$("rdTete").onchange = () => { cv("tete", `on=${$("rdTete").checked ? 1 : 0}`); toast($("rdTete").checked ? "👀 La tête aide le cou" : "La tête reste droite"); };
-$("rdVivant").onchange = $("rdVinv").onchange = () => {
-  $("rdVinvL").style.display = $("rdVivant").checked ? "" : "none";
-  cv("vivant", `on=${$("rdVivant").checked ? 1 : 0}&inv=${$("rdVinv").checked ? 1 : 0}`);
-  toast($("rdVivant").checked ? "👀 Ses yeux te suivent" : "Regard libre");
-};
-$("cvTenir").onclick = () => { cv("stop"); toast("✋ Servos figés"); };
-$("cvDroit").onclick = () => { cv("montage"); toast("🧍 Tout droit, suivi coupé"); };
-$("cvRelache").onclick = () => { cv("relacher"); toast("💤 Servos relâchés"); };
-$("cvDemo").onclick = () => { cv("demo"); toast("🎪 Démo : les butées protègent les bras"); };
-// presets
-let psJoue = -2;
-function dessinerPresets() {
-  const z = $("presets"), e = cvDernier; if (!e || !e.presets) return;
-  const cle = JSON.stringify(e.presets) + e.joue; if (z.dataset.cle === cle) return; z.dataset.cle = cle;
-  z.innerHTML = "";
-  e.presets.forEach((p, k) => {
-    if (!p.poses) return;
-    const b = document.createElement("button"); b.className = "tuile" + (e.joue === k ? " joue" : "");
-    const n = p.poses.split(";").length;
-    b.innerHTML = `<i>${["👍", "🙅", "👋", "🧐", "🧍", "⭐", "🎵", "💫"][k]}</i>${p.nom || "Case " + (k + 1)}<small>${n} pose${n > 1 ? "s" : ""}</small>`;
-    b.onclick = () => { cv("jouer", "p=" + k); toast("▶︎ " + (p.nom || "Case " + (k + 1))); };
-    z.appendChild(b);
-  });
-  if (!z.children.length) z.innerHTML = `<p class="note">Aucun preset : crée-en un plus bas.</p>`;
-  const sel = $("psCase"), v = sel.value;
-  sel.innerHTML = e.presets.map((p, k) => `<option value="${k}">${k + 1}${p.poses ? " · " + p.nom : " · vide"}</option>`).join("");
-  sel.value = v || e.presets.findIndex(p => !p.poses) || 0; if (sel.selectedIndex < 0) sel.value = 0;
-}
-let psPoses = [];
-function psAff() {
-  $("psPoses").textContent = psPoses.length ? psPoses.map((p, j) => (j + 1) + ". " + p.map((a, i) => a === "x" ? "" : SERVOS[i].split(" ")[0].toLowerCase() + " " + a + "°").filter(Boolean).join(", ")).join("\n") : "Aucune pose.";
-  $("psPoses").style.whiteSpace = "pre-line";
-}
-$("psAjout").onclick = () => {
-  const e = cvDernier; if (!e) return toast("Cerveau injoignable");
-  if (psPoses.length >= 8) return toast("8 poses maximum");
-  psPoses.push(e.servos.map(s => s.actif ? Math.round(s.cible) : "x")); psAff();
-};
-$("psVider").onclick = () => { psPoses = []; psAff(); };
-$("psSauver").onclick = () => {
-  const k = +$("psCase").value, nom = $("psNom").value.trim() || "Preset " + (k + 1);
-  if (!psPoses.length) return toast("Ajoute au moins une pose");
-  cv("preset", `p=${k}&nom=${encodeURIComponent(nom)}&poses=${encodeURIComponent(psPoses.map(p => p.join(",")).join(";"))}`)
-    .then(e => { if (e) { toast("⭐ « " + nom + " » enregistré"); psPoses = []; psAff(); $("psNom").value = ""; } });
-};
-$("psEffacer").onclick = () => { const k = +$("psCase").value; cv("preset", `p=${k}&nom=&poses=`).then(e => e && toast("Case " + (k + 1) + " vidée")); };
-$("psCase").onchange = () => { const p = cvDernier && cvDernier.presets[+$("psCase").value]; if (p && p.poses) $("psNom").value = p.nom; };
-$("cvAdr").value = cvAdr;
-$("cvAdrOk").onclick = () => { const v = $("cvAdr").value.trim(); cvAdr = v || ADR.cerveau; if (v) localStorage["cvAdr" + CLE_ADR] = v; else localStorage.removeItem("cvAdr" + CLE_ADR); $("cvAdr").value = cvAdr; cvEtat(); toast("Adresse du cerveau : " + cvAdr); };
-
-// ---------- Wi-Fi ----------
-// La box est envoyée à TOUTES les cartes Wi-Fi (cerveau, caméra, corps, puis la base en dernier) ; chacune redémarre dessus.
-// Yeux, bouche, télécommande la reçoivent du cerveau / de la base au moment d'une mise à jour.
-function boxPartout(s, m) {
-  const q = `ssid=${encodeURIComponent(s)}&mdp=${encodeURIComponent(m)}`, fois = [];
-  const go = url => { const a = new AbortController(); setTimeout(() => a.abort(), 3000);
-    return fetch(url, {cache: "no-store", mode: "no-cors", signal: a.signal}).then(() => true, () => false); };
-  const nom = {cerveau: "cerveau", camera: "caméra", corps: "corps", base: "base"};
-  return Promise.all([
-    go(cvUrl("/cmd?c=" + (s ? "wifi&" + q : "oublierwifi"))).then(ok => ok || fois.push(nom.cerveau)),
-    go(camUrl("/reglages?" + q)).then(ok => ok || fois.push(nom.camera)),
-    go(majUrl("corps", "/wifi?" + q)).then(ok => ok || fois.push(nom.corps)),
-  ]).then(() => surCerveau ? go("http://" + ADR.base + "/wifi?" + q).then(ok => ok || fois.push(nom.base))
-                           : go("/wifi?" + q).then(ok => ok || fois.push(nom.base)))
-    .then(() => fois);
-}
-$("wifiOk").onclick = () => {
-  const s = $("ssid").value.trim(); if (!s) return toast("Mets le nom de la box");
-  toast("Envoi de la box à toutes les cartes…");
-  boxPartout(s, $("mdp").value).then(ko => {
-    $("mdp").value = "";
-    toast(ko.length ? "Pas joint : " + ko.join(", ") + " (allumé ?)" : "✅ Box envoyée : mets l'iPhone sur la box puis ouvre claudy-base.local");
-  });
-};
-$("wifiOff").onclick = () => {
-  boxPartout("", "").then(ko => toast(ko.length ? "Pas joint : " + ko.join(", ") : "Box oubliée partout : Wi-Fi « Claudy robot »"));
-};
-
-// ---------- « Ma 5G » : le cerveau entre sur le partage de connexion de l'iPhone (tel5g.h) ----------
-const TEL_URL = "http://172.20.10.13";
-let telSuivre = 0;                               // jusqu'à quand on guette le cerveau de l'autre côté
-function telAffiche(j) {
-  $("telInfo").textContent = (j.nom ? "iPhone : " + j.nom + (j.msg ? " · " + j.msg : "") : "Aucun iPhone enregistré.") + (j.ip ? " · http://" + j.ip : "");
-  $("telGo").textContent = j.etat ? "↩️ Revenir au Wi-Fi normal" : "🚀 Forcer la 5G";
-  $("telGo").dataset.go = j.etat ? "0" : "1";
-  $("telSeul").hidden = !("seul" in j);          // cerveau pas encore à jour
-  $("telSeul").dataset.on = j.seul && !j.pause ? "1" : "0";
-  $("telSeul").textContent = "🤖 Tout seul : " + (!j.seul ? "non" : j.pause ? "en pause" : "oui");
-  if (j.ko) $("telInfo").textContent += " · caméra : " + (j.ko / 1024).toFixed(1).replace(".", ",") + " Mo de 5G depuis l'allumage";
-  if (!$("telNom").value && j.nom) $("telNom").value = j.nom;
-}
-function telDemande(q) { return pcGet(cvUrl("/tel" + (q || ""))).then(j => { telAffiche(j); return j; }); }
-const telMuet = () => { $("telInfo").textContent = "Cerveau injoignable, ou pas encore à jour."; };
-$("telOk").onclick = () => {
-  const n = $("telNom").value.trim();
-  if (n && !$("telMdp").value) return toast("Mets aussi le mot de passe");
-  telDemande("?nom=" + encodeURIComponent(n) + "&mdp=" + encodeURIComponent($("telMdp").value))
-    .then(() => { $("telMdp").value = ""; toast(n ? "✅ iPhone enregistré" : "iPhone oublié"); }).catch(telMuet);
-};
-$("telSeul").onclick = () => telDemande("?seul=" + ($("telSeul").dataset.on === "1" ? "0" : "1")).catch(telMuet);
-$("telGo").onclick = () => {
-  const go = $("telGo").dataset.go || "1";
-  telDemande("?go=" + go).then(j => {
-    if (go === "1" && j.etat) { telSuivre = Date.now() + 300000; toast("Ouvre Réglages › Partage de connexion et restes-y"); }
-    else if (go === "1") toast(j.msg);
-  }).catch(telMuet);
-};
-// L'iPhone change de Wi-Fi : l'appli restée ouverte retrouve le cerveau de l'autre côté toute seule
-let telPerdu = 0, cvPerdu = 0;                    // cvPerdu : il est peut-être passé sur l'iPhone tout seul
-setInterval(() => {
-  if (document.hidden) return;
-  if ($("p-reglages").classList.contains("active")) telDemande().catch(telMuet);
-  if (!SUR_TEL && surCerveau) pcGet("/tel").then(() => cvPerdu = 0).catch(() => cvPerdu++);
-  if (!SUR_TEL && (Date.now() < telSuivre || cvPerdu >= 2)) pcGet(TEL_URL + "/etat").then(e => { if (e.tel && e.tel.etat === 3) location.href = TEL_URL; }).catch(() => {});
-  if (SUR_TEL) pcGet("/tel").then(() => telPerdu = 0).catch(() => {
-    if (++telPerdu >= 3) pcGet("http://192.168.100.164/etat").then(e => { if ("pca" in e) location.href = "http://192.168.100.164"; }).catch(() => {});
-  });
-}, 4000);
-
-// ---------- pièces du 19 déc. : son, micros, LED, MPU6050 (cerveau), obstacles (base), caméra ----------
-let pcVue = "son", pcT = null, pcD = null;
-function pcGet(url) { const c = new AbortController(); setTimeout(() => c.abort(), 2500); return fetch(url, {cache: "no-store", signal: c.signal}).then(r => r.ok ? r.json() : Promise.reject()); }
-function pc(chemin) { return pcGet(cvUrl(chemin)).then(e => { pcMaj(e); return e; }).catch(() => { $("sonEtat").textContent = $("mpuInfo").textContent = "Cerveau injoignable (" + cvAdr + ") : adresse dans l'onglet Moteurs"; }); }
-document.querySelectorAll("#pcChoix .puce").forEach(b => b.onclick = () => {
-  pcVue = b.dataset.pc;
-  document.querySelectorAll("#pcChoix .puce").forEach(x => x.classList.toggle("choisi", x === b));
-  document.querySelectorAll("#p-pieces .pc").forEach(x => x.hidden = x.id !== "pc-" + pcVue);
-  pcBoucle();
-});
-function pcBoucle() {
-  clearTimeout(pcT);
-  if (!$("p-pieces").classList.contains("active")) return;
-  let p;
-  if (pcVue === "obst") p = surCerveau && !BASE ? Promise.resolve($("obInfo").textContent = "Base absente : le capteur est sur la base roulante.") : pcGet(BASE + "/obstacle").then(obMaj).catch(() => $("obInfo").textContent = "Base injoignable");
-  else if (pcVue === "cam") p = camEtat();
-  else p = pc("/pieces");
-  Promise.resolve(p).finally(() => { pcT = setTimeout(pcBoucle, pcVue === "mpu" || (pcVue === "son" && $("micOn").checked) ? 150 : pcVue === "cam" ? 1200 : 700); });
-}
-function pcMaj(e) {
-  if (!e || !e.son) return;
-  pcD = e;
-  $("sonEtat").textContent = e.son.ok ? (e.son.joue ? "🔊 ça joue…" : "Prêt. Rien ? Vérifie VIN 5 V, GND, BCLK 15, LRC 16, DIN 17.") : "Son : I2S pas démarré";
-  if (document.activeElement !== $("sonVol")) { $("sonVol").value = e.son.vol; cSonVol.maj(); }
-  if (document.activeElement !== $("micOn")) $("micOn").checked = e.micro.on;
-  $("micG").style.width = e.micro.g + "%"; $("micD").style.width = e.micro.d + "%";
-  ledMaj(e.led);
-  mpuMaj(e.mpu);
-}
-// son
-const cSonVol = curseur("sonVol", v => v + " %", (v, fin) => fin && pc("/son?c=vol&v=" + v));
-const cSonF = curseur("sonF", v => v + " Hz");
-[["bip", "🔔", "Bip"], ["court", "🎯", "2 bips"], ["gamme", "🎵", "Gamme"], ["coucou", "👋", "Tadaa"], ["balayage", "📈", "Grave → aigu"], ["alarme", "🚨", "Alarme"], ["stop", "⏹", "Stop"]]
-  .forEach(([c, i, n]) => { const b = document.createElement("button"); b.className = "tuile"; b.innerHTML = `<i>${i}</i>${n}`; b.onclick = () => pc("/son?c=" + c); $("sonTuiles").appendChild(b); });
-$("sonNote").onclick = () => pc(`/son?c=note&f=${$("sonF").value}&ms=1000`);
-$("micOn").onchange = () => pc("/micro?on=" + ($("micOn").checked ? 1 : 0)).then(pcBoucle);
-// ---------- bruitages (cerveau, 20 déc.) : cris, bêtises, et un son pour chaque animation ----------
-const BETISES = [["prout", "💨", "Prout"], ["prout2", "💨", "Prout ×3"], ["prout3", "🎈", "Petit siffleur"], ["rot", "🫧", "Rot"],
-  ["pouet", "📯", "Pouet"], ["boing", "🪀", "Boing"], ["sifflet", "🎺", "Sifflet"], ["cri", "😱", "Aaaah !"],
-  ["charabia", "🤖", "Charabia"], ["charabia2", "❔", "Charabia ?"], ["charabia3", "🗣️", "Grand discours"], ["chatouille", "🤭", "Chatouilles"],
-  ["rire2", "😆", "Ha ha ha"], ["hihi", "🙊", "Hihi"], ["ouille", "🤕", "Ouille"], ["wouhou", "🥳", "Wouhou"],
-  ["youpi", "🙌", "Youpi"], ["miam", "😋", "Miam"], ["beurk", "🤢", "Beurk"], ["gloups", "😳", "Gloups"],
-  ["ohoh", "😬", "Oh-oh"], ["oups", "🙈", "Oups"], ["hein", "🤨", "Hein ?"], ["bof", "😑", "Bof"],
-  ["coucou", "👋", "Coucou"], ["tadaa", "🎉", "Tadaa"], ["tambour", "🥁", "Roulement"], ["bravo", "👏", "Bravo"],
-  ["sirene", "🤡", "Sirène"], ["pop", "🍾", "Pop"], ["zip", "🤐", "Zip"], ["rot", "🫧", "Re-rot"]].filter((x, i, a) => a.findIndex(y => y[0] === x[0]) === i);
-const ANIMS_BR = [[23, "😂", "Rire"], [24, "🤧", "Atchoum"], [15, "😖", "Hoquet"], [4, "🥴", "Pompette"], [10, "💤", "Ronfle"],
-  [26, "⚽", "Balle"], [27, "✨", "Luciole"], [29, "💋", "Bisou"], [40, "🎯", "Fléchette"], [44, "🎰", "Jackpot"],
-  [45, "⏳", "3, 2, 1…"], [34, "📶", "Chargement"], [42, "🏃", "Fugue"], [48, "📡", "Morse"], [17, "🎆", "Feu d'artifice"],
-  [8, "😭", "Larmes"], [9, "😡", "Colère"], [20, "🎃", "Halloween"], [22, "🥱", "Bâille"], [12, "😲", "Sursaut"],
-  [33, "🎵", "Chantonne"], [47, "🌧️", "Pluie"], [53, "🐠", "Aquarium"], [51, "🕳️", "Trou noir"],
-  [54, "👻", "Fantôme"], [55, "🦋", "Papillon"], [56, "🚂", "Petit train"], [57, "🚀", "Fusée"], [58, "🛸", "Soucoupe"],
-  [59, "🐟", "Poissons"], [60, "🐍", "Serpent"], [61, "🐝", "Abeille"], [62, "🦆", "Canards"],
-  [64, "🍕", "Pizza"], [65, "🕷️", "Araignée"], [66, "🔋", "Batterie"], [67, "🔥", "Flammes"], [68, "💫", "Hyperespace"],
-  [69, "📺", "Vieille télé"], [70, "🌸", "Fleur"],
-  [71, "🦷", "Dentier"], [72, "🫧", "Chewing-gum"], [73, "🚗", "Essuie-glace"], [74, "🐣", "Poussin"], [75, "🔮", "Boule à neige"],
-  [76, "🏓", "Ping-pong"], [77, "🎲", "Dés"], [78, "🏹", "Qui ?"], [79, "🧞", "Oracle"]];
-// ses 20 phrases : le cerveau joue v_xxx en 😇 et la réplique t_xxx en 😈
-const PHRASES = [["coucou", "👋", "Coucou"], ["revoila", "🔁", "Te revoilà"], ["vu", "👀", "Je t'ai vu"], ["aurevoir", "🚪", "Au revoir"],
-  ["sourire", "😁", "Sourire"], ["rire", "😂", "Rire"], ["bisou", "💋", "Bisou"], ["langue", "😛", "Langue"],
-  ["grimace", "😝", "Grimace"], ["chatouille", "🤭", "Chatouille"], ["bravo", "👏", "Bravo"], ["super", "🤩", "Super"],
-  ["waouh", "😮", "Waouh"], ["peur", "😱", "Peur"], ["ouille", "🤕", "Ouille"], ["tournis", "😵", "Tournis"],
-  ["debout", "🧍", "Debout"], ["hein", "🤨", "Hein ?"], ["ennui", "🥱", "Ennui"], ["triste", "🫂", "Ça va pas ?"]];
-// répliques sans version 😇 : boutons cachés en 😇, et le cerveau refuse de les jouer
-const BOULOT = [["t_cafe", "☕", "Café"], ["t_lundi", "📅", "Lundi"], ["t_reunion", "👥", "Réunion"], ["t_chef", "👔", "Le chef"],
-  ["t_retard", "⏰", "En retard"], ["t_pause", "🛋️", "Pause"], ["t_midi", "🍔", "Midi"], ["t_bug", "💻", "Ça bugue"],
-  ["t_urgent", "🚨", "Urgent"], ["t_bosse", "🔨", "Bosse !"], ["t_collegue", "🧍", "Collègue"], ["t_weekend", "🎉", "Week-end"]];
-// Jeux tactiles : le cerveau passe l'ordre à l'œil gauche (route /jeu)
-const JEUX_TACT = [[1, "🐭", "Attrape la souris"], [2, "🌈", "Refais la suite"], [3, "🎈", "Éclate les ballons"]];
-let jtDemande = 0;
-function jtMaj(e) {
-  const j = JEUX_TACT.find(x => x[0] === e.jeu);
-  $("jtStop").hidden = $("jtEtat").hidden = !e.ouvert;
-  if (e.ouvert) jtDemande = 0;
-  else if (jtDemande && Date.now() - jtDemande > 3000) { jtDemande = 0; toast("⚠️ Les yeux ne répondent pas : il faut d'abord les mettre à jour"); }
-  $("jtEtat").textContent = !j ? "L'enfant choisit son jeu sur le visage" : `${j[1]} ${j[2]} · ${e.score}` + (e.record ? ` (record ${e.record})` : "");
-}
-function jt(q) { return pcGet(cvUrl("/jeu" + q)).then(jtMaj); }
-JEUX_TACT.forEach(([n, ic, nom]) => { const b = document.createElement("button"); b.className = "tuile"; b.innerHTML = `<i>${ic}</i>${nom}`;
-  b.onclick = () => { jtDemande = Date.now(); jt("?n=" + n).catch(() => { jtDemande = 0; toast("⚠️ Cerveau injoignable, ou à mettre à jour"); }); }; $("jtJeux").appendChild(b); });
-$("jtStop").onclick = () => jt("?n=0").catch(() => toast("⚠️ Cerveau injoignable"));
-setInterval(() => { if ($("p-visage").classList.contains("active") && !document.hidden) jt("").catch(() => {}); }, 1500);
-let brD = null, brPret = false;
-function br(q) { return pcGet(cvUrl("/bruit" + q)).then(e => { brMaj(e); return e; }).catch(() => { $("brEtat").textContent = "Cerveau injoignable (" + cvAdr + ") : adresse dans l'onglet Moteurs"; }); }
-function brMaj(e) {
-  if (!e || e.nb === undefined) return;
-  brD = e;
-  const p = e.party; $("party").disabled = !p;
-  if (p) $("party").textContent = p.on && !p.film ? `⏹ Arrêter la party (${p.fait}/${p.total})` : "🎉 Mode party";
-  else $("partyInfo").textContent = "Le cerveau doit d'abord être mis à jour.";
-  $("brEtat").textContent = !e.ok ? "Son pas démarré (ampli ?)" : !e.nb ? "Pas encore de sons dans le cerveau : il faut lui envoyer claudy_sons.pak."
-    : `${e.nb} sons dans le cerveau (${e.ko} Ko)` + (e.joue && e.dernier ? ` · 🔊 ${e.dernier}` : "");
-  if (document.activeElement !== $("brVol")) { $("brVol").value = e.vol; cBrVol.maj(); }
-  document.querySelectorAll("#brAuto .puce").forEach(x => x.classList.toggle("choisi", +x.dataset.a === e.auto));
-  $("brBoulotBloc").hidden = !(e.mode && e.trash > PHRASES.length);
-  filmMaj(e);
-  if (e.mode !== undefined) {
-    document.querySelectorAll("#brMode .puce").forEach(x => x.classList.toggle("choisi", +x.dataset.m === e.mode));
-    $("brModeInfo").textContent = e.mode && !e.trash ? "Ses répliques 😈 ne sont pas encore dans sa mémoire : il garde ses phrases normales."
-      : e.mode ? "😈 Tout devient trash : visage, animations, répliques et bruitages. Il revient en 😇 quand il redémarre." : "😇 Tout est gentil : visage, animations et répliques. Il redémarre toujours en 😇.";
-  }
-  if (e.sons && !$("brTous").children.length) e.sons.forEach(([n, ms]) => {
-    const b = document.createElement("button"); b.className = "puce"; b.textContent = n; b.title = (ms / 1000).toFixed(1) + " s";
-    b.onclick = () => br("?n=" + encodeURIComponent(n)); $("brTous").appendChild(b);
-  });
-}
-// extraits de film rangés dans le cerveau : il donne la liste (nom, texte, durée, grossier). Les grossiers ne se voient qu'en 😈
-let film = null, filmMode = -1, filmLu = 0;
-function filmMaj(e) {
-  $("brFilmBloc").hidden = !e.repliques;
-  const p = e.party || {};
-  $("brFilmParty").textContent = p.on && p.film ? `⏹ Arrêter (${p.fait}/${p.total})` : "🎉 Party" + (film ? " " + film.titre : "");
-  if (!e.repliques) return;
-  if (!film) { if (Date.now() - filmLu > 5000) { filmLu = Date.now(); pcGet(cvUrl("/bruit/repliques")).then(f => { film = f; filmMode = -1; if (brD) filmMaj(brD); }).catch(() => {}); } return; }
-  if (filmMode === e.mode) return;
-  filmMode = e.mode;
-  const vues = film.liste.filter(x => e.mode || !x[3]);
-  $("brFilmTitre").textContent = "🎬 " + film.titre;
-  $("brFilmInfo").textContent = vues.length + " répliques" + (e.mode ? ", les grossières comprises." : " sages. Les " + (film.liste.length - vues.length) + " autres sortent en 😈.");
-  $("brFilm").replaceChildren(...vues.map(([n, texte, ms]) => {
-    const b = document.createElement("button"); b.className = "puce"; b.textContent = texte; b.title = (ms / 1000).toFixed(1) + " s";
-    b.onclick = () => br("/replique?n=" + encodeURIComponent(n)); return b;
-  }));
-}
-$("brFilmHasard").onclick = () => br("/replique?hasard=1");
-const cBrVol = curseur("brVol", v => v + " %", (v, fin) => fin && br("?vol=" + v));
-function brTuile(ou, ic, nom, f) {
-  const b = document.createElement("button"); b.className = "tuile"; b.innerHTML = `<i>${ic}</i>${nom}`;
-  b.onclick = () => { b.classList.add("joue"); setTimeout(() => b.classList.remove("joue"), 900); f(); }; $(ou).appendChild(b);
-}
-BETISES.forEach(([n, ic, nom]) => brTuile("brBetises", ic, nom, () => br("?n=" + n)));
-function animBruit(k) {
-  aleaStop("A");
-  pcGet(cvUrl("/anim?n=" + k)).catch(() => {});                       // le visage joue l'animation...
-  if (brD && brD.auto === 0) br("?anim=" + k);                         // ...et si les bruitages auto sont coupés, on le demande
-}
-ANIMS_BR.forEach(([k, ic, nom]) => brTuile("brAnims", ic, nom, () => animBruit(k)));
-[[77, "🎲", "Dés"], [78, "🏹", "Qui ?"], [79, "🧞", "Oracle"], [76, "🏓", "Ping-pong"]].forEach(([k, ic, nom]) => brTuile("jeux", ic, nom, () => animBruit(k)));
-PHRASES.forEach(([n, ic, nom]) => brTuile("brPhrases", ic, nom, () => br("?n=v_" + n)));
-BOULOT.forEach(([n, ic, nom]) => brTuile("brBoulot", ic, nom, () => br("?n=" + n)));
-document.querySelectorAll("#brMode .puce").forEach(b => b.onclick = () => br("?mode=" + b.dataset.m + "&n=v_coucou").then(e => {
-  if (e && e.mode === undefined) toast("Le cerveau doit d'abord être mis à jour");
-}));
-document.querySelectorAll("#brAuto .puce").forEach(b => b.onclick = () => br("?auto=" + b.dataset.a));
-function partyBouton(duFilm) { const p = brD && brD.party, on = !(p && p.on && !!p.film === duFilm); pcGet(cvUrl("/party?on=" + (on ? 1 : 0) + (duFilm ? "&film=1" : ""))).then(() => { if (on) toast("🎉 C'est parti !"); br("?etat=1"); }).catch(() => toast("⚠️ Cerveau injoignable")); }
-$("party").onclick = () => partyBouton(false);
-$("brFilmParty").onclick = () => partyBouton(true);
-$("brStop").onclick = () => br("?c=stop");
-$("brHasard").onclick = () => {
-  if (Math.random() < .5) { const [n, ic, nom] = BETISES[Math.floor(Math.random() * BETISES.length)]; br("?n=" + n); toast(ic + " " + nom); }
-  else { const [k, ic, nom] = ANIMS_BR[Math.floor(Math.random() * ANIMS_BR.length)]; pcGet(cvUrl("/anim?n=" + k)).catch(() => {}); if (brD && brD.auto === 0) br("?anim=" + k); toast(ic + " " + nom); }
-};
-let brT = null;
-function brOuvrir() {
-  if (!brPret) { brPret = true; localStorage.bruitsVus = 1; $("ongletBruits").classList.remove("nouveau"); br("?liste=1").then(e => { if (e && e.nb) br("?n=coucou"); }); }
-  clearTimeout(brT);
-  (function boucle() { if (!$("p-bruits").classList.contains("active")) return; br("?etat=1").finally(() => brT = setTimeout(boucle, 1000)); })();
-}
-if (!localStorage.bruitsVus) $("ongletBruits").classList.add("nouveau");
-// LED
-const EFFETS = ["Éteint", "Fixe", "Respire", "Arc-en-ciel", "Chenillard", "Scintille", "✨ Vivant (visage, voix, gens)", "🔥 Flammes", "🌊 Océan", "🌌 Aurore", "☄️ Comètes", "⭐ Étoiles", "❤️ Cœur battant"];
-const cLedLum = curseur("ledLum", v => Math.round(v / 2.55) + " %", (v, fin) => fin && pc("/led?lum=" + v));
-const cLedK = curseur("ledK", v => v, (v, fin) => fin && pc("/led?compte=" + v));
-function ledMaj(l) {
-  const z = $("ledZones");
-  if (!z.children.length) l.zones.forEach((zo, k) => {
-    const d = document.createElement("div"); d.className = "zone";
-    d.innerHTML = `<b style="font-size:14px">${zo.nom}</b><input type="number" min="0" max="144" inputmode="numeric"><select>${EFFETS.map((e, i) => `<option value="${i}">${e}</option>`).join("")}</select><input type="color">`;
-    const [n, s, c] = d.querySelectorAll("input[type=number],select,input[type=color]");
-    s.onchange = () => pc(`/led?z=${k}&e=${s.value}`);
-    c.onchange = () => pc(`/led?z=${k}&c=${c.value.slice(1)}${s.value === "0" ? "&e=1" : ""}`);
-    n.onchange = () => pc("/led?n=" + [...z.querySelectorAll("input[type=number]")].map(x => x.value || 0).join(","));
-    z.appendChild(d);
-  });
-  [...z.children].forEach((d, k) => {
-    const zo = l.zones[k], [n, s, c] = d.querySelectorAll("input[type=number],select,input[type=color]");
-    if (document.activeElement !== n) n.value = zo.n;
-    if (document.activeElement !== s) s.value = zo.e;
-    if (document.activeElement !== c) c.value = "#" + zo.c;
-  });
-  if (document.activeElement !== $("ledLum")) { $("ledLum").value = l.lum; cLedLum.maj(); }
-  $("ledK").max = Math.max(0, l.total - 1); cLedK.maj();
-}
-$("ledOff").onclick = () => pc("/led?z=-1&e=0");
-$("ledSauver").onclick = () => pc("/led?sauver=1").then(e => e && toast("💾 LED enregistrées dans le cerveau"));
-$("ledKm").onclick = () => { $("ledK").value = Math.max(0, $("ledK").value - 1); cLedK.maj(); pc("/led?compte=" + $("ledK").value); };
-$("ledKp").onclick = () => { $("ledK").value = +$("ledK").value + 1; cLedK.maj(); pc("/led?compte=" + $("ledK").value); };
-$("ledKfin").onclick = () => pc("/led?compte=-1");
-// MPU6050 : niveau à bulle
-function mpuMaj(m) {
-  const fr = v => v.toFixed(1).replace(".", ",");
-  $("mpuInfo").textContent = !m.ok ? "MPU6050 muet : vérifie l'ESP du corps (SDA 21, SCL 22, 3,3 V)" :
-    `Penché avant/arrière ${fr(m.t)}° · côté ${fr(m.r)}° · secousses ${m.sec}` + (m.couche ? " · COUCHÉ !" : "");
-  if (document.activeElement !== $("mpuReagir")) $("mpuReagir").checked = m.reagir;
-  const c = $("mpuBulle"), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w) return;
-  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
-  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  const ox = w / 2, oy = h / 2, R = h / 2 - 10, k = R / 45;
-  g.strokeStyle = "#2c2635"; [15, 30, 45].forEach(a => { g.beginPath(); g.arc(ox, oy, a * k, 0, 7); g.stroke(); });
-  g.beginPath(); g.moveTo(ox - R, oy); g.lineTo(ox + R, oy); g.moveTo(ox, oy - R); g.lineTo(ox, oy + R); g.stroke();
-  if (!m.ok) return;
-  const x = Math.max(-45, Math.min(45, m.r)) * k, y = Math.max(-45, Math.min(45, m.t)) * k;
-  g.fillStyle = m.couche ? "#e33" : Math.hypot(m.t, m.r) < 3 ? "#3ce08a" : "#00dcff";
-  g.beginPath(); g.arc(ox + x, oy - y, 13, 0, 7); g.fill();
-}
-$("mpuZero").onclick = () => pc("/mpu?c=zero").then(e => e && toast("📏 Zéro enregistré"));
-$("mpuReagir").onchange = () => pc("/mpu?c=reagir&on=" + ($("mpuReagir").checked ? 1 : 0));
-// VL53L5CX : grille 8 × 8 (proche = rouge, loin = bleu)
-const cObSeuil = curseur("obSeuil", v => v / 10 + " cm", (v, fin) => fin && obRegle("seuil=" + v));
-function obMaj(o) {
-  $("obInfo").textContent = !o.ok ? "Capteur : " + o.etat : (o.bloque ? "⛔ Obstacle devant : la base n'avance plus. " : "") +
-    "Le plus proche au milieu : " + (o.milieu < 9999 ? (o.milieu / 10).toFixed(0) + " cm" : "rien");
-  if (document.activeElement !== $("obFrein")) $("obFrein").checked = o.frein;
-  if (document.activeElement !== $("obSeuil")) { $("obSeuil").value = o.seuil; cObSeuil.maj(); }
-  const c = $("obGrille"), dpr = devicePixelRatio || 1, w = c.clientWidth; if (!w) return;
-  if (c.width !== w * dpr) { c.width = w * dpr; c.height = w * dpr; }
-  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, w);
-  const t = w / 8; g.font = Math.round(t / 3.6) + "px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-  (o.d || []).forEach((v, i) => {
-    const x = (i % 8) * t, y = Math.floor(i / 8) * t;
-    const p = v < 0 ? -1 : Math.min(1, v / 2000);
-    g.fillStyle = p < 0 ? "#1a1620" : `hsl(${p * 220},85%,${50 - p * 15}%)`;
-    g.fillRect(x + 1, y + 1, t - 2, t - 2);
-    if (v >= 0) { g.fillStyle = "#fff"; g.fillText((v / 10).toFixed(0), x + t / 2, y + t / 2); }
-  });
-  g.strokeStyle = o.bloque ? "#e33" : "#fff"; g.lineWidth = 2; g.strokeRect(2 * t, 2 * t, 4 * t, 4 * t);
-}
-// le capteur est sur la base : le réglage part chez elle, même quand l'appli est ouverte sur le cerveau
-function obRegle(q) {
-  return (surCerveau && !BASE ? Promise.reject() : pcGet(BASE + "/obstacle?" + q)).then(o => { obMaj(o); return true; })
-    .catch(() => { toast("⚠️ Base injoignable : pas enregistré"); return false; });
-}
-$("obFrein").onchange = () => { const on = $("obFrein").checked; obRegle("frein=" + (on ? 1 : 0)).then(ok => { if (ok) toast(on ? "🚧 Frein auto en marche" : "Frein auto coupé"); else $("obFrein").checked = !on; }); };
-// caméra
-let camAdr = localStorage["camAdr" + CLE_ADR] || ADR.camera, camOcc = false, camE = null;
-function camUrl(q) { return "http://" + camAdr.replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
-
-// ---------- 💤 éteindre / réveiller (repos complet, le courant reste branché) ----------
-async function dodo(on) {
-  const ok = () => {}, get = u => fetch(u, {cache: "no-store"}).then(r => r.ok ? r.json() : null).catch(ok);
-  if (on) {
-    const p = await get(cvUrl("/pieces")), b = await get(cvUrl("/bruit"));
-    localStorage.dodoAvant = JSON.stringify({led: p && p.led ? p.led.zones : null, auto: b ? b.auto : 2});
-    envoyer("/stop"); envoyer("/libre");
-    envoyer(`/neons?a=9&c=${neon.c}&l=${neon.l}&s=${neon.s}&suit=0`);       // 9 = éteint
-    get(cvUrl("/cmd?c=relacher")); get(cvUrl("/led?z=-1&e=0"));
-    get(cvUrl("/bruit?c=stop")).then(() => get(cvUrl("/bruit?auto=0")));
-    get(cvUrl("/humeur?n=5")).then(() => get(cvUrl("/anim?n=10")));          // endormi + dodo
-    fetch(camUrl("/reaction?on=0"), {cache: "no-store"}).catch(ok);
-    toast("💤 Claudy dort");
-  } else {
-    let a = {}; try { a = JSON.parse(localStorage.dodoAvant || "{}"); } catch (e) {}
-    envoyerNeons();
-    (a.led || []).forEach((z, k) => get(cvUrl(`/led?z=${k}&e=${z.e}&c=${z.c}`)));
-    get(cvUrl("/bruit?auto=" + (a.auto ?? 2))).then(() => get(cvUrl("/bruit?n=coucou")));
-    get(cvUrl("/humeur?n=1")).then(() => get(cvUrl("/anim?n=0")));           // content, réveillé
-    toast("☀️ Claudy se réveille");
-  }
-}
-$("dodoOn").onclick = () => dodo(true);
-$("dodoOff").onclick = () => dodo(false);
-function camEtat() {
-  if (!camOcc) $("camImg").src = camUrl("/photo?" + Date.now());
-  return pcGet(camUrl("/etat")).then(e => {
-    camE = e;
-    $("camInfo").textContent = (e.cam ? "Caméra OK" : "Caméra muette (nappe ?)") + ` · ${e.reseau} · Internet ${e.internet ? "oui" : "non (Claude ne peut pas voir)"}` +
-      ` · clé ${e.cle ? "OK" : "manquante"} · ${e.appels}/${e.max} photos aujourd'hui`;
-  }).catch(() => $("camInfo").textContent = "Caméra injoignable (" + camAdr + ")");
-}
-$("camDecris").onclick = () => {
-  if (camOcc) return; camOcc = true; $("camRep").textContent = "🤔 Claudy regarde…";
-  const q = $("camQ").value.trim();
-  fetch(camUrl("/decris" + (q ? "?q=" + encodeURIComponent(q) : "")), {cache: "no-store"}).then(r => r.json())
-    .then(j => { $("camRep").textContent = j.texte; }).catch(() => $("camRep").textContent = "Caméra injoignable")
-    .finally(() => { camOcc = false; camEtat(); });
-};
-// ---------- parle-lui : question tapée ou dictée, réponse de l'IA de la caméra, qui défile sur la bouche ----------
-const PL_CONSIGNE = " (Réponds en français, avec humour, en 10 mots maximum, sans emoji. Ne parle de l'image que si la question la concerne.)";
-let plT;
-// La bouche prend 63 octets par message : on coupe entre deux mots
-function plMorceaux(texte) {
-  const taille = t => new TextEncoder().encode(t).length, r = [];
-  const t = texte.replace(/[’‘]/g, "'").replace(/[«»“”]/g, '"').replace(/[–—]/g, "-").replace(/…/g, "...").replace(/œ/g, "oe").replace(/Œ/g, "Oe")
-    .replace(/[^\x20-\x7E\u00C0-\u00FF]+/g, " ").trim();
-  let m = "";
-  for (let mot of t.split(/\s+/)) {
-    while (taille(mot) > 63) {                            // mot trop long pour un message : on le coupe
-      if (m) { r.push(m); m = ""; }
-      let k = 63; while (taille(mot.slice(0, k)) > 63) k--;
-      r.push(mot.slice(0, k)); mot = mot.slice(k);
-    }
-    if (taille(m ? m + " " + mot : mot) > 63) { r.push(m); m = mot; } else m = m ? m + " " + mot : mot;
-  }
-  if (m) r.push(m);
-  return r;
-}
-function plBouche(morceaux) {
-  clearTimeout(plT);
-  if (!morceaux.length) return;
-  envoyer("/texte?t=" + encodeURIComponent(morceaux[0]));
-  // un passage dans la bouche : 54 px par lettre + l'écran (320 px), à 120 px/s
-  if (morceaux.length > 1) plT = setTimeout(() => plBouche(morceaux.slice(1)), (morceaux[0].length * 54 + 320) / 120 * 1000);
-}
-$("plForm").onsubmit = ev => {
-  ev.preventDefault();
-  const q = $("plTexte").value.trim(), rep = $("plRep");
-  if (!q || camOcc) return;
-  camOcc = true; clearTimeout(plT); $("plOk").disabled = true; $("plTexte").blur();
-  rep.hidden = false; rep.textContent = "💭 Il réfléchit…";
-  envoyer("/anim?n=18");
-  fetch(camUrl("/decris?q=" + encodeURIComponent(q + PL_CONSIGNE)), {cache: "no-store"}).then(r => r.json()).then(j => {
-    rep.textContent = (j.ok ? "💬 " : "⚠️ ") + j.texte;
-    envoyer("/anim?n=0");
-    if (j.ok) { plBouche(plMorceaux(j.texte)); $("plTexte").value = ""; }
-  }).catch(() => { rep.textContent = "⚠️ Caméra injoignable : c'est elle qui parle à Internet."; envoyer("/anim?n=0"); })
-    .finally(() => { camOcc = false; $("plOk").disabled = false; });
-};
-$("camAdr").value = camAdr;
-$("camAdrOk").onclick = () => { const v = $("camAdr").value.trim(); camAdr = v || ADR.camera; if (v) localStorage["camAdr" + CLE_ADR] = v; else localStorage.removeItem("camAdr" + CLE_ADR); $("camAdr").value = camAdr; camEtat(); toast("Adresse de la caméra : " + camAdr); };
-$("camPage").onclick = () => window.open(camUrl("/"), "_blank");
-function camBascule(k) {
-  if (!camE) return toast("Caméra injoignable");
-  pcGet(camUrl(`/reglages?${k}=${camE[k] ? 0 : 1}`)).then(e => { camE = e; camEtat(); toast("📷 Image " + (k === "vflip" ? "retournée" : "en miroir") + " (gardé dans la caméra)"); })
-    .catch(() => toast("Caméra injoignable"));
-}
-$("camFlip").onclick = () => camBascule("vflip");
-$("camMiroir").onclick = () => camBascule("miroir");
-
-// ---------- mise à jour par Wi-Fi des cartes (firmware/commun/claudy_maj.h) ----------
-// yeux, bouche, télécommande : réveillés par ESP-NOW, ils vont sur la box (claudy-<carte>.local) ou sur « Claudy robot » (.211 à .214)
-const MAJ_ESPNOW = {oeil_gauche: 1, oeil_droit: 1, bouche: 1, telecommande: 1};
-let majOcc = false;
-function majAdr(c) {
-  if (MAJ_ESPNOW[c]) return ADR[c];
-  if (c === "cerveau") return cvAdr;
-  if (c === "camera") return camAdr;
-  if (c === "corps") return ADR.corps;                             // ESP du corps : claudy-corps.local ou 192.168.100.215
-  return surCerveau ? ADR.base : location.host;                    // la base
-}
-function majUrl(c, q) { return "http://" + majAdr(c).replace(/^https?:\/\//, "").replace(/\/+$/, "") + q; }
-function majTxt(t) { $("majInfo").textContent = t; }
-function majGet(url, ms) { const a = new AbortController(); setTimeout(() => a.abort(), ms || 2500); return fetch(url, {cache: "no-store", signal: a.signal}).then(r => r.json()); }
-const attendre = ms => new Promise(r => setTimeout(r, ms));
-$("majFichier").onchange = () => {
-  const f = $("majFichier").files[0]; if (!f) return;
-  const n = f.name.toLowerCase();
-  const c = ["oeil_gauche", "oeil_droit", "bouche", "telecommande", "camera", "base", "cerveau", "corps"].find(k => n.includes(k));
-  if (c) $("majCarte").value = c;
-  if (/complet|0x0\b|0x0\./.test(n)) majTxt("⚠️ Ce fichier est un « COMPLET 0x0 » (pour le câble USB). Prends le fichier …_0x10000.bin.");
-  else majTxt(`${f.name} (${Math.round(f.size / 1024)} Ko) → ${$("majCarte").selectedOptions[0].text}`);
-};
-$("majGo").onclick = async () => {
-  const f = $("majFichier").files[0], c = $("majCarte").value, nom = $("majCarte").selectedOptions[0].text;
-  if (!f) return majTxt("Choisis d'abord un fichier .bin");
-  if (majOcc) return;
-  majOcc = true; $("majBarre").style.width = "0"; $("majBarre").style.background = "var(--rose)";
-  try {
-    let info = null;
-    if (MAJ_ESPNOW[c]) {
-      majTxt(`Réveil de ${nom}…`);
-      try { await majGet("/maj/reveil?carte=" + c); } catch (e) { throw new Error("le cerveau / la base n'a pas pu la réveiller (ancien programme sans mise à jour Wi-Fi ?)"); }
-      for (let i = 0; i < 30 && !info; i++) {
-        majTxt(`${nom} rejoint le Wi-Fi… ${i + 1}`);
-        try { const r = await majGet(majUrl(c, "/maj"), 1500); if (r.carte === c) info = r; } catch (e) { await attendre(800); }
-      }
-      if (!info) throw new Error(`${nom} ne répond pas (allumée ? programme avec la mise à jour Wi-Fi ? un dernier flash USB est peut-être nécessaire)`);
-    } else {
-      try { info = await majGet(majUrl(c, "/maj")); } catch (e) { throw new Error(`${nom} injoignable en ${majAdr(c)}, ou programme sans la mise à jour Wi-Fi (un dernier flash USB est nécessaire)`); }
-      if (info.carte !== c) throw new Error(`à l'adresse ${majAdr(c)} il y a « ${info.carte} », pas ${nom}`);
-    }
-    if (f.size > info.libre) throw new Error(`fichier trop gros pour cette carte (${f.size} > ${info.libre} octets)`);
-    majTxt(`Envoi à ${nom} (programme actuel du ${info.compile})…`);
-    const rep = await new Promise((ok, ko) => {
-      const x = new XMLHttpRequest(), fd = new FormData();
-      fd.append("bin", f, f.name);
-      x.open("POST", majUrl(c, "/maj?taille=" + f.size));
-      x.timeout = 180000;
-      x.upload.onprogress = e => { if (e.lengthComputable) { const p = Math.round(e.loaded * 100 / e.total); $("majBarre").style.width = p + "%"; majTxt(`Envoi à ${nom} : ${p} %`); } };
-      x.onload = () => { try { ok(JSON.parse(x.responseText)); } catch (e) { ko(new Error("réponse illisible")); } };
-      x.onerror = () => ko(new Error("connexion coupée pendant l'envoi : l'ancien programme reste"));
-      x.ontimeout = () => ko(new Error("trop long : l'ancien programme reste"));
-      x.send(fd);
-    });
-    if (!rep.ok) throw new Error(rep.erreur || "refusé");
-    $("majBarre").style.width = "100%"; $("majBarre").style.background = "var(--vert)";
-    majTxt(`✅ ${nom} mise à jour (${Math.round(rep.octets / 1024)} Ko) : elle redémarre.`);
-    toast("✅ " + nom + " à jour");
-  } catch (e) {
-    $("majBarre").style.background = "var(--orange)";
-    majTxt("❌ " + e.message);
-  }
-  majOcc = false;
-};
-
-// Mode mise à jour : le cerveau a mis Claudy en pause (/maj/mode, mode_maj.h)
-function majBande() {
-  if (document.hidden) return;
-  majGet(cvUrl("/maj/mode")).then(m => {
-    $("majBande").style.display = m.on ? "" : "none";
-    if (m.on) $("majBandeTxt").textContent = "🔄 Mise à jour en cours" + (m.carte ? " (" + m.carte.replace("oeil_", "œil ") + (m.pct >= 0 ? ", " + m.pct + " %" : "") + ")" : "") + " : Claudy est en pause, il reprendra tout seul.";
-  }).catch(() => { $("majBande").style.display = "none"; });
-}
-setInterval(majBande, 5000);
-$("majReprendre").onclick = () => majGet(cvUrl("/maj/mode?on=0")).then(m => { majBande(); toast("▶️ Il reprend"); }).catch(() => toast("⚠️ Cerveau injoignable"));
-
-// ---------- état ----------
-let premier = true;
-// Même appli servie par la base OU par le cerveau seul (Claudy sans sa base) :
-// le cerveau répond à /etat avec "pca". Alors : onglets Moteurs et Visage (le cerveau envoie lui-même
-// les visages en ESP-NOW), cerveau = cette adresse. Si la base s'allume ensuite, le cerveau la rejoint
-// et l'iPhone retombe sur la base : l'appli se recharge toute seule en version complète.
-let surCerveau = false;
-function infosCerveau(e) {                    // onglet Réglages quand le cerveau sert l'appli (base éteinte)
-  const v = (ok, oui, non) => `<b style="color:${ok ? "var(--vert)" : "var(--orange)"}">${ok ? oui : non}</b>`;
-  const c = e.corps || {}, r = e.radar || {};
-  $("infos").innerHTML = `Cerveau : <b style="color:var(--texte)">${e.ip || location.host}</b> ${BASE ? "" : "(base éteinte ou injoignable)"}` +
-    `<br>ESP du corps (socle) : ${v(c.ok, "répond", "muet (5 V du socle ? GPIO 23 / 25 / 32 / 33)")}` +
-    (c.ok ? ` · ${c.ordres_s} ordres/s` : "") +
-    `<br>Radar : ${v(r.ok, r.trames_s + " mesures/s", "muet")}`;
-  camAdr && pcGet(camUrl("/etat")).then(k => { $("infos").innerHTML += `<br>Caméra : ${v(k.cam, "OK", "muette")} · Internet ${k.internet ? "oui" : "non"} · clé ${k.cle ? "OK" : "manquante"}`; })
-    .catch(() => { $("infos").innerHTML += `<br>Caméra : ${v(false, "", "injoignable (" + camAdr + ")")}`; });
-}
-function modeCerveau() {
-  if (surCerveau) return;
-  surCerveau = true; cvAdr = location.host;
-  $("cvAdr").value = cvAdr;
-  $("point").className = "point alerte"; $("etatTexte").textContent = "je cherche la base…";
-}
-function ongletsBase(oui) {                   // conduire, figures, néons : seulement si la base répond
-  ["conduire", "figures", "neons"].forEach(n => {
-    const b = document.querySelector(`nav button[data-p="${n}"]`);
-    b.style.display = oui ? "" : "none";
-    if (!oui && b.classList.contains("active")) document.querySelector('nav button[data-p="moteurs"]').click();
-  });
-}
-let baseOcc = false, baseRates = 0;
-function chercherBase() {                     // le cerveau sert l'appli : la base est-elle là ?
-  if (baseOcc) return; baseOcc = true;
-  pcGet((BASE || "http://" + ADR.base) + "/etat").then(b => {
-    if (!("skr" in b)) throw 0;
-    baseRates = 0;
-    if (!BASE) { BASE = "http://" + b.ip; ongletsBase(true); }
-    marquer(true, !!b.skr); neonsDeLaBase(b);
-    if (!b.fig) document.querySelectorAll(".tuile.joue").forEach(t => t.classList.remove("joue"));
-  }).catch(() => {
-    if (BASE && ++baseRates < 3) return;       // un raté isolé ne compte pas
-    BASE = ""; premier = true; ongletsBase(false); enLigne = false;
-    $("point").className = "point alerte"; $("etatTexte").textContent = "cerveau seul";
-  }).finally(() => baseOcc = false);
-}
-function neonsDeLaBase(e) {
-  if (!premier) return;
-  premier = false;
-  neon = {a: e.amb, c: e.coul, l: e.lum, s: e.vit, suit: e.suit};
-  $("lum").value = e.lum; cLum.maj(); $("vit").value = e.vit; cVit.maj(); $("suit").checked = !!e.suit; affNeons();
-}
-function etat() {
-  fetch("/etat", {cache: "no-store"}).then(r => r.json()).then(e => {
-    if ("pca" in e) { modeCerveau(); chercherBase(); return infosCerveau(e); }
-    if (surCerveau) return location.reload();          // la base a pris le relais : appli complète
-    marquer(true, !!e.skr);
-    neonsDeLaBase(e);
-    $("infos").innerHTML = (e.ap ? `Wi-Fi de Claudy : <b style="color:var(--texte)">Claudy robot</b>` : `Box : <b style="color:var(--texte)">${e.box}</b> (signal ${e.rssi} dBm)`) +
-      `<br>Adresse : <b style="color:var(--texte)">${e.ip}</b> · canal ${e.canal}` +
-      `<br>Cartes Mini E3 (SKR) : <b style="color:${e.skr ? "var(--vert)" : "var(--orange)"}">${e.skr ? "répond" : "muette (24 V branché ?)"}</b>` +
-      `<br>Messages ESP-NOW rév. ${e.rev}`;
-    if (!e.ap && !$("ssid").value) $("ssid").value = e.box;
-    if (!e.fig) document.querySelectorAll(".tuile.joue").forEach(t => t.classList.remove("joue"));
-  }).catch(() => marquer(false));
-}
-// ---------- « Qui est connecté ? » (haut de l'onglet Réglages ; la pastille d'état en haut y mène) ----------
-// Le cerveau dit depuis combien de secondes il a entendu chaque carte en ESP-NOW (/qui) ;
-// caméra et base sont interrogées directement.
-const QUI = [["cerveau", "🧠", "Cerveau"], ["oeil_gauche", "👁️", "Œil gauche"], ["oeil_droit", "👁️", "Œil droit"],
-  ["bouche", "👄", "Bouche"], ["corps", "🦾", "Corps (socle)"], ["camera", "📷", "Caméra"], ["base", "🛞", "Base roulante"],
-  ["telecommande", "🎮", "Télécommande"], ["manette", "🕹️", "Console manette"]];
-const QUI_DELAI = {corps: 4, manette: 20};       // secondes sans nouvelles avant de dire « perdu » (sinon 5)
-let quiOcc = false;
-function quiAge(a, k) {
-  if (a === undefined) return [null, "?"];
-  if (a >= 0 && a <= (QUI_DELAI[k] || 5)) return [true, "OK"];
-  if (a < 0) return [false, "pas entendu"];
-  return [false, "perdu depuis " + (a < 120 ? a + " s" : Math.round(a / 60) + " min")];
-}
-function quiAffiche(r) {
-  let n = 0;
-  $("quiListe").innerHTML = QUI.map(([k, ico, nom]) => {
-    const [ok, txt] = r[k] || [null, "…"];
-    if (ok) n++;
-    return `<div class="qui"><span class="ico">${ico}</span><b>${nom}</b><small>${txt}</small><span class="point ${ok ? "ok" : ok === false ? "ko" : "alerte"}"></span></div>`;
-  }).join("");
-  $("quiResume").textContent = n === QUI.length ? "✅ Tout le monde est là" : `${n} sur ${QUI.length} connectés`;
-}
-function quiMaj() {
-  if (quiOcc) return; quiOcc = true;
-  const r = {};                                   // (l'affichage précédent reste jusqu'à la réponse : pas de clignotement)
-  if (!$("quiListe").innerHTML) quiAffiche(r);
-  const cerveau = pcGet(cvUrl("/qui")).then(q => {
-    r.cerveau = [true, q.ip || cvAdr];
-    ["oeil_gauche", "oeil_droit", "bouche", "corps", "telecommande", "manette"].forEach(k => r[k] = quiAge(q[k], k));
-    ["oeil_gauche", "oeil_droit", "bouche"].forEach((k, i) => { const v = q.ips && q.ips[i]; if (r[k][0] && v && v[0]) r[k][1] = "OK · " + Math.round(v[0]) + " images/s"; });
-    if (r.manette[0] && q.manette_ip) r.manette[1] = q.manette_ip;
-    if (q.base >= 0 && q.base <= 5) r.base = [true, "OK"];
-    if (r.telecommande[0] === false && q.telecommande < 0) r.telecommande[1] = "éteinte";
-    if (r.manette[0] === false && q.manette < 0) r.manette[1] = "éteinte";
-  }).catch(() => {
-    r.cerveau = [false, "injoignable (" + cvAdr + ")"];
-    ["oeil_gauche", "oeil_droit", "bouche", "corps", "telecommande", "manette"].forEach(k => r[k] = [null, "? (il faut le cerveau)"]);
-  });
-  const camera = pcGet(camUrl("/etat")).then(k => r.camera = [true, k.internet ? "OK · Internet" : "OK · sans Internet"])
-    .catch(() => r.camera = [false, "injoignable"]);
-  const base = (surCerveau ? pcGet((BASE || "http://" + ADR.base) + "/etat") : Promise.resolve(enLigne ? {} : Promise.reject()))
-    .then(e => r.base = [true, e && "skr" in e && !e.skr ? "OK · moteurs muets (24 V ?)" : "OK"])
-    .catch(() => { if (!r.base || !r.base[0]) r.base = [false, "éteinte ou injoignable"]; });
-  Promise.all([cerveau, camera]).then(() => base).finally(() => { quiOcc = false; quiAffiche(r); });
-}
-$("etat").addEventListener("click", () => document.querySelector('nav button[data-p="reglages"]').click());
-setInterval(() => { if ($("p-reglages").classList.contains("active")) quiMaj(); }, 3000);
-
-etat(); setInterval(etat, 2000);
-affNeons();
-document.addEventListener("gesturestart", e => e.preventDefault());
-</script>
-</body>
-</html>
-)appli";
 
 static const uint8_t ICONE_PNG[] PROGMEM = {
 137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,180,0,0,0,180,
