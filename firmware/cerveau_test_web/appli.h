@@ -44,6 +44,11 @@ input{font:inherit}
 .qui small{color:var(--doux);font-size:12px;text-align:right}
 .qui .point{width:12px;height:12px}
 .quiResume{font-size:17px;font-weight:600;margin-bottom:4px}
+.bat{border:0;font:inherit;font-size:13px;font-weight:700;color:var(--vert);white-space:nowrap}
+.bat[hidden]{display:none}
+.bat.faible{color:var(--orange)}
+.bat.vide{background:#e0102f;color:#fff}
+.bat.autre{color:var(--doux)}
 .stop{margin-left:auto;background:#e0102f;color:#fff;font-weight:800;letter-spacing:1px;
   padding:10px 18px;border-radius:14px;box-shadow:0 4px 18px rgba(224,16,47,.45)}
 .stop:active{transform:scale(.94)}
@@ -178,8 +183,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 <header class="haut">
   <div class="logo">Claud<b>y</b></div>
   <div class="etat" id="etat"><span class="point" id="point"></span><span id="etatTexte">connexion…</span></div>
+  <button class="etat bat" id="bat" aria-label="Batterie" hidden></button>
   <button class="stop" id="stop" aria-label="Arrêt immédiat">STOP</button>
 </header>
+<div id="batBande" role="alert" style="margin:0 16px 8px;padding:10px 14px;border-radius:12px;background:#a30d24;color:#fff;font-size:15px" hidden>🪫 <b>Batterie vide.</b> Arrête Claudy, coupe tout et recharge-la : plus bas, elle s'abîme.</div>
 <div id="majBande" style="display:none;margin:0 16px 8px;padding:10px 14px;border-radius:12px;background:#123a7a;color:#fff;font-size:15px"><span id="majBandeTxt"></span> <button class="bouton" id="majReprendre" style="margin-top:8px;width:100%">▶️ Réveiller Claudy</button></div>
 
 <main>
@@ -203,6 +210,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <div class="reglage" style="margin-top:8px"><label for="rampe">Démarrage doux</label><input type="range" id="rampe" min="0" max="40" step="1" value="17"><output id="rampeO">17 cm</output></div>
       <div class="inter" style="margin-top:8px"><div>Claudy est posé dessus<small>Il ne tient que par 3 aimants : tout en douceur</small></div>
         <label class="bascule"><input type="checkbox" id="doux" checked><span></span></label></div>
+      <div class="inter" id="gyLigne" style="margin-top:8px" hidden><div>Garde le cap (gyro)<small id="gyInfo">…</small></div>
+        <label class="bascule"><input type="checkbox" id="gyOn"><span></span></label></div>
     </div>
     <div class="ligne" style="margin-top:12px">
       <button class="bouton" id="libre" style="flex:1">🫳 Roue libre</button>
@@ -437,7 +446,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <div class="carte">
         <canvas id="obGrille" style="width:100%;aspect-ratio:1;display:block;border-radius:12px;background:#0f0c13"></canvas>
         <p class="note" id="obInfo">…</p>
-        <div class="inter"><div>Frein auto<small>joystick et figures : n'avance plus vers un obstacle proche (carré du milieu)</small></div>
+        <div class="inter"><div>Frein auto<small>joystick : ralentit puis s'arrête devant un obstacle, et ralentit près de quelqu'un (radar, caméra). Il ne voit pas les marches !</small></div>
           <label class="bascule"><input type="checkbox" id="obFrein"><span></span></label></div>
         <div class="reglage"><label for="obSeuil">Distance</label><input type="range" id="obSeuil" min="80" max="800" step="10" value="200"><output id="obSeuilO">20 cm</output></div>
       </div>
@@ -469,6 +478,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     <div class="carte">
       <div class="quiResume" id="quiResume">Je regarde…</div>
       <div id="quiListe"></div>
+    </div>
+    <div id="batCarte" hidden>
+      <h2>🔋 Batterie</h2>
+      <div class="carte">
+        <div id="batInfo" style="font-size:15px;line-height:1.6"></div>
+        <p class="note">Estimation. 0 % = 14,0 V : c'est là qu'il faut s'arrêter pour ne pas abîmer la batterie.</p>
+        <div class="ligne" id="batRegle" style="margin-top:10px"><input class="champ" id="batMesure" inputmode="decimal" placeholder="Volts au multimètre" style="flex:1;min-width:0"><button class="bouton" id="batGo">Régler</button></div>
+      </div>
     </div>
     <h2>💤 Éteindre</h2>
     <div class="carte">
@@ -607,7 +624,7 @@ const ADR = SUR_BOX
 // Appli ouverte sur le cerveau (même adresse partout) : ce qui concerne les roues et les néons part à la base,
 // dès qu'elle répond. BASE = "" quand c'est la base qui sert l'appli.
 let BASE = "";
-const POUR_BASE = /^\/(j|stop|libre|figure|neons|obstacle)\b/;
+const POUR_BASE = /^\/(j|stop|libre|figure|neons|obstacle|gyro)\b/;
 function urlBase(chemin) { return (POUR_BASE.test(chemin) ? BASE : "") + chemin; }
 function envoyer(chemin) {
   if (surCerveau && !BASE && POUR_BASE.test(chemin)) return Promise.resolve();   // cerveau seul : pas de roues
@@ -746,6 +763,7 @@ FIGURES.forEach(([n, ic, nom, desc]) => {
 const AMBIANCES = [
   [0, "❤️", "Claudy"], [1, "🎨", "Couleur"], [2, "🫁", "Respire"], [3, "🌈", "Arc-en-ciel"], [4, "🚨", "Police"],
   [5, "🚘", "K2000"], [6, "🔥", "Feu"], [7, "🪩", "Disco"], [8, "☄️", "Comète"], [9, "🌑", "Éteint"],
+  [10, "🤖", "Comme Claudy"],      // la base copie en direct les LED de Claudy (visage, voix, gens)
 ];
 const NUANCES = ["ff0078", "ff1a1a", "ff7a00", "ffd000", "39ff14", "00e5ff", "2060ff", "8a2be2", "ffffff"];
 let neon = {a: 0, c: "ff0078", l: 160, s: 5, suit: 1};
@@ -779,11 +797,11 @@ function affNeons() {
     3: "linear-gradient(90deg,red,orange,yellow,lime,cyan,blue,violet,red)",
     4: "linear-gradient(90deg,#0030ff 50%,#ff0010 50%)", 5: "radial-gradient(circle at 50% 50%,#ff0000 0 12%,#300 30%,#000 60%)",
     6: "linear-gradient(90deg,#ff3000,#ffa000,#a01000,#ff6000)", 7: "linear-gradient(90deg,#f0f,#0ff,#ff0,#0f0)",
-    8: `linear-gradient(90deg,transparent 60%,${c})`, 9: "#000",
+    8: `linear-gradient(90deg,transparent 60%,${c})`, 9: "#000", 10: "linear-gradient(90deg,#28beff,#46ebaa,#28beff)",
   };
   ap.style.background = fonds[neon.a];
   ap.style.backgroundSize = neon.a === 3 || neon.a === 8 ? "200% 100%" : "";
-  ap.style.animation = neon.a === 2 || neon.a === 0 ? `resp ${dur} ease-in-out infinite` :
+  ap.style.animation = neon.a === 2 || neon.a === 0 || neon.a === 10 ? `resp ${dur} ease-in-out infinite` :
     neon.a === 3 || neon.a === 8 ? `defile ${dur} linear infinite` : neon.a === 4 || neon.a === 7 ? `flash ${dur} steps(2) infinite` :
     neon.a === 5 ? `k2000 ${dur} ease-in-out infinite alternate` : "";
   ap.style.opacity = neon.a === 9 ? 0 : Math.max(.15, neon.l / 255);
@@ -1276,6 +1294,17 @@ setInterval(() => {
 // ---------- pièces du 19 déc. : son, micros, LED, MPU6050 (cerveau), obstacles (base), caméra ----------
 let pcVue = "son", pcT = null, pcD = null;
 function pcGet(url) { const c = new AbortController(); setTimeout(() => c.abort(), 2500); return fetch(url, {cache: "no-store", signal: c.signal}).then(r => r.ok ? r.json() : Promise.reject()); }
+// ---------- la base garde son cap avec le gyro de Claudy (/gyro de la base ; ligne cachée si elle ne le connaît pas) ----------
+function gyMaj(g) {
+  $("gyLigne").hidden = false;
+  $("gyOn").checked = g.actif;
+  $("gyInfo").textContent = !g.present ? "Gyro pas entendu : Claudy est-il allumé ?" : !g.ok ? "Réglage du gyro : ne bouge plus 2 secondes" :
+    !g.actif ? "Coupé : la base roule sans correction" : g.tient ? `Tout droit, écart ${g.ecart.toFixed(1)}°` :
+    "Prêt" + (g.demande ? ` · dernier ordre ${g.demande.toFixed(0)}°, fait ${g.final.toFixed(0)}°` : "");
+}
+function gy(q = "") { return (surCerveau && !BASE) ? Promise.resolve() : pcGet(BASE + "/gyro" + q).then(gyMaj).catch(() => { $("gyLigne").hidden = true; }); }
+$("gyOn").addEventListener("change", () => gy("?on=" + ($("gyOn").checked ? 1 : 0)));
+setInterval(() => { if (!document.hidden && $("p-conduire").classList.contains("active")) gy(); }, 1000);
 function pc(chemin) { return pcGet(cvUrl(chemin)).then(e => { pcMaj(e); return e; }).catch(() => { $("sonEtat").textContent = $("mpuInfo").textContent = "Cerveau injoignable (" + cvAdr + ") : adresse dans l'onglet Moteurs"; }); }
 document.querySelectorAll("#pcChoix .puce").forEach(b => b.onclick = () => {
   pcVue = b.dataset.pc;
@@ -1483,7 +1512,8 @@ $("mpuReagir").onchange = () => pc("/mpu?c=reagir&on=" + ($("mpuReagir").checked
 const cObSeuil = curseur("obSeuil", v => v / 10 + " cm", (v, fin) => fin && obRegle("seuil=" + v));
 function obMaj(o) {
   $("obInfo").textContent = !o.ok ? "Capteur : " + o.etat : (o.bloque ? "⛔ Obstacle devant : la base n'avance plus. " : "") +
-    "Le plus proche au milieu : " + (o.milieu < 9999 ? (o.milieu / 10).toFixed(0) + " cm" : "rien");
+    "Le plus proche sur la route : " + (o.milieu < 9999 ? (o.milieu / 10).toFixed(0) + " cm" : "rien") +
+    (o.radar == null ? "" : ` · radar ${o.radar ? "OK" : "muet"} · caméra ${o.camera ? "OK" : "muette"}${o.quelquun ? " · quelqu'un devant : doucement" : ""}`);
   if (document.activeElement !== $("obFrein")) $("obFrein").checked = o.frein;
   if (document.activeElement !== $("obSeuil")) { $("obSeuil").value = o.seuil; cObSeuil.maj(); }
   const c = $("obGrille"), dpr = devicePixelRatio || 1, w = c.clientWidth; if (!w) return;
@@ -1497,7 +1527,6 @@ function obMaj(o) {
     g.fillRect(x + 1, y + 1, t - 2, t - 2);
     if (v >= 0) { g.fillStyle = "#fff"; g.fillText((v / 10).toFixed(0), x + t / 2, y + t / 2); }
   });
-  g.strokeStyle = o.bloque ? "#e33" : "#fff"; g.lineWidth = 2; g.strokeRect(2 * t, 2 * t, 4 * t, 4 * t);
 }
 // le capteur est sur la base : le réglage part chez elle, même quand l'appli est ouverte sur le cerveau
 function obRegle(q) {
@@ -1714,14 +1743,35 @@ function chercherBase() {                     // le cerveau sert l'appli : la ba
     if (!("skr" in b)) throw 0;
     baseRates = 0;
     if (!BASE) { BASE = "http://" + b.ip; ongletsBase(true); }
-    marquer(true, !!b.skr); neonsDeLaBase(b);
+    marquer(true, !!b.skr); batMaj(b); neonsDeLaBase(b);
     if (!b.fig) document.querySelectorAll(".tuile.joue").forEach(t => t.classList.remove("joue"));
   }).catch(() => {
     if (BASE && ++baseRates < 3) return;       // un raté isolé ne compte pas
     BASE = ""; premier = true; ongletsBase(false); enLigne = false;
-    $("point").className = "point alerte"; $("etatTexte").textContent = "cerveau seul";
+    $("point").className = "point alerte"; $("etatTexte").textContent = "cerveau seul"; batMaj(null);
   }).finally(() => baseOcc = false);
 }
+// ---------- batterie de la base (tout en haut ; rien si elle n'est pas câblée) ----------
+let batAvant = 0;
+function batMaj(e) {                          // batE : 0 absente, 1 ok, 2 faible, 3 stop, 4 alim 24 V, 5 muette
+  const n = (e && e.batE) || 0, b = $("bat"), v = n && n < 5 ? e.batV.toFixed(1).replace(".", ",") + " V" : "";
+  b.hidden = $("batCarte").hidden = !n;
+  $("batBande").hidden = n !== 3;
+  $("batRegle").style.display = n && n < 4 ? "" : "none";
+  b.className = "etat bat" + (n === 2 ? " faible" : n === 3 ? " vide" : n > 3 ? " autre" : "");
+  b.textContent = n === 4 ? "🔌 24 V" : n === 5 ? "🔋 ?" : n === 3 ? "🪫 " + e.bat + " %" : "🔋 " + (e && e.bat) + " %";
+  $("batInfo").textContent = n === 4 ? `Sur l'alim (${v}), pas sur la batterie.` : n === 5 ? "Je ne lis plus la batterie : un fil de la mesure est décroché, ou la base est sur l'USB." :
+    n === 3 ? `Vide (${v}) : arrête Claudy et recharge.` : n ? `${e.bat >= 95 ? "Chargée" : "Il reste environ " + e.bat + " %"} (${v})` : "";
+  if (n === 2 && batAvant === 1) toast(`🔋 Plus que ${e.bat} % : pense à recharger`);
+  batAvant = n;
+}
+$("bat").addEventListener("click", () => { document.querySelector('nav button[data-p="reglages"]').click(); $("batCarte").scrollIntoView({block: "center"}); });
+$("batGo").addEventListener("click", () => {
+  const v = parseFloat($("batMesure").value.replace(",", "."));
+  if (!(v > 9 && v < 18)) return toast("Écris la tension lue, par exemple 15,3");
+  fetch(BASE + "/batterie?mesure=" + v, {cache: "no-store"}).then(r => { if (!r.ok) throw 0; $("batMesure").value = ""; toast("Réglé ✔"); })
+    .catch(() => toast("Refusé : trop loin de ce que je mesure"));
+});
 function neonsDeLaBase(e) {
   if (!premier) return;
   premier = false;
@@ -1732,7 +1782,7 @@ function etat() {
   fetch("/etat", {cache: "no-store"}).then(r => r.json()).then(e => {
     if ("pca" in e) { modeCerveau(); chercherBase(); return infosCerveau(e); }
     if (surCerveau) return location.reload();          // la base a pris le relais : appli complète
-    marquer(true, !!e.skr);
+    marquer(true, !!e.skr); batMaj(e);
     neonsDeLaBase(e);
     $("infos").innerHTML = (e.ap ? `Wi-Fi de Claudy : <b style="color:var(--texte)">Claudy robot</b>` : `Box : <b style="color:var(--texte)">${e.box}</b> (signal ${e.rssi} dBm)`) +
       `<br>Adresse : <b style="color:var(--texte)">${e.ip}</b> · canal ${e.canal}` +
