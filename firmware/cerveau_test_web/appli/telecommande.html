@@ -61,7 +61,16 @@ nav .active{color:var(--encre);background:var(--ivoire)}
 #regard .o.g{left:17%}#regard .o.d{right:17%}
 #regard .b{position:absolute;left:34%;right:34%;bottom:13%;height:16%;border:5px solid var(--oc,#38c8ff);border-top:0;border-radius:0 0 60px 60px}
 .trash #regard{--oc:#ff5a3c;--ob:#7a1c10}.trash #regard .b{left:30%;border-radius:0 0 90px 20px}
-.dort #regard .o{height:7px;aspect-ratio:auto;top:42%;border-radius:4px;background:var(--oc,#38c8ff)}.dort #regard .o::after{display:none}
+/* le visage choisi : formes et couleurs des vrais yeux (styles_visage.h) */
+#regard .face,#regard .badge{transition:translate .16s,opacity .16s}
+#regard .badge{position:absolute;right:9%;top:0;font-size:40px;line-height:1;filter:drop-shadow(0 2px 5px #0009)}#regard .badge:empty{display:none}
+#regard.carre .o{border-radius:24%}#regard.ovale .o{scale:.76 1.08}#regard.losange .o{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+#regard.creux .o{background:radial-gradient(circle,var(--oc,#38c8ff) 0 26%,#0b0c0d 28%);border:5px solid var(--oc,#38c8ff)}
+#regard.plein .o{background:radial-gradient(circle,#fff,var(--oc,#38c8ff) 62%)}
+#regard.blanc .o{background:radial-gradient(circle,#0b0c0d 0 22%,var(--oc,#38c8ff) 24% 46%,#f4f1ea 48%)}
+#regard.creux .o::after{display:none}#regard.arc .o{background:radial-gradient(circle,#0b0c0d 0 25%,#0000 27%),conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}
+#visages{display:grid;grid-auto-flow:column;grid-auto-columns:max-content;grid-template-rows:auto auto;gap:8px;overflow-x:auto;margin:0 -16px 12px;padding:0 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.dort #regard .o{border:0;clip-path:none;height:7px;aspect-ratio:auto;top:42%;border-radius:4px;background:var(--oc,#38c8ff)}.dort #regard .o::after{display:none}
 .aide{text-align:center;margin:0 0 12px;color:var(--gris);font-size:14px;font-weight:500}
 
 /* boutons */
@@ -171,16 +180,17 @@ canvas.plan{width:100%;height:190px;display:block;border-radius:18px;background:
 <main id="main">
   <!-- ============ CLAUDY ============ -->
   <section class="page active" id="p-claudy">
-    <div id="regard" role="img" aria-label="Visage de Claudy : glisse le doigt, il regarde">
+    <div id="regard" role="img" aria-label="Visage de Claudy : glisse à gauche ou à droite pour en changer">
       <div class="halo"></div><div class="or g"></div><div class="or d"></div><div class="crane"></div>
-      <div class="face"><div class="o g"></div><div class="o d"></div><div class="b"></div></div>
+      <div class="face"><div class="o g"></div><div class="o d"></div><div class="b"></div></div><div class="badge"></div>
     </div>
     <div id="acPause" hidden>
       <p class="aide">Il est en pause : lumières, moteurs, sons et réactions coupés.</p>
       <button class="gros plein large" id="reveil">☀️ Réveiller Claudy</button>
     </div>
     <div id="acActif">
-      <p class="aide">Glisse le doigt sur lui, il te regarde</p>
+      <p class="aide" id="visageAide">Glisse : autre visage. Touche-le : il réagit.<br>Garde le doigt dessus : il te regarde.</p>
+      <div id="visages" tabindex="0" aria-label="Choisis un visage"></div>
       <div class="seg" id="brMode"><button class="puce" data-m="0">😇 Gentil</button><button class="puce" data-m="1">😈 Trash</button></div>
       <div style="margin-top:10px">
         <div class="reglage icone"><label for="brVol" aria-label="Volume">🔊</label><input type="range" id="brVol" min="0" max="100" value="65"><output id="brVolO"></output></div>
@@ -818,9 +828,10 @@ const STYLES = ["Claudy", "Néon", "Dessin animé", "Pixel 8 bits", "Matrice LED
   "🏴‍☠️ Pirate", "🤓 Premier de la classe", "😎 Frimeur", "👶 Bébé", "💄 Diva", "🦆 Canard", "🐰 Lapin", "⛄ Bonhomme de neige", "", "👴 Papy ronchon"];
 const STYLE_ICO = ["🤖", "💡", "🖍️", "👾", "🔢", "🟢", "🟠", "🦾", "🔷", "🎨", "🍬", "🧊", "🐱", "🎯", "🌘", "🌈", "🌃", "👻", "🧩", "🚨", "👀", "🕯️", "📺", "🫧"];
 let style = +(localStorage.style || 0); if (!STYLES[style]) style = 0;
-function montrerStyle(n) { style = STYLES[n] ? n : 0; localStorage.style = style; libChoix(); }
+function montrerStyle(n) { style = STYLES[n] ? n : 0; localStorage.style = style; libChoix(); visageDessiner(); }
 function styleVoisin(sens) { let n = style; do n = (n + sens + STYLES.length) % STYLES.length; while (!STYLES[n]); choisirStyle(n); }
-function choisirStyle(n) { aleaStop("S"); montrerStyle(n); envoyer("/style?n=" + style); }
+let styleMs = 0;                                 // choisi ici il y a peu : on ne reprend pas encore celui qu'il annonce
+function choisirStyle(n) { styleMs = Date.now(); aleaStop("S"); montrerStyle(n); envoyer("/style?n=" + style); }
 // 🎲 Aléatoire : le cerveau fait défiler les animations ou les visages, sans bruit, même si l'appli est fermée
 const alea = {A: false, S: false}, ALEA_NOM = {A: "anims", S: "styles"};
 let animVue = 0;
@@ -849,9 +860,66 @@ function regPos(e) {
 }
 function regEnvoi() { if (!regEnVol) { regEnVol = true; appel(`/regard?x=${regX}&y=${regY}`).catch(() => 0).finally(() => regEnVol = false); } }
 function boucleRegard() { if (!regTenu) return; regEnvoi(); setTimeout(boucleRegard, 90); }
-reg.addEventListener("pointerdown", e => { e.preventDefault(); reg.setPointerCapture(e.pointerId); regTenu = true; regPos(e); boucleRegard(); });
-reg.addEventListener("pointermove", e => { if (regTenu) regPos(e); });
-["pointerup", "pointercancel"].forEach(n => reg.addEventListener(n, () => { regTenu = false; regYeux(0, 0); setTimeout(() => envoyer("/regard?libre=1"), 120); }));
+// Forme (c carré, v ovale, l losange), dessin (x creux, p plein, b blanc de l'œil, a arc-en-ciel), couleur, fond (peau, plumes, neige).
+// Couleur vide = celle de son humeur. Mêmes numéros que STYLES.
+const LOOKS = ["", "x", "b", "c", "p", " 3cff5a", "cx ffa514", "cp 1ee6ff", "l", "b 91dbff", " ff69be", "v 96d7ff", "v ffcd28", "x ff2823", "x", "a", " a55aff", "vp e1ebff", "b", "cp ff2823",
+  "", "lp ffcd28", "b aab4c8", "vx 1ee6ff", "b 467dbe ecc6ac", "b 508c55 e2b07e", "b 693e1e c8966e", "b 7d7337 78503a", "b 7d8c96 ecc6ac", "b  e2b07e",
+  "b", "", "v ff2823", "l ffa514", " 91dbff", "b 3cff5a", " ffcd28", "vb a55aff", "b ff69be", "v ffcd28", "vp 3cff5a", "b",
+  "b", "b", "", " 91dbff", "b a55aff", "b 1ee6ff ffd032", "b ff69be cebec8", "p 3e404e d7e6f8", "", "b 96d7ff"];
+function visageDessiner() {
+  const [f, c, fond] = (LOOKS[style] || "").split(" "), g = $("regard");
+  [["carre", "c"], ["ovale", "v"], ["losange", "l"], ["creux", "x"], ["plein", "p"], ["blanc", "b"], ["arc", "a"]].forEach(([k, l]) => g.classList.toggle(k, f.includes(l)));
+  if (c) { g.style.setProperty("--oc", "#" + c); g.style.setProperty("--ob", `color-mix(in srgb,#${c} 45%,#000)`); } else { g.style.removeProperty("--oc"); g.style.removeProperty("--ob"); }
+  g.querySelector(".face").style.background = fond ? "#" + fond : ""; g.querySelector(".badge").textContent = style >= 30 ? decoupe(STYLES[style])[0] : "";
+  document.querySelectorAll("#visages .puce").forEach(b => {
+    const la = +b.dataset.n === style, change = la !== b.classList.contains("choisi"); b.classList.toggle("choisi", la); b.setAttribute("aria-pressed", la);
+    if (la && change) { const l = $("visages"); l.scrollTo({left: b.offsetLeft - l.offsetLeft - (l.clientWidth - b.offsetWidth) / 2, behavior: "smooth"}); }
+  });
+}
+const visageNom = n => { const [ic, nom] = decoupe(STYLES[n]); return (ic || STYLE_ICO[n] || "🙂") + " " + nom; };
+STYLES.forEach((t, n) => {
+  if (!t) return;
+  const b = document.createElement("button"); b.className = "puce"; b.dataset.n = n; b.textContent = visageNom(n); b.onclick = () => choisirStyle(n); $("visages").appendChild(b);
+});
+visageDessiner();
+// le visage qu'il a vraiment (changé en touchant sa bouche, par une party, par un autre téléphone)
+function visageVrai() { return pcGet(cvUrl("/alea")).then(e => { aleaMaj(e); if (Date.now() - styleMs > 4000 && STYLES[e.style] && e.style !== style) montrerStyle(e.style); }); }
+
+// Gestes : glisser = autre visage, toucher = il réagit là où on touche, toucher deux fois = visage au hasard, garder le doigt = il regarde
+let geste = null, tapAttente = 0;
+const face = reg.querySelector(".face");
+function faceVa(dx) { face.style.translate = dx ? dx + "px 0" : ""; face.style.opacity = dx ? Math.max(.35, 1 - Math.abs(dx) / 160) : ""; }
+function touche(x, y) {                          // x, y : 0 à 1 dans le visage
+  if (x < .13 || x > .87) { jouerAnim(15); return "😖 Ça chatouille !"; }
+  if (y > .56 && y < .86 && x > .3 && x < .7) { jouerAnim(23); return "😂 Rire"; }
+  if (y > .2 && y <= .56 && (x > .24 && x < .47 || x > .53 && x < .76)) { envoyer("/cligne"); return "😉 Clin d'œil"; }
+  jouerAnim(29); return "💋 Bisou volant";
+}
+reg.addEventListener("pointerdown", e => {
+  e.preventDefault(); if (geste) return; reg.setPointerCapture(e.pointerId);
+  const g = geste = {id: e.pointerId, x: e.clientX, y: e.clientY, e, dx: 0, bouge: false};
+  g.minuterie = setTimeout(() => { if (geste !== g || g.bouge) return; regTenu = true; regPos(g.e); boucleRegard(); }, 350);
+});
+reg.addEventListener("pointermove", e => {
+  const g = geste; if (!g || e.pointerId !== g.id) return;
+  g.e = e; if (regTenu) return regPos(e);
+  g.dx = e.clientX - g.x; if (Math.hypot(g.dx, e.clientY - g.y) > 12) g.bouge = true;
+  if (g.bouge && !enPause) faceVa(Math.max(-90, Math.min(90, g.dx)));
+});
+["pointerup", "pointercancel"].forEach(n => reg.addEventListener(n, e => {
+  const g = geste; if (!g || e.pointerId !== g.id) return;
+  geste = null; clearTimeout(g.minuterie); faceVa(0);
+  if (regTenu) { regTenu = false; regYeux(0, 0); setTimeout(() => envoyer("/regard?libre=1"), 120); return; }
+  if (n === "pointercancel" || enPause) return;
+  const dy = e.clientY - g.y;
+  if (g.bouge) { if (Math.abs(g.dx) > 40 && Math.abs(g.dx) > Math.abs(dy) * 1.2) { styleVoisin(g.dx < 0 ? 1 : -1); toast(visageNom(style)); } return; }
+  if (tapAttente) {                              // 2e toucher : un visage au hasard, jamais le même
+    clearTimeout(tapAttente); tapAttente = 0;
+    const l = STYLES.map((t, k) => t && k !== style ? k : -1).filter(k => k >= 0); choisirStyle(l[Math.floor(Math.random() * l.length)]); toast("🎲 " + visageNom(style)); return;
+  }
+  const r = reg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  tapAttente = setTimeout(() => { tapAttente = 0; toast(touche(x, y)); }, 280);
+}));
 
 // panneau LED
 const SCENES = [[6, "✨", "Auto"], [0, "🙂", "Visage"], [1, "🕰️", "Horloge"], [2, "🐠", "Aquarium"], [3, "🏓", "Pong"], [5, "🎉", "Fête"]];
@@ -1459,10 +1527,11 @@ function obstacles() {
 // ---------- caméra ----------
 let camOcc = false, camE = null;
 function camUrl(q) { return adresse(camAdr) + q; }
+const CAM_MS = () => SUR_TEL ? 8000 : 2500;
 function camVue(e) { camE = e; if (e.ip && SUR_BOX) retenir("camera", e.ip); }
 function camEtat() {
   if (!camOcc) $("camImg").src = camUrl("/photo?" + Date.now());
-  return pcGet(camUrl("/etat")).then(e => {
+  return pcGet(camUrl("/etat"), CAM_MS()).then(e => {
     camVue(e);
     $("camInfo").textContent = (e.cam ? "Caméra OK" : "Caméra muette (nappe ?)") + ` · ${e.reseau} · Internet ${e.internet ? "oui" : "non (Claude ne peut pas voir)"}` +
       ` · clé ${e.cle ? "OK" : "manquante"} · ${e.appels}/${e.max} photos aujourd'hui`;
@@ -1665,6 +1734,7 @@ function quiAffiche(r) {
   const n = QUI.filter(([k]) => r[k] && r[k][0]).length;
   $("quiResume").textContent = n === QUI.length ? "Tout le monde est là" : `${n} sur ${QUI.length} connectés`;
 }
+let quiCam = null, camLa = false;
 function quiMaj() {
   const r = {};
   if (!$("quiListe").innerHTML) quiAffiche(r);
@@ -1672,14 +1742,20 @@ function quiMaj() {
     r.cerveau = [true, q.ip || cvAdr];
     ["oeil_gauche", "oeil_droit", "bouche"].forEach((k, i) => { r[k] = quiAge(q[k]); const v = q.ips && q.ips[i]; if (r[k][0] && v && v[0]) r[k][1] = Math.round(v[0]) + " images/s"; });
     r.corps = quiAge(q.corps);
+    camLa = q.camera >= 0 && q.camera <= 5;                                    // entendue par le cerveau, sans passer par le Wi-Fi
+    r.camera = quiCam || (camLa ? [null, "là, j'attends sa réponse"] : null);
   }).catch(() => { r.cerveau = [false, "ne répond pas"]; });
-  const camera = pcGet(camUrl("/etat")).then(k => { camVue(k); r.camera = [true, k.internet ? "Internet OK" : "sans Internet"]; }).catch(() => { camPerdue(); r.camera = [false, "ne répond pas"]; });
-  return Promise.all([cerveau, camera]).then(() => { r.base = baseLa() ? [true, skrOk ? "OK" : "moteurs muets : batterie ?"] : [false, "éteinte ou trop loin"]; quiAffiche(r); });
+  // sur la 5G elle interroge d'abord le cerveau : sa réponse peut prendre plusieurs secondes, les autres lignes ne l'attendent pas
+  const camera = pcGet(camUrl("/etat"), CAM_MS()).then(k => { camVue(k); quiCam = [true, k.internet ? "Internet OK" : "sans Internet"]; })
+    .catch(() => { camPerdue(); quiCam = camLa ? [null, "là, mais très lente"] : [false, SUR_TEL ? "pas encore là (2 à 3 min)" : "ne répond pas"]; });
+  const montrer = () => { r.base = baseLa() ? [true, skrOk ? "OK" : "moteurs muets : batterie ?"] : [false, "éteinte ou trop loin"]; quiAffiche(r); };
+  return Promise.all([cerveau.then(montrer), camera]).then(() => { r.camera = quiCam; montrer(); });
 }
 
 // ---------- tout ce qui se rafraîchit ----------
 tache(null, () => figN && !surCerveau ? 500 : 2500, etat);
 tache(null, () => figN ? 500 : BASE ? 2000 : 4000, () => surCerveau && chercherBase());
+tache(["claudy"], 3000, visageVrai);
 tache(["claudy", "jouer"], 1500, () => br(sonsLus ? "?etat=1" : "?liste=1"));
 tache(["son"], 1500, () => br("?etat=1"));
 tache(["claudy", "lumieres", "zones"], 3000, () => pcGet(cvUrl("/pieces")).then(pcMaj));

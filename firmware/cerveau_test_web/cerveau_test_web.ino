@@ -778,7 +778,7 @@ String jsonTel();
 String jsonQui() {
   auto age = [](uint32_t t) { return String(t ? (long)((millis() - t) / 1000) : -1L); };
   String s = "{\"oeil_gauche\":" + age(vuOeilG) + ",\"oeil_droit\":" + age(vuOeilD) + ",\"bouche\":" + age(vuBouche);
-  s += ",\"corps\":" + age(corpsVuMs) + ",\"telecommande\":" + age(vuTeleco) + ",\"base\":" + age(vuBase);
+  s += ",\"corps\":" + age(corpsVuMs) + ",\"camera\":" + age(camVuMs) + ",\"telecommande\":" + age(vuTeleco) + ",\"base\":" + age(vuBase);
   s += ",\"manette\":" + age(vuManette) + ",\"manette_ip\":\"" + ipManette + "\"";
   s += ",\"ips\":[";                          // [moyenne, pire seconde, calcul µs, envoi µs] par écran ; 0 = pas de nouvelles
   for (int i = 0; i < 3; i++) s += String(i ? "," : "") + "[" + String(fluide[i].ips10 / 10.0f, 1) + "," + String(fluide[i].pire10 / 10.0f, 1) + "," + String(fluide[i].dessinUs) + "," + String(fluide[i].envoiUs) + "]";
