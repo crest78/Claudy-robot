@@ -14,7 +14,7 @@
 #include <WiFi.h>
 
 #define CLAUDY_BOX_FORTE    -76     // dBm : en dessous, on n'entre pas sur la box
-#define CLAUDY_BOX_DIRECTE  -70     // dBm : au-dessus, le cerveau et la base y vont dès l'allumage, sans passer par « Claudy robot »
+#define CLAUDY_BOX_DIRECTE  0       // dBm : au-dessus, le cerveau et la base iraient sur la box dès l'allumage. 0 = jamais : matt a choisi (24 déc.) « Claudy robot » d'abord, la box après 1 min
 #define CLAUDY_BOX_FAIBLE   -82     // dBm : en dessous, elle ne compte plus
 #define CLAUDY_BOX_FAIBLE_S 30      // secondes (cumulées) faibles ou coupées avant de la quitter
 #define CLAUDY_ROBOT_FORTE  -82     // « Claudy robot » d'une autre carte, à rejoindre
