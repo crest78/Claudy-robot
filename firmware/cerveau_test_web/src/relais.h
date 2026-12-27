@@ -30,6 +30,7 @@ const int N_PAIRES = 4;                  // 16 sockets en tout sur l'ESP32 : 3 p
 const int BASE = 2;                      // porte de la base roulante : une place lui est gardée, le STOP n'attend pas une photo
 const uint32_t MUET_MS = 1500;           // Safari ouvre des liaisons d'avance sans rien dire : celles de la base laissent leur place
 const int TAMPON = 2048;
+const uint32_t PARTI_MS = 5000;          // le visiteur est parti avant sa réponse : on garde la liaison 5 s au plus
 const uint32_t OUBLI_MS = 100000;        // rien depuis 100 s : on ferme (Gemini répond en 90 s au plus)
 
 struct Porte {
@@ -42,9 +43,9 @@ struct Paire {
   int s[2];                              // 0 = celui qui est venu, 1 = là où il va ; -1 = libre
   uint8_t* t[2];                         // t[k] : lu sur s[k], à écrire sur l'autre
   int n[2], fait[2];
-  bool fin[2], finDite[2];               // s[k] n'enverra plus rien ; dit à l'autre
+  bool fin[2];                           // s[k] n'enverra plus rien
   bool attend;                           // connexion vers s[1] en cours
-  uint8_t porte; bool parle;             // par où il est entré ; a-t-il déjà dit quelque chose
+  uint8_t porte; bool parle, repondu;    // par où il est entré ; a-t-il parlé, lui a-t-on répondu
   bool dehors;                           // passe par Internet (compte dans la 5G)
   uint32_t ms;
 };
@@ -139,7 +140,7 @@ inline void tour(Etat& e, uint32_t ms, int attenteMs) {
 
   for (Paire& q : e.paires) {
     if (q.s[0] < 0) continue;
-    bool casse = ms - q.ms > OUBLI_MS;
+    bool casse = ms - q.ms > (q.fin[0] ? PARTI_MS : OUBLI_MS);
     if (q.attend) {
       if (FD_ISSET(q.s[1], &w)) {
         int err = 0; socklen_t t = sizeof err;
@@ -152,7 +153,7 @@ inline void tour(Etat& e, uint32_t ms, int attenteMs) {
     for (int k = 0; k < 2 && !casse; k++) {
       if (q.n[k] == 0 && !q.fin[k] && FD_ISSET(q.s[k], &l)) {
         int n = recv(q.s[k], q.t[k], TAMPON, 0);
-        if (n > 0) { q.n[k] = n; q.fait[k] = 0; q.ms = ms; q.parle = true; if (q.dehors) e.octets += n; }
+        if (n > 0) { q.n[k] = n; q.fait[k] = 0; q.ms = ms; (k ? q.repondu : q.parle) = true; if (q.dehors) e.octets += n; }
         else if (n == 0) q.fin[k] = true;
         else if (errno != EAGAIN && errno != EWOULDBLOCK) casse = true;
       }
@@ -161,9 +162,12 @@ inline void tour(Etat& e, uint32_t ms, int attenteMs) {
         if (n > 0) { q.fait[k] += n; q.n[k] -= n; q.ms = ms; }
         else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) casse = true;
       }
-      if (q.fin[k] && q.n[k] == 0 && !q.finDite[k]) { q.finDite[k] = true; shutdown(q.s[1 - k], SHUT_WR); }
     }
-    if (casse || (q.finDite[0] && q.finDite[1])) fermerPaire(q);
+    // Celui d'en face a tout dit, ou le visiteur est reparti servi (la base attend ce départ pour passer au suivant), et
+    // tout est transmis : on ferme les deux d'un coup. Pas de shutdown() : une liaison à moitié
+    // fermée peut finir en TIME_WAIT alors qu'on la tient encore ; à court de places, lwIP la libère sans prévenir, et
+    // notre close() la libère une 2e fois : plantage (27 déc., tcp_close -> tcp_free -> assert).
+    if (casse || (q.n[1] == 0 && (q.fin[1] || (q.fin[0] && q.repondu && q.n[0] == 0)))) fermerPaire(q);
   }
   for (int i = 0; i < 3; i++) if (ouverte[i] && FD_ISSET(e.p[i].s, &l)) accepter(e, i, ms);
   int pris = 0;

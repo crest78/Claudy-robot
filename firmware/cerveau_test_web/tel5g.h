@@ -23,6 +23,7 @@
 // =====================================================================
 #pragma once
 #include "src/relais.h"
+#include <esp_sntp.h>
 
 namespace tel {
 enum : uint8_t { ARRET, CHERCHE, ESSAI, RELIE };
@@ -35,7 +36,7 @@ String nom, mdp, vuNom, msg;
 int canal = 0, essais = 0;
 bool attendScan = false, manuel = false;
 volatile bool annonce = false;
-uint32_t t = 0, debut = 0, vuOk = 0;
+uint32_t t = 0, debut = 0, vuOk = 0, redire = 0;
 bool arrivee = false;                    // vient d'entrer sur l'iPhone
 volatile bool actif = false, internet = false, fixe = false, veutDhcp = false;
 relais::Etat ponts;
@@ -62,7 +63,8 @@ void charger() {
   vuNom = prefs.getString("telVu", nom); seul = prefs.getBool("telSeul", true); box = prefs.getString("ssid", "");
 }
 bool occupe() { return etat != ARRET; }
-uint32_t heure() { time_t h = time(nullptr); return h > 1700000000 ? (uint32_t)h : 0; }
+volatile bool aLHeure = false;           // donnée par Internet depuis l'allumage ; avant, l'horloge peut dire 2035 (vu le 27 déc.)
+uint32_t heure() { time_t h = time(nullptr); return aLHeure && h > 1700000000 ? (uint32_t)h : 0; }
 
 // Google répond-il ? (attend au plus 5 s, dans la tâche du relais : l'appli et les servos n'attendent pas)
 bool essaiInternet() {
@@ -251,6 +253,7 @@ void chercher() {                        // un canal à la fois : « Claudy robo
   WiFi.scanNetworks(true, false, false, 120, canal);
 }
 
+void direOk() { claudyEnvoyerTexte(fixe ? "5G OK !" : ("5G " + WiFi.localIP().toString()).c_str()); }     // adresse imprévue : il l'affiche
 void boucle() {
   if (etat == ARRET) return;              // veille() est appelée par chercherRobot, qui partage la recherche de Wi-Fi
   bool co = WiFi.status() == WL_CONNECTED;
@@ -259,6 +262,7 @@ void boucle() {
     if (co) {
       fixe = WiFi.gatewayIP() == IP_IPHONE;
       if (fixe) WiFi.config(IP_FIXE, IP_IPHONE, MASQUE_IPHONE, IP_IPHONE);      // toujours la même adresse pour le raccourci
+      sntp_set_time_sync_notification_cb([](struct timeval*) { aLHeure = true; });
       configTime(3600, 3600, "pool.ntp.org");                                   // heure belge, donnée aussi à la caméra
       etat = RELIE; essais = 0; vuOk = millis(); arrivee = true; delaiRefus = 30000; attendre = 0; veutDhcp = false; actif = true;
       static bool lancee = false;
@@ -284,8 +288,9 @@ void boucle() {
     annonce = true; msg = "✅ Internet par ton iPhone";
     journaliser("Internet par l'iPhone : http://" + WiFi.localIP().toString());
     claudyEnvoyerHumeur(EXPR_CONTENT);
-    claudyEnvoyerTexte(fixe ? "5G OK !" : ("5G " + WiFi.localIP().toString()).c_str());     // adresse imprévue : il l'affiche
+    direOk(); redire = (millis() + 8000) | 1;      // la bouche cherche peut-être encore notre nouveau canal
   }
+  if (redire && (int32_t)(millis() - redire) >= 0) { redire = 0; direOk(); }
   if (co) { vuOk = t = millis(); guetterRetour(); return; }
   if (millis() - vuOk > PERDU_MS) {
     scan = RIEN;

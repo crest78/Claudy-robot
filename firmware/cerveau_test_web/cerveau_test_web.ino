@@ -1093,6 +1093,7 @@ void initWifi() {
   tel::guetterTelephones();
   serveur.on("/tel", tel::route);
   serveur.on("/panne", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", panne::json()); });
+  serveur.on("/panne/image", [] { panne::image(serveur); });
   routesVisage();
   piecesRoutes();
   bruit::routes();

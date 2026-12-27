@@ -8,6 +8,7 @@
 // =====================================================================
 #pragma once
 #include <esp_core_dump.h>
+#include <esp_flash.h>
 #include <esp_system.h>
 
 namespace panne {
@@ -48,5 +49,18 @@ String json() {
   } else s += "null";
   free(r);
   return s + "}";
+}
+// GET /panne/image : la trace entière (toutes les tâches), à lire avec esp-coredump
+void image(WebServer& w) {
+  size_t ou = 0, n = 0;
+  if (esp_core_dump_image_get(&ou, &n) != ESP_OK || !n) { w.send(404, "text/plain", "pas de trace"); return; }
+  uint8_t b[512];
+  w.setContentLength(n);
+  w.send(200, "application/octet-stream", "");
+  for (size_t k = 0; k < n; k += sizeof b) {
+    size_t m = min(sizeof b, n - k);
+    if (esp_flash_read(nullptr, b, ou + k, m) != ESP_OK) break;
+    w.sendContent((const char*)b, m);
+  }
 }
 }  // namespace panne

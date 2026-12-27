@@ -3,7 +3,7 @@
 // finie, elle le rallume. Son vrai programme (telecommande_web.h), le vrai iPhone et la radio ne sont pas dedans.
 //   cd firmware/cerveau_test_web
 //   sed -n '/^void pairEspnow(wifi_interface_t ifx);/,/^void loop() {/p' cerveau_test_web.ino | sed '$d' > /tmp/wifi5g.h
-//   g++ -w -std=c++17 -pthread -I/tmp -I. test/test_5g_auto.cpp -o /tmp/test_5g && /tmp/test_5g
+//   mkdir -p /tmp/faux; touch /tmp/faux/esp_sntp.h; g++ -w -std=c++17 -pthread -I/tmp -I/tmp/faux -I. test/test_5g_auto.cpp -o /tmp/test_5g && /tmp/test_5g
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -93,6 +93,7 @@ bool surRobot = false, surBox = false, espnowOk = true; int boxForce = -127; uin
 bool parle = false;
 void journaliser(const String& s) { if (parle) printf("   %6.1f s  %s\n", horloge / 1000.0, s.c_str()); }
 typedef int BaseType_t; const int pdPASS = 1; template <class... A> int xTaskCreatePinnedToCore(A...) { return pdPASS; }
+void sntp_set_time_sync_notification_cb(void (*)(struct timeval*)) {}
 void configTime(int, int, const char*) {}
 const int EXPR_CONTENT = 0; void claudyEnvoyerHumeur(int) {} std::string bouche; void claudyEnvoyerTexte(const char* t) { bouche = t; }
 int esp_now_init() { return 0; } void esp_now_deinit() {} void esp_now_register_recv_cb(int) {} const int recuEspnow = 0;
