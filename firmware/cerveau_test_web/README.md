@@ -139,7 +139,7 @@ Tout seul (`/tel?seul=1|0`, oui d'origine) ou par le bouton. Ordre : la box, l'i
 Avec la base roulante (27 déc.) : le cerveau l'appelle en partant (ESP-NOW `ClaudySuivreMsg`, `claudy_box.h`), elle redémarre
 et entre sur son « Claudy robot » en `192.168.100.121` ; l'appli la conduit par le cerveau (port 8082). Le STOP part aussi par
 la radio. La 5G finie, elle refait son Wi-Fi.
-Il ne bouge pas si quelqu'un joue ou se sert de l'appli. La base allumée ou la box revenue le fait rentrer. « Revenir » loin de la box = pause jusqu'au prochain allumage.
+Il ne bouge pas si quelqu'un joue ou se sert de l'appli. La box revenue le fait rentrer. « Revenir » loin de la box = pause jusqu'au prochain allumage.
 Le bouton (`/tel?go=1`) force : il quitte même la box, qui ne le reprend que si l'iPhone n'est pas trouvé en 3 min, si le partage est coupé, sur `/tel?go=0` ou au rallumage.
 Limite de l'iPhone : partage activé ne veut pas dire visible. Il s'annonce sur l'écran Partage de connexion, ou environ 90 s après l'avoir rallumé.
 Essais sur PC : `test/test_relais.cpp`, `test/test_5g_auto.cpp`.
