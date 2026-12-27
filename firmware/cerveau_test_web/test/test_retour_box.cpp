@@ -26,7 +26,7 @@ struct {                                               // un canal à la fois, 1
   void scanDelete() { etat = -2; }
   String SSID(int) { return "box"; } int RSSI(int) { return -50; } String BSSIDstr(int) { return "x"; } String softAPmacAddress() { return "moi"; }
 } WiFi;
-namespace son { bool joue = false; } namespace tel { bool occupe() { return false; } bool veille() { return false; } }
+namespace son { bool joue = false; } namespace tel { enum { RIEN }; int scan = RIEN; bool occupe() { return false; } bool veille() { return false; } }
 bool party = false, surRobot = false, surBox = false; int demoPas = -1, presetJoue = -1;
 bool partyEnCours() { return party; } bool jeuEnCours() { return false; }
 uint32_t derniereDemande = 0, essaiSansBox = 0, pauseRobot = 0;

@@ -65,7 +65,9 @@ Option du suivi (`c=suivi&...&b=1`, `binv=1` = sens de la base inversé), coupé
 
 Au démarrage le cerveau essaie d'abord le Wi-Fi **« Claudy robot »** (mot de passe claudy1234) créé par la base roulante, à l'adresse fixe **http://192.168.100.164** (pas de Wi-Fi Claudy-test dans ce cas). Sinon la box enregistrée, sinon son Wi-Fi de secours « Claudy-test » (192.168.100.164) ; dans ce dernier cas il regarde toutes les 30 s si « Claudy robot » est apparu et redémarre pour s'y mettre (seulement si aucun servo n'est tenu). Bin : `claudy_test_web_wifi_robot_0x10000.bin` (0x10000).
 
-**Claudy sans sa base** : si « Claudy robot » de la base n'est pas là (ni la box), le cerveau crée lui-même le Wi-Fi **« Claudy robot »** (claudy1234) et sert l'appli iPhone sur **http://192.168.100.164** (onglets Moteurs et Visage : servos, presets, radar, humeurs, regard, animations, panneau ; le cerveau envoie lui-même les visages en ESP-NOW). La page de test complète est maintenant sur **/test**. L'appli est une copie (`appli/telecommande.html` → `appli.h` par `appli/generer_appli.py`) de celle de robot-claudy-deplacement.
+**Claudy sans sa base** : si « Claudy robot » de la base n'est pas là (ni la box), le cerveau crée lui-même le Wi-Fi **« Claudy robot »** (claudy1234) et sert l'appli iPhone sur **http://192.168.100.164** (la même V2 que sur la base, décrite dans le README de `base_roulante` ; le cerveau envoie lui-même les visages en ESP-NOW). L'ancienne page de test **/test** est retirée depuis la V2. L'appli est une copie (`appli/telecommande.html` → `appli.h` par `appli/generer_appli.py`) de celle de robot-claudy-deplacement, rangée compressée (gzip) : 41 Ko au lieu de 125.
+
+**Serveur web plus vif** (`firmware/commun/claudy_serveur.h`) : le `WebServer` du cœur 2.0.17 ne sert qu'une liaison à la fois et attend jusqu'à 5 s qu'une liaison muette parle. `ClaudyServeur` la met de côté si quelqu'un d'autre attend, et la sert dès qu'elle parle (la fermer perdait sa demande). Essai sur PC avec le vrai code du cœur : `test/test_serveur_vif.cpp` (4,95 s avant, 0,1 s après).
 
 **La base a la priorité** : si le cerveau a démarré avant elle (sur son Wi-Fi de secours ou sur la box), il cherche toutes les 30 s le Wi-Fi « Claudy robot » de la base et la rejoint sans redémarrer (servos tenus). L'appli ouverte sur l'iPhone se recharge alors toute seule en version complète.
 
@@ -133,8 +135,11 @@ Rien à mettre à jour dans les yeux ni dans la bouche. Nouvelle phrase = une li
 Appli → Réglages → « 📶 Ma 5G » (`tel5g.h`, `src/relais.h`). Seul le cerveau entre sur le partage de connexion ;
 « Claudy robot » reste allumé, et la caméra passe par le cerveau (port 8443) pour joindre Gemini.
 L'iPhone qui partage ouvre `http://172.20.10.13` ; un autre appareil reste sur « Claudy robot », `http://192.168.100.164`.
-Tout seul (`/tel?seul=1|0`, oui d'origine) ou par le bouton. Ordre : la base, la box, l'iPhone enregistré, sinon « Claudy robot ».
-Il ne bouge pas si quelqu'un joue ou se sert de l'appli. La base allumée ou la box revenue le fait rentrer. « Revenir » loin de la box = pause jusqu'au prochain allumage.
+Tout seul (`/tel?seul=1|0`, oui d'origine) ou par le bouton. Ordre : la box, l'iPhone enregistré, sinon « Claudy robot ».
+Avec la base roulante (27 déc.) : le cerveau l'appelle en partant (ESP-NOW `ClaudySuivreMsg`, `claudy_box.h`), elle redémarre
+et entre sur son « Claudy robot » en `192.168.100.121` ; l'appli la conduit par le cerveau (port 8082). Le STOP part aussi par
+la radio. La 5G finie, elle refait son Wi-Fi.
+Il ne bouge pas si quelqu'un joue ou se sert de l'appli. La box revenue le fait rentrer. « Revenir » loin de la box = pause jusqu'au prochain allumage.
 Le bouton (`/tel?go=1`) force : il quitte même la box, qui ne le reprend que si l'iPhone n'est pas trouvé en 3 min, si le partage est coupé, sur `/tel?go=0` ou au rallumage.
 Limite de l'iPhone : partage activé ne veut pas dire visible. Il s'annonce sur l'écran Partage de connexion, ou environ 90 s après l'avoir rallumé.
 Essais sur PC : `test/test_relais.cpp`, `test/test_5g_auto.cpp`.

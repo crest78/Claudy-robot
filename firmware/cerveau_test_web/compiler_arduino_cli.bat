@@ -12,6 +12,7 @@ copy /Y ..\commun\claudy_envoi.h src\commun\ >nul
 copy /Y ..\commun\claudy_canal.h src\commun\ >nul
 copy /Y ..\commun\claudy_messages.h src\commun\ >nul
 copy /Y ..\commun\claudy_maj.h src\commun\ >nul
+copy /Y ..\commun\claudy_serveur.h src\commun\ >nul
 copy /Y ..\commun\claudy_pause.h src\commun\ >nul
 copy /Y ..\commun\claudy_box.h src\commun\ >nul
 copy /Y ..\commun\claudy_corps.h src\commun\ >nul

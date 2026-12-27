@@ -30,7 +30,6 @@
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <array>
-#include "page.h"
 #include "appli.h"      // l'appli iPhone (onglets Moteurs + Visage) quand Claudy est sans sa base
 #include "src/commun/claudy_envoi.h"   // visages, yeux, panneau (copie de firmware/commun, refaite par compiler_arduino_cli.bat)
 #include "src/commun/claudy_canal.h"   // balise : les yeux et la bouche suivent le canal Wi-Fi du cerveau
@@ -43,6 +42,8 @@ lumieres::Visage visageLum;
 #define CLAUDY_MAJ_CARTE MAJ_CERVEAU
 #include "src/commun/claudy_box.h"     // box assez forte, ou « Claudy robot » ?
 #include "src/commun/claudy_maj.h"     // mise à jour par Wi-Fi : /maj (et /maj/reveil pour les yeux, la bouche, la télécommande)
+#define CLAUDY_COTE 3                   // une liaison de moins de côté : le relais de la base en a besoin (relais.h)
+#include "src/commun/claudy_serveur.h" // serveur web plus vif : n'attend pas une liaison muette, page compressée
 
 #define PIN_TETE  6                 // servo de la tête, en direct (voie 8)
 #define VOIE_TETE 8                 // voies 0..7 = ESP du corps, 8 = GPIO 6 du cerveau
@@ -87,7 +88,7 @@ const char* NOM[4] = {"cou", "tête", "bras droit", "bras gauche"};
 
 Config cfg = DEFAUT;
 Preferences prefs;
-WebServer serveur(80);
+ClaudyServeur serveur(80);
 
 float pos[4] = {0, 0, 0, 0}, cible[4] = {0, 0, 0, 0};
 bool  actif[4] = {false, false, false, false};
@@ -148,6 +149,7 @@ void basePivoter(float deg) {         // + = vers la gauche de Claudy
   baseFinMs = millis() + (uint32_t)(fabs(deg) / 34.0f * 1000) + 1200;
   if (!baseFinMs) baseFinMs = 1;
 }
+namespace tel { void recuSuivre(uint8_t quoi); bool occupe(); }
 void baseStop() { if (baseFinMs) { roues(0); baseFinMs = 0; } }
 // 🎉 mode party (party.h)
 bool partyEnCours(); bool partyOccupe(); void partyStop(bool ranger); void partyDanse(bool suivi); void tetePassage(bool vite); void partySpectacle(bool on); void changerMode(bool trash); String partyJson();
@@ -418,6 +420,7 @@ void stopTout() {
   reglageFin();
   partyStop(false);
   demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop();
+  if (tel::occupe()) roues(0);        // en 5G, le STOP de la base passe par un relais : il part aussi tout droit, par la radio
   for (int i = 0; i < 4; i++) cible[i] = pos[i];
   piecesStop();                      // le son se tait aussi
 }
@@ -464,6 +467,7 @@ void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
     return;
   }
   if (claudyPauseValide(d, n)) { majModeRecu(d); return; }
+  if (n == (int)sizeof(ClaudySuivreMsg) && d[0] == CLAUDY_SUIVRE_MAGIC) { tel::recuSuivre(d[2]); return; }     // la base (tel5g.h)
   if (n == (int)sizeof(ClaudyTelecoMsg) && d[0] == CLAUDY_TELECO_MAGIC) vuTeleco = millis();
   if (n == (int)sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC) {
     uint8_t src = ((const ClaudyYeuxSync*)d)->source;
@@ -774,7 +778,7 @@ String jsonTel();
 String jsonQui() {
   auto age = [](uint32_t t) { return String(t ? (long)((millis() - t) / 1000) : -1L); };
   String s = "{\"oeil_gauche\":" + age(vuOeilG) + ",\"oeil_droit\":" + age(vuOeilD) + ",\"bouche\":" + age(vuBouche);
-  s += ",\"corps\":" + age(corpsVuMs) + ",\"telecommande\":" + age(vuTeleco) + ",\"base\":" + age(vuBase);
+  s += ",\"corps\":" + age(corpsVuMs) + ",\"camera\":" + age(camVuMs) + ",\"telecommande\":" + age(vuTeleco) + ",\"base\":" + age(vuBase);
   s += ",\"manette\":" + age(vuManette) + ",\"manette_ip\":\"" + ipManette + "\"";
   s += ",\"ips\":[";                          // [moyenne, pire seconde, calcul µs, envoi µs] par écran ; 0 = pas de nouvelles
   for (int i = 0; i < 3; i++) s += String(i ? "," : "") + "[" + String(fluide[i].ips10 / 10.0f, 1) + "," + String(fluide[i].pire10 / 10.0f, 1) + "," + String(fluide[i].dessinUs) + "," + String(fluide[i].envoiUs) + "]";
@@ -1010,6 +1014,7 @@ void oublierWifi() {
 #include "jeux_tactiles.h"  // 🎮 jeux tactiles : sons, moteurs bloqués, route /jeu
 void quitterRobot(const char* raison = "« Claudy robot » de la base perdu : le cerveau reprend la main");
 bool auCalme(uint32_t silence = 60000);   // personne ne se sert de Claudy, ni de l'appli depuis « silence » ms
+#include "panne.h"      // /panne : pourquoi il a redémarré
 #include "tel5g.h"      // Internet par le partage de connexion de l'iPhone
 #include "mode_maj.h"   // mise à jour en cours : plus rien ne bouge
 #include "aleatoire.h"  // 🎲 animations ou visages au hasard, sans bruit
@@ -1034,6 +1039,7 @@ void initWifi() {
   claudyMajBox(ssid, mdp);            // la box voyage dans le réveil des yeux, de la bouche, de la télécommande
   // 24 déc. (demande de matt) : on démarre toujours sur « Claudy robot », celui de la base si elle est là, sinon le nôtre.
   // Une box connue et bien captée est rejointe après 1 min, si personne ne se sert de l'appli (chercherRobot).
+  // Y aller tout de suite quand elle est très bien captée est prévu mais coupé (CLAUDY_BOX_DIRECTE).
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   // 1) le Wi-Fi « Claudy robot » de la base (adresse fixe 192.168.100.164)
@@ -1052,7 +1058,18 @@ void initWifi() {
       journaliser(String("pas de Wi-Fi « ") + ROBOT_NOM + " » (base éteinte ?)");
     }
   }
-  // 2) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.100.164, page de test sur /test)
+  // 2) sinon la box, si elle est très bien captée
+  if (CLAUDY_BOX_DIRECTE < 0 && !ipMaison.length() && ssid.length() && claudyForceWifi(ssid) >= CLAUDY_BOX_DIRECTE) {
+    WiFi.begin(ssid.c_str(), mdp.c_str());
+    uint32_t t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(200);
+    if (WiFi.status() == WL_CONNECTED) {
+      surBox = true; ipMaison = WiFi.localIP().toString(); canal = WiFi.channel();
+      WiFi.setAutoReconnect(true);
+      journaliser("Wi-Fi maison OK dès l'allumage : http://" + ipMaison + "  ou  http://claudy.local");
+    } else WiFi.disconnect(false, false);
+  }
+  // 3) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.100.164)
   if (!ipMaison.length()) {
     WiFi.setAutoReconnect(false);      // sinon la recherche de la box fait changer de canal
     WiFi.mode(WIFI_AP_STA);            // STA gardé pour chercher « Claudy robot »
@@ -1061,21 +1078,22 @@ void initWifi() {
   }
   if (MDNS.begin("claudy")) MDNS.addService("http", "tcp", 80);
   majmode::routes();                 // en premier : il arrête ce qui ferait bouger Claudy pendant une mise à jour
-  serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", APPLI); });     // appli iPhone
+  serveur.on("/", [] { serveur.page(APPLI_GZ, sizeof APPLI_GZ, APPLI_VERSION); });     // appli iPhone
   // icône du raccourci iPhone (Safari -> Sur l'écran d'accueil) et onglet du navigateur
   for (const char* u : {"/icone.png", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/favicon.ico"})
     serveur.on(u, [] { serveur.sendHeader("Cache-Control", "max-age=86400"); serveur.send_P(200, "image/png", (const char*)ICONE_PNG, sizeof(ICONE_PNG)); });
   serveur.on("/manifest.json", [] { serveur.send(200, "application/manifest+json",
-    "{\"name\":\"Claudy\",\"short_name\":\"Claudy\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0b0a0f\",\"theme_color\":\"#0b0a0f\","
+    "{\"name\":\"Claudy\",\"short_name\":\"Claudy\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#232527\",\"theme_color\":\"#232527\","
     "\"icons\":[{\"src\":\"/icone.png\",\"sizes\":\"180x180\",\"type\":\"image/png\"}]}"); });
-  serveur.on("/test", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE); }); // page de test complète
   serveur.on("/etat", [] { noterManette(); serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonEtat()); });
   serveur.on("/qui", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", jsonQui()); });
-  { static const char* entetes[] = {"User-Agent"}; serveur.collectHeaders(entetes, 1); }
+  { static const char* entetes[] = {"User-Agent", "If-None-Match"}; serveur.collectHeaders(entetes, 2); }
   serveur.on("/cmd", pageCommande);
   tel::charger();
   tel::guetterTelephones();
   serveur.on("/tel", tel::route);
+  serveur.on("/panne", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", panne::json()); });
+  serveur.on("/panne/image", [] { panne::image(serveur); });
   routesVisage();
   piecesRoutes();
   bruit::routes();
@@ -1143,6 +1161,7 @@ void boutonBoot() {
 }
 
 void setup() {
+  panne::demarrer();
   Serial.begin(115200);
   pinMode(PIN_BOOT, INPUT_PULLUP);
   delay(800);
@@ -1255,7 +1274,13 @@ void chercherRobot() {
   static bool pourBox = false;
   static int canalBox = 0;
   static String box = prefs.getString("ssid", "");   // changer de box redémarre la carte
-  if (surRobot || surBox || tel::occupe()) { tBox = millis(); return; }   // iPhone : la recherche couperait son Wi-Fi
+  if (surRobot && !tel::occupe()) {  // avec la base : c'est elle qui mène à la box, mais l'iPhone, c'est nous
+    tBox = millis();
+    if (tel::scan == tel::RIEN && WiFi.scanComplete() >= 0) WiFi.scanDelete();
+    tel::veille();
+    return;
+  }
+  if (surBox || tel::occupe()) { tBox = millis(); return; }   // iPhone : la recherche couperait son Wi-Fi
   if (!pourBox && tel::veille()) { t = max<uint32_t>(t, millis() - 9000); return; }   // l'iPhone est-il là ? Puis la base, 1 s après
   int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return;
