@@ -6,9 +6,14 @@
 //  Un iPhone ne laisse pas ses invités se parler entre eux : les cartes ne pouvaient pas toutes aller dessus.
 //  src/relais.h fait le pont :
 //    192.168.100.164:8443 -> Gemini (la caméra)         172.20.10.13:8081 -> page de la caméra (l'iPhone)
+//                                                       172.20.10.13:8082 -> base roulante (27 déc., demande de matt)
 //
-//  Tout seul (24 déc., demande de matt), ou par le bouton de l'appli (/tel?go=1). Ordre : la base, la box, l'iPhone,
-//  sinon « Claudy robot ». On n'y va que si l'iPhone enregistré est vu, que la box ne l'est pas, et que personne ne se
+//  Avec la base (27 déc.) : d'habitude « Claudy robot » est à elle. En partant, on lui dit de nous suivre (ESP-NOW,
+//  claudy_box.h) : elle redémarre et entre sur le nôtre, en 192.168.100.121. Le message raté, ou la base allumée après
+//  nous, elle nous trouve toute seule. Le voyage fini (/tel : etat 0), elle reprend son Wi-Fi et tout redevient normal.
+//
+//  Tout seul (24 déc., demande de matt), ou par le bouton de l'appli (/tel?go=1). Ordre : la box, l'iPhone,
+//  sinon « Claudy robot » (celui de la base si elle est là). On n'y va que si l'iPhone enregistré est vu, que la box ne l'est pas, et que personne ne se
 //  sert de l'appli ni ne joue. Un iPhone n'annonce son partage que sur l'écran « Partage de connexion » ou environ
 //  90 s après l'avoir allumé : on cherche donc plus souvent quand un téléphone vient de quitter « Claudy robot ».
 //  Le bouton force : même sur la box (25 déc., demande de matt), et la box ne le reprend pas tant qu'on n'est pas revenu.
@@ -41,8 +46,8 @@ bool seul = true, pause = false;         // réglage gardé ; « Revenir » = pa
 String box;
 uint32_t boxRefus = 0;                   // la box a refusé la dernière fois : elle ne bloque plus l'iPhone pendant 1 h
 uint32_t attendre = 0, delaiRefus = 30000;   // l'iPhone a refusé : on insiste de moins en moins
-volatile uint32_t departTel = 0;         // un téléphone vient de quitter « Claudy robot » : il allume peut-être son partage
-enum : uint8_t { RIEN, ECOUTE, TOUR, BASE, TOUR_BOX };
+volatile uint32_t departTel = 0, baseServie = 0;         // un téléphone vient de quitter « Claudy robot » : il allume peut-être son partage
+enum : uint8_t { RIEN, ECOUTE, TOUR, TOUR_BOX };
 uint8_t scan = RIEN;                     // à qui est la recherche en cours
 
 // Le nom de l'iPhone est tapé à la main : apostrophe courbe, espace insécable et majuscules ne comptent pas
@@ -88,9 +93,11 @@ void tache(void*) {
     if (!ouvert) {
       ponts.p[0] = {"generativelanguage.googleapis.com", 443, 8443, (uint32_t)ROBOT_IP, -1};
       ponts.p[1] = {"192.168.100.201", 80, 8081, 0, -1};
-      bool a = relais::ouvrir(ponts.p[0]), b = relais::ouvrir(ponts.p[1]);
+      ponts.p[relais::BASE] = {"192.168.100.121", 80, 8082, 0, -1};
+      bool bien = true;
+      for (relais::Porte& p : ponts.p) bien &= relais::ouvrir(p);
       ouvert = true;
-      if (!a || !b) Serial.println("relais : une porte ne s'ouvre pas");
+      if (!bien) Serial.println("relais : une porte ne s'ouvre pas");
     }
     if (!internet && !veutDhcp && (!tEssai || millis() - tEssai > 5000)) {
       internet = essaiInternet();
@@ -112,11 +119,19 @@ void finir(const char* raison) {         // retour à la vie normale : « Claudy
   etat = ARRET; actif = false; msg = raison; scan = RIEN; force = false;
   quitterRobot(raison);
 }
+// À dire avant de quitter le Wi-Fi qu'on partage avec elle (le sien ou la box)
+void appelerBase() {
+  ClaudySuivreMsg m = {CLAUDY_SUIVRE_MAGIC, 1, SUIVRE_CERVEAU};
+  if (espnowOk) for (int i = 0; i < 8; i++) { esp_now_send(DIFFUSION, (const uint8_t*)&m, sizeof m); delay(15); }
+}
+void recuSuivre(uint8_t quoi) {          // de la base (tâche Wi-Fi : on ne fait que noter)
+  if (quoi == SUIVRE_TEL_PARTI) departTel = millis() | 1;
+  else if (quoi == SUIVRE_BASE_OCCUPEE) baseServie = millis() | 1;
+}
 // "" = c'est parti, sinon pourquoi pas
 const char* demarrer() {
   if (!nom.length()) return "Enregistre d'abord le nom et le mot de passe de ton iPhone.";
   if (majEnPause()) return "Une mise à jour est en cours : attends qu'elle soit finie.";
-  if (surRobot) return "Pas avec la base allumée : éteins-la, puis réessaie dans 30 s.";
   pause = false; scan = RIEN; force = true;
   if (!occupe()) { etat = CHERCHE; canal = 0; attendScan = false; essais = 0; t = 0; debut = millis(); annonce = false; manuel = true; msg = "Je cherche ton iPhone…"; }
   return "";
@@ -146,10 +161,11 @@ void guetterTelephones() {
 }
 bool boxVaut() { return box.length() && !essaiSansBox && !force && !(boxRefus && (int32_t)(millis() - boxRefus) < 3600000); }
 
-// Loin de la box et de la base, sur « Claudy robot » : l'iPhone est-il là ? true = la recherche en cours est à nous.
+// Loin de la box, sur « Claudy robot » (le nôtre ou celui de la base) : l'iPhone est-il là ? true = la recherche en cours est à nous.
 // Toutes les 5 s on n'écoute que le canal de « Claudy robot » (rien n'est coupé). Tous les canaux, un par un : dès qu'il
 // y est entendu, toutes les 15 s pendant 100 s après le départ d'un téléphone, 15 s après
 // l'allumage, sinon toutes les 2 min.
+bool baseSertie() { return surRobot && baseServie && millis() - baseServie < 8000; }     // on conduit, ou l'appli est ouverte chez elle
 bool veille() {
   static uint32_t tEcoute = 0, tTour = 0, tScan = 0;
   static bool entendu = false, boxVue = false;
@@ -157,7 +173,7 @@ bool veille() {
   static String vu;
   int n = WiFi.scanComplete();
   if (scan == RIEN) {
-    if (n != WIFI_SCAN_FAILED || !seul || pause || majEnPause() || !nom.length() || !auCalme(8000)) return false;
+    if (n != WIFI_SCAN_FAILED || !seul || pause || majEnPause() || !nom.length() || !auCalme(8000) || baseSertie()) return false;
     if (attendre && (int32_t)(millis() - attendre) < 0) return false;
     uint32_t dep = departTel;
     if (dep && (int32_t)(millis() - dep) > 100000) departTel = dep = 0;
@@ -180,29 +196,27 @@ bool veille() {
     }
   }
   if (n >= 0) WiFi.scanDelete();
-  if (scan == TOUR && c < 13 && auCalme(8000)) { tScan = millis(); WiFi.scanNetworks(true, false, false, 120, ++c); return true; }
+  if (scan == TOUR && c < 13 && auCalme(8000) && !baseSertie()) { tScan = millis(); WiFi.scanNetworks(true, false, false, 120, ++c); return true; }
   bool fini = scan == TOUR && c >= 13;
   scan = RIEN;
   if (!fini || mieux == -127 || !seul || pause) return false;
   if (boxVue && boxVaut()) { attendre = (millis() + 60000) | 1; return false; }      // la box d'abord : chercherRobot s'en charge
-  if (!auCalme(8000)) return false;
+  if (!auCalme(8000) || baseSertie()) return false;
   essais = 0; manuel = force = false; debut = millis(); msg = "Je passe sur ton iPhone…";
+  if (surRobot) { etat = ESSAI; appelerBase(); quitterRobot("iPhone trouvé : la base va me suivre"); }      // « occupé » : pas de détour par la box
   entrer(vu, canalVu, mieux);
   return true;
 }
 
-// Sur l'iPhone : la base s'allume (toutes les 60 s) ou la box revient (toutes les 5 min, si rien ne se passe) ? On rentre.
+// Sur l'iPhone : la box revient (regardée toutes les 5 min, si rien ne se passe) ? On rentre. La base, elle, nous suit.
 void guetterRetour() {
-  static uint32_t tBase = 0, tBox = 0, tScan = 0;
+  static uint32_t tBox = 0, tScan = 0;
   static int c = 0;
-  if (arrivee) { arrivee = false; tBase = tBox = millis(); }
+  if (arrivee) { arrivee = false; tBox = millis(); }
   int n = WiFi.scanComplete();
   if (scan == RIEN) {
     if (n != WIFI_SCAN_FAILED) { if (n >= 0) WiFi.scanDelete(); return; }
-    if (millis() - tBase > 60000) {
-      tBase = tScan = millis(); scan = BASE;
-      WiFi.scanNetworks(true, false, false, 120, CLAUDY_ROBOT_CANAL, ROBOT_NOM);
-    } else if (seul && millis() - tBox > 300000 && boxVaut() && !ponts.enCours && auCalme(60000)) {
+    if (seul && millis() - tBox > 300000 && boxVaut() && !ponts.enCours && auCalme(60000)) {
       tScan = millis(); scan = TOUR_BOX; c = 1;
       WiFi.scanNetworks(true, false, false, 120, c, box.c_str());
     }
@@ -210,18 +224,12 @@ void guetterRetour() {
   }
   if (n == WIFI_SCAN_RUNNING || millis() - tScan < 350) return;
   bool vue = false;
-  String moi = WiFi.softAPmacAddress();
-  for (int k = 0; k < n; k++)
-    if (scan == BASE ? WiFi.SSID(k) == ROBOT_NOM && !WiFi.BSSIDstr(k).equalsIgnoreCase(moi) && WiFi.RSSI(k) >= CLAUDY_ROBOT_FORTE
-                     : WiFi.SSID(k) == box && WiFi.RSSI(k) >= CLAUDY_BOX_FORTE) vue = true;
+  for (int k = 0; k < n; k++) if (WiFi.SSID(k) == box && WiFi.RSSI(k) >= CLAUDY_BOX_FORTE) vue = true;
   if (n >= 0) WiFi.scanDelete();
-  if (scan == TOUR_BOX) {
-    tBox = millis();
-    if (!vue && c < 13 && auCalme(60000)) { tScan = millis(); WiFi.scanNetworks(true, false, false, 120, ++c, box.c_str()); return; }
-  }
-  bool base = scan == BASE;
+  tBox = millis();
+  if (!vue && c < 13 && auCalme(60000)) { tScan = millis(); WiFi.scanNetworks(true, false, false, 120, ++c, box.c_str()); return; }
   scan = RIEN;
-  if (vue) finir(base ? "la base est allumée : elle reprend la main" : "la box est là : je quitte ton iPhone");
+  if (vue) finir("la box est là : je quitte ton iPhone");
 }
 
 void chercher() {                        // un canal à la fois : « Claudy robot » reste joignable pendant ce temps
@@ -310,9 +318,9 @@ void route() {
     arreter = occupe();
   }
   bool quitterBox = false;
-  if (serveur.arg("go") == "1") { const char* non = demarrer(); if (*non) msg = non; else quitterBox = surBox; }
+  if (serveur.arg("go") == "1") { const char* non = demarrer(); if (*non) msg = non; else quitterBox = surBox || surRobot; }
   serveur.send(200, "application/json", json());
-  if (quitterBox) { delay(200); quitterRobot("5G forcée : je quitte la box"); }       // « occupé » : il ne la reprend pas
+  if (quitterBox) { delay(200); appelerBase(); quitterRobot("5G forcée : je pars, la base me suit"); }       // « occupé » : il ne la reprend pas
   if (arreter) { delay(200); finir("retour au Wi-Fi normal"); pause = !surBox; }      // loin de la box, il ne doit pas y retourner aussitôt
 }
 }  // namespace tel

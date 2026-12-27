@@ -1,5 +1,6 @@
 // Essai sur PC du passage automatique sur la 5G de l'iPhone : le vrai tel5g.h et le vrai code Wi-Fi du cerveau, dans une
-// fausse maison (box, base, iPhone, appli). Le vrai iPhone et la radio ne sont pas dedans.
+// fausse maison (box, base, iPhone, appli). La base y est imitée : appelée, elle éteint son Wi-Fi et suit le cerveau ; 5G
+// finie, elle le rallume. Son vrai programme (telecommande_web.h), le vrai iPhone et la radio ne sont pas dedans.
 //   cd firmware/cerveau_test_web
 //   sed -n '/^void pairEspnow(wifi_interface_t ifx);/,/^void loop() {/p' cerveau_test_web.ino | sed '$d' > /tmp/wifi5g.h
 //   g++ -w -std=c++17 -pthread -I/tmp -I. test/test_5g_auto.cpp -o /tmp/test_5g && /tmp/test_5g
@@ -83,6 +84,9 @@ struct { void println(const char*) {} } Serial;
 #define CLAUDY_BOX_FORTE -76
 #define CLAUDY_ROBOT_FORTE -82
 #define CLAUDY_ROBOT_CANAL 11
+#define CLAUDY_SUIVRE_MAGIC 0xDB
+enum { SUIVRE_CERVEAU = 1, SUIVRE_TEL_PARTI, SUIVRE_BASE_OCCUPEE }; struct ClaudySuivreMsg { uint8_t magic, version, quoi; };
+int appels = 0; void esp_now_send(const uint8_t*, const uint8_t* d, int) { if (d[2] == SUIVRE_CERVEAU) appels++; }
 const int AP_CANAL = 11, ESP_OK = 0;
 const IPAddress SANS_IP(0, 0, 0, 0), ROBOT_IP(192, 168, 100, 164), ROBOT_PASSERELLE(192, 168, 100, 1), ROBOT_MASQUE(255, 255, 255, 0);
 bool surRobot = false, surBox = false, espnowOk = true; int boxForce = -127; uint32_t essaiSansBox = 0; String ipMaison;
@@ -111,12 +115,19 @@ int rates = 0;
 void verifier(bool ok, const char* quoi) { printf("%s %s\n", ok ? "OK  " : "RATÉ", quoi); if (!ok) rates++; }
 bool sur5G() { return tel::etat == tel::RELIE; }
 bool appli = false;
+bool base = false, baseSuit = false; uint32_t tBase = 0;      // base : le courant est mis ; baseSuit : chez le cerveau
+void faireBase() {
+  if (!base) { baseLa = baseSuit = false; appels = 0; tBase = 0; return; }
+  if (appels && !baseSuit) { appels = 0; baseLa = false; baseSuit = true; tBase = horloge; }                      // elle redémarre et suit
+  if (baseSuit) { if (tel::occupe()) tBase = horloge; else if (horloge - tBase > 14000) baseSuit = false; }      // etat 0 deux fois, puis redémarrage
+  if (!baseSuit) { if (!baseLa && tel::occupe()) baseSuit = true; else baseLa = true; }                            // à l'allumage elle nous trouve en 5G
+}
 // fait tourner le cerveau jusqu'à ce que « fini » ; rend les secondes, ou -1
 template <class F> float tourner(uint32_t s, F fini) {
   uint32_t d = horloge;
   while (horloge - d < s * 1000) {
     pas(20); if (appli) derniereDemande = horloge;
-    chercherRobot(); surveillerRobot(); surveillerBox(); tel::boucle();
+    faireBase(); chercherRobot(); surveillerRobot(); surveillerBox(); tel::boucle();
     if (tel::actif) tel::internet = true; else tel::internet = false;
     if (fini()) return (horloge - d) / 1000.0f;
   }
@@ -148,9 +159,22 @@ int main(int c, char**) {
   s = tourner(1800, [] { return !surBox; }); verifier(s < 0, "box et partage visibles : il reste sur la box 30 min");
   telLa = true; boxLa = false; s = tourner(300, sur5G); verifier(s > 0 && s < 200, dire("box coupée : il passe en 5G"));
 
-  baseLa = true; s = tourner(200, [] { return surRobot; }); verifier(s > 0 && s < 100, dire("base allumée : il la rejoint"));
-  s = tourner(600, [] { return !surRobot; }); verifier(s < 0, "base allumée et partage visible : il reste avec la base");
-  baseLa = false; telLa = false; tourner(60, jamais);
+  // avec la base (27 déc.)
+  base = true; s = tourner(600, [] { return !sur5G(); }); verifier(s < 0 && baseSuit, "base allumée pendant la 5G : elle le suit, il y reste");
+  telLa = false; s = tourner(120, [] { return surRobot; }); verifier(s > 0 && s < 80, dire("partage coupé : la base refait son Wi-Fi, il la rejoint"));
+  s = tourner(600, [] { return tel::occupe(); }); verifier(s < 0, "avec la base, partage caché : il ne bouge pas");
+  telLa = true; appli = true; s = tourner(300, [] { return tel::occupe(); }); verifier(s < 0, "avec la base, appli ouverte : il ne coupe pas");
+  appli = false; s = tourner(300, [] { tel::recuSuivre(SUIVRE_BASE_OCCUPEE); return tel::occupe(); }); verifier(s < 0, "appli ouverte chez la base, ou on conduit : il ne coupe pas");
+  s = tourner(200, sur5G); verifier(s > 0 && s < 160 && baseSuit, dire("tout est calme : 5G tout seul, avec la base"));
+  telLa = false; tourner(120, jamais); verifier(surRobot, "revenu chez la base");
+  tel::attendre = 0; tel::recuSuivre(SUIVRE_TEL_PARTI); telLa = true; s = tourner(90, sur5G); verifier(s > 0 && s < 30, dire("la base voit le téléphone partir : il y va vite"));
+  telDitNon = true; telLa = false; tourner(120, jamais); telLa = true; tel::attendre = 0; tel::recuSuivre(SUIVRE_TEL_PARTI);
+  s = tourner(60, [] { return tel::occupe(); }); s = tourner(120, [] { return surRobot; }); verifier(s > 0, dire("l'iPhone refuse : il retrouve la base")); telDitNon = false;
+  tel::attendre = millis() + 3600000; serveur.a = {{"go", "1"}}; tel::route(); serveur.a.clear(); verifier(!surRobot && tel::occupe(), "« Forcer la 5G » avec la base : il part tout de suite");
+  s = tourner(60, sur5G); verifier(s > 0 && baseSuit, dire("forcé avec la base : 5G"));
+  serveur.a = {{"go", "0"}}; tel::route(); serveur.a.clear(); s = tourner(90, [] { return surRobot; }); verifier(s > 0, dire("« Revenir » : de nouveau chez la base"));
+  serveur.a = {{"seul", "1"}}; tel::route(); serveur.a.clear();
+  base = false; telLa = false; tourner(60, jamais);
 
   telLa = true; appli = true; s = tourner(600, [] { return tel::occupe(); }); verifier(s < 0, "appli ouverte sur « Claudy robot » : il ne coupe pas");
   appli = false; jeu = true; s = tourner(600, [] { return tel::occupe(); }); verifier(s < 0, "un enfant joue : il ne bouge pas");

@@ -20,6 +20,16 @@
 #define CLAUDY_ROBOT_FORTE  -82     // « Claudy robot » d'une autre carte, à rejoindre
 #define CLAUDY_ROBOT_CANAL  11      // la base et le cerveau le créent toujours là
 
+// 5G avec la base (27 déc.) : quand le cerveau part sur l'iPhone, « Claudy robot » devient le sien et la base y entre.
+#define CLAUDY_SUIVRE_MAGIC 0xDB
+enum ClaudySuivre : uint8_t {
+  SUIVRE_CERVEAU = 1,               // cerveau -> base : je pars sur l'iPhone, rejoins mon « Claudy robot »
+  SUIVRE_TEL_PARTI,                 // base -> cerveau : un téléphone vient de quitter mon Wi-Fi (il ouvre peut-être son partage)
+  SUIVRE_BASE_OCCUPEE,              // base -> cerveau : on se sert de moi, ne pars pas maintenant
+};
+struct __attribute__((packed)) ClaudySuivreMsg { uint8_t magic, version, quoi; };
+#define CLAUDY_BASE_SUIVIE  192, 168, 100, 121    // adresse de la base chez le cerveau
+
 // Meilleur signal (dBm) de ce Wi-Fi, -127 s'il n'est pas là. Bloque 0,2 s sur un seul canal, 2 s sur tous.
 // « sauf » : adresse à ignorer (notre propre Wi-Fi porte le même nom).
 inline int claudyForceWifi(const String& nom, int canal = 0, const String& sauf = "") {

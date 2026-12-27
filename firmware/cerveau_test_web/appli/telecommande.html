@@ -363,9 +363,9 @@ canvas.plan{width:100%;height:190px;display:block;border-radius:18px;background:
     <h2>Ma 5G</h2>
     <p class="note" id="telInfo" style="margin:0 0 10px">…</p>
     <button class="bouton plein large" id="telGo">🚀 Forcer la 5G</button>
-    <p class="note">Puis ouvre Réglages › Partage de connexion et restes-y jusqu'à « 5G OK ! » sur sa bouche, 3 minutes au plus. La base doit être éteinte.</p>
+    <p class="note">Puis ouvre Réglages › Partage de connexion et restes-y jusqu'à « 5G OK ! » sur sa bouche, 3 minutes au plus. La base suit toute seule, une minute après environ.</p>
     <button class="bouton large" id="telSeul" style="margin-top:9px">🤖 Tout seul</button>
-    <p class="note">Tout seul : sans box ni base, il va sur ton iPhone dès qu'il voit son partage. Active « Maximiser la compatibilité », puis ouvre <b>http://172.20.10.13</b>.</p>
+    <p class="note">Tout seul : loin de la box, il va sur ton iPhone dès qu'il voit son partage. Active « Maximiser la compatibilité », puis ouvre <b>http://172.20.10.13</b>.</p>
     <input class="champ" id="telNom" placeholder="Nom de l'iPhone" aria-label="Nom de l'iPhone" style="margin-top:14px" autocomplete="off" autocapitalize="off">
     <input class="champ" id="telMdp" placeholder="Mot de passe du partage" aria-label="Mot de passe du partage" type="password" style="margin:9px 0">
     <button class="bouton large" id="telOk">Enregistrer l'iPhone</button>
@@ -407,6 +407,7 @@ const ecrire = (cle, v) => { localStorage[cle] = JSON.stringify(v); };
 // ---------- où sont les cartes ----------
 // Le cerveau a la même adresse partout (192.168.100.164). La base est en 192.168.100.1 sur son Wi-Fi « Claudy robot »,
 // et la caméra en .201 ; sur la box, on les appelle par leur nom (….local), ce qui prend parfois plusieurs secondes.
+// Sur la 5G de l'iPhone, seul le cerveau est joignable : il passe la caméra (:8081) et la base (:8082).
 // L'appli retient donc la dernière adresse qui a répondu, et l'essaie en même temps que le nom.
 // Le réseau est dit par /etat (base : ap ; cerveau : reseau, tel). En attendant la réponse : le même que la dernière fois.
 let SUR_BOX, SUR_TEL, CLE_ADR, ADR, cvAdr, camAdr;
@@ -418,7 +419,7 @@ function reseau(nouveau) {                       // "box", "claudy" (Wi-Fi « Cl
   ADR = SUR_BOX
     ? {base: "claudy-base.local", cerveau: "claudy.local", camera: "claudy-cam.local", corps: "claudy-corps.local",
        oeil_gauche: "claudy-oeil-gauche.local", oeil_droit: "claudy-oeil-droit.local", bouche: "claudy-bouche.local"}
-    : {base: "192.168.100.1", cerveau: "192.168.100.164", camera: SUR_TEL ? location.hostname + ":8081" : "192.168.100.201", corps: "192.168.100.215",
+    : {base: SUR_TEL ? location.hostname + ":8082" : "192.168.100.1", cerveau: "192.168.100.164", camera: SUR_TEL ? location.hostname + ":8081" : "192.168.100.201", corps: "192.168.100.215",
        oeil_gauche: "192.168.100.211", oeil_droit: "192.168.100.212", bouche: "192.168.100.213"};
   cvAdr = surCerveau ? location.host : localStorage["cvAdr" + CLE_ADR] || ADR.cerveau;
   camAdr = localStorage["camAdr" + CLE_ADR] || SUR_BOX && connues().camera || ADR.camera;
@@ -1588,10 +1589,10 @@ function infosBase(b) {
 }
 function premierQui(urls, bon) { return Promise.any([...new Set(urls)].map(u => pcGet(u + "/etat", 3500).then(e => { if (!bon(e)) throw 0; return e; }))); }
 function chercherBase() {                        // le cerveau sert l'appli : la base est-elle là ?
-  const ou = BASE ? [BASE] : [connues().base, ADR.base].filter(Boolean).map(a => "http://" + a);
+  const ou = BASE ? [BASE] : (SUR_TEL ? [ADR.base] : [connues().base, ADR.base, SUR_BOX ? "" : "192.168.100.121"]).filter(Boolean).map(a => "http://" + a);
   return premierQui(ou, e => "skr" in e).then(b => {
     baseRates = 0; if (!BASE) neonLu = false;
-    BASE = "http://" + b.ip; retenir("base", b.ip); infosBase(b); etatHaut();
+    BASE = "http://" + (SUR_TEL ? ADR.base : b.ip); if (!SUR_TEL) retenir("base", b.ip); infosBase(b); etatHaut();
   }).catch(() => {
     if (BASE && ++baseRates < 3) return;         // un raté isolé ne compte pas
     BASE = ""; baseRates = 0; figFinie(); etatHaut();

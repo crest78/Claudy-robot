@@ -17,6 +17,7 @@
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <netdb.h>
 // Piège (24 déc.) : ces fichiers redéfinissent INADDR_NONE, qui vaut 0.0.0.0 (« demande une adresse à la box ») dans
 // Arduino, en 255.255.255.255. Le cerveau entrait sur la box avec cette fausse adresse et devenait introuvable.
@@ -25,7 +26,9 @@
 #endif
 
 namespace relais {
-const int N_PAIRES = 3;                  // 16 sockets en tout sur l'ESP32 : 2 portes + 3 x 2, le reste pour l'appli
+const int N_PAIRES = 4;                  // 16 sockets en tout sur l'ESP32 : 3 portes + 4 x 2, le reste (5) pour l'appli
+const int BASE = 2;                      // porte de la base roulante : une place lui est gardée, le STOP n'attend pas une photo
+const uint32_t MUET_MS = 1500;           // Safari ouvre des liaisons d'avance sans rien dire : celles de la base laissent leur place
 const int TAMPON = 2048;
 const uint32_t OUBLI_MS = 100000;        // rien depuis 100 s : on ferme (Gemini répond en 90 s au plus)
 
@@ -41,10 +44,11 @@ struct Paire {
   int n[2], fait[2];
   bool fin[2], finDite[2];               // s[k] n'enverra plus rien ; dit à l'autre
   bool attend;                           // connexion vers s[1] en cours
+  uint8_t porte; bool parle;             // par où il est entré ; a-t-il déjà dit quelque chose
   bool dehors;                           // passe par Internet (compte dans la 5G)
   uint32_t ms;
 };
-struct Etat { Porte p[2]; Paire paires[N_PAIRES]; uint32_t octets = 0, faits = 0, rates = 0; volatile int enCours = 0; };   // octets : ceux d'Internet seulement (porte 0)
+struct Etat { Porte p[3]; Paire paires[N_PAIRES]; uint32_t octets = 0, faits = 0, rates = 0; volatile int enCours = 0; };   // octets : ceux d'Internet seulement (porte 0)
 
 inline void nonBloquant(int s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK); }
 
@@ -86,17 +90,31 @@ inline void fermer(Etat& e) {
   for (Paire& q : e.paires) fermerPaire(q);
 }
 
-inline void accepter(Etat& e, Porte& p, uint32_t ms) {
-  Paire* q = nullptr;
-  for (Paire& x : e.paires) if (x.s[0] < 0) { q = &x; break; }
+// Une place pour cette porte ? La base a toujours droit à la dernière, et peut reprendre celle d'un muet.
+inline Paire* place(Etat& e, int porte, uint32_t ms) {
+  Paire *libre = nullptr, *muet = nullptr; int autres = 0;
+  for (Paire& x : e.paires) {
+    if (x.s[0] < 0) libre = &x;
+    else if (x.porte != BASE) autres++;
+    else if (!x.parle && ms - x.ms > MUET_MS && (!muet || x.ms < muet->ms)) muet = &x;
+  }
+  if (porte != BASE) return autres < N_PAIRES - 1 ? libre : nullptr;
+  return libre ? libre : muet;
+}
+inline void accepter(Etat& e, int porte, uint32_t ms) {
+  Porte& p = e.p[porte];
+  Paire* q = place(e, porte, ms);
   if (!q) return;                        // plein : il attend son tour à la porte (6 au plus ; à 2, les suivants étaient refusés)
   int c = accept(p.s, nullptr, nullptr);
   if (c < 0) return;
   nonBloquant(c);
+  if (q->s[0] >= 0) fermerPaire(*q);
   memset(q, 0, sizeof *q);
-  q->s[0] = c; q->ms = ms; q->dehors = &p == &e.p[0];
+  q->s[0] = c; q->ms = ms; q->dehors = porte == 0; q->porte = porte;
   q->s[1] = connecter(p.hote, p.vers, q->attend);
   if (q->s[1] >= 0) { q->t[0] = (uint8_t*)malloc(TAMPON); q->t[1] = (uint8_t*)malloc(TAMPON); }
+  int un = 1; setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &un, sizeof un);
+  if (q->s[1] >= 0) setsockopt(q->s[1], IPPROTO_TCP, TCP_NODELAY, &un, sizeof un);
   if (q->s[1] < 0 || !q->t[0] || !q->t[1]) { e.rates++; fermerPaire(*q); return; }
   e.faits++;
 }
@@ -106,16 +124,16 @@ inline void tour(Etat& e, uint32_t ms, int attenteMs) {
   fd_set l, w; FD_ZERO(&l); FD_ZERO(&w);
   int haut = -1;
   auto veut = [&](int s, fd_set& f) { FD_SET(s, &f); if (s > haut) haut = s; };
-  bool place = false;
   for (Paire& q : e.paires) {
-    if (q.s[0] < 0) { place = true; continue; }
+    if (q.s[0] < 0) continue;
     if (q.attend) { veut(q.s[1], w); continue; }
     for (int k = 0; k < 2; k++) {
       if (q.n[k] > 0) veut(q.s[1 - k], w);                 // d'abord écrire ce qu'on a : pas de lecture d'avance
       else if (!q.fin[k]) veut(q.s[k], l);
     }
   }
-  if (place) for (Porte& p : e.p) if (p.s >= 0) veut(p.s, l);
+  bool ouverte[3];
+  for (int i = 0; i < 3; i++) { ouverte[i] = e.p[i].s >= 0 && place(e, i, ms); if (ouverte[i]) veut(e.p[i].s, l); }
   struct timeval tv = {attenteMs / 1000, (attenteMs % 1000) * 1000};
   if (haut < 0 || select(haut + 1, &l, &w, nullptr, &tv) <= 0) { FD_ZERO(&l); FD_ZERO(&w); }
 
@@ -134,7 +152,7 @@ inline void tour(Etat& e, uint32_t ms, int attenteMs) {
     for (int k = 0; k < 2 && !casse; k++) {
       if (q.n[k] == 0 && !q.fin[k] && FD_ISSET(q.s[k], &l)) {
         int n = recv(q.s[k], q.t[k], TAMPON, 0);
-        if (n > 0) { q.n[k] = n; q.fait[k] = 0; q.ms = ms; if (q.dehors) e.octets += n; }
+        if (n > 0) { q.n[k] = n; q.fait[k] = 0; q.ms = ms; q.parle = true; if (q.dehors) e.octets += n; }
         else if (n == 0) q.fin[k] = true;
         else if (errno != EAGAIN && errno != EWOULDBLOCK) casse = true;
       }
@@ -147,7 +165,7 @@ inline void tour(Etat& e, uint32_t ms, int attenteMs) {
     }
     if (casse || (q.finDite[0] && q.finDite[1])) fermerPaire(q);
   }
-  if (place) for (Porte& p : e.p) if (p.s >= 0 && FD_ISSET(p.s, &l)) accepter(e, p, ms);
+  for (int i = 0; i < 3; i++) if (ouverte[i] && FD_ISSET(e.p[i].s, &l)) accepter(e, i, ms);
   int pris = 0;
   for (Paire& q : e.paires) if (q.s[0] >= 0) pris++;
   e.enCours = pris;

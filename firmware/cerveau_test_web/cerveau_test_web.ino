@@ -42,6 +42,7 @@ lumieres::Visage visageLum;
 #define CLAUDY_MAJ_CARTE MAJ_CERVEAU
 #include "src/commun/claudy_box.h"     // box assez forte, ou « Claudy robot » ?
 #include "src/commun/claudy_maj.h"     // mise à jour par Wi-Fi : /maj (et /maj/reveil pour les yeux, la bouche, la télécommande)
+#define CLAUDY_COTE 3                   // une liaison de moins de côté : le relais de la base en a besoin (relais.h)
 #include "src/commun/claudy_serveur.h" // serveur web plus vif : n'attend pas une liaison muette, page compressée
 
 #define PIN_TETE  6                 // servo de la tête, en direct (voie 8)
@@ -148,6 +149,7 @@ void basePivoter(float deg) {         // + = vers la gauche de Claudy
   baseFinMs = millis() + (uint32_t)(fabs(deg) / 34.0f * 1000) + 1200;
   if (!baseFinMs) baseFinMs = 1;
 }
+namespace tel { void recuSuivre(uint8_t quoi); bool occupe(); }
 void baseStop() { if (baseFinMs) { roues(0); baseFinMs = 0; } }
 // 🎉 mode party (party.h)
 bool partyEnCours(); bool partyOccupe(); void partyStop(bool ranger); void partyDanse(bool suivi); void tetePassage(bool vite); void partySpectacle(bool on); void changerMode(bool trash); String partyJson();
@@ -418,6 +420,7 @@ void stopTout() {
   reglageFin();
   partyStop(false);
   demoPas = -1; presetJoue = -1; radarSuivi = false; baseStop();
+  if (tel::occupe()) roues(0);        // en 5G, le STOP de la base passe par un relais : il part aussi tout droit, par la radio
   for (int i = 0; i < 4; i++) cible[i] = pos[i];
   piecesStop();                      // le son se tait aussi
 }
@@ -464,6 +467,7 @@ void recuEspnow(const uint8_t* mac, const uint8_t* d, int n) {
     return;
   }
   if (claudyPauseValide(d, n)) { majModeRecu(d); return; }
+  if (n == (int)sizeof(ClaudySuivreMsg) && d[0] == CLAUDY_SUIVRE_MAGIC) { tel::recuSuivre(d[2]); return; }     // la base (tel5g.h)
   if (n == (int)sizeof(ClaudyTelecoMsg) && d[0] == CLAUDY_TELECO_MAGIC) vuTeleco = millis();
   if (n == (int)sizeof(ClaudyYeuxSync) && d[0] == CLAUDY_SYNC_MAGIC) {
     uint8_t src = ((const ClaudyYeuxSync*)d)->source;
@@ -1266,7 +1270,13 @@ void chercherRobot() {
   static bool pourBox = false;
   static int canalBox = 0;
   static String box = prefs.getString("ssid", "");   // changer de box redémarre la carte
-  if (surRobot || surBox || tel::occupe()) { tBox = millis(); return; }   // iPhone : la recherche couperait son Wi-Fi
+  if (surRobot && !tel::occupe()) {  // avec la base : c'est elle qui mène à la box, mais l'iPhone, c'est nous
+    tBox = millis();
+    if (tel::scan == tel::RIEN && WiFi.scanComplete() >= 0) WiFi.scanDelete();
+    tel::veille();
+    return;
+  }
+  if (surBox || tel::occupe()) { tBox = millis(); return; }   // iPhone : la recherche couperait son Wi-Fi
   if (!pourBox && tel::veille()) { t = max<uint32_t>(t, millis() - 9000); return; }   // l'iPhone est-il là ? Puis la base, 1 s après
   int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return;

@@ -135,7 +135,10 @@ Rien à mettre à jour dans les yeux ni dans la bouche. Nouvelle phrase = une li
 Appli → Réglages → « 📶 Ma 5G » (`tel5g.h`, `src/relais.h`). Seul le cerveau entre sur le partage de connexion ;
 « Claudy robot » reste allumé, et la caméra passe par le cerveau (port 8443) pour joindre Gemini.
 L'iPhone qui partage ouvre `http://172.20.10.13` ; un autre appareil reste sur « Claudy robot », `http://192.168.100.164`.
-Tout seul (`/tel?seul=1|0`, oui d'origine) ou par le bouton. Ordre : la base, la box, l'iPhone enregistré, sinon « Claudy robot ».
+Tout seul (`/tel?seul=1|0`, oui d'origine) ou par le bouton. Ordre : la box, l'iPhone enregistré, sinon « Claudy robot ».
+Avec la base roulante (27 déc.) : le cerveau l'appelle en partant (ESP-NOW `ClaudySuivreMsg`, `claudy_box.h`), elle redémarre
+et entre sur son « Claudy robot » en `192.168.100.121` ; l'appli la conduit par le cerveau (port 8082). Le STOP part aussi par
+la radio. La 5G finie, elle refait son Wi-Fi.
 Il ne bouge pas si quelqu'un joue ou se sert de l'appli. La base allumée ou la box revenue le fait rentrer. « Revenir » loin de la box = pause jusqu'au prochain allumage.
 Le bouton (`/tel?go=1`) force : il quitte même la box, qui ne le reprend que si l'iPhone n'est pas trouvé en 3 min, si le partage est coupé, sur `/tel?go=0` ou au rallumage.
 Limite de l'iPhone : partage activé ne veut pas dire visible. Il s'annonce sur l'écran Partage de connexion, ou environ 90 s après l'avoir rallumé.

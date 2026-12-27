@@ -16,6 +16,9 @@
 // =====================================================================
 #pragma once
 #include <WebServer.h>
+#ifndef CLAUDY_COTE
+#define CLAUDY_COTE 4                                  // liaisons muettes mises de côté
+#endif
 
 class ClaudyServeur : public WebServer {
  public:
@@ -57,5 +60,5 @@ class ClaudyServeur : public WebServer {
  private:
   static constexpr uint32_t MUET_MS = 50;              // une vraie demande suit l'ouverture de quelques ms
   struct Attente { WiFiClient c; uint32_t depuis = 0; };
-  Attente cote_[4];                                    // un iPhone en ouvre quelques-unes ; la carte a 16 liaisons en tout
+  Attente cote_[CLAUDY_COTE];                                    // un iPhone en ouvre quelques-unes ; la carte a 16 liaisons en tout
 };

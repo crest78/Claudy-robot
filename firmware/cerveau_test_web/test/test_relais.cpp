@@ -3,6 +3,7 @@
 #include <signal.h>
 #include <time.h>
 #include <cassert>
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <thread>
@@ -32,7 +33,8 @@ int main() {
   relais::Etat e; relais::vider(e);
   e.p[0] = {"127.0.0.1", 28080, 28443, 0, -1};
   e.p[1] = {"127.0.0.1", 28099, 28081, 0, -1};            // personne au bout
-  assert(relais::ouvrir(e.p[0]) && relais::ouvrir(e.p[1]));
+  e.p[relais::BASE] = {"127.0.0.1", 28080, 28082, 0, -1};  // la base roulante
+  assert(relais::ouvrir(e.p[0]) && relais::ouvrir(e.p[1]) && relais::ouvrir(e.p[2]));
   std::atomic<bool> fini{false};
   std::thread t([&] { while (!fini) relais::tour(e, ms(), 20); });
   assert(echo(28443, 10, 1)); puts("petit : ok");
@@ -40,11 +42,17 @@ int main() {
   std::vector<std::thread> v; std::atomic<int> bons{0};
   for (int i = 0; i < 8; i++) v.emplace_back([&, i] { if (echo(28443, 60000 + i, i)) bons++; });
   for (auto& x : v) x.join();
-  assert(bons == 8); puts("8 en même temps pour 3 places : ok");
+  assert(bons == 8); puts("8 en même temps, 3 places pour eux : ok");
   { int s = client(28081); char b; assert(recv(s, &b, 1, 0) <= 0); close(s); } puts("personne au bout : fermé, ok");
   for (int i = 0; i < 50; i++) { int s = client(28443); send(s, "abc", 3, 0); linger l{1, 0}; setsockopt(s, SOL_SOCKET, SO_LINGER, &l, sizeof l); close(s); }   // coupés net
   usleep(300000);
   assert(echo(28443, 1000, 9)); puts("après 50 coupures nettes : ok");
+  { int l[5]; for (int& s : l) { s = client(28443); send(s, "a", 1, 0); } usleep(100000);          // Gemini et la caméra prennent tout ce qu'ils peuvent
+    uint32_t t0 = ms(); assert(echo(28082, 300, 3) && ms() - t0 < 200); puts("tout est pris : la base (STOP) passe quand même : ok");
+    int m = client(28082); usleep(1700000); t0 = ms(); assert(echo(28082, 300, 4) && ms() - t0 < 300); close(m); puts("une liaison muette ne bloque pas la base : ok");
+    for (int s : l) close(s); usleep(300000); assert(echo(28443, 1000, 5)); }
+  { uint32_t t0 = ms(), pire = 0; for (int i = 0; i < 200; i++) { uint32_t a = ms(); assert(echo(28082, 120, i)); pire = std::max(pire, ms() - a); }
+    printf("joystick : 200 ordres en %u ms, le pire %u ms : ok\n", ms() - t0, pire); }
   usleep(1500000); fini = true; t.join();
   for (auto& q : e.paires) assert(q.s[0] < 0 && q.s[1] < 0 && !q.t[0] && !q.t[1]);
   relais::fermer(e); puts("tout est rendu : ok");
