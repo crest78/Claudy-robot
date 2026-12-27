@@ -501,7 +501,7 @@ setInterval(battre, 100);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { TACHES.forEach(t => t.du = 0); battre(); } });
 
 // ---------- STOP ----------
-function stopNet() { joyX = joyY = 0; cv("stop"); figFinie(); toast("⛔ Tout est arrêté");
+function stopNet() { joyX = joyY = 0; filDire("s"); cv("stop"); figFinie(); toast("⛔ Tout est arrêté");
   envoyer("/stop").then(ok => { if (!ok && baseLa()) toast("⚠️ La base n'a pas reçu le STOP : appuie encore"); }); }
 $("stop").addEventListener("touchstart", e => { e.preventDefault(); stopNet(); }, {passive: false});
 $("stop").addEventListener("click", stopNet);
@@ -555,7 +555,7 @@ function dessinerTrace(dx, dy, w) {
 function joyLache() {
   tenu = false; idDoigt = null; joy.classList.remove("tenu");
   manche.style.transform = ""; joyX = joyY = 0; dessinerTrace(0, 0, joy.getBoundingClientRect().width);
-  envoyer("/j?x=0&y=0&v=" + $("vmax").value * 10 + conduiteArgs());
+  joyDire(true);
 }
 joy.addEventListener("pointerdown", e => {
   e.preventDefault(); joy.setPointerCapture(e.pointerId); idDoigt = e.pointerId;
@@ -565,17 +565,50 @@ joy.addEventListener("pointerdown", e => {
 joy.addEventListener("pointermove", e => { if (tenu && e.pointerId === idDoigt) joyPos(e.clientX, e.clientY); });
 ["pointerup", "pointercancel", "lostpointercapture"].forEach(n => joy.addEventListener(n, e => { if (tenu && e.pointerId === idDoigt) joyLache(); }));
 
-// un message toutes les 70 ms tant que le doigt est posé (jamais deux à la fois)
+// Le fil direct : une liaison gardée ouverte avec la base tant qu'on est sur « Conduire » (fil.h). En 5G, une liaison neuve par
+// ordre était trop lente. Chaque message porte son heure : la base n'obéit pas à un ordre qui a traîné (fraicheur.h).
+let fil = null, filOk = false, filVu = 0, filEssai = 0, filRetard = 0, filDit = 0, joyRecu = 0;
+const filPage = 1 + Math.floor(Math.random() * 4e9);
+const heure = () => Date.now() % 4294967296;
+function filFermer() { if (fil) { fil.onopen = fil.onclose = fil.onerror = fil.onmessage = null; try { fil.close(); } catch (e) {} } fil = null; filOk = false; }
+function filTenir() {                            // 2 fois par seconde
+  const veut = baseLa() && !document.hidden && (vue === "conduire" || tenu || padConduit);
+  if (!veut) return filFermer();
+  if (fil && Date.now() - (filOk ? filVu : filEssai) > 3000) filFermer();                 // plus de réponse : on en refait un
+  if (!fil) {
+    if (Date.now() - filEssai < 1500) return;
+    filEssai = Date.now();
+    try { fil = new WebSocket((BASE || location.origin).replace(/^http/, "ws") + "/fil"); } catch (e) { return; }
+    fil.onopen = () => { filOk = true; filVu = Date.now(); filDire("p"); };
+    fil.onclose = fil.onerror = filFermer;
+    fil.onmessage = m => {
+      const [h, r] = String(m.data).split(" ").map(Number);
+      filVu = Date.now(); joyRecu = h; filRetard = Math.max(r, 0);
+      if (r > 250 && tenu && Date.now() - filDit > 6000) { filDit = Date.now(); toast("📶 Liaison lente : il attend"); }
+    };
+  } else if (filOk && !tenu && !padConduit) filDire("p");
+}
+setInterval(filTenir, 500);
+function filDire(quoi, suite = "") {             // rien ne s'empile : 2 messages qui n'ont pas pu partir, on attend
+  if (!filOk || fil.readyState !== 1 || (fil.bufferedAmount > 80 && quoi === "j" && suite)) return 0;
+  const h = heure(); fil.send(`${quoi} ${filPage} ${h}${suite}`); return h;
+}
+function joyDire(lache) {
+  const v = Math.round(Math.min(1000, $("vmax").value * 10 * vitesseFacteur)), x = lache ? "0" : joyX.toFixed(2), y = lache ? "0" : joyY.toFixed(2);
+  const h = filDire("j", ` ${x} ${y} ${v} ${$("rampe").value * 10} ${$("doux").checked ? 1 : 0}`);
+  const web = h => appel(BASE + `/j?x=${x}&y=${y}&v=${v}${conduiteArgs()}&i=${filPage}&t=${h}`, 1500);
+  if (lache) {                                   // le lâcher ne doit pas se perdre : pas de réponse, il repart par l'autre chemin
+    const redire = n => { if (tenu || padConduit || h && joyRecu === h || !n) return; web(h || heure()).catch(() => setTimeout(redire, 150, n - 1)); };
+    h ? setTimeout(redire, 200, 4) : redire(4);
+  } else if (!h && !filOk && !enVol) { enVol = true; web(heure()).catch(() => {}).finally(() => enVol = false); }      // pas de fil : comme avant
+}
+// un message toutes les 70 ms tant que le doigt est posé
 let padConduit = false;      // la manette conduit (joystick gauche)
 let vitesseFacteur = 1;      // R2 turbo / L2 précision
 function boucleJoy() {
   if (!tenu && !padConduit) return;
   if (!baseLa()) return;
-  if (!enVol) {
-    enVol = true;
-    const v = Math.round(Math.min(1000, $("vmax").value * 10 * vitesseFacteur));
-    appel(BASE + `/j?x=${joyX.toFixed(2)}&y=${joyY.toFixed(2)}&v=${v}${conduiteArgs()}`, 1500).catch(() => {}).finally(() => enVol = false);
-  }
+  joyDire(false);
   affLecture();
   setTimeout(boucleJoy, 70);
 }
@@ -1392,11 +1425,11 @@ const cObSeuil = curseur("obSeuil", v => v / 10 + " cm", (v, fin) => fin && obRe
 function obMaj(o) {
   $("obInfo").textContent = !o.ok ? "Capteur : " + o.etat : (o.bloque ? "⛔ Obstacle devant : la base n'avance plus. " : "") +
     "Le plus proche sur la route : " + (o.milieu < 9999 ? (o.milieu / 10).toFixed(0) + " cm" : "rien") +
-    (o.radar == null ? "" : ` · radar ${o.radar ? "OK" : "muet"} · caméra ${o.camera ? "OK" : "muette"}${o.quelquun ? " · quelqu'un devant : doucement" : ""}`);
+    (o.radar == null ? "" : ` · radar ${o.radar ? "OK" : "muet"} · caméra ${o.camera ? "OK" : "muette"}${o.quelquun ? " · quelqu'un devant : doucement" : ""}${o.murs && Math.min(...o.murs) < 700 ? " · mur sur le côté : doucement" : ""}`);
   cocher("obFrein", o.frein); cObSeuil.mettre(o.seuil);
   figObstacle(o.dernier);
   const gene = obPhrase(o);
-  $("cdInfo").textContent = gene ? "🚧 " + gene : !skrOk ? "🔋 Moteurs muets : batterie branchée ?" : !o.ok ? "Capteur avant muet : pas de frein" : !o.frein ? "Frein coupé : attention devant" : "Route libre";
+  $("cdInfo").textContent = gene ? "🚧 " + gene : !skrOk ? "🔋 Moteurs muets : batterie branchée ?" : !o.ok ? "Capteur avant muet : il roule doucement" : !o.frein ? "Frein coupé : attention devant" : "Route libre";
   $("cdInfo").classList.toggle("gene", !!gene || !skrOk);
   if (vue !== "capteurs") return;
   if (o.dernier) $("obInfo").textContent += `. Dernier arrêt il y a ${o.dernier.il_y_a_s < 120 ? o.dernier.il_y_a_s + " s" : Math.round(o.dernier.il_y_a_s / 60) + " min"}${o.dernier.figure ? ", pendant " + figNom(o.dernier.figure) : ""} : ${arretOu(o.dernier)}`;

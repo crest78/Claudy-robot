@@ -51,6 +51,10 @@ int main() {
     uint32_t t0 = ms(); assert(echo(28082, 300, 3) && ms() - t0 < 200); puts("tout est pris : la base (STOP) passe quand même : ok");
     int m = client(28082); usleep(1700000); t0 = ms(); assert(echo(28082, 300, 4) && ms() - t0 < 300); close(m); puts("une liaison muette ne bloque pas la base : ok");
     for (int s : l) close(s); usleep(300000); assert(echo(28443, 1000, 5)); }
+  { int fil = client(28082); send(fil, "bonjour", 7, 0); usleep(3300000);                          // le fil du joystick, gardé ouvert, ne prend pas la place du reste
+    int l[5]; for (int& s : l) { s = client(28443); send(s, "a", 1, 0); } usleep(100000);
+    uint32_t t0 = ms(); assert(echo(28082, 300, 6) && ms() - t0 < 200); char b[8]; assert(recv(fil, b, 7, 0) == 7 && send(fil, "x", 1, 0) == 1 && recv(fil, b, 1, 0) == 1);
+    puts("fil du joystick ouvert et tout est pris : /stop et le fil passent : ok"); for (int s : l) close(s); close(fil); usleep(300000); }
   { uint32_t t0 = ms(), pire = 0; for (int i = 0; i < 200; i++) { uint32_t a = ms(); assert(echo(28082, 120, i)); pire = std::max(pire, ms() - a); }
     printf("joystick : 200 ordres en %u ms, le pire %u ms : ok\n", ms() - t0, pire); }
   // comme une carte : elle répond 60 Ko puis ferme ; le visiteur doit tout avoir, puis la fin

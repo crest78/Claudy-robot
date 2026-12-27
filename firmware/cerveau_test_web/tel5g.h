@@ -66,10 +66,12 @@ bool occupe() { return etat != ARRET; }
 volatile bool aLHeure = false;           // donnée par Internet depuis l'allumage ; avant, l'horloge peut dire 2035 (vu le 27 déc.)
 uint32_t heure() { time_t h = time(nullptr); return aLHeure && h > 1700000000 ? (uint32_t)h : 0; }
 
-// Google répond-il ? (attend au plus 5 s, dans la tâche du relais : l'appli et les servos n'attendent pas)
+// Google répond-il ? Attend au plus 5 s, et trouver son adresse peut durer autant : dans une tâche à part, sinon le relais
+// ne passait plus les ordres du joystick à la base pendant ce temps (27 déc.). Son adresse sert ensuite au relais.
+volatile uint32_t adrGemini = 0;
 bool essaiInternet() {
   bool attend = false;
-  int s = relais::connecter("generativelanguage.googleapis.com", 443, attend);
+  int s = relais::connecter("generativelanguage.googleapis.com", 443, attend, &adrGemini);
   if (s < 0) return false;
   bool ok = !attend;
   if (attend) {
@@ -81,37 +83,42 @@ bool essaiInternet() {
   close(s);
   return ok;
 }
-void tache(void*) {
-  relais::vider(ponts);
+void tacheInternet(void*) {
   uint32_t tEssai = 0;
   int rates = 0;
+  for (;; delay(100)) {
+    if (!actif) { internet = false; tEssai = 0; rates = 0; continue; }
+    if (!internet && !veutDhcp && (!tEssai || millis() - tEssai > 5000)) {
+      const bool ok = essaiInternet();
+      if (!actif) continue;
+      internet = ok;
+      tEssai = millis();
+      if (internet) rates = 0;
+      else if (++rates == 2 && fixe && !annonce) veutDhcp = true;    // l'iPhone n'aime pas notre adresse fixe : on garde la sienne
+    } else if (internet && millis() - tEssai > ENTRETIEN_MS) {     // un petit bonjour : l'iPhone débranche un invité muet
+      bool ok = essaiInternet();
+      tEssai = millis();
+      if (ok) rates = 0; else if (++rates >= 3) { internet = false; rates = 0; }
+    }
+  }
+}
+void tache(void*) {
+  relais::vider(ponts);
   bool ouvert = false;
   for (;;) {
     if (!actif) {
       if (ouvert) relais::fermer(ponts);
-      ouvert = internet = false; tEssai = 0; rates = 0;
+      ouvert = false;
       delay(100); continue;
     }
     if (!ouvert) {
-      ponts.p[0] = {"generativelanguage.googleapis.com", 443, 8443, (uint32_t)ROBOT_IP, -1};
+      ponts.p[0] = {"generativelanguage.googleapis.com", 443, 8443, (uint32_t)ROBOT_IP, -1, &adrGemini};
       ponts.p[1] = {"192.168.100.201", 80, 8081, 0, -1};
       ponts.p[relais::BASE] = {"192.168.100.121", 80, 8082, 0, -1};
       bool bien = true;
       for (relais::Porte& p : ponts.p) bien &= relais::ouvrir(p);
       ouvert = true;
       if (!bien) Serial.println("relais : une porte ne s'ouvre pas");
-    }
-    if (!internet && !veutDhcp && (!tEssai || millis() - tEssai > 5000)) {
-      internet = essaiInternet();
-      tEssai = millis();
-      if (internet) rates = 0;
-      else if (++rates == 2 && fixe && !annonce) veutDhcp = true;    // l'iPhone n'aime pas notre adresse fixe : on garde la sienne
-    }
-    if (ponts.enCours) tEssai = millis();
-    else if (internet && millis() - tEssai > ENTRETIEN_MS) {     // rien ne passe : un petit bonjour, sinon l'iPhone nous débranche
-      bool ok = essaiInternet();
-      tEssai = millis();
-      if (ok) rates = 0; else if (++rates >= 3) { internet = false; rates = 0; }
     }
     relais::tour(ponts, millis(), 50);
   }
@@ -265,8 +272,9 @@ void boucle() {
       sntp_set_time_sync_notification_cb([](struct timeval*) { aLHeure = true; });
       configTime(3600, 3600, "pool.ntp.org");                                   // heure belge, donnée aussi à la caméra
       etat = RELIE; essais = 0; vuOk = millis(); arrivee = true; delaiRefus = 30000; attendre = 0; veutDhcp = false; actif = true;
-      static bool lancee = false;
-      if (!lancee) lancee = xTaskCreatePinnedToCore(tache, "relais", 6144, nullptr, 1, nullptr, 0) == pdPASS;
+      static bool relayeur = false, essayeur = false;
+      if (!relayeur) relayeur = xTaskCreatePinnedToCore(tache, "relais", 6144, nullptr, 1, nullptr, 0) == pdPASS;
+      if (!essayeur) essayeur = xTaskCreatePinnedToCore(tacheInternet, "internet", 5120, nullptr, 1, nullptr, 0) == pdPASS;
       msg = "Sur ton iPhone, je vérifie Internet…";
       journaliser("sur l'iPhone : http://" + WiFi.localIP().toString() + " (canal " + String(WiFi.channel()) + ")");
     } else if (millis() - t > 15000) {
