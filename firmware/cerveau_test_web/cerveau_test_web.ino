@@ -1014,6 +1014,7 @@ void oublierWifi() {
 #include "jeux_tactiles.h"  // 🎮 jeux tactiles : sons, moteurs bloqués, route /jeu
 void quitterRobot(const char* raison = "« Claudy robot » de la base perdu : le cerveau reprend la main");
 bool auCalme(uint32_t silence = 60000);   // personne ne se sert de Claudy, ni de l'appli depuis « silence » ms
+#include "panne.h"      // /panne : pourquoi il a redémarré
 #include "tel5g.h"      // Internet par le partage de connexion de l'iPhone
 #include "mode_maj.h"   // mise à jour en cours : plus rien ne bouge
 #include "aleatoire.h"  // 🎲 animations ou visages au hasard, sans bruit
@@ -1091,6 +1092,7 @@ void initWifi() {
   tel::charger();
   tel::guetterTelephones();
   serveur.on("/tel", tel::route);
+  serveur.on("/panne", [] { serveur.sendHeader("Access-Control-Allow-Origin", "*"); serveur.send(200, "application/json", panne::json()); });
   routesVisage();
   piecesRoutes();
   bruit::routes();
@@ -1158,6 +1160,7 @@ void boutonBoot() {
 }
 
 void setup() {
+  panne::demarrer();
   Serial.begin(115200);
   pinMode(PIN_BOOT, INPUT_PULLUP);
   delay(800);
