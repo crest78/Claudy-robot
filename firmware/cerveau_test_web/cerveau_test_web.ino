@@ -1034,6 +1034,7 @@ void initWifi() {
   claudyMajBox(ssid, mdp);            // la box voyage dans le réveil des yeux, de la bouche, de la télécommande
   // 24 déc. (demande de matt) : on démarre toujours sur « Claudy robot », celui de la base si elle est là, sinon le nôtre.
   // Une box connue et bien captée est rejointe après 1 min, si personne ne se sert de l'appli (chercherRobot).
+  // 27 déc. : très bien captée, on y va tout de suite. La base suit la même règle, sinon elle perdait plus d'une minute.
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   // 1) le Wi-Fi « Claudy robot » de la base (adresse fixe 192.168.100.164)
@@ -1052,7 +1053,18 @@ void initWifi() {
       journaliser(String("pas de Wi-Fi « ") + ROBOT_NOM + " » (base éteinte ?)");
     }
   }
-  // 2) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.100.164)
+  // 2) sinon la box, si elle est très bien captée
+  if (!ipMaison.length() && ssid.length() && claudyForceWifi(ssid) >= CLAUDY_BOX_DIRECTE) {
+    WiFi.begin(ssid.c_str(), mdp.c_str());
+    uint32_t t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(200);
+    if (WiFi.status() == WL_CONNECTED) {
+      surBox = true; ipMaison = WiFi.localIP().toString(); canal = WiFi.channel();
+      WiFi.setAutoReconnect(true);
+      journaliser("Wi-Fi maison OK dès l'allumage : http://" + ipMaison + "  ou  http://claudy.local");
+    } else WiFi.disconnect(false, false);
+  }
+  // 3) sinon son propre Wi-Fi de secours « Claudy robot » (appli sur http://192.168.100.164)
   if (!ipMaison.length()) {
     WiFi.setAutoReconnect(false);      // sinon la recherche de la box fait changer de canal
     WiFi.mode(WIFI_AP_STA);            // STA gardé pour chercher « Claudy robot »
