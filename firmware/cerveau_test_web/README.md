@@ -154,3 +154,13 @@ Essais sur PC : `test/test_relais.cpp`, `test/test_5g_auto.cpp`.
 - `GET /maj` donne la mémoire interne libre (`memoire`) et son plus gros morceau (`bloc`). La bouche, qui perdait le Wi-Fi pendant l'envoi, rend d'abord son image et ses tâches (environ 130 Ko), et garde la trace de son dernier envoi (`dernier` : mémoire et signal au plus bas, coupures, raison, moment). Cette trace survit à un redémarrage, pas à une coupure de courant : la lire en réveillant la bouche à nouveau.
 - Une carte n'a cette sécurité qu'après avoir reçu ce programme. La base roulante (autre dépôt) ne l'a pas encore.
 - Essais sur PC : `test/test_pause.cpp`, `test/test_envoi_coupe.cpp` (le vrai code du serveur web, avec un PC qui disparaît).
+
+## Écolage : Claudy apprend la pièce (31 déc.)
+
+Appli → Réglages → 🎓 Écolage. Posé sans bouger dans une pièce, il compte où (carrés de 25 cm, 3 m devant) et quand (jour, heure) les gens passent, et retient les meubles : un point du radar figé 10 min en tout et 4 fois plus longtemps que vivant. Un meuble appris est caché au suivi quand il est figé depuis 5 s. Calcul sans Arduino dans `src/ecolage.h` (essai `test/test_ecolage.cpp`), heure, mémoire et page dans `ecole.h`.
+
+- `/ecolage` lit, `?on=1|0` apprend ou s'arrête (ce qu'il sait sert toujours), `?neuf=1` oublie tout, `?bouge=1` : il a changé de place, le plan ne sert plus (envoyé par l'appli quand on conduit, et par le cerveau quand la base tourne).
+- `&q=` donne l'heure de l'iPhone (minutes depuis dimanche 0 h) : sans elle et sans box, les passages comptent sur le plan mais pas par heure.
+- Gardé dans la carte 4 fois par heure au plus : une coupure de courant peut perdre 15 min.
+- Si on porte Claudy ailleurs à la main, il ne le sait pas : appuyer sur « Nouvel endroit ».
+- Limites : portée du suivi (2,5 m), trois points au plus à la fois. Aucune photo, aucun nom.
