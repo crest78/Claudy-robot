@@ -11,6 +11,8 @@
 #include <cstring>
 #include <string>
 #include "src/pisteur.h"
+#include "src/ecolage.h"
+namespace ecole { ecolage::Ecolage e; void gens() {} }   // écolage éteint : le suivi doit rester exactement comme avant
 using std::max; using std::min;
 #define constrain(x, a, b) ((x) < (a) ? (a) : ((x) > (b) ? (b) : (x)))
 #define VOIE_TETE 8

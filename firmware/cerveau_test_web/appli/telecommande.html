@@ -310,6 +310,18 @@ canvas.plan{width:100%;height:190px;display:block;border-radius:18px;background:
     <div class="inter" id="rdVinvL"><div>Inverser les yeux</div><label class="bascule"><input type="checkbox" id="rdVinv" aria-label="Inverser les yeux"><span></span></label></div>
     <div class="inter" id="rdBinvL"><div>Inverser la base</div><label class="bascule"><input type="checkbox" id="rdBinv" aria-label="Inverser la base"><span></span></label></div>
   </section>
+  <section class="page" id="p-ecolage">
+    <button class="retour" data-v="reglages">‹ Réglages</button><h2>Écolage</h2>
+    <p class="aide" id="ecAide">Pose Claudy dans la pièce et ne le bouge plus. Il apprend où et quand les gens passent, et ce qui est un meuble.</p>
+    <button class="bouton plein large" id="ecOn">🎓 Commencer</button>
+    <canvas class="plan" id="ecPlan" style="height:230px;margin-top:12px" role="img" aria-label="Plan des passages vu de dessus, Claudy en bas"></canvas>
+    <p class="note" id="ecInfo">…</p>
+    <h2>Quand les gens passent</h2>
+    <canvas class="plan" id="ecHeures" style="height:120px" role="img" aria-label="Passages pour chaque heure de la journée"></canvas>
+    <p class="note" id="ecQuand">…</p>
+    <button class="bouton large" id="ecNeuf" style="margin-top:12px">🧹 Nouvel endroit : tout oublier</button>
+    <p class="note">Aucune photo, aucun nom : il compte seulement les passages.</p>
+  </section>
   <section class="page" id="p-camera">
     <button class="retour" data-v="reglages">‹ Réglages</button><h2>Caméra</h2>
     <img id="camImg" alt="Ce que voit Claudy" style="width:100%;min-height:120px;border-radius:18px;background:#000;display:block">
@@ -476,7 +488,7 @@ const NAV = [["claudy", "Claudy", '<rect x="3" y="5" width="18" height="14" rx="
   ["jouer", "Jouer", '<path d="M12 3l2.6 5.7 6.2.7-4.6 4.2 1.2 6.1L12 16.7l-5.4 3 1.2-6.1L3.2 9.4l6.2-.7Z"/>'],
   ["lumieres", "Lumières", '<path d="M9 18h6M10 21h4M8.500 14.500a6 6 0 1 1 7 0c-.5.5-.7 1-.7 1.500H9.200c0-.5-.2-1-.7-1.500Z"/>'],
   ["reglages", "Réglages", '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>']];
-const MENU = [["qui", "🩺", "Qui est connecté ?"], ["suivi", "👀", "Suivre les gens"], ["camera", "📷", "Caméra"], ["moteurs", "🦾", "Moteurs et gestes"],
+const MENU = [["qui", "🩺", "Qui est connecté ?"], ["suivi", "👀", "Suivre les gens"], ["ecolage", "🎓", "Écolage"], ["camera", "📷", "Caméra"], ["moteurs", "🦾", "Moteurs et gestes"],
   ["capteurs", "🧭", "Capteurs"], ["son", "🔊", "Son"], ["wifi", "📶", "Wi-Fi et 5G"], ["manette", "🎮", "Manette"], ["maj", "🔄", "Mises à jour"]];
 $("onglets").innerHTML = NAV.map(([v, n, d]) => `<button data-v="${v}"><svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>${n}</button>`).join("");
 $("menu").innerHTML = MENU.map(([v, i, n]) => `<button class="menu" data-v="${v}"><span>${i}</span><div>${n}</div><u>›</u></button>`).join("");
@@ -618,7 +630,7 @@ let vitesseFacteur = 1;      // R2 turbo / L2 précision
 function boucleJoy() {
   if (!tenu && !padConduit) return;
   if (!baseLa()) return;
-  joyDire(false);
+  ecBouge(); joyDire(false);
   affLecture();
   setTimeout(boucleJoy, 70);
 }
@@ -651,7 +663,7 @@ function figure(n) {
   if (!skrOk) return toast("🔋 Moteurs muets : la batterie de la base est-elle branchée ?");
   if (figN) return toast(`Il finit d'abord : ${figNom(figN)}. STOP pour l'arrêter`);
   figN = n; figVue = false; figMs = Date.now(); figMontrer();
-  envoyer(`/figure?n=${n}&doux=${$("doux").checked ? 1 : 0}`).then(ok => { if (!ok) { figFinie(); toast("⚠️ La base n'a pas reçu l'ordre"); } });
+  ecBouge(); envoyer(`/figure?n=${n}&doux=${$("doux").checked ? 1 : 0}`).then(ok => { if (!ok) { figFinie(); toast("⚠️ La base n'a pas reçu l'ordre"); } });
 }
 function figMontrer() { document.querySelectorAll("#figures .tuile").forEach(t => t.classList.toggle("joue", +t.dataset.f === figN)); }
 function figFinie() { figN = 0; figMontrer(); }
@@ -1262,6 +1274,48 @@ function dessinerRadar(rd) {
     g.fillStyle = "#f1e7d3"; g.fillText((t.y / 1000).toFixed(1).replace(".", ",") + " m", ox + t.x * k + 11, oy - t.y * k + 4);
   });
 }
+// écolage : ce que Claudy a appris de la pièce (cerveau, ecole.h)
+let ecD = null, ecSur = 0;
+const ecMinute = () => { const d = new Date(); return d.getDay() * 1440 + d.getHours() * 60 + d.getMinutes(); };
+function ec(q) { return pcGet(cvUrl("/ecolage?q=" + ecMinute() + (q || ""))).then(ecMaj, () => { ecD = null; $("ecOn").disabled = $("ecNeuf").disabled = true; $("ecInfo").textContent = "Le cerveau ne répond pas, ou n'est pas à jour."; }); }
+const ecToile = id => {
+  const c = $(id), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); g.font = "11px sans-serif"; return [g, w, h];
+};
+function ecMaj(d) {
+  ecD = d; $("ecOn").disabled = $("ecNeuf").disabled = false;
+  const actif = d.on && !d.bouge, s = n => n > 1 ? "s" : "", duree = d.minutes < 60 ? d.minutes + " min" : Math.floor(d.minutes / 60) + " h " + String(d.minutes % 60).padStart(2, "0");
+  $("ecOn").textContent = actif ? "⏹ Arrêter et garder" : d.bouge ? "🎓 Recommencer ici" : d.minutes ? "🎓 Continuer" : "🎓 Commencer";
+  $("ecInfo").textContent = d.bouge ? "Claudy a changé de place : ce plan ne sert plus." :
+    (actif ? "Il apprend. " : "") + `${d.visites} passage${s(d.visites)} en ${duree}, ${d.meubles} coin${s(d.meubles)} de meuble (gris).`;
+  { const [g, w, h] = ecToile("ecPlan"), c = Math.min((h - 22) / d.ny, (w - 12) / d.nx), ox = (w - c * d.nx) / 2, oy = h - 16;
+    for (let k = 0; k < d.plan.length; k++) {
+      const p = d.plan[k]; if (p === ".") continue;
+      g.fillStyle = p === "#" ? "#7d8387" : `rgba(56,200,255,${.18 + .82 * (p.charCodeAt(0) - 97) / 25})`;
+      g.fillRect(ox + (k % d.nx) * c + .5, oy - (Math.floor(k / d.nx) + 1) * c + .5, c - 1, c - 1);
+    }
+    g.strokeStyle = "#3f4347"; g.fillStyle = "#b4b9bc";
+    for (let m = 1; m <= 3; m++) { g.beginPath(); g.arc(w / 2, oy, m * 4 * c, Math.PI * 1.17, Math.PI * 1.83); g.stroke(); g.fillText(m + " m", w / 2 + 4, oy - m * 4 * c + 12); }
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(w / 2, oy, 6, 0, 7); g.fill(); }
+  // moyenne par heure regardée : une heure où il était éteint n'est pas une heure calme
+  const t = d.h.map((v, k) => d.hm[k] ? v * 60 / Math.max(d.hm[k], 10) : null), haut = Math.max(1, ...t);
+  { const [g, w, h] = ecToile("ecHeures"), c = (w - 16) / 24, bas = h - 20;
+    t.forEach((v, k) => {
+      if (v === null) { g.fillStyle = "#3f4347"; g.fillRect(8 + k * c + c / 2 - 1, bas - 2, 2, 2); }
+      else { const l = Math.max(2, v / haut * (bas - 12)); g.fillStyle = "#38c8ff"; g.fillRect(8 + k * c + 1, bas - l, c - 2, l); }
+      if (k % 6 === 0) { g.fillStyle = "#b4b9bc"; g.fillText(k + " h", 8 + k * c, h - 6); }
+    }); }
+  const m = t.indexOf(Math.max(...t));
+  $("ecQuand").textContent = d.heure < 0 ? "Heure inconnue." : !d.visites ? "Personne compté pour l'instant." : `Le plus de monde : de ${m} h à ${(m + 1) % 24} h. Petit point : il n'a pas encore regardé.`;
+}
+$("ecOn").onclick = () => { ecParti = false; if (ecD) ec("&on=" + (ecD.on && !ecD.bouge ? 0 : 1)); };
+$("ecNeuf").onclick = () => {                    // deux appuis : on ne l'efface pas par erreur
+  if (Date.now() - ecSur > 4000) { ecSur = Date.now(); $("ecNeuf").textContent = "Encore une fois pour tout oublier"; setTimeout(() => { $("ecNeuf").textContent = "🧹 Nouvel endroit : tout oublier"; }, 4000); return; }
+  ecSur = 0; $("ecNeuf").textContent = "🧹 Nouvel endroit : tout oublier"; ec("&neuf=1");
+};
+let ecParti = false;                             // on le conduit : son plan ne vaut plus rien. Dit une seule fois au cerveau
+function ecBouge() { if (ecParti) return; ecParti = true; pcGet(cvUrl("/ecolage?bouge=1")).catch(() => {}); }
 // réglage des moteurs : on pousse avec les flèches, « Butée ici » / « Droit ici » enregistrent aussitôt dans le cerveau (reglage.h)
 let rgI = 0, rgTenu = null;
 const rgAvant = {};                              // réglages de chaque moteur avant qu'on y touche, pour « Annuler »
@@ -1766,6 +1820,7 @@ tache(["conduire"], 1000, () => baseLa() && gy());
 tache(["jouer"], 2000, () => ["Visages", "Animations"].includes(cat) && pcGet(cvUrl("/alea")).then(aleaMaj));
 tache(["jouer"], 1500, () => cat === "Jeux" && jt(""));
 tache(["moteurs", "suivi"], 700, cvEtat);
+tache(["ecolage"], 3000, () => ec());
 tache(["camera"], 1200, camEtat);
 tache(["qui"], 3000, quiMaj);
 tache(["wifi"], 4000, () => telDemande().catch(telMuet));

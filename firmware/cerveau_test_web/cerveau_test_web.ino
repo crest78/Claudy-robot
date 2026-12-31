@@ -34,6 +34,7 @@
 #include "src/commun/claudy_envoi.h"   // visages, yeux, panneau (copie de firmware/commun, refaite par compiler_arduino_cli.bat)
 #include "src/commun/claudy_canal.h"   // balise : les yeux et la bouche suivent le canal Wi-Fi du cerveau
 #include "src/pisteur.h"                // qui est devant, et où (radar + caméra)
+#include "src/ecolage.h"                // il apprend la pièce : où et quand les gens passent, les meubles
 #include "src/commun/claudy_jeu.h"      // jeux tactiles : le cerveau fait les sons et bloque les moteurs
 #include "src/commun/claudy_corps.h"    // servos du corps et radar par ESP-NOW (ESP du socle)
 #include <FastLED.h>
@@ -111,6 +112,7 @@ ClaudyCorpsMsg corpsEtat = {};
 String ipMaison = "";
 bool radarSuivi = false, radarSuiviInv = true;   // Claudy suit la personne (radar + caméra) : allumé à la fin de setup(), à chaque démarrage
 bool suiviLibre();                   // suivi allumé ET rien d'autre ne tient les moteurs (réglage, démo, preset, jeu)
+namespace ecole { extern ecolage::Ecolage e; void gens(); }   // écolage : ecole.h
 pisteur::Pisteur piste;               // les personnes devant Claudy (radar + caméra)
 pisteur::SuiviCou suiviCou;
 pisteur::GesteCou gesteCou;          // vitesse du cou pendant le suivi : /cmd?c=vif&v=130
@@ -548,8 +550,12 @@ float personneAngle() { return piste.angle(piste.suivie) * (radarSuiviInv ? -1 :
 float personneDist() { return piste.distance(piste.suivie); }
 void suiviTrame() {
   pisteur::Point m[3]; int n = 0;
-  for (int k = 0; k < 3; k++) if (cibles[k].y > 0) m[n++] = {(float)cibles[k].x, (float)cibles[k].y};
+  float x[3], y[3]; bool cache[3] = {}; int nb = 0;
+  for (int k = 0; k < 3; k++) if (cibles[k].y > 0) { x[nb] = cibles[k].x; y[nb++] = cibles[k].y; }
+  ecole::e.points(x, y, nb, millis(), cache);                    // les meubles qu'il a appris ne passent plus pour des gens
+  for (int k = 0; k < nb; k++) if (!cache[k]) m[n++] = {x[k], y[k]};
   piste.trame(m, n, millis());
+  ecole::gens();
 }
 int cibleSuivie() {                  // numéro du point radar le plus proche de la personne suivie (-1 = aucun), pour les dessins
   int b = -1; float bd = 400;
@@ -658,7 +664,7 @@ void radar() {
   visagesTraiter();
   // la base tourne (nous, ou la caméra qui le lui demande) : le radar tourne avec elle, on repart de zéro après
   if (!radarSuivi && baseFinMs) baseStop();
-  if (baseTourne()) { piste.oublier(); suiviCou.stop(); horsZoneMs = 0; return; }
+  if (baseTourne()) { piste.oublier(); ecole::e.bouge(); suiviCou.stop(); horsZoneMs = 0; return; }
   if (baseFinMs) baseFinMs = 0;
   // plus personne depuis 1 min : le cou revient au centre, une fois. Jamais une pose voulue par matt ou un preset
   static float couSuivi = cible[0];  // dernier ordre du suivi (au démarrage : la position gardée)
@@ -696,6 +702,7 @@ void radar() {
 }
 
 // ---------------- visage vivant (radar -> yeux) ----------------
+#include "ecole.h"                     // écolage : /ecolage, mémoire, heure
 // Les yeux regardent la personne suivie par le radar (même quand le cou ne la suit pas),
 // avec leurs petits coups d'œil ailleurs. Et Claudy réagit :
 //   quelqu'un arrive après 20 s sans personne -> sursaut puis content
@@ -1100,6 +1107,7 @@ void initWifi() {
   party::routes();
   jeux::routes();
   alea::routes();
+  ecole::demarrer();
   claudyMajRoutes(serveur);          // mise à jour par Wi-Fi depuis l'appli (onglet 🔄)
   serveur.begin();
   // ESP-NOW (même canal que le Wi-Fi : celui de la box, sinon 11) pour faire pivoter la base
@@ -1349,6 +1357,7 @@ void loop() {
   mimique::boucle();
   party::boucle();
   alea::boucle();
+  ecole::boucle();
   serie();
   boutonBoot();
 }
